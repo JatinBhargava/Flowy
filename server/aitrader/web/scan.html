@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stocks in Play</title>
+<style>
+/*__BASE_CSS__*/
+.layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 900px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+aside.card { position: sticky; top: 12px; padding: 14px 16px; }
+@media (max-width: 900px) { aside.card { position: static; order: 2; } }
+fieldset { border: 0; padding: 0; margin: 0 0 14px; }
+legend { font-size: 12px; font-weight: 650; color: var(--ink2); text-transform: none; margin-bottom: 6px; padding: 0; }
+.field { display: grid; grid-template-columns: 1fr 110px; gap: 8px; align-items: center; margin: 6px 0; }
+.field label { font-size: 13px; }
+.field .help { grid-column: 1 / -1; font-size: 11.5px; color: var(--ink2); margin-top: -4px; }
+input, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; width: 100%; min-width: 0; }
+input:focus-visible, select:focus-visible { outline: 2px solid var(--s-ema5); outline-offset: 1px; }
+.field.wide { grid-template-columns: 1fr; }
+.btnrow { display: flex; gap: 8px; margin-top: 8px; }
+button.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); flex: 1; font-weight: 650; }
+button.primary:hover { background: var(--ink); opacity: .9; }
+button:disabled { opacity: .55; cursor: progress; }
+.statusline { font-size: 12px; color: var(--ink2); margin-top: 10px; min-height: 16px; }
+.statusline.err { color: var(--bad-text); }
+.sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 700px) { .sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.sum .value { font-size: 22px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.sum .detail { font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.sidehead { font-size: 15px; margin: 6px 0 8px; }
+.statechips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.schip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+.schip.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.schip.on:hover { background: var(--ink); opacity: .9; }
+.schip .dot { width: 8px; height: 8px; border-radius: 50%; }
+.schip.active .dot { background: var(--good); } .schip.late .dot { background: var(--axis); } .schip.wait .dot { background: var(--s-ema15); }
+.schip.target .dot { background: var(--ink); } .schip.closed .dot { background: var(--ink2); } .schip.stopped .dot { background: var(--bad); } .schip.forming .dot { background: var(--s-vwap); } .schip.skip .dot { background: var(--bad); }
+.picks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 1150px) { .picks { grid-template-columns: minmax(0, 1fr); } }
+.pick .top { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.pick .sym { font-size: 18px; font-weight: 700; }
+.pick .px { font-size: 16px; font-variant-numeric: tabular-nums; }
+.pick .rank { font-size: 12px; color: var(--ink2); margin-left: auto; }
+.badges { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.badge { font-size: 12px; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; font-variant-numeric: tabular-nums; }
+.badge b { font-weight: 650; }
+.state { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 2px 0 6px; }
+.state .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.state.active .dot { background: var(--good); } .state.late .dot { background: var(--axis); }
+.state.target .dot { background: var(--ink); } .state.closed .dot { background: var(--ink2); } .state.wait .dot { background: var(--s-ema15); } .state.stopped .dot { background: var(--bad); } .state.forming .dot { background: var(--s-vwap); } .state.skip .dot { background: var(--bad); }
+.plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; margin-top: 8px; font-size: 13px; }
+@media (max-width: 520px) { .plan { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.plan .k { font-size: 11.5px; color: var(--ink2); }
+.plan .v { font-weight: 650; font-variant-numeric: tabular-nums; }
+.emaline { font-size: 12.5px; color: var(--ink2); margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.emaline b { color: var(--ink); font-weight: 650; }
+.ema-bull { color: var(--good-text); } .ema-bear { color: var(--bad-text); } .ema-mixed { color: var(--ink2); }
+.side-long { color: var(--good-text); } .side-short { color: var(--bad-text); }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.tools input[type=search] { max-width: 220px; }
+.tools label { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.tools input[type=checkbox] { width: auto; }
+td.why { white-space: normal; color: var(--ink2); font-size: 12px; min-width: 200px; }
+td.okmark { color: var(--good-text); font-weight: 650; }
+.chartbox { margin-top: 4px; }
+.pick { scroll-margin-top: 12px; transition: box-shadow .3s; }
+.pick.flash { box-shadow: 0 0 0 3px var(--s-ema5); }
+tbody tr.nolink { cursor: default; }
+.loading { padding: 40px 0; text-align: center; color: var(--ink2); }
+table.mini { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+table.mini th, table.mini td { text-align: right; padding: 4px 6px; border-bottom: 1px solid var(--border); }
+table.mini th:first-child, table.mini td:first-child { text-align: left; }
+table.mini th { color: var(--ink2); font-weight: 500; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Stocks in play</h1>
+    <span class="muted small">Intraday scanner · opening-range plan · paper only, no orders</span>
+    <span class="spacer"></span>
+    <span class="chip" id="mkt">—</span>
+    <a class="small" href="/signals">Daily signal board</a>
+    <a class="small" href="/golden">Golden cross board</a>
+    <a class="small" href="/gfs">GFS board</a>
+    <a class="small" href="/analyze"><b>Analyze a stock</b></a>
+    <a class="small" href="/rsidiv">RSI-Divergence</a>
+    <a class="small" href="/verv">VERV</a>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <div class="layout">
+    <aside class="card" aria-label="Scanner settings">
+      <form id="form" autocomplete="off">
+        <fieldset><legend>Universe</legend>
+          <div class="field wide"><select id="source" name="source" aria-label="Data source">
+            <option value="auto">Data: Auto (Groww if logged in)</option><option value="groww">Data: Groww (broker, ~1.5 min per refresh)</option>
+            <option value="yahoo">Data: Yahoo (fast, can lag)</option></select></div>
+          <div class="field wide"><select id="universe" name="universe" aria-label="Universe">
+            <option value="fno">NSE F&amp;O stocks (~220)</option><option value="nifty100">NIFTY 100</option>
+            <option value="nifty200">NIFTY 200</option><option value="nifty500">NIFTY 500 (slow first load)</option></select></div>
+        </fieldset>
+        <fieldset><legend>Filters</legend>
+          <div class="field"><label for="min_rvol">Min relative volume (×)</label><input id="min_rvol" name="min_rvol" type="number" step="0.1" min="0">
+            <div class="help">Volume so far vs the same time of day on past sessions.</div></div>
+          <div class="field"><label for="lookback">RVOL lookback (sessions)</label><input id="lookback" name="lookback" type="number" step="1" min="5" max="35"></div>
+          <div class="field"><label for="min_gap">Min gap (%)</label><input id="min_gap" name="min_gap" type="number" step="0.1" min="0">
+            <div class="help">0 = don't require a gap.</div></div>
+          <div class="field"><label for="atr_min">ATR min (%)</label><input id="atr_min" name="atr_min" type="number" step="0.1" min="0"></div>
+          <div class="field"><label for="atr_max">ATR max (%)</label><input id="atr_max" name="atr_max" type="number" step="0.1" min="0">
+            <div class="help">Daily range as % of price: enough movement, not wild.</div></div>
+          <div class="field"><label for="min_price">Min price (₹)</label><input id="min_price" name="min_price" type="number" step="1" min="0"></div>
+        </fieldset>
+        <fieldset><legend>EMA 9/21 + RSI 50</legend>
+          <div class="field wide"><label for="ema_filter">Use it as</label><select id="ema_filter" name="ema_filter">
+            <option value="off">Off: just show it</option><option value="match">Must agree with the trade side</option>
+            <option value="bull">Only bullish (EMA 9 &gt; 21, RSI &gt; 50)</option><option value="bear">Only bearish (EMA 9 &lt; 21, RSI &lt; 50)</option></select>
+            <div class="help">"Agree" = a LONG plan needs bullish, a SHORT plan needs bearish.</div></div>
+          <div class="field"><label for="ema_tf">Candles</label><select id="ema_tf" name="ema_tf"><option value="5m">5 min</option><option value="15m">15 min</option><option value="1d">Daily</option></select></div>
+          <div class="field"><label for="ema_fresh">Fresh cross (candles)</label><input id="ema_fresh" name="ema_fresh" type="number" step="1" min="0" max="500">
+            <div class="help">EMA cross within this many candles; 0 = any age. Backtest: this rule alone loses intraday after costs.</div></div>
+        </fieldset>
+        <fieldset><legend>Trade plan</legend>
+          <div class="field"><label for="or_minutes">Opening range</label><select id="or_minutes" name="or_minutes"><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option></select></div>
+          <div class="field"><label for="plan_from">Plan from</label><select id="plan_from" name="plan_from">
+            <option value="scan" selected>Data up to the scan time</option><option value="open">Opening range only</option></select></div>
+          <div class="field"><label for="range_to">Range up to (set at each Run scan)</label>
+            <span style="display:flex;gap:6px"><input id="range_to" name="range_to" type="time" step="300" min="09:20" max="15:00"><button type="button" id="rangeNow" title="Use the current 5-minute mark">Now</button></span></div>
+          <p class="small muted" style="margin:0 0 6px;grid-column:1/-1">"Data up to the scan time": every Run scan recalculates entry, stop, target and RVOL from the day's high / low and volume
+            up to that moment (or the replay time); auto-refresh keeps that time so you can follow the plan. Before 09:20 the opening range is used.
+            Backtest 2020–26, RVOL ≥ 5: +0.08R a trade at 10:00–10:30, +0.05R at 11:25, about zero after 12:00, a loss after 13:00.</p>
+          <div class="field"><label for="stop_atr">Stop cap (× ATR)</label><input id="stop_atr" name="stop_atr" type="number" step="0.05" min="0.05"></div>
+          <div class="field"><label for="target_r">Target (R)</label><input id="target_r" name="target_r" type="number" step="0.1" min="0.5"></div>
+          <div class="field"><label for="top">Show</label><select id="top" name="top"><option value="0">All passed</option><option value="5">Top 5</option><option value="10">Top 10</option><option value="20">Top 20</option></select></div>
+          <div class="field"><label for="sides">Sides</label><select id="sides" name="sides">
+            <option value="mixed">Mixed</option><option value="split">Separately</option>
+            <option value="long">Longs only</option><option value="short">Shorts only</option></select></div>
+          <div class="help">With "separately", Top N means N longs and N shorts, each ranked by RVOL.</div>
+          <input type="hidden" id="states" name="states" value="">
+        </fieldset>
+        <fieldset><legend>Money</legend>
+          <div class="field"><label for="capital">Capital (₹)</label><input id="capital" name="capital" type="number" step="1000" min="1000"></div>
+          <div class="field"><label for="risk_pct">Risk per trade (%)</label><input id="risk_pct" name="risk_pct" type="number" step="0.1" min="0.1" max="5"></div>
+          <div class="field"><label for="max_leverage">Max leverage (×)</label><input id="max_leverage" name="max_leverage" type="number" step="0.5" min="0.5" max="5">
+            <div class="help">Caps position value at capital × this.</div></div>
+        </fieldset>
+        <fieldset><legend>When</legend>
+          <div class="field wide"><label for="at">Replay a past moment (blank = live)</label><input id="at" name="at" type="datetime-local" step="300"></div>
+          <div class="field"><label for="auto">Auto-refresh</label><select id="auto"><option value="0">Off</option><option value="30">30 s</option><option value="60">60 s</option><option value="120">2 min</option><option value="300">5 min</option></select></div>
+        </fieldset>
+        <div class="btnrow"><button class="primary" id="runBtn" type="submit">Run scan</button><button id="resetBtn" type="button">Reset</button></div>
+        <button id="listBtn" type="button" style="width:100%;margin-top:8px" title="Download the latest F&amp;O / index stock list, lot sizes and ban list from NSE, then rescan">Update stock list</button>
+        <div class="help" id="listNote"></div>
+        <div class="statusline" id="status" role="status" aria-live="polite"></div>
+      </form>
+    </aside>
+
+    <main id="main">
+      <div class="sum" id="sum"></div>
+      <div id="picks"></div>
+      <section class="card mb">
+        <h2>Every stock</h2>
+        <p class="sub">Sorted by relative volume. Shows why a stock was filtered out.</p>
+        <div class="tools"><input type="search" id="q" placeholder="Find a symbol" aria-label="Find a symbol">
+          <label><input type="checkbox" id="onlyPass"> Passed only</label><span class="muted small" id="tcount"></span></div>
+        <div class="tablebox"><table id="all"></table></div>
+      </section>
+      <p class="note">Data: Yahoo 5-minute candles (can lag a few minutes) and NSE's F&amp;O and ban lists. Check the live price in your
+        broker before acting. Backtests on Groww 5-minute data (2022–2026) found no edge after charges for this plan: see the panel above. Paper only: nothing here places orders.</p>
+    </main>
+  </div>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+/*__CHARTS_JS__*/
+
+const FIELDS = ["source", "sides", "states", "universe", "min_rvol", "lookback", "min_gap", "atr_min", "atr_max", "min_price", "ema_filter", "ema_tf", "ema_fresh", "or_minutes", "plan_from", "range_to", "stop_atr", "target_r", "top", "capital", "risk_pct", "max_leverage", "at"];
+const KEY = "aitrader-scan-settings-v2";
+let DEFAULTS = null, LAST = null, busy = false, timer = null, sortKey = "rvol", sortDir = -1;
+const $ = id => document.getElementById(id);
+const pct = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const px = v => v == null ? "—" : v.toLocaleString("en-IN", { minimumFractionDigits: v < 1000 ? 2 : 1, maximumFractionDigits: v < 1000 ? 2 : 1 });
+
+// ---------------------------------------------------------------- settings
+function readForm() {
+  const o = {};
+  for (const f of FIELDS) { const el = $(f); o[f] = (el.type === "number" || f === "top" || f === "or_minutes") ? (el.value === "" ? null : +el.value) : el.value; }
+  return o;
+}
+function fillForm(cfg) {
+  for (const f of FIELDS) if (cfg[f] != null && $(f)) $(f).value = cfg[f];
+}
+function saveLocal() { try { localStorage.setItem(KEY, JSON.stringify({ ...readForm(), auto: $("auto").value })); } catch (e) {} }
+function loadLocal() { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } }
+
+// ---------------------------------------------------------------- scan
+async function runScan(force = false, refreshList = false, cached = false) {
+  if (busy) return;
+  busy = true; $("runBtn").disabled = true; $("listBtn").disabled = true; $("runBtn").textContent = "Scanning…";
+  const first = !LAST;
+  setStatus(cached ? "Filtering…" : refreshList ? "Downloading the latest stock list from NSE, then rescanning…"
+    : first ? "Downloading candles… the first scan of the day takes 1–3 minutes (Groww: about 2 minutes every refresh)." : "Refreshing today's candles…");
+  if (first) $("picks").replaceChildren(h("div", { class: "card loading", text: "Scanning the market…" }));
+  try {
+    const res = await fetch("/api/scan", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...readForm(), force, refresh_list: refreshList, cached }) });
+    const d = await res.json();
+    if (!res.ok || d.error) throw new Error(d.error || res.statusText);
+    LAST = d; render(d);
+    setStatus(`Scanned at ${d.info.as_of} IST · ${d.info.source === "groww" ? "Groww" : "Yahoo"} data fetched ${d.info.data_time}` +
+      (d.info.source_note ? ` · ${d.info.source_note}` : "") + ` · saved ${d.saved}`, (d.info.source_note || "").startsWith("Groww failed"));
+    if (d.lists) {
+      const L = d.lists, ch = [L.added.length && `added ${L.added.join(", ")}`, L.removed.length && `removed ${L.removed.join(", ")}`].filter(Boolean);
+      $("listNote").textContent = (L.downloaded ? `Stock list updated from NSE (${L.list_time}): ` : `NSE download failed, using the list saved ${L.list_time}: `) +
+        `${L.count} stocks, ${ch.length ? ch.join("; ") : "no changes"}. Ban list${L.ban_day ? " for " + L.ban_day : ""}: ${L.ban.join(", ") || "none"}.`;
+    }
+  } catch (e) {
+    setStatus("Scan failed: " + e.message, true);
+  } finally {
+    busy = false; $("runBtn").disabled = false; $("listBtn").disabled = false; $("runBtn").textContent = "Run scan";
+  }
+}
+function setStatus(t, err = false) { const s = $("status"); s.textContent = t; s.className = "statusline" + (err ? " err" : ""); }
+function scheduleAuto() {
+  clearInterval(timer); timer = null;
+  const sec = +$("auto").value;
+  if (!sec) return;
+  timer = setInterval(() => {
+    if (!LAST || $("at").value) return;                      // never auto-refresh a replay
+    if (!LAST.info.market_open) return;
+    runScan();
+  }, sec * 1000);
+}
+
+// ---------------------------------------------------------------- render
+function render(d) {
+  const i = d.info;
+  $("mkt").textContent = i.replay ? "Replay " + i.day : i.market_open ? "Market open" : "Market closed";
+  const tile = (label, value, detail) => h("div", { class: "card tile" }, h("div", { class: "label", text: label }), h("div", { class: "value", text: value }), h("div", { class: "detail", text: detail }));
+  $("sum").replaceChildren(
+    tile("As of", i.as_of + " IST", i.day + (i.replay ? " · replay" : "")),
+    tile("Scanned", `${i.with_data} / ${i.universe}`, "stocks with data"),
+    tile("Pass the filters", String(i.passed), `${i.passed_long} long · ${i.passed_short} short` +
+      (d.config.top > 0 ? ` · showing top ${d.config.top}${d.config.sides === "split" ? " per side" : ""}` : "")),
+    tile("F&O ban (skipped)", String(i.banned.length), i.banned.join(", ") || "none"),
+    d.config.range_to ? tile("Plan range", `day's range to ${d.config.range_to}`, d.config.range_to >= "13:00"
+      ? "backtest: breakouts planned after 13:00 lost money" : d.config.range_to >= "12:00" ? "backtest: about zero after 12:00"
+      : "backtest (RVOL ≥ 5): positive up to ~11:30") : null);
+  renderPicks(d);
+  renderTable();
+}
+
+function stateOf(p) {
+  const s = p.status || "";
+  if (s.includes("target hit")) return "target";
+  if (s.includes("square-off")) return "closed";
+  if (s.includes("stopped out")) return "stopped";
+  if (s.includes("don't chase")) return "late";
+  if (s.includes("failed breakout") || s.includes("choppy") || s.includes("too narrow")) return "skip";
+  if (s.includes("forming")) return "forming";
+  if (s.includes("waiting")) return "wait";
+  return "active";
+}
+const STATE_LABEL = { active: "In progress", target: "Trade over: target hit", closed: "Trade over: 15:15 square-off", late: "Too late", stopped: "Trade over: stopped out", wait: "Waiting for a break", forming: "Range forming", skip: "Skip" };
+
+function renderPicks(d) {
+  const box = $("picks");
+  if (!d.picks.length) {
+    const filtered = (d.info.states_kept || []).length > 0;
+    box.replaceChildren(stateChips(d), h("div", { class: "card loading", text: filtered
+      ? "No stock with this status right now. Pick another status or All." : "Nothing in play right now. Skipping the day is a valid trade." }));
+    return;
+  }
+  const split = d.config.sides === "split", rankOf = new Map();
+  for (const side of ["LONG", "SHORT"]) d.picks.filter(p => p.side === side).forEach((p, k) => rankOf.set(p.symbol, k));
+  const cards = [];
+  d.picks.forEach((p, k) => {
+    const st = stateOf(p);
+    const card = h("section", { class: "card pick", id: "pick-" + p.symbol, "aria-label": p.symbol },
+      h("div", { class: "top" }, h("span", { class: "sym", text: p.symbol }), h("span", { class: "px", text: "₹" + px(p.price) }),
+        h("span", { class: pnlClass(p.chg_pct), text: pct(p.chg_pct) }), h("span", { class: "rank", text: split ? `${p.side === "LONG" ? "L" : "S"}${rankOf.get(p.symbol) + 1}` : "#" + (k + 1) })),
+      h("div", { class: "badges" },
+        h("span", { class: "badge" }, "RVOL ", h("b", { text: p.rvol.toFixed(1) + "×" })),
+        h("span", { class: "badge" }, "Gap ", h("b", { text: pct(p.gap_pct) })),
+        h("span", { class: "badge" }, "ATR ", h("b", { text: p.atr_pct.toFixed(1) + "%" })),
+        p.lot ? h("span", { class: "badge" }, "Lot ", h("b", { text: String(p.lot) })) : null),
+      h("div", { class: "state " + st }, h("span", { class: "dot" }), h("span", {}, h("b", { text: STATE_LABEL[st] + ": " }), p.status)),
+      emaLine(p, d.config),
+      h("div", { class: "chartbox" }));
+    const cells = [["Side", p.side, p.side === "LONG" ? "side-long" : "side-short"], ["Entry", px(p.entry)], ["Stop", px(p.stop)], ["Target", px(p.target)],
+      ["Qty", String(p.qty)], ["Risk", money(p.max_loss)], ["Position", money(p.qty * p.entry)], ["Risk / share", px(p.risk_per_share)]];
+    card.appendChild(h("div", { class: "plan" }, ...cells.map(([k2, v, c]) => h("div", {}, h("div", { class: "k", text: k2 }), h("div", { class: "v " + (c || ""), text: v })))));
+    cards.push(card);
+    card._p = p;
+  });
+  // one grid (mixed / one side) or two sections: top longs, then top shorts
+  const sections = split
+    ? [["LONG", "Top longs"], ["SHORT", "Top shorts"]].map(([side, title]) => {
+        const mine = cards.filter(c => c._p.side === side);
+        const total = side === "LONG" ? d.info.passed_long : d.info.passed_short;
+        return [h("h2", { class: "sidehead " + (side === "LONG" ? "side-long" : "side-short"),
+                  text: `${title} · ${mine.length}${total > mine.length ? ` of ${total} that pass` : ""} (by RVOL)` }),
+                mine.length ? h("div", { class: "picks" }, ...mine) : h("p", { class: "note", text: `No ${side.toLowerCase()} setups pass the filters.` })];
+      }).flat()
+    : [h("div", { class: "picks" }, ...cards)];
+  const n = {}; d.picks.forEach(p => { const k = stateOf(p); n[k] = (n[k] || 0) + 1; });
+  const parts = [["target", "over at the target"], ["closed", "over at 15:15"], ["stopped", "over at the stop"], ["late", "too late"], ["active", "in progress"], ["skip", "skip"], ["wait", "waiting"], ["forming", "range forming"]]
+    .filter(([k]) => n[k]).map(([k, label]) => `${n[k]} ${label}`);
+  const targets = n.target || 0, stops = n.stopped || 0;
+  const tally = h("p", { class: "note", text: `Today's plans so far: ${parts.join(" · ")}. Targets hit ${targets} (+${(targets * d.config.target_r).toFixed(0)}R) vs stopped ${stops} (−${stops}R) — one day proves nothing.` +
+    (d.config.ema_tf !== "1d" ? ` Chart lines: blue = EMA 9, orange = EMA 21 (${TF_LABEL[d.config.ema_tf]} candles).` : "") });
+  box.replaceChildren(stateChips(d), tally, ...sections);
+  for (const card of cards) drawPick(card.querySelector(".chartbox"), card._p, d.config);
+}
+
+// status filter chips: several can be on at once; none = all. Applied on the server before Top N.
+const STATE_ORDER = ["active", "wait", "forming", "target", "closed", "stopped", "late", "skip"];
+const STATE_CHIP = { active: "In progress", wait: "Waiting", forming: "Range forming", target: "Target hit (over)", closed: "15:15 square-off (over)", stopped: "Stopped out (over)", late: "Too late", skip: "Skip" };
+function stateChips(d) {
+  const on = new Set(($("states").value || "").split(",").filter(Boolean)), cnt = d.info.states || {};
+  const total = Object.values(cnt).reduce((a, b) => a + b, 0);
+  const set = list => { $("states").value = list.join(","); saveLocal(); runScan(false, false, true); };
+  const chip = (key, label, n, active) => h("button", { type: "button", class: "schip" + (active ? " on" : "") + (key ? " " + key : ""),
+    "aria-pressed": String(active), onclick: () => {
+      if (!key) return set([]);
+      if (on.has(key)) on.delete(key); else on.add(key);
+      set(STATE_ORDER.filter(k => on.has(k)));
+    } }, key ? h("span", { class: "dot" }) : null, `${label} ${n}`);
+  return h("div", { class: "statechips", role: "group", "aria-label": "Filter by status" },
+    chip("", "All", total, on.size === 0), ...STATE_ORDER.map(k => chip(k, STATE_CHIP[k], cnt[k] || 0, on.has(k))));
+}
+
+const TF_LABEL = { "5m": "5-min", "15m": "15-min", "1d": "daily" };
+const EMA_WORD = { bull: "▲ bullish", bear: "▼ bearish", mixed: "◆ mixed" };
+function emaLine(p, cfg) {
+  if (!p.ema_state) return h("div", { class: "emaline", text: `EMA 9/21 + RSI (${TF_LABEL[cfg.ema_tf]}): not enough candles yet` });
+  const agree = p.ema_state === (p.side === "LONG" ? "bull" : "bear");
+  const cross = p.ema_cross_age == null ? "" : ` · EMA cross ${p.ema_cross === "up" ? "↑" : "↓"} ${p.ema_cross_age} candle${p.ema_cross_age === 1 ? "" : "s"} ago`;
+  return h("div", { class: "emaline" }, `EMA 9/21 + RSI (${TF_LABEL[cfg.ema_tf]}): `,
+    h("b", { class: "ema-" + p.ema_state, text: EMA_WORD[p.ema_state] }),
+    ` · EMA9 ${px(p.ema9)} vs EMA21 ${px(p.ema21)} · RSI ${p.ema_rsi.toFixed(0)}${cross} · `,
+    h("b", { class: agree ? "ema-bull" : p.ema_state === "mixed" ? "ema-mixed" : "ema-bear", text: agree ? "agrees with " + p.side : p.ema_state === "mixed" ? "no clear trend" : "against the " + p.side + " plan" }));
+}
+
+// one stock's session: candles, the opening range band, entry / stop / target from the end of the range
+function drawPick(box, p, cfg) {
+  const c = p.candles; if (!c.length) { box.replaceChildren(h("p", { class: "muted small", text: "No candles yet." })); return; }
+  const SLOTS = 75, orSlots = cfg.or_minutes / 5;
+  const ev = c.flatMap(b => [b.e9, b.e21]).filter(v => v != null);
+  const lows = c.map(b => b.l).concat([p.stop, p.target, p.entry].filter(v => v != null), ev);
+  const highs = c.map(b => b.h).concat([p.stop, p.target, p.entry].filter(v => v != null), ev);
+  let lo = Math.min(...lows), hi = Math.max(...highs); const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
+  const P = frame(box, { height: 230, yLo: lo, yHi: hi, yFmt: v => v.toLocaleString("en-IN", { maximumFractionDigits: v < 1000 ? 1 : 0 }), padL: 56, padR: 64 });
+  const slotOf = t => (+t.slice(0, 2) * 60 + +t.slice(3, 5) - 555) / 5;
+  const slot = (P.R - P.L) / SLOTS, xi = i => P.L + (i + 0.5) * slot;
+  if (!isNaN(p.or_high) && p.or_high != null) {
+    s("rect", { x: P.L, y: P.y(p.or_high), width: orSlots * slot, height: Math.max(1, P.y(p.or_low) - P.y(p.or_high)), style: "fill:var(--pos-wash)" }, P.svg);
+  }
+  const lines = [[p.target, "var(--good)", "target"], [p.entry, "var(--ink)", "entry"], [p.stop, "var(--bad)", "stop"]];
+  for (const [v, col, name] of lines) {
+    if (v == null) continue;
+    s("line", { x1: P.L + orSlots * slot, x2: P.R, y1: P.y(v), y2: P.y(v), style: `stroke:${col};stroke-width:1.5${name === "entry" ? ";stroke-dasharray:4 3" : ""}` }, P.svg);
+    stext(P.svg, P.R + 4, P.y(v), name, { "dominant-baseline": "middle" });
+  }
+  const cw = Math.max(1.5, Math.min(7, slot * 0.6)), g = s("g", {}, P.svg);
+  c.forEach(b => {
+    const x = xi(slotOf(b.t)), up = b.c >= b.o;
+    s("line", { x1: x, x2: x, y1: P.y(b.h), y2: P.y(b.l), style: "stroke:var(--candle);stroke-width:1" }, g);
+    const yT = P.y(Math.max(b.o, b.c)), yB = P.y(Math.min(b.o, b.c));
+    s("rect", { x: x - cw / 2, y: yT, width: cw, height: Math.max(1, yB - yT), style: up ? "fill:var(--surface);stroke:var(--candle);stroke-width:1" : "fill:var(--candle)" }, g);
+  });
+  for (const [k, col] of [["e21", "var(--s-ema15)"], ["e9", "var(--s-ema5)"]]) {
+    const pts = c.filter(b => b[k] != null);
+    if (pts.length > 1) s("path", { d: pts.map((b, j) => (j ? "L" : "M") + xi(slotOf(b.t)).toFixed(1) + "," + P.y(b[k]).toFixed(1)).join(""), class: "line", style: `stroke:${col};stroke-width:1.5` }, P.svg);
+  }
+  xLabels(P, ["09:15", "11:00", "13:00", "15:00"].map(t => ({ x: xi(slotOf(t)), label: t })), 40);
+  const bySlot = {}; c.forEach(b => bySlot[slotOf(b.t)] = b);
+  const near = i => { for (let d = 0; d < SLOTS; d++) { if (bySlot[i - d]) return bySlot[i - d]; } return c[0]; };
+  const G = makeGroup(SLOTS, i => { const b = near(i); return { title: p.symbol + " · " + b.t, rows: [
+    { label: "close", value: px(b.c), color: "var(--candle)" }, { label: "high / low", value: px(b.h) + " / " + px(b.l) },
+    { label: "volume", value: b.v.toLocaleString("en-IN") },
+    ...(b.e9 != null ? [{ label: "EMA 9", value: px(b.e9), color: "var(--s-ema5)" }, { label: "EMA 21", value: px(b.e21), color: "var(--s-ema15)" }] : [])] }; });
+  attachCross(G, P, xi, x => Math.max(0, Math.min(SLOTS - 1, Math.floor((x - P.L) / slot))), [{ color: "var(--candle)", val: i => bySlot[i] ? bySlot[i].c : null }], p.symbol + " chart");
+}
+
+// ---------------------------------------------------------------- every-stock table
+const COLS = [["symbol", "Symbol"], ["price", "Price"], ["chg_pct", "Chg %"], ["gap_pct", "Gap %"], ["rvol", "RVOL"], ["atr_pct", "ATR %"], ["ema_state", "EMA 9/21 + RSI"], ["why", "Result"]];
+// "Data up to the scan time": anchor the plan at the current 5-minute mark (or the replay time) on every Run scan
+function setAnchor() {
+  if ($("plan_from").value === "open") { $("range_to").value = ""; return; }
+  let m;
+  if ($("at").value) m = +$("at").value.slice(11, 13) * 60 + +$("at").value.slice(14, 16);
+  else { const n = new Date(); m = n.getHours() * 60 + n.getMinutes(); }
+  m = Math.floor(m / 5) * 5;
+  if (m < 9 * 60 + 20) { $("range_to").value = ""; return; }          // nothing to plan from yet: opening range
+  m = Math.min(m, 15 * 60);
+  $("range_to").value = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+}
+
+function renderTable() {
+  if (!LAST) return;
+  const q = $("q").value.trim().toUpperCase(), only = $("onlyPass").checked;
+  let rows = LAST.all.filter(r => (!q || r.symbol.includes(q)) && (!only || r.passed));
+  rows = rows.slice().sort((a, b) => { const x = a[sortKey], y = b[sortKey]; if (typeof x === "string" || typeof y === "string") return sortDir * String(x ?? "~").localeCompare(String(y ?? "~")); return sortDir * ((x ?? -1e9) - (y ?? -1e9)); });
+  $("tcount").textContent = `${rows.length} stocks`;
+  const head = h("tr", {}, ...COLS.map(([k, label]) => {
+    const th = h("th", { class: "sortable" + (!["symbol", "why", "ema_state"].includes(k) ? " num" : ""), text: label + (sortKey === k ? (sortDir < 0 ? " ↓" : " ↑") : ""), tabindex: 0 });
+    const act = () => { if (sortKey === k) sortDir = -sortDir; else { sortKey = k; sortDir = ["symbol", "why", "ema_state"].includes(k) ? 1 : -1; } renderTable(); };
+    th.addEventListener("click", act); th.addEventListener("keydown", e => { if (e.key === "Enter") act(); });
+    return th; }));
+  const shown = new Set((LAST.picks || []).map(p => p.symbol));
+  const jump = sym => { const el = $("pick-" + sym); if (el) { el.scrollIntoView({ behavior: "smooth", block: "start" }); el.classList.add("flash"); setTimeout(() => el.classList.remove("flash"), 1200); } };
+  const body = rows.slice(0, 400).map(r => h("tr", shown.has(r.symbol) ? { tabindex: 0, title: "Show its card", onclick: () => jump(r.symbol), onkeydown: e => { if (e.key === "Enter") jump(r.symbol); } } : { class: "nolink" },
+    h("td", { text: r.symbol }), h("td", { class: "num", text: px(r.price) }),
+    h("td", { class: "num " + pnlClass(r.chg_pct), text: pct(r.chg_pct) }), h("td", { class: "num", text: pct(r.gap_pct) }),
+    h("td", { class: "num", text: r.rvol == null ? "—" : r.rvol.toFixed(2) }), h("td", { class: "num", text: r.atr_pct.toFixed(1) }),
+    h("td", { class: r.ema_state ? "ema-" + r.ema_state : "", text: r.ema_state ? `${EMA_WORD[r.ema_state]} · RSI ${r.ema_rsi.toFixed(0)}` + (r.ema_cross_age == null ? "" : ` · ${r.ema_cross === "up" ? "↑" : "↓"}${r.ema_cross_age}`) : "—" }),
+    r.passed ? h("td", { class: "okmark", text: shown.has(r.symbol) ? "✓ passed · see card ↑" : "✓ passed" }) : h("td", { class: "why", text: r.why })));
+  $("all").replaceChildren(h("thead", {}, head), h("tbody", {}, ...body));
+}
+
+// ---------------------------------------------------------------- wire up
+async function init() {
+  initTheme();
+  const def = await (await fetch("/api/defaults")).json();
+  DEFAULTS = def.config;
+  fillForm(DEFAULTS);
+  const saved = loadLocal();
+  if (saved) { fillForm(saved); if (saved.auto) $("auto").value = saved.auto; }
+  const qs = new URLSearchParams(location.search);                 // e.g. /?sides=split&top=5 (bookmarkable)
+  for (const f of FIELDS) if (qs.has(f) && $(f)) $(f).value = qs.get(f);
+  $("form").addEventListener("submit", e => { e.preventDefault(); setAnchor(); saveLocal(); runScan(true); });
+  $("plan_from").addEventListener("change", () => { setAnchor(); saveLocal(); });
+  $("form").addEventListener("change", saveLocal);
+  $("auto").addEventListener("change", () => { saveLocal(); scheduleAuto(); });
+  $("resetBtn").addEventListener("click", () => { fillForm({ ...DEFAULTS, at: "" }); $("at").value = ""; $("auto").value = "0"; saveLocal(); scheduleAuto(); });
+  $("listBtn").addEventListener("click", () => { saveLocal(); runScan(true, true); });
+  $("rangeNow").addEventListener("click", () => {
+    const n = new Date(), m = Math.max(9 * 60 + 20, Math.min(15 * 60, Math.floor((n.getHours() * 60 + n.getMinutes()) / 5) * 5));
+    $("range_to").value = String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); saveLocal();
+  });
+  $("q").addEventListener("input", renderTable);
+  $("onlyPass").addEventListener("change", renderTable);
+  let rT; addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(() => LAST && renderPicks(LAST), 150); });
+  scheduleAuto();
+  setAnchor();
+  runScan();
+}
+init();
+</script>
+</body>
+</html>

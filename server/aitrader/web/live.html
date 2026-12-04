@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AITrader Live</title>
+<style>
+/*__BASE_CSS__*/
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px;
+  border-radius: 999px; border: 1px solid var(--border); background: var(--surface); }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink2); }
+.pill.live .dot { background: var(--good); animation: pulse 1.6s ease-in-out infinite; }
+.pill.sim .dot { background: var(--s-ema5); animation: pulse 1.6s ease-in-out infinite; }
+.pill.warn .dot { background: #fbb315; }
+.pill.mode { font-weight: 650; letter-spacing: .02em; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pill .dot { animation: none !important; } }
+.tiles.live { grid-template-columns: 1.6fr repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1000px) { .tiles.live { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .tiles.live { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pos-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.pos-head .sym { font-weight: 650; font-size: 15px; }
+.pos-pnl { font-size: 36px; font-weight: 600; margin: 8px 0 2px; }
+.kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 12px 0 14px; }
+.kv .k { font-size: 12px; color: var(--ink2); } .kv .v { font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) { .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.meter { position: relative; height: 8px; border-radius: 4px; background: var(--grid); margin: 22px 0 26px; }
+.meter .zone { position: absolute; top: 0; bottom: 0; }
+.meter .mk { position: absolute; top: 50%; width: 2px; height: 16px; transform: translate(-1px, -50%); background: var(--ink2); }
+.meter .ltp { position: absolute; top: 50%; width: 14px; height: 14px; border-radius: 50%; transform: translate(-7px, -50%);
+  background: var(--ink); border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); transition: left .4s ease; }
+.meter .lab { position: absolute; top: 14px; font-size: 11px; color: var(--ink2); transform: translateX(-50%); white-space: nowrap; }
+.meter .lab.l { transform: none; } .meter .lab.r { transform: translateX(-100%); }
+.meter .ltp-lab { position: absolute; bottom: 14px; font-size: 11px; font-weight: 650; transform: translateX(-50%); white-space: nowrap; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 560px) { .checks { grid-template-columns: 1fr; } }
+.checks h3 { font-size: 13px; margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; }
+.checks h3 .cnt { color: var(--ink2); font-weight: 500; }
+.check { display: grid; grid-template-columns: 18px 1fr; column-gap: 6px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
+.check .val { grid-column: 2; }
+.check .ic { font-weight: 700; } .check.ok .ic { color: var(--good-text); } .check.no .ic { color: var(--ink2); }
+.check.no .rule { color: var(--ink2); }
+.check .val { font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ready-bar { height: 4px; border-radius: 2px; background: var(--grid); margin: 2px 0 8px; overflow: hidden; }
+.ready-bar > span { display: block; height: 100%; background: var(--s-ema5); border-radius: 2px; transition: width .4s ease; }
+.block { margin-top: 12px; font-size: 12px; padding: 8px 10px; border-radius: 8px; background: var(--hover); color: var(--ink2); }
+.events { max-height: 300px; overflow: auto; font-size: 12px; }
+.ev { display: grid; grid-template-columns: 62px 52px 1fr; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--grid); }
+.ev .tm { color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ev .msg { overflow-wrap: anywhere; }
+.flash { animation: flash 1.2s ease; } @keyframes flash { from { background: var(--pos-wash); } to { background: transparent; } }
+.big-empty { padding: 48px 16px; text-align: center; }
+.big-empty code { background: var(--hover); padding: 2px 6px; border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>AITrader Live</h1>
+    <span class="pill mode" id="mode">—</span>
+    <span class="pill" id="status"><span class="dot"></span><span id="statusText">Connecting…</span></span>
+    <span class="spacer"></span>
+    <span class="muted small" id="updated"></span>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+  <div id="app"></div>
+</div>
+<div id="tip" hidden></div>
+<script>
+/*__CHARTS_JS__*/
+
+let D = null, lastUpdated = null, chartSig = "", lastFetchOk = 0;
+
+async function poll() {
+  try {
+    const r = await fetch("/live.json", { cache: "no-store" });
+    const d = await r.json();
+    lastFetchOk = Date.now();
+    if (d.updated !== lastUpdated || d.none) { D = d; lastUpdated = d.updated; render(); }
+  } catch (e) { /* server down: header shows it */ }
+  renderHeader();
+}
+
+function ago(iso) { if (!iso) return ""; const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+  return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.floor(s / 60)}m ago` : `${Math.floor(s / 3600)}h ago`; }
+
+function renderHeader() {
+  const st = document.getElementById("status"), txt = document.getElementById("statusText"), up = document.getElementById("updated");
+  const mode = document.getElementById("mode");
+  if (Date.now() - lastFetchOk > 6000) { st.className = "pill warn"; txt.textContent = "Board server not reachable"; return; }
+  if (!D || D.none) { st.className = "pill"; txt.textContent = "Nothing running"; mode.textContent = "—"; up.textContent = ""; return; }
+  mode.textContent = D.mode === "paper" ? "PAPER" : "SIMULATION";
+  const age = (Date.now() - new Date(D.updated).getTime()) / 1000;
+  const map = { live: ["live", "Live · market open"], simulating: ["sim", "Replaying"], "market closed": ["", "Market closed"],
+                stopped: ["", "Stopped"], finished: ["", "Replay finished"], starting: ["", "Starting…"] };
+  let [cls, label] = map[D.status] || ["", D.status];
+  if ((D.status === "live" || D.status === "simulating") && age > 90) { cls = "warn"; label = `No updates for ${ago(D.updated).replace(" ago", "")}`; }
+  st.className = "pill " + cls; txt.textContent = label;
+  up.textContent = `${D.folder || ""} · market time ${D.market_time ? D.market_time.slice(11, 19) : "—"} · updated ${ago(D.updated)}`;
+}
+
+function tile(label, value, detail, hero = false, cls = "") {
+  return h("div", { class: "card tile" }, h("div", { class: "label", text: label }),
+    h("div", { class: "value" + (hero ? " hero" : "") + (cls ? " " + cls : ""), text: value }),
+    h("div", { class: "detail", text: detail }));
+}
+
+function render() {
+  const app = document.getElementById("app");
+  if (!D || D.none) {
+    chartSig = "";
+    app.replaceChildren(h("div", { class: "card big-empty" },
+      h("h2", { text: "No live session yet" }),
+      h("p", { class: "muted", text: "Start one in another terminal and this page updates by itself:" }),
+      h("p", {}, h("code", { text: "uv run aitrader paper" }), "  live market (09:15–15:30 IST)"),
+      h("p", {}, h("code", { text: "uv run aitrader simulate --source yahoo --days 2" }), "  replay to try it now")));
+    return;
+  }
+  if (!document.getElementById("intraday")) buildLayout(app);
+  const t = D.today, ov = D.overall;
+  const chg = D.spot != null && D.day_open ? D.spot - D.day_open : null;
+  document.getElementById("tiles").replaceChildren(
+    tile("Today's P&L", signed(t.total), `realized ${signed(t.realized)} · open ${signed(t.total - t.realized)}`, true, pnlClass(t.total)),
+    tile("NIFTY", D.spot != null ? num(D.spot) : "—", chg == null ? "" : `${chg >= 0 ? "+" : "−"}${num(Math.abs(chg))} (${(100 * chg / D.day_open).toFixed(2)}%) since open`),
+    tile("Trades today", `${t.opened} / ${t.max_trades}`, `${t.wins} won · ${t.trades - t.wins} lost${D.position ? " · 1 open" : ""}`),
+    tile("All sessions", signed(ov.net), `${ov.trades} trades · ${ov.trades ? (100 * ov.wins / ov.trades).toFixed(0) : 0}% won`, false, pnlClass(ov.net)));
+  renderPosition(); renderChecklist(); renderEvents(); renderTodayTrades();
+  const sig = `${D.bars.length}|${D.bars.length ? D.bars[D.bars.length - 1].close : ""}|${D.trades.length}|${D.position ? D.position.symbol : ""}|${document.getElementById("intraday").clientWidth}`;
+  if (sig !== chartSig) { chartSig = sig; renderCharts(); }
+}
+
+function buildLayout(app) {
+  app.replaceChildren(
+    h("section", { class: "tiles live", id: "tiles", "aria-live": "polite" }),
+    h("div", { class: "grid2" },
+      h("section", { class: "card", id: "position" }),
+      h("section", { class: "card", id: "checklist" })),
+    h("section", { class: "card mb", id: "intradayCard" },
+      h("div", { class: "daybar" }, h("h2", { text: "Today", style: "margin:0" }), h("span", { class: "grow" }), h("span", { class: "muted small", id: "dayInfo" })),
+      intradayLegend(), h("div", { id: "intraday" }),
+      h("div", { class: "muted small", text: "RSI 14 — blue band = CE zone, red band = PE zone", style: "margin-top:6px" }), h("div", { id: "rsi" }),
+      h("div", { class: "muted small", text: "ADX 14 — signals need ADX at or above the line", style: "margin-top:6px" }), h("div", { id: "adx" })),
+    h("div", { class: "grid2" },
+      h("section", { class: "card" }, h("h2", { text: "Today's P&L" }), h("p", { class: "sub", text: "Realized + open P&L at each candle close" }), h("div", { id: "pnl" })),
+      h("section", { class: "card" }, h("h2", { text: "Activity" }), h("p", { class: "sub", text: "Newest first" }), h("div", { id: "events", class: "events" }))),
+    h("section", { class: "card" }, h("h2", { text: "Today's trades" }), h("div", { id: "todayTrades", class: "tablebox" })));
+}
+
+function renderPosition() {
+  const box = document.getElementById("position"), p = D.position;
+  if (!p) {
+    const blk = D.entry_block;
+    box.replaceChildren(h("h2", { text: "Position" }), h("p", { class: "sub", text: "Virtual — no real orders" }),
+      h("div", { class: "pos-pnl muted", text: "Flat" }),
+      h("p", { class: "muted", text: "No open position." }),
+      h("div", { class: "block", text: blk ? `New entries paused: ${blk}.` : "Entries allowed — waiting for every CE or PE condition to line up on a closed candle." }));
+    return;
+  }
+  const lo = p.sl, hiP = p.target, span = hiP - lo || 1, pct = v => Math.max(0, Math.min(100, 100 * (v - lo) / span));
+  const meter = h("div", { class: "meter", role: "img", "aria-label": `Premium ${num(p.ltp)} between stop ${num(p.sl)} and target ${num(p.target)}` });
+  const ze = pct(p.ep);
+  const z1 = h("div", { class: "zone" }); z1.style.cssText = `left:0;width:${ze}%;background:var(--neg-wash);border-radius:4px 0 0 4px`;
+  const z2 = h("div", { class: "zone" }); z2.style.cssText = `left:${ze}%;right:0;background:var(--pos-wash);border-radius:0 4px 4px 0`;
+  const mk = h("div", { class: "mk" }); mk.style.left = ze + "%";
+  const ltp = h("div", { class: "ltp" }); ltp.style.left = pct(p.ltp) + "%";
+  const ltpLab = h("div", { class: "ltp-lab", text: `₹${num(p.ltp)}` }); ltpLab.style.left = Math.max(6, Math.min(94, pct(p.ltp))) + "%";
+  const lab = (text, left, cls) => { const e = h("div", { class: "lab " + cls, text }); e.style.left = left + "%"; return e; };
+  const slLabel = Math.abs(p.sl - p.ep) < 0.01 ? `Stop = entry ₹${num(p.sl)}` : `SL ₹${num(p.sl)}`;
+  meter.append(z1, z2, ltp, ltpLab, lab(slLabel, 0, "l"), lab(`Target ₹${num(p.target)}`, 100, "r"));
+  if (ze > 22 && ze < 78) meter.append(mk, lab(`Entry ₹${num(p.ep)}`, ze, ""));   // only when it has room
+  const movePct = 100 * (p.ltp / p.ep - 1);
+  box.replaceChildren(
+    h("div", { class: "pos-head" }, h("span", { class: "tag", text: p.side }), h("span", { class: "sym", text: p.symbol }),
+      h("span", { class: "muted small", text: `× ${p.qty} · bought ${p.et.slice(11)} · virtual` })),
+    h("div", { class: "pos-pnl " + pnlClass(p.unrealized), text: signed(p.unrealized) }),
+    h("div", { class: "muted small", text: `Premium ${movePct >= 0 ? "+" : ""}${movePct.toFixed(1)}% since entry (after entry charges)` }),
+    h("div", { class: "kv" },
+      ...[["Entry", `₹${num(p.ep)}`], ["Now", `₹${num(p.ltp)}`], ["Stop-loss", `₹${num(p.sl)}${p.breakeven_moved ? " (breakeven)" : ""}`], ["Target", `₹${num(p.target)}`]]
+        .map(([k, v]) => h("div", {}, h("div", { class: "k", text: k }), h("div", { class: "v", text: v })))),
+    meter,
+    h("div", { class: "muted small", text: "Entered on: " + p.why }));
+}
+
+function renderChecklist() {
+  const box = document.getElementById("checklist"), cl = D.checklist;
+  const col = (side, title) => {
+    const items = cl[side] || [], met = items.filter(i => i.ok).length;
+    const bar = h("div", { class: "ready-bar" }, h("span", {})); bar.firstChild.style.width = (items.length ? 100 * met / items.length : 0) + "%";
+    return h("div", {}, h("h3", {}, h("span", { text: title }), h("span", { class: "cnt", text: items.length ? `${met} / ${items.length} met` : "warming up" })), bar,
+      ...items.map(i => h("div", { class: "check " + (i.ok ? "ok" : "no") },
+        h("span", { class: "ic", text: i.ok ? "✓" : "✗", "aria-label": i.ok ? "met" : "not met" }),
+        h("span", { class: "rule", text: i.rule }), h("span", { class: "val", text: i.value }))));
+  };
+  box.replaceChildren(h("h2", { text: "Signal checklist" }),
+    h("p", { class: "sub", text: `As of the last closed ${D.interval}-minute candle · a trade fires on the candle where every condition becomes true` }),
+    h("div", { class: "checks" }, col("CE", "Buy CE (bullish)"), col("PE", "Buy PE (bearish)")));
+}
+
+function renderEvents() {
+  const box = document.getElementById("events");
+  if (!D.events.length) { box.replaceChildren(h("p", { class: "empty", text: "No activity yet today." })); return; }
+  box.replaceChildren(...D.events.map((e, i) => {
+    const row = h("div", { class: "ev" + (i === 0 && e.ts !== renderEvents.lastTop ? " flash" : "") },
+      h("span", { class: "tm", text: e.ts.slice(11, 19) }), h("span", {}, h("span", { class: "tag", text: e.kind })),
+      h("span", { class: "msg", text: e.msg }));
+    return row;
+  }));
+  renderEvents.lastTop = D.events[0].ts;
+}
+
+function renderTodayTrades() {
+  const box = document.getElementById("todayTrades");
+  if (!D.trades.length) { box.replaceChildren(h("p", { class: "empty", text: "No closed trades today." })); return; }
+  const head = h("tr", {}, ...["#", "Side", "Contract", "Entry", "Exit", "Premium in → out", "Net P&L", "Exit reason"]
+    .map((t, i) => h("th", { class: [0, 5, 6].includes(i) ? "num" : "", text: t })));
+  const body = h("tbody", {}, ...D.trades.slice().reverse().map(t => h("tr", { style: "cursor:default" },
+    h("td", { class: "num", text: String(t.id) }), h("td", {}, h("span", { class: "tag", text: t.side })), h("td", { text: t.symbol }),
+    h("td", { text: t.et.slice(11) }), h("td", { text: t.xt.slice(11) }), h("td", { class: "num", text: `${num(t.ep)} → ${num(t.xp)}` }),
+    h("td", { class: "num " + pnlClass(t.net), text: signed(t.net) }), h("td", { text: REASONS[t.reason] || t.reason }))));
+  box.replaceChildren(h("table", {}, h("thead", {}, head), body));
+}
+
+function renderCharts() {
+  hideTip();
+  const bars = D.bars, d = { t: [], open: [], high: [], low: [], close: [], ema_fast: [], ema_slow: [], vwap: [], rsi: [], adx: [] };
+  for (const b of bars) for (const k in d) d[k].push(b[k]);
+  const trades = D.trades.slice();
+  if (D.position) trades.push({ id: "open", side: D.position.side, symbol: D.position.symbol, et: D.position.et, es: D.position.es, ep: D.position.ep, ltp: D.position.ltp });
+  const day = D.today.date;
+  document.getElementById("dayInfo").textContent = day ? `${dayLabel(day, true)} ${day.slice(0, 4)} · ${D.interval}-minute candles · ${bars.length} so far` : "";
+  drawIntraday({ price: document.getElementById("intraday"), rsi: document.getElementById("rsi"), adx: document.getElementById("adx") },
+    d, trades, { interval: D.interval, strategy: D.config.strategy, dayLabel: day ? dayLabel(day, true) : "" });
+  renderPnl();
+}
+
+function renderPnl() {
+  const box = document.getElementById("pnl"), pts = D.equity;
+  if (pts.length < 2) { box.replaceChildren(h("p", { class: "empty", text: "Builds up as candles close." })); return; }
+  const v = pts.map(p => p[1]), n = v.length, [lo, hi] = minmax([v, [0]]);
+  const P = frame(box, { height: 180, yLo: lo, yHi: hi, padR: 64 });
+  const xi = i => P.L + i / (n - 1) * (P.R - P.L);
+  const y0 = Math.round(P.y(0)) + 0.5;
+  s("line", { x1: P.L, x2: P.R, y1: y0, y2: y0, class: "axis" }, P.svg);
+  const dd = linePath(v, xi, P.y);
+  s("path", { d: `${dd}L${xi(n - 1)},${P.y(0)}L${xi(0)},${P.y(0)}Z`, style: "fill:var(--s-ema5);opacity:.10" }, P.svg);
+  s("path", { d: dd, class: "line", style: "stroke:var(--s-ema5)" }, P.svg);
+  s("circle", { cx: xi(n - 1), cy: P.y(v[n - 1]), r: 4, class: "cdot", style: "fill:var(--s-ema5)" }, P.svg);
+  stext(P.svg, P.R + 8, P.y(v[n - 1]), signed(v[n - 1]), { class: "lbl-strong", "dominant-baseline": "middle" });
+  const ticks = []; pts.forEach((p, i) => { if (+p[0].slice(14, 16) === 0) ticks.push({ x: xi(i), label: p[0].slice(11) }); });
+  xLabels(P, ticks, 48);
+  const g = makeGroup(n, i => ({ title: pts[i][0].slice(11), rows: [{ value: signed(v[i]), label: "Today's P&L", color: "var(--s-ema5)", cls: pnlClass(v[i]) }] }));
+  attachCross(g, P, xi, px => Math.round((px - P.L) / (P.R - P.L) * (n - 1)), [{ color: "var(--s-ema5)", val: i => v[i] }], "Today's P&L");
+}
+
+initTheme();
+poll();
+setInterval(poll, 2000);
+setInterval(renderHeader, 1000);
+let rt; new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => { chartSig = ""; if (D && !D.none) render(); }, 150); }).observe(document.querySelector(".wrap"));
+</script>
+</body>
+</html>

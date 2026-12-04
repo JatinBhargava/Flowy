@@ -1,0 +1,252 @@
+import { useCallback, useRef, useState } from "react"
+
+import { fetchJson } from "./api"
+import { age, load, save } from "./store"
+
+/*
+ * The ORB intraday scanner (aitrader/scanner.py) as served by POST /api/scan.
+ */
+
+export interface ScanConfig {
+  universe: string
+  min_price: number
+  min_rvol: number
+  min_gap: number
+  atr_min: number
+  atr_max: number
+  or_minutes: number
+  range_to: string
+  lookback: number
+  top: number
+  sides: string
+  states: string
+  capital: number
+  risk_pct: number
+  stop_atr: number
+  target_r: number
+  max_leverage: number
+  ema_tf: string
+  ema_filter: string
+  ema_fresh: number
+  source: string
+}
+
+export type PlanState = "active" | "wait" | "forming" | "target" | "closed" | "late" | "stopped" | "skip"
+
+export interface Candle {
+  t: string
+  o: number
+  h: number
+  l: number
+  c: number
+  v: number
+  e9?: number
+  e21?: number
+}
+
+export interface Plan {
+  symbol: string
+  is_index?: boolean // NIFTY / BANK / FIN: no volume, no RVOL, no share quantity
+  price: number
+  chg_pct: number
+  gap_pct: number
+  rvol: number | null
+  atr_pct: number
+  atr_rs: number
+  or_low: number
+  or_high: number
+  or_done: boolean
+  day_high: number
+  day_low: number
+  ema_state: "bull" | "bear" | "mixed" | string
+  ema_rsi: number | null
+  ema_cross: string | null
+  ema_cross_age: number | null
+  side: "LONG" | "SHORT" | string
+  status: string
+  state: PlanState
+  entry: number
+  stop: number
+  target: number
+  risk_per_share: number
+  qty: number
+  lot: number | null
+  max_loss: number
+  candles?: Candle[]
+}
+
+export interface Row {
+  symbol: string
+  price: number
+  chg_pct: number
+  gap_pct: number
+  rvol: number
+  atr_pct: number
+  or_low: number | null
+  or_high: number | null
+  ema_state: string | null
+  ema_rsi: number | null
+  orb_side: string | null
+  banned: boolean
+  passed: boolean
+  why: string
+}
+
+export interface ScanResult {
+  config: ScanConfig
+  picks: Plan[]
+  all: Row[]
+  saved: string
+  info: {
+    day: string
+    as_of: string
+    universe: number
+    with_data: number
+    passed: number
+    banned: string[]
+    passed_long: number
+    passed_short: number
+    states: Partial<Record<PlanState, number>>
+    replay: boolean
+    market_open: boolean
+    source: string
+    source_note: string
+    data_time: string
+  }
+}
+
+/** The settings a person changes on this page. Everything else keeps the server's default. */
+export type Settings = Pick<ScanConfig, "universe" | "min_rvol" | "atr_min" | "atr_max" | "top" | "capital" | "risk_pct" | "target_r">
+
+/** Narrowing the list without changing the rule set (search runs in the page; the rest on the server). */
+export interface Filters {
+  q: string // symbol search, page-side
+  sides: "mixed" | "long" | "short" | "split" // split = top N longs and top N shorts
+  states: PlanState[] // keep only plans in these states (empty = all); applied before Max picks
+  ema_filter: "off" | "match" | "bull" | "bear" // EMA 9/21 + RSI 50 trend must agree with the side, or be bull / bear
+  ema_tf: "5m" | "15m" | "1d"
+  min_gap: number // |gap| ≥ this %
+  min_price: number // ₹
+}
+
+export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100 }
+
+/** How many filters differ from none (the search counts as one). */
+export function activeFilters(f: Filters) {
+  return (
+    (f.q.trim() ? 1 : 0) +
+    (f.sides !== NO_FILTERS.sides ? 1 : 0) +
+    (f.states.length ? 1 : 0) +
+    (f.ema_filter !== "off" ? 1 : 0) +
+    (f.min_gap !== NO_FILTERS.min_gap ? 1 : 0) +
+    (f.min_price !== NO_FILTERS.min_price ? 1 : 0)
+  )
+}
+
+/** The server's part of the filters, in ScanConfig's own field names. */
+/** The filters that change which stocks pass: these go to the server. Side, state and top N are chosen in the page. */
+export function serverFilters(f: Filters) {
+  return { ema_filter: f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price }
+}
+
+/**
+ * The day's trades from every passing plan (the server sends them loudest volume first), exactly as the server would
+ * pick them: keep the chosen states, then the side, then the top N (with "split": the top N buys and the top N sells).
+ * Done in the page, so switching Buy / Sell / states / trades a day is instant and downloads nothing.
+ */
+export function choosePicks(plans: Plan[], f: Pick<Filters, "sides" | "states">, top: number): Plan[] {
+  const kept = f.states.length ? plans.filter((p) => f.states.includes(p.state)) : plans
+  const cut = (x: Plan[]) => (top > 0 ? x.slice(0, top) : x)
+  if (f.sides === "split") return [...cut(kept.filter((p) => p.side === "LONG")), ...cut(kept.filter((p) => p.side === "SHORT"))]
+  if (f.sides === "long" || f.sides === "short") return cut(kept.filter((p) => p.side === f.sides.toUpperCase()))
+  return cut(kept)
+}
+
+export const matches = (q: string, symbol: string) => !q.trim() || symbol.toLowerCase().includes(q.trim().toLowerCase())
+
+// ROADMAP.md, phase 1: the only setting that kept an edge on 7 years of real data.
+export const CANDIDATE: Settings = { universe: "fno", min_rvol: 5, atr_min: 2.5, atr_max: 6, top: 3, capital: 200_000, risk_pct: 1, target_r: 2 }
+// The scanner's current defaults (aitrader/scanner.py ScanConfig): +0.005R, no edge.
+export const OLD_DEFAULTS: Settings = { universe: "fno", min_rvol: 2, atr_min: 1.5, atr_max: 4, top: 0, capital: 200_000, risk_pct: 1, target_r: 2 }
+
+/**
+ * Intraday equity charges for one round trip, discount-broker pricing.
+ * Same formula as aitrader/scan_backtest.py charges(), so the page and the backtest agree.
+ */
+export function charges(buyValue: number, sellValue: number) {
+  const brokerage = Math.min(20, 0.0003 * buyValue) + Math.min(20, 0.0003 * sellValue)
+  const txn = 0.0000297 * (buyValue + sellValue)
+  const sebi = 10e-7 * (buyValue + sellValue)
+  const stt = 0.00025 * sellValue
+  const stamp = 0.00003 * buyValue
+  const gst = 0.18 * (brokerage + txn + sebi)
+  return brokerage + txn + sebi + stt + stamp + gst
+}
+
+/** ₹ outcomes of a plan at its target and at its stop, after charges. */
+export function planMoney(p: Plan) {
+  const long = p.side !== "SHORT"
+  const at = (exit: number) => {
+    const buy = (long ? p.entry : exit) * p.qty
+    const sell = (long ? exit : p.entry) * p.qty
+    const cost = charges(buy, sell)
+    const gross = (long ? exit - p.entry : p.entry - exit) * p.qty
+    return { gross, cost, net: gross - cost }
+  }
+  const win = at(p.target)
+  const loss = at(p.stop)
+  return { win, loss, value: p.entry * p.qty, costShare: win.gross > 0 ? win.cost / win.gross : 1 }
+}
+
+/** Run scans on demand; keeps the last good result while a new one is running. */
+export function useScan(settings: Settings & ReturnType<typeof serverFilters>) {
+  const [result, setResult] = useState<ScanResult>()
+  const [busy, setBusy] = useState<false | "refresh" | "filter">(false)
+  const [error, setError] = useState<string>()
+  const [ranAt, setRanAt] = useState<Date>()
+  const inFlight = useRef(false)
+  const latest = useRef(settings)
+  latest.current = settings
+
+  /**
+   * filter  = re-run the rules on the candles the server already holds for today (seconds; loads them if it has none)
+   * refresh = fetch today's newest candles first (Groww: about 2 minutes)
+   */
+  const run = useCallback(async (mode: "refresh" | "filter") => {
+    if (inFlight.current) return
+    inFlight.current = true
+    setBusy(mode)
+    setError(undefined)
+    try {
+      // filter: seconds once the server holds today's candles (the first load of the day: 1–3 min); refresh: a Groww download
+      const d = await fetchJson<ScanResult & { error?: string }>(
+        "/api/scan",
+        { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...latest.current, cached: mode === "filter" }) },
+        mode === "filter" ? 240_000 : 420_000,
+      )
+      if (d.error) throw new Error(d.error)
+      setResult(d as ScanResult)
+      setRanAt(new Date())
+      void save(scanKey(latest.current), d) // a reload shows it at once
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      inFlight.current = false
+      setBusy(false)
+    }
+  }, [])
+
+  /** Show the last scan saved in the browser for these settings; returns its age in ms (Infinity if none). */
+  const restore = useCallback(async () => {
+    const s = await load<ScanResult>(scanKey(latest.current))
+    if (s) {
+      setResult(s.value)
+      setRanAt(new Date(s.at))
+    }
+    return age(s)
+  }, [])
+
+  return { result, busy, error, ranAt, run, restore }
+}
+
+const scanKey = (s: object) => `scan:${JSON.stringify(s)}`

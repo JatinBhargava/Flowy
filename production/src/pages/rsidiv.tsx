@@ -1,0 +1,320 @@
+import { AnimatePresence, motion } from "motion/react"
+import { ChevronDown, RefreshCw } from "lucide-react"
+import { Fragment, useEffect, useMemo, useState } from "react"
+
+import { Ohlc } from "@/components/charts/ohlc"
+import { Signed, Stagger, rise } from "@/components/dash/motion"
+import { Panel, Stillness } from "@/components/dash/panel"
+import { Hero } from "@/components/layout"
+import { FIELD, FIELD_LABEL, Segmented, StockLink, Tile } from "@/components/mc"
+import { Input } from "@/components/ui/input"
+import { Switch } from "@/components/ui/switch"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { divKey, useBoard, type BoardRow, type DivState, type DivVariant } from "@/lib/board"
+import { pct, price } from "@/lib/format"
+import { cn } from "@/lib/utils"
+import { fetchCached } from "@/lib/store"
+
+interface Variant {
+  tf: "w" | "d"
+  pivot: number
+  first: boolean
+  trail: boolean
+}
+// ROADMAP.md: weekly, swing 5, first low only, trailing exit (+8.3%/yr, worst −29%; per trade ≈ random)
+const DEFAULT: Variant = { tf: "w", pivot: 5, first: true, trail: true }
+
+const TABS: { k: Exclude<DivState, "none">; label: string; note: string }[] = [
+  { k: "signal", label: "Buy now", note: "the divergence triggered on the latest bar" },
+  { k: "armed", label: "Armed", note: "two lows found, waiting for RSI to trigger" },
+  { k: "holding", label: "Holding", note: "a trade from an earlier signal, still open" },
+  { k: "closed", label: "Just closed", note: "the trade ended on the latest bar" },
+]
+
+const KEY = "rsidiv-variant"
+
+export function RsiDiv() {
+  const { board, error, loading, reload } = useBoard()
+  const [v, setV] = useState<Variant>(() => {
+    try {
+      return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }
+    } catch {
+      return DEFAULT
+    }
+  })
+  const [tab, setTab] = useState<Exclude<DivState, "none">>("signal")
+  const [q, setQ] = useState("")
+  const [open, setOpen] = useState<string | null>(null)
+  useEffect(() => localStorage.setItem(KEY, JSON.stringify(v)), [v])
+
+  const pivots = v.tf === "w" ? [3, 4, 5, 6, 7] : [3, 5, 7]
+  const key = divKey(v.tf, pivots.includes(v.pivot) ? v.pivot : 5, v.first, v.trail)
+
+  const byState = useMemo(() => {
+    const out: Record<string, { r: BoardRow; d: DivVariant }[]> = { signal: [], armed: [], holding: [], closed: [] }
+    for (const r of board?.rows ?? []) {
+      const d = r.rsidiv?.[key]
+      if (d && d.state !== "none" && (!q || r.sym.includes(q))) out[d.state]?.push({ r, d })
+    }
+    out.signal.sort((a, b) => (b.d.score ?? 0) - (a.d.score ?? 0))
+    out.armed.sort((a, b) => (b.d.score ?? 0) - (a.d.score ?? 0))
+    out.holding.sort((a, b) => (b.d.ret ?? 0) - (a.d.ret ?? 0))
+    return out
+  }, [board, key, q])
+
+  const list = byState[tab] ?? []
+
+  return (
+    <>
+      <Hero bold="RSI divergence," light="slowly.">
+        Price makes a lower low while RSI makes a higher one: selling is fading. Buy when RSI then turns up; exit by the chosen rule. Tested per
+        trade, the roadmap's variant did about as well as a random entry in the same stock, so the roadmap says track it, don't lean on it.
+      </Hero>
+
+      <section className="mc-card mb-4 flex flex-wrap items-end gap-x-3 gap-y-3 px-3.5 py-3">
+        <button
+          onClick={() => setV(DEFAULT)}
+          aria-pressed={key === "w5ot"}
+          className={cn(
+            "font-heading self-center rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold",
+            key === "w5ot" ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent",
+          )}
+          title="Weekly, swing 5, first low only, trailing exit"
+        >
+          Roadmap variant
+        </button>
+        <Segmented
+          id="tf"
+          label="Candles"
+          value={v.tf}
+          onChange={(tf) => setV({ ...v, tf })}
+          options={
+            [
+              ["w", "Weekly"],
+              ["d", "Daily"],
+            ] as const
+          }
+        />
+        <Segmented
+          id="piv"
+          label="Swing low: bars each side"
+          value={String(pivots.includes(v.pivot) ? v.pivot : 5)}
+          onChange={(p) => setV({ ...v, pivot: Number(p) })}
+          options={pivots.map((p) => [String(p), String(p)] as const)}
+        />
+        <label className="mb-1.5 flex items-center gap-1.5 text-xs" title="RSI ≤ 40 at the first low only (otherwise at both lows)">
+          <Switch checked={v.first} onCheckedChange={(first) => setV({ ...v, first })} /> First low oversold only
+        </label>
+        <label
+          className="mb-1.5 flex items-center gap-1.5 text-xs"
+          title="Exit on a close below the 10-bar average (otherwise fixed stop / targets / time)"
+        >
+          <Switch checked={v.trail} onCheckedChange={(trail) => setV({ ...v, trail })} /> Trailing exit
+        </label>
+        <div className="w-28 space-y-1">
+          <label htmlFor="rd-q" className={FIELD_LABEL}>
+            Symbol
+          </label>
+          <Input id="rd-q" value={q} placeholder="Search" onChange={(e) => setQ(e.target.value.toUpperCase())} className={FIELD} />
+        </div>
+        <button
+          onClick={reload}
+          className="font-heading mb-0.5 ml-auto flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold text-background shadow-[3px_3px_0_0_var(--outline)]"
+        >
+          <RefreshCw aria-hidden className={cn("size-3.5", loading && "animate-spin")} /> Reload board
+        </button>
+      </section>
+
+      {error && <div className="mc-card mb-4 border-dashed px-4 py-3 text-sm">{error}</div>}
+
+      {!board ? (
+        <Stillness>{loading ? "Loading the daily board (about 14 MB, a few seconds)…" : "No board."}</Stillness>
+      ) : (
+        <Stagger className="flex flex-col gap-4">
+          {/* state tabs as tiles */}
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {TABS.map((t) => (
+              <motion.button
+                key={t.k}
+                variants={rise}
+                onClick={() => setTab(t.k)}
+                aria-pressed={tab === t.k}
+                className={cn("text-left transition-transform", tab === t.k && "-translate-x-0.5 -translate-y-0.5")}
+              >
+                <div className={cn("rounded-[1rem]", tab === t.k && "ring-4 ring-mustard")}>
+                  <Tile value={byState[t.k].length} label={t.label} note={t.note} />
+                </div>
+              </motion.button>
+            ))}
+          </div>
+
+          <div className="grid gap-4 [&>*]:min-w-0">
+            <motion.div variants={rise}>
+              <Panel
+                eyebrow={`${key} · ${board.asof}${v.tf === "w" ? " · this week's bar is still forming" : ""}`}
+                title={TABS.find((t) => t.k === tab)!.label}
+              >
+                {list.length === 0 ? (
+                  <Stillness>Nothing in this state for this variant today.</Stillness>
+                ) : (
+                  <div className="-mx-2 overflow-x-auto">
+                    <Table>
+                      <TableHeader className="[&_tr]:border-b-2 [&_tr]:border-[var(--outline)]">
+                        <TableRow className="hover:bg-transparent">
+                          {[
+                            "",
+                            "Stock",
+                            "Close",
+                            "Day",
+                            tab === "holding" || tab === "closed" ? "Trade" : "Strength",
+                            "What to do",
+                            "Sell below",
+                            "Past trades here",
+                          ].map((h, i) => (
+                            <TableHead key={i} className={cn("eyebrow h-7", (i === 2 || i === 3) && "text-right")}>
+                              {h}
+                            </TableHead>
+                          ))}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {list.map(({ r, d }) => (
+                          <Fragment key={r.sym}>
+                            <TableRow
+                              onClick={() => setOpen(open === r.sym ? null : r.sym)}
+                              className="cursor-pointer text-xs hover:bg-accent/40 [&>td]:py-1.5"
+                            >
+                              <TableCell className="w-6">
+                                <motion.span className="inline-block" animate={{ rotate: open === r.sym ? 180 : 0 }}>
+                                  <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
+                                </motion.span>
+                              </TableCell>
+                              <TableCell>
+                                <StockLink sym={r.sym} />
+                                <p className="max-w-40 truncate text-[0.68rem] text-muted-foreground">{r.name}</p>
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">{price(r.close)}</TableCell>
+                              <TableCell className="text-right">
+                                <Signed value={r.chg} className="justify-end">
+                                  {pct(r.chg, 1)}
+                                </Signed>
+                              </TableCell>
+                              <TableCell className="tabular-nums">
+                                {tab === "holding" || tab === "closed" ? (
+                                  <Signed value={d.ret}>{pct(d.ret, 1)}</Signed>
+                                ) : (
+                                  <span>
+                                    <b className="font-heading">{d.score ?? "—"}</b> <span className="text-muted-foreground">{d.grade}</span>
+                                  </span>
+                                )}
+                              </TableCell>
+                              <TableCell className="max-w-80 text-xs whitespace-normal">{todo(d)}</TableCell>
+                              <TableCell className="tabular-nums">
+                                {d.sell_below != null ? price(d.sell_below) : "—"}
+                                <p className="text-[0.65rem] text-muted-foreground">{d.sell_for}</p>
+                              </TableCell>
+                              <TableCell className="text-muted-foreground tabular-nums">
+                                {d.hist.n ? `${d.hist.n} · ${d.hist.win}% won · avg ${pct(d.hist.avg, 1)}` : "none"}
+                              </TableCell>
+                            </TableRow>
+                            <AnimatePresence initial={false}>
+                              {open === r.sym && (
+                                <tr>
+                                  <td colSpan={8} className="p-0">
+                                    <motion.div
+                                      initial={{ height: 0, opacity: 0 }}
+                                      animate={{ height: "auto", opacity: 1 }}
+                                      exit={{ height: 0, opacity: 0 }}
+                                      transition={{ type: "spring", stiffness: 160, damping: 22 }}
+                                      className="overflow-hidden"
+                                    >
+                                      <div className="px-2 py-3">
+                                        <DivChart sym={r.sym} v={v} d={d} />
+                                      </div>
+                                    </motion.div>
+                                  </td>
+                                </tr>
+                              )}
+                            </AnimatePresence>
+                          </Fragment>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )}
+              </Panel>
+            </motion.div>
+          </div>
+        </Stagger>
+      )}
+    </>
+  )
+}
+
+/** The instruction for one stock, in words. */
+function todo(d: DivVariant) {
+  const bar = d.tf === "weekly" ? "week" : "day"
+  if (d.state === "signal")
+    return `Buy at the next ${bar}'s open. Lows ${d.p1?.[0]} ₹${d.p1?.[1]} → ${d.p2?.[0]} ₹${d.p2?.[1]}; RSI ${d.rsi1} → ${d.rsi2}.`
+  if (d.state === "armed")
+    return `Waiting for RSI to turn up${d.left != null ? ` (${d.left} ${bar}s left)` : ""}; cancelled below ₹${d.cancel}. RSI now ${d.rsi}.`
+  if (d.state === "holding")
+    return `Bought ${d.entry_day} at ₹${d.entry}; ${d.bars ?? "?"} of ${d.max_bars ?? "?"} ${bar}s.${d.stop ? ` Stop ₹${d.stop}.` : ""}`
+  if (d.state === "closed") return `Closed: ${d.reason_text ?? d.reason}. In ₹${d.entry}, out ₹${d.exit}.`
+  return ""
+}
+
+interface Detail {
+  ok: boolean
+  error?: string
+  dates: string[]
+  o: number[]
+  h: number[]
+  l: number[]
+  c: number[]
+  rsi: (number | null)[]
+  sma10: (number | null)[]
+  episodes: { p1: { i: number }; p2: { i: number }; neck: number; sig?: number; trade?: { in: number; out?: number } | null }[]
+}
+
+function DivChart({ sym, v, d }: { sym: string; v: Variant; d: DivVariant }) {
+  const [data, setData] = useState<Detail>()
+  useEffect(() => {
+    const qs = new URLSearchParams({ sym, p: String(v.pivot), x: v.trail ? "trail" : "fixed", o: v.first ? "first" : "both", t: v.tf })
+    fetchCached<Detail>(`/api/rsidiv/detail?${qs}`)
+      .then(setData)
+      .catch((e) => setData({ ok: false, error: e instanceof Error ? e.message : String(e) } as Detail))
+  }, [sym, v])
+  if (!data) return <p className="py-6 text-center text-xs text-muted-foreground">Loading {sym}…</p>
+  if (!data.ok) return <p className="py-6 text-center text-xs text-muted-foreground">{data.error}</p>
+  const N = 90
+  const a = Math.max(0, data.c.length - N)
+  const sl = <T,>(x: T[]) => x.slice(a)
+  const ep = data.episodes.at(-1)
+  const marks = ep
+    ? [
+        { i: ep.p1.i - a, label: "low 1" },
+        { i: ep.p2.i - a, label: "low 2" },
+        ...(ep.sig != null ? [{ i: ep.sig - a, label: "signal", at: "high" as const }] : []),
+      ].filter((m) => m.i >= 0)
+    : []
+  const levels = [
+    ...(ep ? [{ label: "neck", value: ep.neck, stroke: "var(--muted-foreground)", dash: "4 3" }] : []),
+    ...(d.stop ? [{ label: "stop", value: d.stop, stroke: "var(--loss)" }] : []),
+    ...(d.entry ? [{ label: "entry", value: d.entry, stroke: "var(--foreground)", dash: "4 3" }] : []),
+  ]
+  return (
+    <Ohlc
+      t={sl(data.dates).map((x) => x.slice(2))}
+      o={sl(data.o)}
+      h={sl(data.h)}
+      l={sl(data.l)}
+      c={sl(data.c)}
+      lines={[{ label: "10-bar average (the trailing exit)", values: sl(data.sma10), dash: "5 3" }]}
+      levels={levels}
+      marks={marks}
+      rsi={{ values: sl(data.rsi), guides: [30, 40, 60] }}
+      height={260}
+    />
+  )
+}

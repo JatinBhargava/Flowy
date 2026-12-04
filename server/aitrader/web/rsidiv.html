@@ -1,0 +1,723 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSI Divergence Board</title>
+<style>
+/*__BASE_CSS__*/
+.ktiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.ktile { text-align: left; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.ktile .label { font-size: 12px; color: var(--ink2); }
+.ktile .value { font-size: 26px; font-weight: 600; margin-top: 2px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ktile .detail { font-size: 12px; color: var(--ink2); }
+.ktile.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.filters input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px; min-width: 0; flex: 1 1 160px; max-width: 260px; }
+.count { font-size: 12px; color: var(--ink2); margin-left: auto; }
+.tablebox { max-height: 70vh; }
+td .nm { display: block; font-size: 11px; color: var(--ink2); max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+td .dt { display: block; font-size: 11px; color: var(--ink2); }
+td.st { min-width: 190px; max-width: 270px; white-space: normal; }
+.pill { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.pill.sig { color: var(--good-text); border-color: currentColor; }
+.pill.arm { color: var(--s-vwap); border-color: currentColor; }
+.pill.hold { color: var(--pos); border-color: currentColor; }
+.pill.dim { color: var(--ink2); }
+.grade { display: inline-block; min-width: 64px; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; text-align: center; }
+.grade.strong { background: var(--ink); color: var(--surface); } .grade.medium { border: 1px solid var(--ink); } .grade.weak { color: var(--ink2); border: 1px dashed var(--border); }
+a { color: var(--pos); }
+.stale { color: var(--bad-text); font-size: 11px; }
+.plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 400px) { .plans { grid-template-columns: minmax(0, 1fr); } }
+.pcard h3 { font-size: 15px; margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.pcard .nm { font-size: 12px; color: var(--ink2); font-weight: 400; }
+.pcard .why { margin-top: 6px; }
+.plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; margin-top: 10px; font-size: 13px; }
+.plan .k { font-size: 11.5px; color: var(--ink2); }
+.plan .v { font-weight: 650; font-variant-numeric: tabular-nums; }
+.plan .stop { color: var(--bad-text); } .plan .tgt { color: var(--good-text); }
+.bars4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 8px; font-size: 11px; color: var(--ink2); }
+.bars4 .b { height: 6px; border-radius: 3px; background: var(--grid); overflow: hidden; margin-top: 2px; }
+.bars4 .b i { display: block; height: 100%; background: var(--s-vwap); }
+.sizing { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 12px; color: var(--ink2); margin: 0 0 12px; }
+.sizing input { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; width: 110px; }
+.sizing input.sm { width: 64px; }
+.sizing .warn { flex-basis: 100%; }
+h2.sec { font-size: 14px; margin: 0; }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.verdict ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.verdict li { margin: 3px 0; }
+td.stop { color: var(--bad-text); } td.tgt { color: var(--good-text); }
+.side-long { color: var(--good-text); font-weight: 650; }
+@media (max-width: 760px) { .count { margin-left: 0; flex-basis: 100%; } }
+dialog#dlg { width: min(1180px, calc(100vw - 24px)); max-height: calc(100vh - 24px); padding: 0; border: 1px solid var(--border);
+  border-radius: 14px; background: var(--page); color: var(--ink); }
+dialog#dlg::backdrop { background: rgba(0, 0, 0, .45); }
+.dlg-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 16px;
+  background: var(--surface); border-bottom: 1px solid var(--border); }
+.dlg-head h2 { margin: 0; font-size: 17px; }
+.dlg-body { padding: 14px 16px; display: grid; gap: 12px; }
+.ep-title { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.ep-title h3 { margin: 0; font-size: 15px; }
+.ep-text { font-size: 13px; line-height: 1.5; margin: 4px 0 8px; }
+.ep-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--ink2); margin: 2px 0 6px; }
+.ep-legend .sw { display: inline-block; width: 12px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 5px; }
+.panel-t { font-size: 12px; color: var(--ink2); margin: 6px 0 0; }
+button.link { background: none; border: 0; padding: 0; color: var(--pos); text-decoration: underline; cursor: pointer; font: inherit; }
+button.link.sym { font-weight: 700; color: var(--ink); }
+.bt-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 8px 0 12px; }
+.bt-tiles .t { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.bt-tiles .l { font-size: 12px; color: var(--ink2); } .bt-tiles .v { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.bt-tiles .d { font-size: 12px; color: var(--ink2); }
+.bt-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+@media (max-width: 900px) { .bt-grid { grid-template-columns: minmax(0, 1fr); } }
+.bt-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.bt-tbl th, .bt-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bt-tbl th:first-child, .bt-tbl td:first-child { text-align: left; }
+.bt-tbl tr.sel td { background: var(--hover); font-weight: 650; }
+.bt-legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink2); margin: 4px 0; }
+.bt-legend .sw { display: inline-block; width: 14px; height: 0; border-top: 2px solid; vertical-align: middle; margin-right: 5px; }
+h3.bt { font-size: 13px; margin: 0 0 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>RSI-Divergence board</h1>
+    <span class="muted small" id="sub"></span>
+    <span class="spacer"></span>
+    <a class="small" href="/analyze"><b>Analyze a stock</b></a>
+    <a class="small" href="/gfs">GFS</a>
+    <a class="small" href="/signals">Signal board</a>
+    <a class="small" href="/">Scanner</a>
+    <a class="small" href="/verv">VERV</a>
+    <button id="refreshBtn" type="button" title="Download the latest daily candles and rescan (about 3 minutes)">Update prices</button>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+  <p class="note" id="intro"></p>
+
+  <div class="sizing card">
+    <b style="color:var(--ink)">Settings</b>
+    <label data-tip="Weekly: swing lows of 3–7 weeks, lows 3–7 weeks apart. Daily: swing lows of 3, 5 or 7 days, lows 5–35 trading days apart, trigger within 20 days; exits keep the same calendar length (15 / 26 weeks = 75 / 130 days, 10-week = 50-day average).">Candles
+      <select id="tfSel" aria-label="Candles"><option value="w">Weekly</option><option value="d">Daily</option></select></label>
+    <label>Swing size <select id="pSel" aria-label="Swing size"></select></label>
+    <label data-tip="A swing low is only known once later weeks stay above it. Full = the same number of weeks as the swing size (the tested default). 2 or 1 week = Low 2 is accepted sooner, so the entry comes closer to the low, but with more weak setups.">Confirm Low 2 after
+      <select id="cSel" aria-label="Confirm Low 2 after"><option value="0">full swing size</option><option value="2">2 weeks</option><option value="1">1 week</option></select></label>
+    <label data-tip="Fixed: stop −3%, half sold at +12%, the rest at +15%, 15-week limit. Trailing: stop −10%, then sell when a week closes below its 10-week average (from the 3rd week), 26-week limit. The trailing style did about 3× better in the backtest.">Exit style
+      <select id="xSel" aria-label="Exit style"><option value="fixed">Fixed targets (−3% / +12% / +15%)</option><option value="trail">Trailing (−10% stop, 10-week average)</option></select></label>
+    <label data-tip="Both lows: RSI ≤ 40 at the first AND the latest low (fewer, slightly better trades). First low only: RSI ≤ 40 at the first low; the latest low just needs RSI 3+ points higher (about twice the trades; weekly swing 5 trailing turned ₹30k into ₹1,36,013 vs ₹88,631).">Oversold check
+      <select id="oSel" aria-label="Oversold check"><option value="both">RSI ≤ 40 at both lows</option><option value="first">RSI ≤ 40 at the first low only</option></select></label>
+    <label>Strength <select id="gSel" aria-label="Minimum strength"><option value="all">All</option><option value="medium">Medium and strong</option><option value="strong">Strong only</option></select></label>
+    <label data-tip="Beta = how much the stock moves for each 1% move in NIFTY (last year of daily returns). 1.5–3 = a high-beta, fast-moving stock; most stocks are near 1.">
+      <input id="betaOn" type="checkbox" style="width:auto"> Beta
+      <input id="betaLo" class="sm" type="number" min="0" max="5" step="0.1" aria-label="Minimum beta"> to
+      <input id="betaHi" class="sm" type="number" min="0" max="5" step="0.1" aria-label="Maximum beta"> only</label>
+    <label>Capital ₹ <input id="capIn" type="number" min="1000" step="1000" inputmode="numeric"></label>
+    <label>Risk per trade <input id="riskIn" class="sm" type="number" min="0.1" max="10" step="0.1"> %</label>
+    <span class="warn" id="sizeNote"></span>
+  </div>
+
+  <div class="filters"><h2 class="sec" id="plansHead">Act at the next open</h2></div>
+  <div class="plans" id="plans"></div>
+  <div class="filters"><h2 class="sec" id="holdHead">Open trades: when to sell</h2></div>
+  <p class="small muted" id="holdNote" style="margin:-4px 0 8px"></p>
+  <div class="plans" id="holds"></div>
+
+  <div class="ktiles" id="tiles"></div>
+
+  <div class="card mb">
+    <div class="filters">
+      <select id="fSel" aria-label="Which stocks">
+        <option value="act">Buy signal or closed today</option>
+        <option value="signal">Buy signal</option>
+        <option value="armed">Setup armed (double bottom + divergence, waiting)</option>
+        <option value="holding">In a trade</option>
+        <option value="closed">Stop / target / time exit on the last candle</option>
+        <option value="any">Any of these</option>
+        <option value="all">All stocks</option>
+      </select>
+      <select id="iSel" aria-label="Industry"><option value="">All industries</option></select>
+      <input id="q" type="search" placeholder="Search stock" aria-label="Search stock">
+      <span class="count" id="count"></span>
+    </div>
+    <div class="tablebox"><table id="tbl"></table></div>
+    <p class="why" id="empty" hidden></p>
+  </div>
+
+  <section class="card mb" id="btCard" aria-labelledby="btTitle">
+    <div class="filters"><h2 id="btTitle" style="margin:0">Backtest results</h2><span class="muted small" id="btSub"></span></div>
+    <div id="btBody"><p class="muted">Loading the backtest…</p></div>
+  </section>
+
+  <div class="card mb verdict">
+    <div>
+      <h2>The rule</h2>
+      <ul>
+        <li><b>Weekly candles only.</b> <b>Swing low:</b> a week lower than the 3 to 7 weeks on each side (confirmed that many weeks later). <b>Confirm Low 2 after</b> in Settings can accept Low 2 after only 2 or 1 week,
+          so the entry comes closer to the low (2–3 weeks after it instead of 6–7 for swing 5), at the cost of more, weaker setups.</li>
+        <li><b>Double bottom:</b> two swing lows up to 5% apart in price (the second may be lower), 3–7 weeks apart in time.
+          Two swing lows of size N are always at least N + 1 weeks apart, so size 6 needs exactly 7 weeks and size 7 can never qualify.</li>
+        <li><b>Bullish RSI divergence:</b> RSI 14 at the second low at least 3 points higher than at the first, and RSI ≤ 40 at <b>both</b> lows (so the first low is at most 37);
+          with <b>Oversold check: first low only</b> in Settings, only the first low needs RSI ≤ 40.
+          Double bottom <b>and</b> divergence are both required.</li>
+        <li><b>Buy trigger:</b> within 10 weeks, a <b>completed</b> week closes with RSI &gt; 40 (no volume condition). Buy at the open of the first trading day after that week.</li>
+        <li><b>Exit style</b> (Settings): <b>trailing</b> = stop 10% below the entry, then sell at the close of the first week (from week 3) that closes below its
+          10-week average, 26-week limit. <b>Fixed</b> exits: stop-loss <b>3% below the entry</b>; sell <b>half at +12%</b> (target 1) and <b>the rest at +15%</b> (target 2); anything left is sold
+          at the close of the <b>15th week</b>. A close below the second low cancels a setup that hasn't triggered.</li>
+        <li><b>Strength (0–100):</b> RSI gain between the lows (40), lower second low (30), how oversold the first low was (30), volume surge on the trigger week (30, scored only, not required), scaled from 130 to 100. Strong ≥ 60, medium 40–59.</li>
+        <li>Weekly candles end on Friday; during the week the last candle is still forming, so a weekly signal is final only at Friday's close.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Wider stops (same targets), for reference</h2>
+      <ul>
+        <li>5% stop → 32% winners, +0.3% a trade; 8% → 48%, +1.3%; 10% → 51%, +1.2%: every version stayed 1.5–2% worse than a random entry.</li>
+        <li>The live backtest of the current rules is in <b>Backtest results</b> above.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note">Prices are Yahoo daily candles (adjusted); weekly candles are built from them. Stock history uses today's NIFTY 500 list (survivorship bias). No orders are ever placed.</p>
+</div>
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <div class="dlg-head"><h2 id="dlgTitle">Chart</h2><span class="muted small" id="dlgSub"></span><span class="spacer"></span>
+    <a class="small" id="dlgAnalyze" href="/analyze">Analyze this stock ▸</a><button type="button" id="dlgClose" aria-label="Close">Close ✕</button></div>
+  <div class="dlg-body" id="dlgBody"></div>
+</dialog>
+<div id="tip" hidden></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+/*__CHARTS_JS__*/
+
+const D = DATA, ROWS = D.rows.filter(r => r.rsidiv && Object.keys(r.rsidiv).length);
+const pct = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const px = v => v == null ? "—" : (+v).toLocaleString("en-IN", { maximumFractionDigits: Math.abs(v) < 100 ? 2 : 1 });
+const rs = v => v == null ? "—" : (v < 0 ? "−₹" : "₹") + Math.abs(Math.round(v)).toLocaleString("en-IN");
+const longDate = d => { const t = new Date(d + "T00:00:00"); return t.getDate() + " " + MON[t.getMonth()] + " " + t.getFullYear(); };
+const store = { get(k) { try { return localStorage.getItem("rsidiv-" + k); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem("rsidiv-" + k, v); } catch (e) {} } };
+const num0 = (k, d) => { const v = store.get(k); return v == null || v === "" || isNaN(+v) ? d : +v; };
+
+const QS = new URLSearchParams(location.search);                     // e.g. /rsidiv?tf=d&p=5&grade=strong
+let tf = (QS.get("t") || store.get("tf")) === "d" ? "d" : "w";        // weekly (default) or daily candles
+const PIVS_W = ["3", "4", "5", "6", "7"], PIVS_D = ["3", "5", "7"];
+const PIVSF = () => tf === "d" ? PIVS_D : PIVS_W;
+const U = () => tf === "d" ? "day" : "week";
+let conf = ["1", "2"].includes(QS.get("c")) ? QS.get("c") : ["1", "2"].includes(store.get("conf")) ? store.get("conf") : "0";
+let exitStyle = ["fixed", "trail"].includes(QS.get("x")) ? QS.get("x") : store.get("exit") === "trail" ? "trail" : "fixed";
+const TRAIL = () => exitStyle === "trail";
+let oversold = (QS.get("o") || store.get("oversold")) === "first" ? "first" : "both";   // RSI ≤ 40 at both lows | first only
+const VKEY = (p = piv) => ((conf !== "0" && +conf < +p) ? `${p}r${conf}` : `${p}`) + (oversold === "first" ? "o" : "") + (TRAIL() ? "t" : "");   // board / backtest variant
+const CONF_TXT = () => (tf === "d" ? "daily, " : "weekly, ") +
+  (VKEY().includes("r") ? `swing ${piv} ${U()}s, Low 2 confirmed after ${conf} ${U()}${conf === "1" ? "" : "s"}` : `swing ${piv} ${U()}s`) + (oversold === "first" ? ", first low ≤ 40" : "") + (TRAIL() ? ", trailing exit" : "");
+const EXIT_TXT = () => TRAIL()
+  ? (tf === "d" ? "stop −10%, then sell on a daily close below the 50-day average (from week 3), 130-day (26-week) limit"
+                : "stop −10%, then sell on a weekly close below the 10-week average (from week 3), 26-week limit")
+  : (tf === "d" ? "stop −3%, half at +12%, the rest at +15%, 75-day (15-week) limit" : "stop −3%, half at +12%, the rest at +15%, 15-week limit");
+const MA_TXT = () => tf === "d" ? "50-day average" : "10-week average";
+const BK = (p = piv) => (tf === "d" ? "d" : "") + VKEY(p);              // backtest key
+let piv = PIVSF().includes(QS.get("p")) ? QS.get("p") : PIVSF().includes(store.get("piv")) ? store.get("piv") : "5";
+let minGrade = ["medium", "strong", "all"].includes(QS.get("grade")) ? QS.get("grade") : ["medium", "strong"].includes(store.get("grade")) ? store.get("grade") : "all";
+let capital = num0("capital", 30000), riskPct = num0("risk", 1);
+// beta filter (vs NIFTY, 1 year): on / off with editable limits, default 1.5–3; also ?beta=1 in the URL
+let betaOn = QS.has("beta") ? QS.get("beta") === "1" : store.get("betaOn") === "1", betaLo = num0("betaLo", 1.5), betaHi = num0("betaHi", 3);
+const BETA_OK = r => !betaOn || (r.beta != null && r.beta >= betaLo && r.beta <= betaHi);
+let filt = store.get("filter") || "act", ind = "", q = "", sortKey = "rank", sortDir = 1;
+const KEY = () => tf + VKEY(), CAND = () => tf === "w" ? "week" : "day";
+const S = r => r.rsidiv[KEY()] || { state: "none", hist: {} };
+const GRADE_OK = s => minGrade === "all" || (s.grade && (minGrade === "medium" ? s.grade !== "weak" : s.grade === "strong"));
+const TESTS = {
+  act: r => ["signal", "closed"].includes(S(r).state), signal: r => S(r).state === "signal", armed: r => S(r).state === "armed",
+  holding: r => S(r).state === "holding", closed: r => S(r).state === "closed", any: r => S(r).state !== "none", all: () => true,
+};
+if (!TESTS[filt]) filt = "act";
+const LABEL = { signal: ["sig", "▲ Buy signal"], armed: ["arm", "◆ Setup armed"], holding: ["hold", "● In a trade"], closed: ["dim", "Closed"], none: ["dim", "—"] };
+const RANK = r => ({ signal: 0, closed: 1, armed: 2, holding: 3, none: 9 })[S(r).state] - (S(r).score || 0) / 1000;
+
+// ---------------------------------------------------------------- plan: entry ≈ last close, stop under the double bottom, 2R
+function plan(r) {
+  const s = S(r);
+  if (s.state === "holding") return { entry: s.entry, stop: s.stop, t1: s.t1, t2: s.t2, est: false, qty: null,
+    target: s.t2 != null ? s.t2 : (TGT_PCT() != null ? s.entry * (1 + TGT_PCT() / 100) : null) };
+  if (!["signal", "armed"].includes(s.state)) return null;
+  // fixed: stop −3%, half at +12%, rest at +15% · trailing: stop −10%, exit on a weekly close below the 10-week average
+  const entry = r.close, stop = entry * (TRAIL() ? 0.90 : 0.97), t1 = TRAIL() ? null : entry * 1.12, t2 = TRAIL() ? null : entry * 1.15, rps = entry - stop;
+  const qty = Math.max(0, Math.min(Math.floor(capital * riskPct / 100 / rps), Math.floor(capital / entry)));
+  // trailing: an expected target = entry × (1 + the average winning trade of these settings in the backtest), a guide only
+  const target = TRAIL() ? (TGT_PCT() != null ? entry * (1 + TGT_PCT() / 100) : null) : t2;
+  return { entry, stop, t1, t2, target, est: true, qty, rps, risk: qty * rps, pos: qty * entry };
+}
+// average winning trade (%) of the current settings in the backtest; recalculated on every load / settings change
+const TGT_PCT = () => { const st = BT && BT.by_k && BT.by_k[BK()]; return st && st.avg_win != null ? st.avg_win : null; };
+const CALC_AT = () => new Date().toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function gradeTag(s) { return s.grade ? h("span", { class: "grade " + s.grade, text: `${s.grade} ${s.score}` }) : h("span", { class: "muted", text: "—" }); }
+function parts(s) {
+  if (!s.parts) return null;
+  const lab = ["RSI gain", "Lower low", "Oversold", "Volume"], max = [40, 30, 30, 30];
+  const why = ["RSI gain: how many points higher RSI was at the second low (15+ points = full marks).",
+    "Lower low: the second low below the first scores most (classic divergence).",
+    "Oversold: how low RSI was at the first low (30 or less = full marks).",
+    "Volume: how far the trigger week's volume beat its 5-week average (3× = full marks)."];
+  return h("div", { class: "bars4" }, ...s.parts.map((v, k) => h("div", { "data-tip": `${why[k]} This stock: ${v} of ${max[k]}.` }, `${lab[k]} ${v}/${max[k]}`,
+    h("div", { class: "b" }, h("i", { style: `width:${Math.round(100 * v / max[k])}%` })))));
+}
+function planCard(r) {
+  const s = S(r), p = plan(r), [cls, word] = LABEL[s.state], c = CAND();
+  if (s.state === "closed") {
+    return h("div", { class: "card pcard" },
+      h("h3", {}, h("span", { text: r.sym }), h("span", { class: "nm", text: r.name }), h("span", { class: "pill close", text: `■ exit: ${s.reason_text || s.reason}` })),
+      h("div", { class: "action exit" }, h("b", { text: "What to do: " }),
+        s.reason.includes("time") && s.partial && tf === "w"
+          ? `the trade reaches its 15-week time limit this week (${pct(s.ret, 2)} so far). If you hold it on this signal: sell what is left this week, by Friday's close. If not: nothing to do.`
+          : `the trade ended on the last ${c}: ${s.reason_text || s.reason} (${pct(s.ret, 2)} on the whole position). If you hold it on this signal, it is closed${s.reason.includes("time") ? ": sell what is left at the next open" : ""}. If not: nothing to do.`),
+      h("div", { class: "plan" }, ...[["Entry", px(s.entry)], ["Avg exit", px(s.exit)], ["P&L", pct(s.ret, 2), pnlClass(s.ret)], ["Reason", s.reason_text || s.reason]]
+        .map(([k, v, cc]) => h("div", {}, h("div", { class: "k", text: k }), h("div", { class: "v " + (cc || ""), text: v })))));
+  }
+  const prov = s.partial && tf === "w" ? " This week's candle is still forming: the signal is final only at Friday's close." : "";
+  const act = !p.qty
+    ? `BUY signal for ${r.sym}, but your capital and risk settings give 0 shares (the stop is ${rs(p.rps)} a share away): skip it or change the settings.`
+    : TRAIL()
+    ? `BUY ${p.qty} ${r.sym} at the next ${c}'s open (≈ ₹${px(p.entry)}). Stop-loss ₹${px(p.stop)} (−10%). No fixed target: from the 3rd week, sell when a ${c} closes ` +
+      `below its ${MA_TXT()} (₹${px(s.sma10)} now${s.sell_below != null ? `; ${s.sell_for} that means a close below ₹${px(s.sell_below)}` : ""}); sell anything left after ${tf === "d" ? "130 days (26 weeks)" : "26 weeks"}. ` +
+      (p.target != null ? `Expected target ≈ ₹${px(p.target)} (+${TGT_PCT().toFixed(1)}%, the average winning trade of these settings in the backtest; a guide, not a sell order). ` : "") +
+      `Recalculate from your actual fill price.${prov}`
+    : `BUY ${p.qty} ${r.sym} at the next ${c}'s open (≈ ₹${px(p.entry)}). Stop-loss ₹${px(p.stop)} (−3%). Sell half at ₹${px(p.t1)} (+12%) and the rest at ₹${px(p.t2)} (+15%); ` +
+      `sell anything left after ${tf === "d" ? "75 days (15 weeks)" : "15 weeks"}. Recalculate the three levels from your actual fill price.${prov}`;
+  return h("div", { class: "card pcard" },
+    h("h3", {}, h("span", { text: r.sym }), h("span", { class: "nm", text: r.name }), h("span", { class: "pill " + cls, text: word }), gradeTag(s)),
+    h("div", { class: "action buy" }, h("b", { text: "What to do: " }), act),
+    h("div", { class: "plan" }, ...(TRAIL()
+      ? [["Entry ≈", px(p.entry)], ["Stop-loss −10%", px(p.stop), "stop"], [tf === "d" ? "50-day avg now" : "10-wk avg now", px(s.sma10)],
+         [`Sell if ${s.sell_for} closes <`, s.sell_below != null ? px(s.sell_below) : "—", "stop"],
+         [p.target != null ? `Target ≈ +${TGT_PCT().toFixed(1)}%` : "Target", p.target != null ? px(p.target) : "loading…", "tgt"],
+         ["Qty", String(p.qty)], ["Risk", rs(p.risk)], ["Position", rs(p.pos)]]
+      : [["Action", "BUY", "side-long"], ["Entry ≈", px(p.entry)], ["Stop-loss −3%", px(p.stop), "stop"], ["Target 1 +12% (½)", px(p.t1), "tgt"],
+         ["Target 2 +15%", px(p.t2), "tgt"], ["Qty", String(p.qty)], ["Risk", rs(p.risk)], ["Position", rs(p.pos)]])
+      .map(([k, v, cc]) => h("div", {}, h("div", { class: "k", text: k }), h("div", { class: "v " + (cc || ""), text: v })))),
+    TRAIL() && p.target != null ? h("p", { class: "small muted", style: "margin:4px 0 0",
+      text: `Target calculated ${CALC_AT()} from the ₹${px(p.entry)} close of ${dayLabel(s.bar_day)} and the backtest built ${BT.built}; it updates on every reload.` }) : null,
+    h("p", { class: "why", text: `Why: double bottom ${longDate(s.p1[0])} at ₹${px(s.p1[1])} (RSI ${s.rsi1}) and ${longDate(s.p2[0])} at ₹${px(s.p2[1])} (RSI ${s.rsi2}): ` +
+      `price ${s.price_change <= 0 ? "made a lower low" : "held about the same low"} while RSI rose ${s.rsi_gain} points (bullish divergence). RSI now ${S(r).rsi} > 40 on a completed ${c}.` }),
+    parts(s),
+    h("p", { class: "why", text: s.grade === "strong" ? "Note: in the backtest, strong divergences (very oversold, lower lows) did worse than weak ones." : "" }),
+    h("div", { class: "small" }, h("button", { type: "button", class: "link", onclick: () => openChart(r.sym), text: "Show the divergence on the chart ▸" }),
+      " · ", h("a", { href: `/analyze?sym=${encodeURIComponent(r.sym)}`, text: "Analyze this stock ▸" })));
+}
+// open trades: today's sell levels (recalculated from every new daily candle)
+function holdCard(r) {
+  const s = S(r), c = CAND(), trail = TRAIL(), f = tf === "d" ? 5 : 1;
+  const active = !trail || s.bars >= 2 * f + 1;                       // the average exit applies from week 3
+  const below = s.sell_below != null && s.close < s.sell_below;
+  const dist = s.sell_below != null ? 100 * (s.close / s.sell_below - 1) : null;
+  const tgt = s.t2 != null ? s.t2 : (TGT_PCT() != null ? s.entry * (1 + TGT_PCT() / 100) : null);
+  let act;
+  if (s.close <= s.stop) act = `The price ₹${px(s.close)} is at or below the stop ₹${px(s.stop)}: sell.`;
+  else if (!trail) act = `Hold. Stop ₹${px(s.stop)}${s.half ? "" : `, sell half at ₹${px(s.t1)}`}, the rest at ₹${px(s.t2)}; time limit week ${s.max_bars / f}.`;
+  else if (!active) act = `Hold: the average exit starts in week 3 (now ${c} ${s.bars}). Only the stop ₹${px(s.stop)} applies until then.`;
+  else if (below) act = `Last close ₹${px(s.close)} is BELOW the sell level ₹${px(s.sell_below)}: if ${s.sell_for} closes ${s.sell_for === "this week" ? "here (Friday)" : "below it"}, sell at that close.`;
+  else act = `Hold while ${s.sell_for} closes above ₹${px(s.sell_below)} (${pct(dist, 1)} away). Sell at the close if it ends below; stop ₹${px(s.stop)} any time.`;
+  return h("div", { class: "card pcard" },
+    h("h3", {}, h("span", { text: r.sym }), h("span", { class: "nm", text: r.name }), h("span", { class: "pill " + (below && active ? "close" : "sig"), text: below && active ? "sell level hit" : "holding" }), gradeTag(s)),
+    h("div", { class: "action " + (below && active ? "sell" : "buy") }, h("b", { text: "What to do: " }), act),
+    h("div", { class: "plan" }, ...[["Bought", `${px(s.entry)} · ${dayLabel(s.entry_day)}`], ["Last close", px(s.close)], ["P&L", pct(s.ret, 1), pnlClass(s.ret)],
+      [`${c[0].toUpperCase() + c.slice(1)}`, `${s.bars} / ${s.max_bars}`], ["Stop-loss", px(s.stop), "stop"],
+      ...(trail ? [[tf === "d" ? "50-day avg now" : "10-wk avg now", px(s.sma10)], [`Sell if ${s.sell_for} closes <`, s.sell_below != null ? px(s.sell_below) : "—", "stop"]]
+                : [["Target 1 +12%", s.half ? "done" : px(s.t1), "tgt"], ["Target 2 +15%", px(s.t2), "tgt"]]),
+      ["Target ≈", tgt != null ? px(tgt) : "—", "tgt"]]
+      .map(([k, v, cc]) => h("div", {}, h("div", { class: "k", text: k }), h("div", { class: "v " + (cc || ""), text: v })))),
+    h("p", { class: "small muted", style: "margin:4px 0 0", text: `Levels from the close of ${dayLabel(s.bar_day)} (data to ${longDate(D.asof)}).` }));
+}
+function holds() {
+  const rows = ROWS.filter(r => BETA_OK(r) && S(r).state === "holding" && !r.stale).sort((a, b) => a.sym.localeCompare(b.sym));
+  document.getElementById("holdHead").textContent = `Open trades: when to sell (${rows.length})`;
+  document.getElementById("holdNote").textContent = TRAIL()
+    ? `The 10-week rule includes the deciding ${CAND()}'s own close, so it reduces to one number: sell if ${tf === "d" ? "the day" : "the week"} closes below the average of the previous ` +
+      `${tf === "d" ? "49 daily" : "9 weekly"} closes (“Sell if … closes <”). Prices update by themselves each trading day after 4:15 pm and this page reloads when they do.`
+    : "Fixed exits: stop −3%, half at +12%, the rest at +15%, 15-week limit. Prices update each trading day after 4:15 pm.";
+  document.getElementById("holds").replaceChildren(...(rows.length ? rows.map(holdCard) : [h("p", { class: "empty", text: "No open trades with these settings." })]));
+}
+function plans() {
+  const act = ROWS.filter(r => BETA_OK(r) && TESTS.act(r) && (S(r).state !== "signal" || GRADE_OK(S(r))) && !r.stale)
+    .sort((a, b) => RANK(a) - RANK(b) || a.sym.localeCompare(b.sym));
+  document.getElementById("plansHead").textContent = `Act at the next open (${CONF_TXT()}): ${act.length} plan${act.length === 1 ? "" : "s"}`;
+  document.getElementById("plans").replaceChildren(...(act.length ? act.map(planCard)
+    : [h("p", { class: "empty", text: `No buy signal on the last ${CAND()}. See “Setup armed” below for double bottoms waiting for the trigger.` })]));
+  document.getElementById("sizeNote").textContent = `Exits: ${EXIT_TXT()}. ` +
+    `A stop-out loses ≈ ${rs(capital * riskPct / 100)} (so the position is about ${rs(Math.min(capital, capital * riskPct / (TRAIL() ? 10 : 3)))}). Entry is estimated at the last close; the real entry is the next ${U()}'s open.`;
+}
+
+// ---------------------------------------------------------------- tiles + table
+function tiles() {
+  const mk = (key, label, detail, extra = () => true) => {
+    const n = ROWS.filter(r => BETA_OK(r) && TESTS[key](r) && extra(r)).length;
+    return h("button", { type: "button", class: "ktile" + (filt === key ? " on" : ""), "aria-pressed": String(filt === key),
+      onclick: () => setFilter(filt === key ? "act" : key) },
+      h("div", { class: "label", text: label }), h("div", { class: "value", text: String(n) }), h("div", { class: "detail", text: detail }));
+  };
+  document.getElementById("tiles").replaceChildren(
+    mk("signal", "Buy signal", `on the last ${CAND()}`), mk("armed", "Setup armed", "waiting for a week closing with RSI > 40"),
+    mk("holding", "In a trade", TRAIL() ? `−10% stop, ${MA_TXT()} or 26 weeks` : "−3% stop, +12% / +15% or 15 weeks"), mk("closed", "Closed on the last candle", "stop / target / time"),
+    h("div", { class: "ktile" }, h("div", { class: "label", text: "Strong setups armed" }),
+      h("div", { class: "value", text: String(ROWS.filter(r => BETA_OK(r) && S(r).state === "armed" && S(r).grade === "strong").length) }), h("div", { class: "detail", text: "score ≥ 60" })));
+}
+function stateCell(r) {
+  const s = S(r), [cls, word] = LABEL[s.state], c = CAND();
+  let det = "";
+  if (s.state === "signal" || s.state === "armed") {
+    det = `Lows ${dayLabel(s.p1[0])} ₹${px(s.p1[1])} → ${dayLabel(s.p2[0])} ₹${px(s.p2[1])}, RSI ${s.rsi1} → ${s.rsi2}`;
+    if (s.state === "armed") {
+      const need = !s.rsi_ok ? "a weekly close with RSI > 40" : "the week to close";
+      det += ` · ${s.left} ${c}s left · needs ${need} · cancelled below ₹${px(s.p2[1])}`;
+    }
+  } else if (s.state === "holding") det = `Since ${dayLabel(s.entry_day)} at ₹${px(s.entry)} · ${pct(s.ret, 2)} · week ${s.bars}/${s.max_bars}` +
+    (s.half ? " · half sold at +12%" : "") + ` · stop ₹${px(s.stop)}` +
+    (TRAIL() ? ` · sell on a ${tf === "d" ? "daily" : "weekly"} close below ₹${px(s.sma10)} (${MA_TXT()})` +
+      (s.sell_below != null ? ` · sell if ${s.sell_for} closes < ₹${px(s.sell_below)}` : "") +
+      (TGT_PCT() != null ? ` · expected target ≈ ₹${px(s.entry * (1 + TGT_PCT() / 100))} (+${TGT_PCT().toFixed(1)}%)` : "") : `, targets ₹${px(s.t1)} / ₹${px(s.t2)}`);
+  else if (s.state === "closed") det = `${s.reason} · ${pct(s.ret, 2)}`;
+  if (s.partial && tf === "w" && s.state !== "none") det += " · this week still forming";
+  return h("td", { class: "st" }, h("span", { class: "pill " + cls, text: word }), det ? h("span", { class: "dt", text: det }) : null);
+}
+const COLS = [
+  { k: "sym", t: "Stock", v: r => r.sym },
+  { k: "close", t: "Close", num: 1, v: r => r.close },
+  { k: "chg", t: "Day", num: 1, v: r => r.chg },
+  { k: "rank", t: "State", v: RANK },
+  { k: "score", t: "Strength", num: 1, v: r => S(r).score },
+  { k: "rsi", t: "RSI now", num: 1, v: r => S(r).rsi },
+  { k: "vol", t: "Volume vs 5-wk avg", num: 1, v: r => S(r).vol_ratio },
+  { k: "beta", t: "Beta", num: 1, v: r => r.beta },
+  { k: "entry", t: "Entry", num: 1, v: r => plan(r)?.entry },
+  { k: "stop", t: "Stop-loss", num: 1, v: r => plan(r)?.stop },
+  { k: "tgt", t: "Target", num: 1, v: r => plan(r)?.target },
+  { k: "qty", t: "Qty", num: 1, v: r => plan(r)?.qty },
+  { k: "hist", t: "Past trades · win · avg", num: 1, v: r => S(r).hist.avg },
+];
+function table() {
+  const test = TESTS[filt], ql = q.toLowerCase();
+  const rows = ROWS.filter(r => BETA_OK(r) && test(r) && (filt === "all" || !["signal", "armed"].includes(S(r).state) || GRADE_OK(S(r))) && (!ind || r.industry === ind) &&
+    (!ql || r.sym.toLowerCase().includes(ql) || r.name.toLowerCase().includes(ql)));
+  const col = COLS.find(c => c.k === sortKey) || COLS[3];
+  rows.sort((a, b) => {
+    const x = col.v(a), y = col.v(b);
+    if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * sortDir || a.sym.localeCompare(b.sym);
+  });
+  const head = h("tr", {}, ...COLS.map(c => {
+    const on = c.k === sortKey, th = h("th", { class: (c.num ? "num " : "") + "sortable", text: c.t + (on ? (sortDir > 0 ? " ↑" : " ↓") : ""),
+      "aria-sort": on ? (sortDir > 0 ? "ascending" : "descending") : "none" });
+    th.tabIndex = 0; th.onclick = () => { if (sortKey === c.k) sortDir = -sortDir; else { sortKey = c.k; sortDir = c.num ? -1 : 1; } table(); };
+    th.onkeydown = e => { if (e.key === "Enter") th.onclick(); };
+    return th;
+  }));
+  const body = rows.map(r => {
+    const s = S(r), p = plan(r), hs = s.hist || {};
+    return h("tr", {},
+      h("td", {}, h("button", { type: "button", class: "link sym", title: "Show where the divergence is on the chart", onclick: () => openChart(r.sym), text: r.sym + " ▸" }),
+        h("span", { class: "nm", text: r.name, title: r.name + " · " + r.industry }),
+        r.stale ? h("span", { class: "stale", text: "data ends " + r.day }) : null),
+      h("td", { class: "num", text: px(r.close) }),
+      h("td", { class: "num " + pnlClass(r.chg), text: pct(r.chg, 2) }),
+      stateCell(r),
+      h("td", { class: "num" }, gradeTag(s)),
+      h("td", { class: "num", text: s.rsi != null ? s.rsi.toFixed(0) : "—" }),
+      h("td", { class: "num", text: s.vol_ratio != null ? s.vol_ratio.toFixed(1) + "×" : "—" }),
+      h("td", { class: "num", text: r.beta != null ? r.beta.toFixed(2) : "—",
+        "data-tip": r.beta != null ? `Beta ${r.beta.toFixed(2)}: moves about ${r.beta.toFixed(1)}% for each 1% NIFTY move (last year).` : "Not enough history for beta." }),
+      h("td", { class: "num", text: p ? (p.est ? "≈" : "") + px(p.entry) : "—" }),
+      h("td", { class: "num stop", text: p ? px(p.stop) : "—" }),
+      h("td", { class: "num tgt", text: p ? px(p.target) : "—" }),
+      h("td", { class: "num", text: p && p.qty != null ? String(p.qty) : "—" }),
+      h("td", { class: "num", text: hs.n ? `${hs.n} · ${hs.win}% · ${pct(hs.avg)}` : "none" }));
+  });
+  document.getElementById("tbl").replaceChildren(h("thead", {}, head), h("tbody", {}, ...body));
+  const nb = ROWS.filter(BETA_OK).length;
+  document.getElementById("count").textContent = `${rows.length} of ${betaOn ? `${nb} stocks with beta ${betaLo}–${betaHi} (of ${ROWS.length})` : `${ROWS.length} stocks`}`;
+  const empty = document.getElementById("empty");
+  empty.hidden = rows.length > 0;
+  empty.textContent = "Nothing matches. Try “Setup armed” or another swing size.";
+}
+function setFilter(v) { filt = v; store.set("filter", v); document.getElementById("fSel").value = v; tiles(); table(); }
+function refresh() { plans(); holds(); tiles(); table(); renderBacktest(); }
+// reload when the server has newer daily candles (it downloads them each trading day after 4:15 pm)
+setInterval(async () => { try { const s = await (await fetch("/api/signals/status")).json();
+  if (s.status === "idle" && s.asof && s.asof > D.asof) location.reload(); } catch (e) {} }, 10 * 60 * 1000);
+
+// ---------------------------------------------------------------- backtest results (live, cached on the server)
+let BT = null, btTimer = null;
+async function loadBacktest() {
+  try {
+    const res = await fetch("/api/rsidiv/backtest"), d = await res.json();
+    if (d.status === "ready") { BT = d; clearTimeout(btTimer); refresh(); return; }       // cards get their targets too
+    document.getElementById("btBody").replaceChildren(h("p", { class: "muted", text: d.error
+      ? `The backtest failed: ${d.error}. Retrying…` : "Running the backtest on all NIFTY 500 stocks since 2008 (about 1–2 minutes; it is cached afterwards)…" }));
+  } catch (e) {
+    document.getElementById("btBody").replaceChildren(h("p", { class: "muted", text: "The backtest needs the local server (uv run aitrader scan rsidiv)." }));
+    return;
+  }
+  btTimer = setTimeout(loadBacktest, 5000);
+}
+function renderBacktest() {
+  if (!BT) return;
+  const VW = BT.views[`${tf}|${oversold}|${exitStyle}`];
+  const k = BK(), a = BT.account[k] || {}, st = BT.by_k[k] || {}, N = BT.nifty, R = BT.rules, all = VW.overall;
+  document.getElementById("btSub").textContent = `NIFTY 500 ${tf === "d" ? "daily" : "weekly"} since ${BT.since.slice(0, 4)} · exits: ${EXIT_TXT()}; ` +
+    `${R.cost}% costs · built ${BT.built}`;
+  const T = (l, v, dd, cls) => h("div", { class: "t" }, h("div", { class: "l", text: l }), h("div", { class: "v " + (cls || ""), text: v }), h("div", { class: "d", text: dd }));
+  const tiles = h("div", { class: "bt-tiles" },
+    T(`₹30,000 → today (${CONF_TXT()})`, a.taken ? rs(a.final) : "no trades", `holding NIFTY: ${rs(N.final)}`, pnlClass((a.final || 30000) - 30000)),
+    T("Per year", a.taken ? pct(a.cagr, 1) : "—", `NIFTY ${pct(N.cagr, 1)}`, pnlClass(a.cagr)),
+    T("Worst fall", a.taken ? `${a.max_dd}%` : "—", `NIFTY ${N.max_dd}%`),
+    T("Winning trades", st.trades ? `${st.win}%` : "—", st.trades ? `${st.trades} trades, ${a.taken || 0} taken by the account` : "—"),
+    T("Average trade", st.trades ? pct(st.avg, 2) : "—", st.trades ? `win ${pct(st.avg_win, 1)} · loss ${pct(st.avg_loss, 1)}` : "—", pnlClass(st.avg)),
+    T("vs a random entry", st.trades ? pct(st.vs_random, 2) : "—", st.trades ? `95% CI ${pct(st.ci[0], 1)} to ${pct(st.ci[1], 1)}` : "—", pnlClass(st.vs_random)));
+  // account chart: this swing size vs holding NIFTY, end of each year
+  const chart = h("div", { id: "btChart" });
+  const legend = h("div", { class: "bt-legend" }, h("span", {}, h("span", { class: "sw", style: "border-color:var(--ink)" }), `RSI-Divergence, ${CONF_TXT()}`),
+    h("span", {}, h("span", { class: "sw", style: "border-color:var(--candle);border-top-style:dashed" }), "Holding NIFTY"));
+  const row = (name, s, extra, sel) => h("tr", { class: sel ? "sel" : "" }, h("td", { text: name }), ...(s.trades
+    ? [s.trades, s.win + "%", pct(s.avg, 2), pct(s.avg_win, 1), pct(s.avg_loss, 1), s.pf ?? "—", pct(s.vs_random, 2)].map(v => h("td", { text: String(v) }))
+    : [h("td", { text: "no trades", colspan: 7 })]), ...(extra || []));
+  const head = (...c) => h("thead", {}, h("tr", {}, ...c.map(x => h("th", { text: x }))));
+  const byK = h("table", { class: "bt-tbl" }, head("Swing size", "Trades", "Win", "Avg", "Avg win", "Avg loss", "PF", "vs random", "₹30k now", "Per year"),
+    h("tbody", {}, ...PIVSF().map(pp => { const kk = BK(pp), s = BT.by_k[kk] || { trades: 0 }, ac = BT.account[kk] || {};
+      return row(`${pp} ${U()}s${kk.includes("r") ? ` (confirm ${conf} ${U()})` : ""}`, s, [h("td", { text: ac.taken ? rs(ac.final) : "—" }), h("td", { text: ac.taken ? pct(ac.cagr, 1) : "—" })], kk === k); }),
+      row("All sizes (full confirmation)", all, [h("td", { text: "" }), h("td", { text: "" })])));
+  const byG = h("table", { class: "bt-tbl" }, head("Strength", "Trades", "Win", "Avg", "Avg win", "Avg loss", "PF", "vs random"),
+    h("tbody", {}, ...["strong", "medium", "weak"].map(g => row(g, VW.by_grade[g])), row("beta 1.5–3", VW.beta.in), row("other betas", VW.beta.out)));
+  const EX = { stop: TRAIL() ? "stop-loss −10%" : "stop-loss −3%", trail: "close below the 10-week average", target: "both targets", "t1+stop": "½ at +12%, rest stopped", "t1+time": "½ at +12%, rest at 15 weeks", time: TRAIL() ? "26-week limit" : "15-week limit" };
+  const exTot = Object.values(st.exits || {}).reduce((x, y) => x + y, 0) || 1;
+  const exits = h("p", { class: "small", text: `How trades ended (${CONF_TXT()}): ` + Object.entries(st.exits || {}).sort((x, y) => y[1] - x[1])
+    .map(([w, n]) => `${EX[w] || w} ${Math.round(100 * n / exTot)}%`).join(" · ") });
+  const yrs = Object.keys(VW.by_year);
+  const byY = h("div", { class: "tablebox", style: "max-height:none" }, h("table", { class: "bt-tbl" },
+    h("thead", {}, h("tr", {}, h("th", { text: "Signal year" }), ...yrs.map(y => h("th", { text: y })))),
+    h("tbody", {},
+      h("tr", {}, h("td", { text: "Trades" }), ...yrs.map(y => h("td", { text: String(VW.by_year[y].trades) }))),
+      h("tr", {}, h("td", { text: "Win" }), ...yrs.map(y => h("td", { text: VW.by_year[y].win + "%" }))),
+      h("tr", {}, h("td", { text: "Avg trade" }), ...yrs.map(y => h("td", { class: pnlClass(VW.by_year[y].avg), text: pct(VW.by_year[y].avg, 1) }))))));
+  const lst = (title, arr) => h("div", {}, h("h3", { class: "bt", text: title }), h("ul", { class: "small", style: "margin:0;padding-left:18px" },
+    ...arr.map(x => h("li", { text: `${x.sym} (swing ${x.k}, ${x.sig}): ${pct(x.ret, 1)}, ${EX[x.why] || x.why}` }))));
+  document.getElementById("btBody").replaceChildren(tiles, legend, chart,
+    h("div", { class: "bt-grid" }, h("div", {}, h("h3", { class: "bt", text: "By swing size, with the board's Low-2 confirmation (bold = your setting)" }), h("div", { class: "tablebox", style: "max-height:none" }, byK)),
+      h("div", {}, h("h3", { class: "bt", text: "By strength and by beta at the signal" }), h("div", { class: "tablebox", style: "max-height:none" }, byG))),
+    exits, h("h3", { class: "bt", style: "margin-top:10px", text: "By year (all swing sizes)" }), byY,
+    h("div", { class: "bt-grid" }, lst("Best 5 trades", VW.best), lst("Worst 5 trades", VW.worst)),
+    h("p", { class: "small muted", style: "margin-top:8px", text: "Account: every signal of this swing size in date order, a third of the equity per trade, cash earns nothing between trades. " +
+      "cash earns nothing between trades. Returns after 0.25% costs. 'vs a random entry' compares each trade with buying the same stock at a random week and holding as long. " +
+      "Uses today's NIFTY 500 list (survivorship bias). Past results don't predict future ones." }));
+  drawBtChart(chart, a.year || {}, N.year);
+}
+function drawBtChart(box, acc, nif) {
+  const yrs = Object.keys(nif), sv = yrs.map(y => acc[y] ?? null), nv = yrs.map(y => nif[y]);
+  const vals = [...sv.filter(v => v != null), ...nv, 30000];
+  const P = frame(box, { height: 240, yLo: Math.min(...vals) * 0.9, yHi: Math.max(...vals) * 1.05, yFmt: v => "₹" + (v >= 1e5 ? (v / 1e5).toFixed(1) + "L" : Math.round(v / 1000) + "k"), padL: 60, padR: 110 });
+  const xi = k => P.L + (k + 0.5) * (P.R - P.L) / yrs.length;
+  xLabels(P, yrs.map((y, k) => ({ x: xi(k), label: y })), 44);
+  s("line", { x1: P.L, x2: P.R, y1: P.y(30000), y2: P.y(30000), class: "ref", "stroke-dasharray": "2 3" }, P.svg);
+  s("path", { d: linePath(nv, xi, P.y), class: "line", style: "stroke:var(--candle);stroke-dasharray:5 4" }, P.svg);
+  s("path", { d: linePath(sv, xi, P.y), class: "line", style: "stroke:var(--ink)" }, P.svg);
+  yrs.forEach((y, k) => {
+    for (const [v, col, name] of [[sv[k], "var(--ink)", `RSI-Divergence (${CONF_TXT()})`], [nv[k], "var(--candle)", "Holding NIFTY"]]) if (v != null)
+      s("circle", { cx: xi(k), cy: P.y(v), r: 4, style: `fill:${col};stroke:var(--surface);stroke-width:1.5`, "data-tip": `${name}, end of ${y}: ₹${Math.round(v).toLocaleString("en-IN")} from ₹30,000 at the start of 2008.` }, P.svg);
+  });
+  const last = yrs.length - 1;
+  if (sv[last] != null) stext(P.svg, P.R + 6, P.y(sv[last]), `strategy ₹${Math.round(sv[last] / 1000)}k`, { "dominant-baseline": "middle", class: "lbl-strong halo" });
+  stext(P.svg, P.R + 6, P.y(nv[last]), `NIFTY ₹${Math.round(nv[last] / 1000)}k`, { "dominant-baseline": "middle", class: "zone-label halo" });
+}
+
+// ---------------------------------------------------------------- chart view: the divergence now and the one before
+const dlg = document.getElementById("dlg");
+document.getElementById("dlgClose").onclick = () => dlg.close();
+dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
+const fd = d => longDate(d);
+async function openChart(sym) {
+  const body = document.getElementById("dlgBody"), c = CAND();
+  document.getElementById("dlgTitle").textContent = `${sym}: RSI divergence`;
+  document.getElementById("dlgSub").textContent = CONF_TXT();
+  document.getElementById("dlgAnalyze").href = `/analyze?sym=${encodeURIComponent(sym)}`;
+  body.replaceChildren(h("p", { class: "muted", text: "Loading the chart…" }));
+  if (!dlg.open) dlg.showModal();
+  let D;
+  try {
+    const res = await fetch(`/api/rsidiv/detail?sym=${encodeURIComponent(sym)}&p=${piv}&r=${VKEY().includes("r") ? conf : 0}&x=${exitStyle}&t=${tf}&o=${oversold}`);
+    D = await res.json();
+    if (!D.ok) throw new Error(D.error || res.statusText);
+  } catch (e) { body.replaceChildren(h("p", { class: "status err", text: "Could not load: " + e.message })); return; }
+  const eps = D.episodes, last = eps[eps.length - 1];
+  let now = null, prev = null;
+  if (D.armed) { now = { ...D.armed, kind: "armed" }; prev = last || null; }
+  else if (last && (!last.trade || last.trade.reason === "open")) { now = { ...last, kind: last.trade ? "holding" : "signal" }; prev = eps[eps.length - 2] || null; }
+  else { now = last ? { ...last, kind: "latest" } : null; prev = eps[eps.length - 2] || null; }
+  const sections = [];
+  const sec = (title, tag, ep) => {
+    const box = h("div"), rbox = h("div");
+    sections.push([box, rbox, ep]);
+    return h("section", { class: "card" }, h("div", { class: "ep-title" }, h("h3", { text: title }), tag, ep.grade ? h("span", { class: "grade " + ep.grade, text: `${ep.grade} ${ep.score}` }) : null),
+      h("p", { class: "ep-text", text: epText(D, ep, c) }), legendRow(), h("div", { class: "panel-t", text: "Price" }), box,
+      h("div", { class: "panel-t", text: "RSI 14 (the rising purple line between the two lows is the bullish divergence)" }), rbox);
+  };
+  const KIND = { armed: ["arm", "◆ Setup armed now"], signal: ["sig", "▲ Buy signal now"], holding: ["hold", "● Trade open now"], latest: ["dim", "Latest divergence"] };
+  const parts = [];
+  if (now) parts.push(sec("Now", h("span", { class: "pill " + KIND[now.kind][0], text: KIND[now.kind][1] }), now));
+  else parts.push(h("section", { class: "card" }, h("h3", { text: "Now" }), h("p", { class: "ep-text", text: `No RSI divergence found for ${sym} with these settings. Try another swing size.` })));
+  if (prev) {
+    const t = prev.trade, res = t ? ({ target: "✓ both targets hit", stop: "✕ stopped out −3%", "t1+stop": "½ at +12%, rest stopped", time: "◷ 15-week exit",
+      "t1+time": "½ at +12%, rest at 15 weeks", open: "open" })[t.reason] : (prev.skipped ? "not taken (a trade was open)" : "not entered");
+    parts.push(sec(`Previous: ${fd(prev.sig_day)}`, h("span", { class: "pill " + (t && t.ret > 0 ? "sig" : "dim"), text: `${res}${t ? " " + pct(t.ret, 1) : ""}` }), prev));
+  } else parts.push(h("section", { class: "card" }, h("h3", { text: "Previous" }), h("p", { class: "ep-text", text: "No earlier divergence signal in this history." })));
+  body.replaceChildren(...parts);
+  for (const [box, rbox, ep] of sections) drawEpisode(box, rbox, D, ep);
+}
+function legendRow() {
+  const it = (col, txt, dash) => h("span", {}, h("span", { class: "sw", style: `background:${col};${dash ? "height:0;border-top:2px dashed " + col + ";background:none" : ""}` }), txt);
+  return h("div", { class: "ep-legend" }, it("var(--s-vwap)", "double bottom / RSI divergence"), it("var(--s-ema15)", "neckline", true),
+    it("var(--ink)", "entry"), it("var(--bad)", "stop-loss"), it("var(--good)", TRAIL() ? "10-week average (trailing exit)" : "targets +12% / +15%"), h("span", { text: "▲ trigger candle" }));
+}
+function epText(D, ep, c) {
+  const p1 = ep.p1, p2 = ep.p2, lower = p2.price < p1.price;
+  let s = `Low 1: ${fd(p1.day)} at ₹${px(p1.price)} (RSI ${p1.rsi}). Low 2: ${fd(p2.day)} at ₹${px(p2.price)} (RSI ${p2.rsi}). ` +
+    `Price ${lower ? "made a lower low" : "held about the same low"} while RSI rose ${(p2.rsi - p1.rsi).toFixed(1)} points: selling is weakening. `;
+  if (ep.kind === "armed") return s + `Waiting up to ${ep.left} more ${c}s for a weekly close with RSI > 40; a close below ₹${px(p2.price)} cancels it. If bought: ${EXIT_TXT()}.`;
+  s += `Trigger on ${fd(ep.sig_day)}: RSI ${ep.rsi_sig}${ep.vol_ratio != null ? `, volume ${ep.vol_ratio.toFixed(1)}× its 5-${c} average` : ""}. `;
+  const t = ep.trade;
+  if (!t) return s + (ep.skipped ? "Not taken: an earlier trade was still open." : `Buy at the next ${c}'s open; ${EXIT_TXT()}.`);
+  s += `Bought ₹${px(t.entry)} on ${fd(D.dates[t.in])}; stop ₹${px(t.stop)}` + (t.t1 != null ? `, target 1 ₹${px(t.t1)}, target 2 ₹${px(t.t2)}. ` : ", trailing exit on the 10-week average. ");
+  return s + (t.reason === "open" ? `Still open: ${pct(t.ret, 1)} after ${t.days} ${c}s${t.half ? " (half already sold at +12%)" : ""}.`
+    : `Closed ${fd(D.dates[t.out])}: ${t.reason_text}, average exit ₹${px(t.exit)}, ${pct(t.ret, 1)} in ${t.days} ${c}s.`);
+}
+function drawEpisode(box, rbox, D, ep) {
+  const n = D.dates.length, t = ep.trade;
+  const endIdx = t && t.reason !== "open" && t.out != null ? Math.min(n - 1, t.out + 8) : n - 1;
+  let a = Math.max(0, ep.p1.i - 15), b = endIdx;
+  if (b - a < 45) a = Math.max(0, b - 45);
+  const idx = []; for (let i = a; i <= b; i++) idx.push(i);
+  const lvls = [ep.neck, t && t.stop, t && t.t1, t && t.t2].filter(v => v != null);
+  let lo = Math.min(...idx.map(i => D.l[i]), ...lvls), hi = Math.max(...idx.map(i => D.h[i]), ...lvls);
+  const pad = (hi - lo) * 0.06; lo -= pad; hi += pad;
+  const P = frame(box, { height: 280, yLo: lo, yHi: hi, yFmt: v => px(v), padL: 64, padR: 96 });
+  const slot = (P.R - P.L) / idx.length, xi = i => P.L + (i - a + 0.5) * slot, cw = Math.max(1.5, Math.min(9, slot * 0.62));
+  const lab = []; let lastM = "";
+  for (const i of idx) { const m = D.dates[i].slice(0, 7); if (m !== lastM) { lab.push({ x: xi(i), label: MON[+m.slice(5) - 1] + (m.endsWith("01") || !lab.length ? " " + m.slice(0, 4) : "") }); lastM = m; } }
+  xLabels(P, lab, 52);
+  if (t && t.in != null) {                                   // trade zone
+    const e = t.reason === "open" ? b : Math.min(t.out, b);
+    s("rect", { x: xi(t.in) - slot / 2, y: P.T, width: xi(e) - xi(t.in) + slot, height: P.B - P.T, style: `fill:${t.ret > 0 ? "var(--pos-wash)" : "var(--neg-wash)"}` }, P.svg);
+  }
+  for (const i of idx) {                                     // candles
+    const x = xi(i), up = D.c[i] >= D.o[i];
+    s("line", { x1: x, x2: x, y1: P.y(D.h[i]), y2: P.y(D.l[i]), style: "stroke:var(--candle);stroke-width:1" }, P.svg);
+    const yT = P.y(Math.max(D.o[i], D.c[i])), yB = P.y(Math.min(D.o[i], D.c[i]));
+    s("rect", { x: x - cw / 2, y: yT, width: cw, height: Math.max(1, yB - yT), style: up ? "fill:var(--surface);stroke:var(--candle)" : "fill:var(--candle)" }, P.svg);
+  }
+  const vis = i => i >= a && i <= b;
+  const nEnd = ep.sig != null ? ep.sig : (ep.kind === "armed" ? b : ep.p2.i);
+  if (vis(ep.p1.i)) s("line", { x1: xi(ep.p1.i), x2: xi(Math.min(nEnd, b)), y1: P.y(ep.neck), y2: P.y(ep.neck), style: "stroke:var(--s-ema15);stroke-width:3;stroke-dasharray:5 4",
+    "data-tip": `Neckline ₹${px(ep.neck)}: the highest high between the two lows. A close above it is the classic double-bottom breakout (not required by this rule).` }, P.svg);
+  s("line", { x1: xi(ep.p1.i), y1: P.y(ep.p1.price), x2: xi(ep.p2.i), y2: P.y(ep.p2.price), style: "stroke:var(--s-vwap);stroke-width:4",
+    "data-tip": "Double bottom: the two swing lows. Compare with the RSI panel: price made a similar (or lower) low while RSI made a higher low." }, P.svg);
+  for (const [pp, name] of [[ep.p1, "Low 1"], [ep.p2, "Low 2"]]) {
+    s("circle", { cx: xi(pp.i), cy: P.y(pp.price), r: 6, style: "fill:var(--s-vwap);stroke:var(--surface);stroke-width:2",
+      "data-tip": `${name}: swing low on ${fd(pp.day)} at ₹${px(pp.price)}, RSI ${pp.rsi}. A swing low is lower than the ${D.pivot} weeks on each side.` }, P.svg);
+    stext(P.svg, xi(pp.i), P.y(pp.price) + 20, `${name} ₹${px(pp.price)}`, { "text-anchor": "middle", class: "lbl-strong halo" });
+  }
+  if (ep.sig != null && vis(ep.sig)) s("path", { d: `M${xi(ep.sig)},${P.y(D.l[ep.sig]) + 6}l6,10h-12z`, style: "fill:var(--ink)",
+    "data-tip": `Trigger week ${fd(D.dates[ep.sig])}: RSI ${ep.rsi_sig} closed above 40 (volume ${ep.vol_ratio != null ? ep.vol_ratio.toFixed(1) + "×" : "—"} its 5-week average, scored only). Buy at the open of the next trading day.` }, P.svg);
+  if (t && t.in != null) {
+    const e = t.reason === "open" ? b : Math.min(t.out, b);
+    const marks = [[t.t2, "var(--good)", "T2 +15%"], [t.t1, "var(--good)", "T1 +12%"], [t.entry, "var(--ink)", "entry"],
+      [t.stop, "var(--bad)", D.style === "trail" ? "stop −10%" : "stop −3%"]].filter(m => m[0] != null);
+    if (D.style === "trail" && D.sma10) {                     // the trailing exit line: 10-week average while in the trade
+      const seg = []; for (let i = t.in; i <= e; i++) seg.push(D.sma10[i]);
+      s("path", { d: linePath(seg, kk => xi(t.in + kk), P.y), class: "line", style: "stroke:var(--good);stroke-width:2",
+        "data-tip": `${D.tf === "daily" ? "50-day" : "10-week"} average: the trade is sold at the close of the first ${D.tf === "daily" ? "day" : "week"} (from week 3) that closes below this line.` }, P.svg);
+    }
+    let lastY = -Infinity;
+    for (const [v, col, name] of marks) {                    // top to bottom; labels kept ≥ 12 px apart
+      s("line", { x1: xi(t.in) - slot / 2, x2: xi(e) + slot / 2, y1: P.y(v), y2: P.y(v), style: `stroke:${col};stroke-width:1.5${name === "entry" ? ";stroke-dasharray:4 3" : ""}` }, P.svg);
+      const y = Math.max(P.y(v), lastY + 12); lastY = y;
+      stext(P.svg, P.R + 4, y, `${name} ${px(v)}`, { "dominant-baseline": "middle", class: "zone-label" });
+    }
+    s("circle", { cx: xi(t.in), cy: P.y(t.entry), r: 5.5, style: "fill:var(--ink);stroke:var(--surface);stroke-width:2",
+      "data-tip": `Entry: bought at the open on ${fd(D.dates[t.in])} at ₹${px(t.entry)}. Stop ₹${px(t.stop)}` + (t.t1 != null ? ` (−3%), half out at ₹${px(t.t1)} (+12%), rest at ₹${px(t.t2)} (+15%).` : " (−10%); sold on a weekly close below the 10-week average.") }, P.svg);
+    if (t.reason !== "open" && t.out != null && vis(t.out)) {
+      s("circle", { cx: xi(t.out), cy: P.y(t.exit), r: 6, style: `fill:${t.ret > 0 ? "var(--good)" : "var(--bad)"};stroke:var(--surface);stroke-width:2`,
+        "data-tip": `Exit on ${fd(D.dates[t.out])}: ${t.reason_text}. Average exit ₹${px(t.exit)}, ${pct(t.ret, 1)} on the whole position.` }, P.svg);
+      stext(P.svg, xi(t.out), P.y(t.exit) - 10, `${pct(t.ret, 1)}`, { "text-anchor": "middle", class: "lbl-strong halo" });
+    }
+  }
+  // RSI panel
+  const Q = frame(rbox, { height: 130, yLo: 0, yHi: 100, yTicks: [0, 30, 50, 70, 100], yFmt: v => String(v), padL: 64, padR: 96 });
+  s("line", { x1: Q.L, x2: Q.R, y1: Q.y(40), y2: Q.y(40), class: "ref", "stroke-dasharray": "3 3" }, Q.svg);
+  stext(Q.svg, Q.R + 4, Q.y(40) - 5, "trigger > 40", { "dominant-baseline": "middle", class: "zone-label" });
+  stext(Q.svg, Q.R + 4, Q.y(40) + 7, oversold === "first" ? "Low 1 ≤ 40" : "both lows ≤ 40", { "dominant-baseline": "middle", class: "zone-label" });
+  s("path", { d: linePath(idx.map(i => D.rsi[i]), k => xi(idx[k]), Q.y), class: "line", style: "stroke:var(--s-ema5)" }, Q.svg);
+  s("line", { x1: xi(ep.p1.i), y1: Q.y(ep.p1.rsi), x2: xi(ep.p2.i), y2: Q.y(ep.p2.rsi), style: "stroke:var(--s-vwap);stroke-width:4",
+    "data-tip": `Bullish RSI divergence: RSI rose from ${ep.p1.rsi} to ${ep.p2.rsi} between the lows while price did not: selling pressure is fading.` }, Q.svg);
+  for (const pp of [ep.p1, ep.p2]) {
+    s("circle", { cx: xi(pp.i), cy: Q.y(pp.rsi), r: 5.5, style: "fill:var(--s-vwap);stroke:var(--surface);stroke-width:2",
+      "data-tip": `RSI ${pp.rsi} at the swing low of ${fd(pp.day)}.` }, Q.svg);
+    stext(Q.svg, xi(pp.i), Q.y(pp.rsi) + 16, `RSI ${pp.rsi}`, { "text-anchor": "middle", class: "lbl-strong halo" });
+  }
+  if (ep.sig != null && vis(ep.sig)) s("path", { d: `M${xi(ep.sig)},${Q.y(D.rsi[ep.sig]) - 6}l6,-10h-12z`, style: "fill:var(--ink)", transform: `rotate(180 ${xi(ep.sig)} ${Q.y(D.rsi[ep.sig]) - 11})` }, Q.svg);
+}
+
+// ---------------------------------------------------------------- init
+const stale = ROWS.filter(r => r.stale).length;
+const wk = ROWS.find(r => r.rsidiv.w5);
+document.getElementById("sub").textContent = `NIFTY 500 · weekly candles · double bottom + bullish RSI divergence · data to ${longDate(D.asof)} · paper only`;
+document.getElementById("intro").textContent =
+  `Finds two swing lows 3–7 weeks apart and within 5% in price where RSI made a higher low (selling is weakening), then buys when a completed week closes with RSI above 40. ` +
+  `${ROWS.length} stocks checked` + (stale ? `, ${stale} with older data` : "") + `. ` +
+  (wk && wk.rsidiv.w5.partial ? `This week's candle (to ${longDate(wk.rsidiv.w5.bar_day)}) is still forming. ` : "") + `Scanned ${D.built}.`;
+const iSel = document.getElementById("iSel");
+for (const name of [...new Set(ROWS.map(r => r.industry))].sort()) iSel.appendChild(h("option", { value: name, text: name }));
+iSel.onchange = e => { ind = e.target.value; table(); };
+document.getElementById("q").oninput = e => { q = e.target.value.trim(); table(); };
+document.getElementById("fSel").onchange = e => setFilter(e.target.value);
+document.getElementById("fSel").value = filt;
+const pSel = document.getElementById("pSel"), gSel = document.getElementById("gSel");
+const capIn = document.getElementById("capIn"), riskIn = document.getElementById("riskIn");
+const tfSel = document.getElementById("tfSel");
+function fillPivots() {
+  pSel.replaceChildren(...PIVSF().map(v => h("option", { value: v, text: tf === "d" ? `${v} days` :
+    `${v} weeks` + (v === "6" ? " (lows exactly 7 weeks apart)" : v === "7" ? " (only with Confirm Low 2 after 1–2 weeks)" : "") })));
+  if (!PIVSF().includes(piv)) piv = "5";
+  pSel.value = piv;
+}
+tfSel.value = tf; fillPivots();
+tfSel.onchange = e => { tf = e.target.value; store.set("tf", tf); fillPivots(); refresh(); };
+pSel.value = piv; gSel.value = minGrade; capIn.value = capital; riskIn.value = riskPct;
+pSel.onchange = e => { piv = e.target.value; store.set("piv", piv); refresh(); };
+const cSel = document.getElementById("cSel");
+cSel.value = conf;
+cSel.onchange = e => { conf = e.target.value; store.set("conf", conf); refresh(); };
+const xSel = document.getElementById("xSel");
+xSel.value = exitStyle;
+xSel.onchange = e => { exitStyle = e.target.value; store.set("exit", exitStyle); refresh(); };
+const oSel = document.getElementById("oSel");
+oSel.value = oversold;
+oSel.onchange = e => { oversold = e.target.value; store.set("oversold", oversold); refresh(); };
+gSel.onchange = e => { minGrade = e.target.value; store.set("grade", minGrade); refresh(); };
+const sizing = () => { capital = Math.max(0, +capIn.value || 0); riskPct = Math.max(0, +riskIn.value || 0); store.set("capital", capital); store.set("risk", riskPct); plans(); table(); };
+capIn.oninput = sizing; riskIn.oninput = sizing;
+const betaOnEl = document.getElementById("betaOn"), betaLoEl = document.getElementById("betaLo"), betaHiEl = document.getElementById("betaHi");
+betaOnEl.checked = betaOn; betaLoEl.value = betaLo; betaHiEl.value = betaHi;
+const betaSet = () => {
+  betaOn = betaOnEl.checked; betaLo = +betaLoEl.value || 0; betaHi = +betaHiEl.value || 99;
+  store.set("betaOn", betaOn ? "1" : "0"); store.set("betaLo", betaLo); store.set("betaHi", betaHi);
+  refresh();
+};
+betaOnEl.onchange = betaSet; betaLoEl.oninput = betaSet; betaHiEl.oninput = betaSet;
+document.getElementById("refreshBtn").onclick = async e => {
+  e.target.disabled = true; e.target.textContent = "Starting…";
+  try { await fetch("/api/signals/refresh", { method: "POST" }); } catch (err) {}
+  setTimeout(() => location.reload(), 800);
+};
+initTheme(); refresh(); loadBacktest();
+if (QS.get("sym")) openChart(QS.get("sym").toUpperCase());
+</script>
+</body>
+</html>

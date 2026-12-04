@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AITrader System Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design-interview answer an engineer reads to judge the system
+   IDEA an engineering datasheet: cobalt title strip, exact panels, one big wiring drawing
+   PICTURE the architecture drawn as one diagram: browser → proxy → one Python process → Groww / Yahoo / NSE and disk
+   COLOUR white ground, black ink, cobalt #1240e0 for the live request path, pale #eef2ff zones; night #0a0d18
+   TYPE Space Grotesk 600 display + Inter text
+   LAYOUT title strip with the answer, diagram full width beneath; then numbered sections as ruled panels, tables in scrollers */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0d0f14,#e8ebf5);--mute:light-dark(#4a5162,#9aa3b8);--rule:light-dark(#d5dae6,#252b3d);--zone:light-dark(#eef2ff,#121a33);--cob:light-dark(#1240e0,#6f8dff);--strip:#1240e0;--warn:light-dark(#b42318,#ff8a7a);--ok:light-dark(#067647,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,4.4vw,48px);font-weight:700;text-wrap:balance}
+h2{font-size:clamp(22px,2.4vw,28px);font-weight:600;margin-bottom:12px}
+h3{font-size:18px;font-weight:600;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:72ch}
+a{color:var(--cob)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.strip{background:var(--strip);color:#fff;padding:28px 0 26px}
+.strip p{color:#dfe6ff;font-size:17px;margin-top:12px;max-width:78ch}
+.strip .meta{font-size:14px;color:#b9c7ff;margin:10px 0 0}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--rule)}
+nav .scroll{display:flex;gap:4px;padding-block:8px;overflow-x:auto}
+nav a:first-child{margin-left:-12px}
+nav a{flex:none;text-decoration:none;color:var(--ink);font:500 14px Inter,sans-serif;padding:8px 12px;border-radius:6px}
+nav a:hover,nav a:focus-visible{background:var(--zone);outline:none}
+section{padding:36px 0;border-bottom:1px solid var(--rule)}
+.lead{font-size:17px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:20px 28px}
+.panel{background:var(--zone);border-radius:10px;padding:16px 18px}
+.panel h3{margin-top:0}
+ul{margin:0 0 12px;padding-left:20px}li{margin:4px 0}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:12px;margin:16px 0}
+.fig-n{border-top:3px solid var(--cob);padding-top:8px}
+.fig-n b{display:block;font:600 clamp(24px,3vw,32px)/1.1 "Space Grotesk",sans-serif;white-space:nowrap}
+.fig-n span{font-size:14px;color:var(--mute)}
+figure{margin:18px 0 0}
+figure .scroll{overflow-x:auto;border:1px solid var(--rule);border-radius:10px;background:var(--bg)}
+figure svg{display:block;width:100%;min-width:760px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:90ch}
+svg text{font-family:Inter,sans-serif;font-size:13px;fill:currentColor}
+svg .t{font-family:"Space Grotesk",sans-serif;font-weight:600;font-size:14px}
+svg .s{font-size:12px;fill:var(--mute)}
+svg .z{fill:var(--zone);stroke:var(--rule)}
+svg .b{fill:var(--bg);stroke:currentColor;stroke-width:1.2}
+svg .hot{stroke:var(--cob);stroke-width:2}
+svg .ln{stroke:currentColor;stroke-width:1.3;fill:none}
+svg .lh{stroke:var(--cob);stroke-width:2.2;fill:none}
+svg .dash{stroke-dasharray:5 4}
+svg .lbl{font-size:12px;paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font:600 14px Inter,sans-serif;color:var(--mute);border-bottom:2px solid var(--ink)}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+code{font:14px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--zone);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.pick{color:var(--ok);font-weight:600}.no{color:var(--warn);font-weight:600}
+ol.steps{padding-left:22px}ol.steps li{margin:8px 0}
+.note{font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);font-weight:500;flex:none;max-width:45%}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="strip">
+  <div class="wrap">
+    <h1>AITrader: a paper-only market scanner, designed for one user and slow data</h1>
+    <p>One Python process holds the market in memory, refreshes it on fixed schedules, and serves JSON to a React app that keeps its own copy in the browser. Every downloaded candle is reused at three layers (browser, server memory, disk), because the scarce resource is the broker's rate limit, not CPU or users. Nothing in it can place an order.</p>
+    <p class="meta">Indian equities (NSE) · F&amp;O universe of 218 stocks, NIFTY 500 for daily boards · <span style="white-space:nowrap">state of the code on 4 Dec 2026</span></p>
+  </div>
+</header>
+
+<nav aria-label="Sections"><div class="wrap scroll">
+  <a href="#scope">1 Scope</a><a href="#reqs">2 Requirements</a><a href="#est">3 Estimates</a><a href="#api">4 API</a><a href="#data">5 Data</a><a href="#hld">6 Architecture</a><a href="#flow">7 Request flow</a><a href="#deep">8 Deep dives</a><a href="#fail">9 Failures</a><a href="#deploy">10 Deployment</a><a href="#trade">11 Trade-offs</a>
+</div></nav>
+
+<main class="wrap">
+
+<section id="overview" style="border-bottom:0;padding-bottom:8px">
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1200 560" role="img" aria-label="Architecture: the browser app with its IndexedDB cache calls the API through a proxy; one Python server process holds candles in memory, runs background jobs and a worker pool, reads and writes data and runs folders on disk, and downloads from Groww, Yahoo and NSE.">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+        <marker id="arh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--cob)"/></marker>
+      </defs>
+      <!-- zones -->
+      <rect class="z" x="16" y="40" width="236" height="300" rx="10"/>
+      <text class="t" x="32" y="66">Browser</text>
+      <rect class="z" x="290" y="40" width="160" height="300" rx="10"/>
+      <text class="t" x="306" y="66">Edge</text>
+      <rect class="z" x="488" y="40" width="404" height="500" rx="10"/>
+      <text class="t" x="504" y="66">Python server, one process (:8766)</text>
+      <rect class="z" x="930" y="40" width="254" height="300" rx="10"/>
+      <text class="t" x="946" y="66">Outside data</text>
+      <rect class="z" x="930" y="370" width="254" height="170" rx="10"/>
+      <text class="t" x="946" y="396">Disk</text>
+      <!-- browser -->
+      <rect class="b hot" x="32" y="86" width="204" height="92" rx="8"/>
+      <text class="t" x="44" y="110">React app, 8 pages</text>
+      <text class="s" x="44" y="132">Vite · TypeScript · shadcn</text>
+      <text class="s" x="44" y="152">ORB, GFS 15m, EMA scan,</text>
+      <text class="s" x="44" y="168">boards, picks, analysis</text>
+      <rect class="b" x="32" y="224" width="204" height="96" rx="8"/>
+      <text class="t" x="44" y="248">IndexedDB</text>
+      <text class="s" x="44" y="270">last answer per request</text>
+      <text class="s" x="44" y="288">fresh for 15 min, then</text>
+      <text class="s" x="44" y="304">refetched in the background</text>
+      <line class="ln" x1="134" y1="178" x2="134" y2="222" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <text class="lbl" x="142" y="204">read first, save after</text>
+      <!-- edge -->
+      <rect class="b" x="306" y="86" width="128" height="92" rx="8"/>
+      <text class="t" x="318" y="110">Proxy</text>
+      <text class="s" x="318" y="132">Vite dev proxy,</text>
+      <text class="s" x="318" y="148">or a Vercel rewrite</text>
+      <text class="s" x="318" y="164">/api/* → :8766</text>
+      <rect class="b" x="306" y="224" width="128" height="96" rx="8"/>
+      <text class="t" x="318" y="248">Tunnel</text>
+      <text class="s" x="318" y="270">Cloudflare, when</text>
+      <text class="s" x="318" y="286">the server runs</text>
+      <text class="s" x="318" y="302">elsewhere (planned)</text>
+      <line class="lh" x1="236" y1="132" x2="304" y2="132" marker-end="url(#arh)"/>
+      <text class="lbl" x="244" y="124">JSON</text>
+      <!-- server -->
+      <rect class="b hot" x="504" y="86" width="372" height="62" rx="8"/>
+      <text class="t" x="516" y="110">HTTP handlers (ThreadingHTTPServer)</text>
+      <text class="s" x="516" y="132">~35 GET/POST routes · a thread per request</text>
+      <line class="lh" x1="434" y1="118" x2="502" y2="118" marker-end="url(#arh)"/>
+      <rect class="b" x="504" y="170" width="180" height="150" rx="8"/>
+      <text class="t" x="516" y="194">In-memory caches</text>
+      <text class="s" x="516" y="216">Market: today's 5m candles</text>
+      <text class="s" x="516" y="234">GFS 15m board (15 min)</text>
+      <text class="s" x="516" y="252">Index candles</text>
+      <text class="s" x="516" y="270">Signal board (daily)</text>
+      <text class="s" x="516" y="288">locks around each</text>
+      <rect class="b" x="696" y="170" width="180" height="150" rx="8"/>
+      <text class="t" x="708" y="194">Background threads</text>
+      <text class="s" x="708" y="216">picks agent: every 5 min</text>
+      <text class="s" x="708" y="234">paper journal: every 1 min</text>
+      <text class="s" x="708" y="252">daily refresh after 16:15</text>
+      <text class="s" x="708" y="270">cache rebuilds on demand</text>
+      <text class="s" x="708" y="288">never place orders</text>
+      <line class="ln" x1="594" y1="148" x2="594" y2="168" marker-end="url(#ar)"/>
+      <line class="ln" x1="684" y1="245" x2="694" y2="245"/>
+      <rect class="b" x="504" y="344" width="372" height="62" rx="8"/>
+      <text class="t" x="516" y="368">Strategy code</text>
+      <text class="s" x="516" y="390">ORB plan · GFS · RSI divergence · EMA/RSI · picks scoring</text>
+      <rect class="b" x="504" y="428" width="372" height="96" rx="8"/>
+      <text class="t" x="516" y="452">Worker pool (AITRADER_WORKERS, default 6)</text>
+      <text class="s" x="516" y="474">daily board scan over ~475 stocks</text>
+      <text class="s" x="516" y="492">1 = run inline, no extra processes</text>
+      <text class="s" x="516" y="510">backtests: offline scripts only</text>
+      <!-- outside -->
+      <rect class="b hot" x="946" y="86" width="222" height="70" rx="8"/>
+      <text class="t" x="958" y="110">Groww trade API</text>
+      <text class="s" x="958" y="130">5m / 15m candles, live prices</text>
+      <text class="s" x="958" y="146">rate-limited: ~1 stock / 1–2 s</text>
+      <rect class="b" x="946" y="172" width="222" height="70" rx="8"/>
+      <text class="t" x="958" y="196">Yahoo Finance</text>
+      <text class="s" x="958" y="216">daily candles, indices</text>
+      <text class="s" x="958" y="232">one batch download</text>
+      <rect class="b" x="946" y="258" width="222" height="66" rx="8"/>
+      <text class="t" x="958" y="282">NSE archives</text>
+      <text class="s" x="958" y="302">stock lists, F&amp;O ban, lot sizes</text>
+      <line class="lh" x1="878" y1="120" x2="944" y2="120" marker-end="url(#arh)"/>
+      <text class="lbl" x="884" y="112">candles</text>
+      <line class="ln" x1="878" y1="206" x2="944" y2="206" marker-end="url(#ar)"/>
+      <text class="lbl" x="884" y="198">daily</text>
+      <line class="ln" x1="878" y1="290" x2="944" y2="290" marker-end="url(#ar)"/>
+      <text class="lbl" x="884" y="282">lists</text>
+      <!-- disk -->
+      <rect class="b" x="946" y="410" width="222" height="56" rx="8"/>
+      <text class="t" x="958" y="432">data/</text>
+      <text class="s" x="958" y="452">daily CSVs 159 MB · 5m 382 MB</text>
+      <rect class="b" x="946" y="474" width="222" height="56" rx="8"/>
+      <text class="t" x="958" y="496">runs/</text>
+      <text class="s" x="958" y="516">board 14 MB · picks · results</text>
+      <line class="ln" x1="878" y1="470" x2="944" y2="470" marker-end="url(#ar)" marker-start="url(#ar)"/>
+      <text class="lbl" x="911" y="460" text-anchor="middle">files</text>
+      <text class="s" x="32" y="380">Blue = the path of a live request.</text>
+      <text class="s" x="32" y="400">Every arrow into the server is JSON over HTTP;</text>
+      <text class="s" x="32" y="418">nothing leaves it except data downloads.</text>
+    </svg>
+    </div>
+    <figcaption>The whole system on one page. The browser asks the proxy, the proxy asks one Python process, and only that process talks to Groww, Yahoo and NSE. Disk holds history; memory holds today.</figcaption>
+  </figure>
+</section>
+
+<section id="scope">
+  <h2>1. The problem, and the questions I would ask first</h2>
+  <p class="lead">Build a research tool that finds Indian stocks matching a few tested rules during the trading day (opening-range breakouts, a 15-minute RSI timing rule, divergence and RSI boards), explains each idea, and keeps a paper record. It must never trade.</p>
+  <div class="grid2">
+    <div class="panel"><h3>Clarifying questions</h3>
+      <ul><li>How many users? <b>One.</b> No accounts, no multi-tenancy.</li>
+      <li>Real orders? <b>No.</b> Paper only; no order endpoint exists.</li>
+      <li>How fresh must data be? <b>15 minutes</b> is enough; the rules run on 5 and 15-minute candles.</li>
+      <li>Which market? NSE cash, 09:15–15:30 IST, F&amp;O stocks plus NIFTY, BANK NIFTY, FIN NIFTY.</li>
+      <li>Budget? As close to free as possible.</li></ul></div>
+    <div class="panel"><h3>Out of scope</h3>
+      <ul><li>Order routing, margin, positions at a broker.</li>
+      <li>Tick-level or sub-minute data.</li>
+      <li>Many users, logins, payments.</li>
+      <li>Running backtests on a schedule: they are offline research scripts, and the app only reads their saved results.</li></ul></div>
+  </div>
+</section>
+
+<section id="reqs">
+  <h2>2. Requirements</h2>
+  <div class="grid2">
+    <div><h3>Functional</h3>
+      <ul><li>ORB scanner: stocks at ≥ 5× usual volume with a 2.5–6 % daily range; entry, stop, target and position size for the top 3 a day.</li>
+      <li>GFS 15m board: monthly and weekly RSI &gt; 60, daily 35–45, triggered by the 15-minute RSI crossing its average.</li>
+      <li>EMA 5/15 + RSI scan, RSI-divergence and RSI boards on daily and weekly candles.</li>
+      <li>A daily picks agent that ranks ideas by the evidence behind each rule.</li>
+      <li>One-stock analysis with charts, RSI lows and both intraday rule checks.</li>
+      <li>Charts on demand: candles, EMA 9/21, RSI with its average.</li></ul></div>
+    <div><h3>Non-functional</h3>
+      <ul><li><b>Safety:</b> no code path can place an order; broker keys stay in a local <code>.env</code>.</li>
+      <li><b>Freshness:</b> live data at most 15 minutes old in market hours.</li>
+      <li><b>Instant reloads:</b> a page reload shows the last data without a download.</li>
+      <li><b>Respect rate limits:</b> download each candle once and reuse it.</li>
+      <li><b>Honest numbers:</b> every rule shows its backtest edge, or says it has none.</li>
+      <li><b>Cheap:</b> runs on a laptop or one small free server.</li></ul></div>
+  </div>
+</section>
+
+<section id="est">
+  <h2>3. Back-of-the-envelope estimates</h2>
+  <p>Traffic is trivial; the constraint is the broker's rate limit and memory on a small machine.</p>
+  <div class="figs">
+    <div class="fig-n"><b>218</b><span>F&amp;O stocks scanned</span></div>
+    <div class="fig-n"><b>~16,000</b><span>5-minute candles a day (218 × 75)</span></div>
+    <div class="fig-n"><b>~2 min</b><span>full Groww refresh at its rate limit</span></div>
+    <div class="fig-n"><b>25</b><span>refreshes a day at 15-minute spacing</span></div>
+    <div class="fig-n"><b>70 KB</b><span>one ORB scan answer</span></div>
+    <div class="fig-n"><b>14 MB</b><span>the whole daily signal board</span></div>
+  </div>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Quantity</th><th>Estimate</th><th>Consequence</th></tr></thead>
+    <tbody>
+      <tr><td>Requests per minute</td><td>under 10 (status every 30 s, a scan every 15 min)</td><td>a single threaded server is plenty</td></tr>
+      <tr><td>Groww calls per refresh</td><td>about 218, one per stock; 5-minute history at most 30 days a call</td><td>refresh in the background, never on a page load</td></tr>
+      <tr><td>Disk</td><td>daily CSVs 159 MB, 5-minute history 382 MB, board 14 MB</td><td>fits any free server; history stays on disk</td></tr>
+      <tr><td>Memory</td><td>today's candles for 218 stocks plus caches: a few hundred MB; the daily scan more</td><td>512 MB hosts are too small; 1–2 GB is comfortable</td></tr>
+      <tr><td>CPU</td><td>board scan of ~475 stocks: about a minute on 6 cores, a few minutes on 1</td><td>worker count is a setting, the scan runs after the close</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="api">
+  <h2>4. API: JSON over HTTP, read-mostly</h2>
+  <p>All routes are on one server. GETs are safe to cache in the browser; the two POSTs trigger work but never trades.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Route</th><th>Returns</th><th>Cost to the server</th></tr></thead>
+    <tbody>
+      <tr><td><code>POST /api/scan</code></td><td>every plan that passes the ORB rules, today's candles for each, and every stock's row</td><td>seconds on held candles (<code>cached: true</code>); about 2 min when it downloads</td></tr>
+      <tr><td><code>GET /api/gfs15/live</code></td><td>GFS 15m state of every F&amp;O stock</td><td>from memory; rebuilt at most every 15 min in market hours</td></tr>
+      <tr><td><code>GET /api/emascan?tf&amp;rule…</code></td><td>EMA 5/15 + RSI signals with entry, stop and target</td><td>held candles topped up with live prices in one call</td></tr>
+      <tr><td><code>GET /api/board</code></td><td>the daily signal board for ~475 stocks</td><td>a file read; rebuilt once a day after the close</td></tr>
+      <tr><td><code>GET /api/index/intraday</code></td><td>ORB plan and GFS 15m state for the three indices</td><td>cached, downloaded on demand</td></tr>
+      <tr><td><code>GET /api/picks</code>, <code>POST /api/picks/run</code></td><td>today's ranked ideas and their track record</td><td>built by a background thread every 5 min</td></tr>
+      <tr><td><code>GET /api/analyze?sym</code>, <code>/api/analyze/rules?sym</code></td><td>one stock: verdicts, charts, ORB and GFS 15m checks</td><td>on demand; saved in the browser 15 min</td></tr>
+      <tr><td><code>GET /api/*/results</code></td><td>saved backtest results</td><td>a file read; never recalculated by the server</td></tr>
+      <tr><td><code>GET /api/signals/status</code></td><td>is the server up, board date</td><td>tiny; polled every 30 s, never cached</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="data">
+  <h2>5. Data model: files, not a database</h2>
+  <p>With one writer and one reader, plain files are the simplest store that is easy to inspect and back up. Each kind of data has exactly one owner.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Store</th><th>Contents</th><th>Written by</th><th>Lifetime</th></tr></thead>
+    <tbody>
+      <tr><td><code>data/daily/stocks/*.csv</code></td><td>daily OHLCV since 2005, one file a stock</td><td>daily refresh (Yahoo)</td><td>kept, appended daily</td></tr>
+      <tr><td><code>data/groww/stocks5m*/*.pkl.gz</code></td><td>5-minute candles, 2020 to now</td><td>manual download scripts</td><td>research history</td></tr>
+      <tr><td><code>data/scanner/*.pkl</code></td><td>the day's candle download</td><td>the scanner</td><td>one day</td></tr>
+      <tr><td><code>runs/signals.json</code></td><td>the board: every stock's state for each rule</td><td>board scan</td><td>until the data changes</td></tr>
+      <tr><td><code>runs/picks/&lt;date&gt;.json</code></td><td>each day's picks, for the track record</td><td>picks agent</td><td>kept</td></tr>
+      <tr><td><code>runs/paper/</code></td><td>the paper journal of EMA scan signals</td><td>journal thread</td><td>kept</td></tr>
+      <tr><td><code>runs/*_results.json</code></td><td>backtest results shown in the app</td><td>offline scripts, by hand</td><td>read-only to the server</td></tr>
+      <tr><td>Browser IndexedDB</td><td>last answer per request, with its time</td><td>the React app</td><td>fresh 15 min, kept until replaced</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="hld">
+  <h2>6. High-level design: one process, three cache layers</h2>
+  <div class="grid2">
+    <div>
+      <p>The server is a single Python process because the state is small and shared: the same candles feed the ORB scan, the GFS 15m board, the picks agent and the analysis page. Splitting it into services would mean shipping those candles between them or downloading them twice, which is exactly what the rate limit forbids.</p>
+      <p>Strategy code is plain functions over pandas frames. The live scanner and the offline backtest share the same settings object and indicator code, and the backtest replays the same plan formulas (entry just beyond the range, stop capped at half an ATR, target as a multiple of the risk), so the plan on screen is the plan that was tested.</p>
+    </div>
+    <div class="panel">
+      <h3>Where a candle can come from, fastest first</h3>
+      <ol class="steps">
+        <li><b>Browser IndexedDB</b>: the last answer, shown at once; refetched only after 15 min.</li>
+        <li><b>Server memory</b>: today's candles and built boards; a request re-filters them in seconds.</li>
+        <li><b>Server disk</b>: daily history and the day's download, so a restart does not start from zero.</li>
+        <li><b>Groww / Yahoo</b>: only on a schedule, in the background, never because a page was opened.</li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<section id="flow">
+  <h2>7. Walk-through: opening the ORB page</h2>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 1200 380" role="img" aria-label="Sequence: the page reads IndexedDB first and shows the saved scan; only if it is older than 15 minutes does it post to the server, which re-filters candles it holds; the server downloads from Groww only on the 15-minute background refresh.">
+      <defs><marker id="sq" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+      <marker id="sqh" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="var(--cob)"/></marker></defs>
+      <g class="t">
+        <text x="110" y="28" text-anchor="middle">ORB page</text><text x="400" y="28" text-anchor="middle">IndexedDB</text>
+        <text x="760" y="28" text-anchor="middle">Server (memory)</text><text x="1080" y="28" text-anchor="middle">Groww</text>
+      </g>
+      <g class="ln dash"><line x1="110" y1="40" x2="110" y2="370"/><line x1="400" y1="40" x2="400" y2="370"/><line x1="760" y1="40" x2="760" y2="370"/><line x1="1080" y1="40" x2="1080" y2="370"/></g>
+      <line class="ln" x1="112" y1="70" x2="396" y2="70" marker-end="url(#sq)"/><text class="lbl" x="124" y="62">1 load scan for these settings</text>
+      <line class="ln" x1="398" y1="104" x2="114" y2="104" marker-end="url(#sq)"/><text class="lbl" x="150" y="96">2 saved scan, 6 min old: draw it now</text>
+      <line class="lh" x1="112" y1="150" x2="756" y2="150" marker-end="url(#sqh)"/><text class="lbl" x="124" y="142">3 only if older than 15 min: POST /api/scan, cached</text>
+      <line class="lh" x1="758" y1="190" x2="114" y2="190" marker-end="url(#sqh)"/><text class="lbl" x="300" y="182">4 re-filtered held candles, seconds, ~70 KB</text>
+      <line class="ln" x1="112" y1="226" x2="396" y2="226" marker-end="url(#sq)"/><text class="lbl" x="124" y="218">5 save with its time</text>
+      <line class="ln" x1="762" y1="278" x2="1076" y2="278" marker-end="url(#sq)"/><text class="lbl" x="772" y="270">6 every 15 min in market hours: candles</text>
+      <line class="ln" x1="1078" y1="314" x2="764" y2="314" marker-end="url(#sq)"/><text class="lbl" x="790" y="306">7 ~218 calls at the rate limit, ~2 min</text>
+      <text class="s" x="124" y="356">Switching Buy / Sell, trade states or trades a day is done in the page on the same answer: no request at all.</text>
+    </svg>
+    </div>
+    <figcaption>A reload normally stops after step 2. The server talks to Groww on its own clock, so many page loads cost the broker nothing extra.</figcaption>
+  </figure>
+</section>
+
+<section id="deep">
+  <h2>8. Deep dives</h2>
+  <div class="grid2">
+    <div class="panel"><h3>Rate limits drive the design</h3>
+      <p>Groww answers about one stock every 1–2 seconds and serves at most 30 days of 5-minute candles per call. One full refresh is about 2 minutes, so it can never sit on a user's request path. Downloads run behind a lock; a backoff that once held that lock for minutes taught the rule that live endpoints answer from memory and report "refreshing" instead of waiting.</p></div>
+    <div class="panel"><h3>Concurrency</h3>
+      <p><code>ThreadingHTTPServer</code> gives a thread per request; shared caches sit behind locks. CPU-heavy work (the daily board over ~475 stocks) goes to a process pool whose size is a setting, <code>AITRADER_WORKERS</code>; at 1 it runs inline, which suits a small server. Long jobs run in background threads and the API reports their status.</p></div>
+    <div class="panel"><h3>Backtests are research, not runtime</h3>
+      <p>Backtests run as offline scripts and write <code>runs/*_results.json</code>; the server only reads them. Nothing rebuilds a backtest on a schedule or because new data arrived. Live and backtest code share settings and indicators and use the same plan formulas, so a rule's on-screen plan is the plan that was tested.</p></div>
+    <div class="panel"><h3>Safety by construction</h3>
+      <p>There is no order endpoint and no order call anywhere in the code. Broker credentials (an API key and TOTP secret) live only in <code>server/.env</code>, which is never committed. The server listens on 127.0.0.1; exposing it means a tunnel plus a password, never an open port.</p></div>
+    <div class="panel"><h3>Client-side work keeps the server idle</h3>
+      <p>The server returns every passing plan; the page chooses the side, state filter and top N, so those switches are instant. Charts and analyses opened per stock are saved for 15 minutes, so reopening one costs nothing.</p></div>
+    <div class="panel"><h3>Evidence, not opinion, ranks ideas</h3>
+      <p>The picks agent scores each idea by the strength of its rule's backtest (ORB 3, GFS 15m 2, RSI divergence 2, the RSI screen 1), adjusted by the index backdrop. Rules without an edge are shown as watch-only.</p></div>
+  </div>
+</section>
+
+<section id="fail">
+  <h2>9. Bottlenecks and failure modes</h2>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Failure</th><th>Effect</th><th>Handling</th></tr></thead>
+    <tbody>
+      <tr><td>Groww rate limit or outage</td><td>no new candles</td><td>serve the last good scan with its time; fall back to Yahoo for the scanner</td></tr>
+      <tr><td>Server restart</td><td>memory caches empty; first scan of the day re-downloads</td><td>day's candles also on disk; browser still shows its saved copy</td></tr>
+      <tr><td>Single process</td><td>one point of failure</td><td>acceptable for one user; offline banner tells the user how to restart</td></tr>
+      <tr><td>Low memory (laptop)</td><td>dev server or workers killed</td><td>fewer workers; deploy to a 1–2 GB+ server</td></tr>
+      <tr><td>Yahoo blocking cloud addresses</td><td>daily refresh fails on a cloud host</td><td>check on day one; keep the last board; retry after the close</td></tr>
+      <tr><td>Wrong rule numbers on screen</td><td>misleading trades</td><td>same settings and plan formulas as the backtest; 102 automated tests</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="deploy">
+  <h2>10. Deployment: static front end, one always-on back end</h2>
+  <p>The React build is static and fits Vercel's free tier, with a rewrite sending <code>/api/*</code> to the server. The server must stay on all day, keep a disk and hold a few hundred MB, which rules out serverless and free sleeping tiers.</p>
+  <div class="scroll"><table class="stack">
+    <thead><tr><th>Host for the server</th><th>Cost a month</th><th>Fits?</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Oracle Always Free VM + Cloudflare Tunnel</td><td class="n">$0</td><td class="pick">Chosen</td><td>always on, persistent disk, India regions, 4 cores and 24 GB</td></tr>
+      <tr><td>DigitalOcean Bangalore, 2 GB</td><td class="n">$12</td><td class="pick">Paid fallback</td><td>simple, persistent, close to NSE</td></tr>
+      <tr><td>Render free</td><td class="n">$0</td><td class="no">No</td><td>sleeps after 15 min, 512 MB, disk wiped on restart</td></tr>
+      <tr><td>Cloudflare Workers</td><td class="n">$0</td><td class="no">No</td><td>10 ms CPU, 128 MB, no disk, no long-running process</td></tr>
+      <tr><td>Cloudflare Containers</td><td class="n">~$15–35</td><td class="no">Not worth it</td><td>ephemeral disk, no India region, more than a small VM</td></tr>
+    </tbody>
+  </table></div>
+  <p class="note">Monthly costs are from each provider's published prices at the time of writing; the Containers figure is an estimate for an always-on 1–4 GiB container.</p>
+</section>
+
+<section id="trade">
+  <h2>11. Trade-offs I made, and what I would change at scale</h2>
+  <div class="grid2">
+    <div><h3>Chosen, and why</h3>
+      <ul><li><b>Monolith over services:</b> one shared in-memory market beats network hops and duplicate downloads.</li>
+      <li><b>Files over a database:</b> one writer, inspectable, trivially backed up.</li>
+      <li><b>Polling over WebSockets:</b> data changes every 15 minutes; polling plus a browser cache is simpler and cheaper.</li>
+      <li><b>Stale-while-revalidate:</b> instant pages at the cost of showing data up to 15 minutes old, with its time on screen.</li>
+      <li><b>Standard library HTTP server:</b> no framework to learn or upgrade; fine at this load.</li></ul></div>
+    <div><h3>If it had many users</h3>
+      <ul><li>A downloader service owning the broker connection, publishing candles to Redis or a queue; API servers read only.</li>
+      <li>Postgres or a time-series store for candles and the paper journal.</li>
+      <li>FastAPI with auth per user, and server-sent events for live updates.</li>
+      <li>Precomputed boards in object storage behind a CDN.</li>
+      <li>Background jobs on a proper scheduler, with metrics and alerts on download failures.</li></ul></div>
+  </div>
+</section>
+
+</main>
+</body>
+</html>

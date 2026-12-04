@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Analyze Stock</title>
+<style>
+/*__BASE_CSS__*/
+.form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; }
+.form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink2); }
+.form input[type=text], .form input[type=number] { font: inherit; font-size: 15px; color: var(--ink); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; min-width: 0; }
+.form #sym { width: 220px; text-transform: uppercase; font-weight: 650; }
+.form .num { width: 120px; }
+.form .chk { flex-direction: row; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); padding-bottom: 8px; }
+button.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); padding: 8px 18px; font-weight: 650; }
+button.primary:hover { opacity: .9; background: var(--ink); }
+#holdBox[hidden] { display: none; }
+.hold-fields { display: contents; }
+.status { font-size: 13px; color: var(--ink2); margin: 10px 0 0; min-height: 18px; }
+.status.err { color: var(--bad-text); }
+.verdict { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+@media (max-width: 860px) { .verdict { grid-template-columns: minmax(0, 1fr); } }
+.act { display: inline-block; font-size: 22px; font-weight: 750; letter-spacing: .01em; padding: 4px 14px; border-radius: 10px; border: 2px solid currentColor; }
+.act.buy { color: var(--good-text); } .act.short, .act.exit { color: var(--bad-text); } .act.hold { color: var(--pos); }
+.act.watch { color: var(--s-vwap); } .act.none { color: var(--ink2); } .act.partial { color: var(--s-ema15); }
+.headline { font-size: 16px; line-height: 1.5; margin: 10px 0 6px; }
+.reasons { margin: 6px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
+.kv { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px 14px; margin-top: 10px; }
+@media (max-width: 520px) { .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kv .k { font-size: 11.5px; color: var(--ink2); }
+.kv .v { font-weight: 650; font-variant-numeric: tabular-nums; font-size: 15px; }
+.kv .stop { color: var(--bad-text); } .kv .tgt { color: var(--good-text); }
+.grid3 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 860px) { .grid3 { grid-template-columns: minmax(0, 1fr); } }
+.rsi3 { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.rsi3 span { font-size: 13px; border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; font-variant-numeric: tabular-nums; }
+.chk-list { display: grid; grid-template-columns: 22px 1fr; gap: 3px 6px; font-size: 13px; margin: 8px 0; }
+.chk-list .ok { color: var(--good-text); font-weight: 700; } .chk-list .no { color: var(--ink2); }
+.pill { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips .pill { font-size: 12px; padding: 3px 10px; }
+.title { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.title .sym { font-size: 22px; font-weight: 750; }
+.title .px { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; }
+#chart { margin-top: 8px; }
+.points { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 420px) { .points { grid-template-columns: minmax(0, 1fr); } }
+.pt { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px 8px; padding: 7px 0; border-bottom: 1px solid var(--grid); font-size: 13px; }
+.pt:last-child { border-bottom: 0; }
+.pt .ic { font-weight: 700; text-align: center; }
+.pt .ic.good { color: var(--good-text); } .pt .ic.warn { color: var(--s-ema15); } .pt .ic.bad { color: var(--bad-text); } .pt .ic.info { color: var(--ink2); }
+.pt .lab { font-weight: 600; }
+.pt .val { font-variant-numeric: tabular-nums; text-align: right; font-weight: 650; }
+.pt .note { grid-column: 2 / 4; color: var(--ink2); font-size: 12px; }
+.watch { margin-top: 12px; padding: 8px 10px; border-radius: 8px; background: var(--hover); border-left: 3px solid var(--s-ema15); font-size: 13px; }
+.watch ul { margin: 4px 0 0; padding-left: 18px; }
+.legendrow { font-size: 12px; color: var(--ink2); margin: 0 0 8px; }
+a { color: var(--pos); }
+.side-long { color: var(--good-text); font-weight: 650; } .side-short { color: var(--bad-text); font-weight: 650; }
+.found { font-size: 13px; margin: 0 0 10px; color: var(--ink2); }
+.mc-form { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: flex-end; margin: 10px 0 4px; }
+.mc-form label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--ink2); }
+.mc-form input { font: inherit; font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 8px; width: 110px; font-variant-numeric: tabular-nums; }
+.mc-sum { font-size: 14px; line-height: 1.55; margin: 10px 0 4px; }
+.mc-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden; margin: 10px 0 2px; background: var(--grid); }
+.mc-bar span { display: block; height: 100%; }
+.mc-bar .t { background: var(--good); } .mc-bar .s { background: var(--bad); } .mc-bar .n { background: var(--axis); }
+.mc-legend { font-size: 12px; color: var(--ink2); margin: 10px 0 0; }
+.mc-legend i { display: inline-block; width: 18px; height: 8px; border-radius: 2px; margin: 0 4px 0 10px; vertical-align: middle; }
+#mcBody { transition: opacity .15s; }
+.season-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+.season-tbl th, .season-tbl td { padding: 5px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.season-tbl th:first-child, .season-tbl td:first-child { text-align: left; }
+.season-tbl tr.now td { background: var(--hover); font-weight: 650; }
+.vd { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); }
+.vd.persistent { border-color: var(--ink); color: var(--ink); } .vd.possible { border-style: dashed; color: var(--ink2); } .vd.none { color: var(--ink2); border-color: transparent; }
+.season-sum { font-size: 14px; margin: 4px 0 8px; }
+.rd-tbl td:nth-child(2), .rd-tbl td:nth-child(6), .rd-tbl td:nth-child(7) { white-space: normal; min-width: 120px; }
+.rd-tbl td:last-child, .rd-tbl th:last-child { white-space: normal; text-align: left; min-width: 150px; }
+.grade { display: inline-block; min-width: 64px; font-size: 11px; font-weight: 700; padding: 1px 7px; border-radius: 6px; text-align: center; }
+.grade.strong { background: var(--ink); color: var(--surface); } .grade.medium { border: 1px solid var(--ink); } .grade.weak { color: var(--ink2); border: 1px dashed var(--border); }
+.top-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.top-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.top-h { font-size: 13px; margin: 0 0 6px; }
+.top-h.buy { color: var(--good); } .top-h.sell { color: var(--bad); }
+.top-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--border); }
+.top-l { min-width: 0; } .top-l .badge { margin-left: 6px; }
+.top-r { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--link, #2563eb); cursor: pointer; font: inherit; font-size: 12.5px; }
+.linkbtn:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Analyze a stock</h1>
+    <span class="muted small">GFS (daily) + intraday scanner · Monte Carlo · optional holding check · paper only</span>
+    <span class="spacer"></span>
+    <a class="small" href="/">Scanner</a>
+    <a class="small" href="/gfs">GFS board</a>
+    <a class="small" href="/rsidiv">RSI-Divergence</a>
+    <a class="small" href="/verv">VERV</a>
+    <a class="small" href="/signals">Signal board</a>
+    <a class="small" href="/golden">Golden cross</a>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <form class="card mb" id="form" autocomplete="off">
+    <div class="form">
+      <label>Stock (NSE symbol or company name)<input id="sym" type="text" list="symlist" placeholder="e.g. HAL or Vadilal" required aria-label="Stock symbol or company name"></label>
+      <label class="chk"><input id="holds" type="checkbox"> I hold this stock</label>
+      <span id="holdBox" hidden class="form" style="gap:10px 14px">
+        <label>Position<select id="side" aria-label="Position side"><option value="long">Long (bought)</option><option value="short">Short (futures)</option></select></label>
+        <label>Average price ₹<input id="avg" class="num" type="number" step="0.05" min="0" inputmode="decimal"></label>
+        <label>Quantity<input id="qty" class="num" type="number" step="1" min="0" inputmode="numeric"></label>
+      </span>
+      <button class="primary" type="submit" id="go">Analyze</button>
+    </div>
+    <datalist id="symlist"></datalist>
+    <p class="status" id="status" role="status" aria-live="polite"></p>
+  </form>
+
+  <section class="card mb" id="topCard" aria-labelledby="topTitle">
+    <div class="top-head"><h2 id="topTitle">Today's top 5: buy and sell candidates</h2><span class="small muted" id="topSub">Loading…</span></div>
+    <div class="top-grid" id="topBody"></div>
+    <p class="small muted" style="margin:8px 0 0">Ranked by how many strategies give a fresh “act at the next open” signal today, each weighted by its backtest
+      (RSI-Divergence weekly 3, GFS buy / golden cross / death cross 2, double bottom 1.5, EMA 9/21 1, RSI vs its average 0.5; +0.5 when the
+      GFS trend agrees, minus half of any opposite signals). Stop 2 ATR, target 4 ATR. <b>Sell</b> = exit if you hold it; only F&amp;O stocks can be
+      shorted (futures). None of these strategies has a proven edge: treat the list as candidates to analyze, paper trade only.</p>
+  </section>
+
+  <div id="out"></div>
+  <p class="note">A rules-based summary of the GFS and intraday ORB strategies, which backtests found have no proven edge. It is not investment advice. Paper trade only; no orders are ever placed.</p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+/*__CHARTS_JS__*/
+const $ = id => document.getElementById(id);
+const px = v => v == null ? "—" : (+v).toLocaleString("en-IN", { maximumFractionDigits: Math.abs(v) < 100 ? 2 : 1 });
+const pct = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const rs = v => v == null ? "—" : (v < 0 ? "−₹" : "₹") + Math.abs(Math.round(v)).toLocaleString("en-IN");
+const store = { get(k) { try { return JSON.parse(localStorage.getItem("analyze-" + k)); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem("analyze-" + k, JSON.stringify(v)); } catch (e) {} } };
+const ACT_CLASS = { "BUY": "buy", "BUY (late)": "buy", "SHORT": "short", "EXIT": "exit", "HOLD": "hold", "HOLD / ADD": "hold",
+  "HOLD WITH TIGHT STOP": "hold", "BOOK PARTIAL PROFIT": "partial", "WATCH": "watch", "WAIT": "none", "AVOID": "exit", "NO TRADE": "none" };
+const kv = cells => h("div", { class: "kv" }, ...cells.map(([k, v, c]) => h("div", {}, h("div", { class: "k", text: k }), h("div", { class: "v " + (c || ""), text: v }))));
+
+// ---------------------------------------------------------------- render
+function render(d) {
+  const r = d.row, v = d.verdict, g = r.gfs, sc = d.scan, out = $("out");
+  const title = h("div", { class: "title" }, h("span", { class: "sym", text: d.sym }), h("span", { class: "muted", text: r.name !== d.sym ? r.name : "" }),
+    h("span", { class: "px", text: "₹" + px(r.close) }), h("span", { class: pnlClass(r.chg), text: pct(r.chg) + " on " + r.day }),
+    r.lot ? h("span", { class: "pill", text: `F&O · lot ${r.lot}` }) : h("span", { class: "pill", text: "not F&O (can't short overnight)" }));
+
+  // 1. verdict
+  const left = h("div", {}, h("span", { class: "act " + (ACT_CLASS[v.action] || "none"), text: v.action }),
+    h("p", { class: "headline", text: v.headline }),
+    v.intraday ? h("p", { class: "small", text: v.intraday }) : null,
+    (v.watch_out || []).length ? h("div", { class: "watch" }, h("b", { text: "Watch out:" }), h("ul", {}, ...v.watch_out.map(x => h("li", { text: x })))) : null);
+  const lv = v.levels || {};
+  if (lv.stop != null) left.appendChild(kv([...(lv.entry != null ? [["Entry ≈", px(lv.entry)]] : []), ["Stop-loss", px(lv.stop), "stop"], ["Target", px(lv.target), "tgt"],
+    ...(lv.entry != null ? [["Risk / share", px(Math.abs(lv.entry - lv.stop))]] : [])]));
+  if (v.position) {
+    const p = v.position;
+    left.appendChild(h("h2", { text: "Your position", style: "margin-top:14px" }));
+    left.appendChild(kv([["Side", p.side.toUpperCase(), p.side === "long" ? "side-long" : "side-short"], ["Avg price", px(p.avg)], ["Qty", String(p.qty)], ["Value now", rs(p.value)],
+      ["P&L", rs(p.pnl), pnlClass(p.pnl)], ["P&L %", pct(p.pnl_pct), pnlClass(p.pnl_pct)], ["Stop-loss", px(p.stop), "stop"], ["Target", px(p.target), "tgt"]]));
+  }
+  const right = h("div", {}, h("h2", { text: "Why" }), h("ul", { class: "reasons" }, ...v.reasons.map(t => h("li", { text: t }))));
+  const found = d.query ? h("p", { class: "found" }, `“${d.query}” matched ${d.sym}${r.name !== d.sym ? " (" + r.name + ")" : ""}.`,
+    ...(d.alternatives || []).length ? [" Other matches: ", ...d.alternatives.flatMap((a, i) => [i ? ", " : "",
+      h("a", { href: "?sym=" + encodeURIComponent(a.sym), text: a.sym, title: a.name }), a.name ? ` (${a.name})` : ""])] : []) : null;
+  const verdictCard = h("section", { class: "card mb" }, found, title, h("div", { class: "verdict", style: "margin-top:12px" }, left, right));
+
+  // 2. GFS card
+  const row = (ok, t) => [h("span", { class: ok ? "ok" : "no", text: ok ? "✓" : "○" }), h("span", { text: t })];
+  let gfsCard;
+  if (g) {
+    const L = g.long.swing, S = g.short.swing;
+    gfsCard = h("section", { class: "card" }, h("h2", { text: "GFS (daily)" }),
+      h("p", { class: "sub", text: "Grandfather = monthly RSI, father = weekly RSI, son = daily RSI (all RSI 14)." }),
+      h("div", { class: "rsi3" }, h("span", { text: `Monthly ${g.m}` }), h("span", { text: `Weekly ${g.w}` }), h("span", { text: `Daily ${g.d}` })),
+      h("div", { class: "chk-list" },
+        ...row(g.m > 60 && g.w > 60, "Long trend: monthly and weekly RSI above 60"), ...row(g.d >= 35 && g.d <= 45, `Long entry: daily RSI 35–45 (now ${g.d})`),
+        ...row(g.m < 40 && g.w < 40, "Short trend: monthly and weekly RSI below 40"), ...row(g.d >= 55 && g.d <= 65, `Short entry: daily RSI 55–65 (now ${g.d})`)),
+      kv([["Long state", L.state], ["Long stop / target", g.levels.long ? `${px(g.levels.long.stop)} / ${px(g.levels.long.target)}` : "—"],
+          ["Short state", r.lot ? S.state : "not F&O"], ["10-day low / high", `${px(g.lo10)} / ${px(g.hi10)}`]]),
+      h("p", { class: "small muted", style: "margin-top:8px", text: L.hist.n ? `GFS longs in ${d.sym} before: ${L.hist.n} trades, ${L.hist.win}% winners, ${pct(L.hist.avg)} a trade.` : "No past GFS longs in this stock." }),
+      h("a", { class: "small", href: "/gfs", text: "GFS board ▸" }));
+  } else gfsCard = h("section", { class: "card" }, h("h2", { text: "GFS (daily)" }), h("p", { class: "sub", text: "Needs about 15 months of history for the monthly RSI." }));
+
+  // 3. scanner card
+  let scanCard;
+  if (sc && sc.ok) {
+    const s = sc.row, p = sc.plan;
+    scanCard = h("section", { class: "card" }, h("h2", { text: `Intraday scanner (${sc.day}, ${sc.as_of}${sc.market_open ? ", live" : ""})` }),
+      h("p", { class: "sub", text: `Stocks in play + opening-range breakout. Data: ${sc.source === "groww" ? "Groww" : "Yahoo"}.` }),
+      h("p", {}, h("b", { text: !sc.in_play ? "Not in play today"
+          : sc.plan.state === "target" ? "In play today: trade over, target hit ✓" : sc.plan.state === "stopped" ? "In play today: trade over, stopped out ✕"
+          : sc.plan.state === "closed" ? "In play today: trade over, squared off at 15:15"
+          : sc.plan.state === "late" ? "In play today: too late to enter" : "In play today ✓" }), sc.in_play ? "" : ` (${sc.why})`),
+      kv([["RVOL", s.rvol != null ? s.rvol.toFixed(1) + "×" : "—"], ["Gap", pct(s.gap_pct)], ["ATR", s.atr_pct != null ? s.atr_pct.toFixed(1) + "%" : "—"],
+          ["Opening range", `${px(s.or_low)} – ${px(s.or_high)}`], ["ORB side", p.side, p.side === "LONG" ? "side-long" : "side-short"],
+          ["Entry", px(p.entry)], ["Stop", px(p.stop), "stop"], ["Target", px(p.target), "tgt"]]),
+      h("p", { class: "small", style: "margin-top:8px" }, h("b", { text: "Today: " }), p.status),
+      s.ema_state ? h("p", { class: "small muted", text: `EMA 9/21 + RSI (15-min): ${s.ema_state}, RSI ${s.ema_rsi != null ? s.ema_rsi.toFixed(0) : "—"}` }) : null,
+      h("div", { id: "chart" }),
+      h("a", { class: "small", href: "/", text: "Intraday scanner ▸" }));
+  } else scanCard = h("section", { class: "card" }, h("h2", { text: "Intraday scanner" }), h("p", { class: "sub", text: sc ? sc.why : "no data" }));
+
+  // 4. other strategies
+  const sw = r.swing && r.swing["5"], em = r.ema, rm = r.rsima, go = r.golden;
+  const chip = (label, val) => h("span", { class: "pill", text: `${label}: ${val}` });
+  const others = h("section", { class: "card mb" }, h("h2", { text: "Other strategies on this stock (daily)" }),
+    h("div", { class: "chips", style: "margin-top:8px" },
+      sw ? chip("Double bottom", sw.state) : null, em ? chip("EMA 9/21 + RSI 50", em.state) : null,
+      rm ? chip("RSI + MA", rm.state) : null, go ? chip("Golden cross", go.state) : null),
+    d.in_n500 ? h("p", { class: "small", style: "margin-top:8px" }, "Replay: ",
+      h("a", { href: `/sim/${encodeURIComponent(d.sym)}.html#${r.day}`, text: "double bottom" }), " · ",
+      h("a", { href: `/sim/${encodeURIComponent(d.sym)}.html?strategy=ema#${r.day}`, text: "EMA" }), " · ",
+      h("a", { href: `/sim/${encodeURIComponent(d.sym)}.html?strategy=rsi#${r.day}`, text: "RSI + MA" }), " · ",
+      h("a", { href: `/sim/${encodeURIComponent(d.sym)}.html?strategy=golden#${r.day}`, text: "golden cross" })) : null);
+
+  // 5. key points to check
+  const ICON = { good: "✓", warn: "⚠", bad: "✕", info: "•" };
+  const pointsHead = h("div", { class: "filters" }, h("h2", { text: "Key points to check" }),
+    h("span", { class: "legendrow", text: "✓ supports a long · ⚠ caution · ✕ red flag · • for information" }));
+  const pointCards = (d.points || []).map(sec => h("section", { class: "card" }, h("h2", { text: sec.title }),
+    ...sec.items.map(i => h("div", { class: "pt" }, h("span", { class: "ic " + i.flag, text: ICON[i.flag], title: i.flag }),
+      h("span", { class: "lab", text: i.label }), h("span", { class: "val", text: i.value }), i.note ? h("span", { class: "note", text: i.note }) : null))));
+  const before = h("section", { class: "card" }, h("h2", { text: "Before you place a trade" }),
+    h("ul", { class: "reasons" }, ...[
+      "Size the trade so the stop-loss costs at most 1–2% of your capital.",
+      "Place the stop-loss order as soon as you are filled; don't keep it only in your head.",
+      "Check the news and the NSE announcements page for results, block deals or corporate actions.",
+      "Avoid opening a new short-term trade just before results or with the stock in the F&O ban.",
+      "If the market (NIFTY) is falling hard or VIX is high, cut the size or wait.",
+      "Write down why you entered and where you will exit, before you enter.",
+    ].map(x => h("li", { text: x }))));
+  const [mcSection, mcBody] = mcCard(d);
+  const [seasonSection, seasonChart] = seasonCard(d);
+  const rdSection = h("div", { id: "rdBox" });
+  out.replaceChildren(verdictCard, h("div", { class: "grid3" }, gfsCard, scanCard), rdSection, mcSection, pointsHead,
+    h("div", { class: "points" }, ...pointCards, before), seasonSection, others);
+  if (seasonChart && d.season) drawSeason(seasonChart, d.season);
+  renderRsiDiv(rdSection, d);
+  if (sc && sc.ok && sc.candles.length) drawDay($("chart"), sc);
+  renderMc(mcBody, d.mc || { ok: false, why: "not available" });
+}
+
+// ---------------------------------------------------------------- RSI-Divergence (weekly): state now + last 5 triggers
+let rdPivot = (() => { try { return localStorage.getItem("rsidiv-piv") || "5"; } catch (e) { return "5"; } })();
+let rdExit = (() => { try { return localStorage.getItem("rsidiv-exit") === "trail" ? "trail" : "fixed"; } catch (e) { return "fixed"; } })();
+function renderRsiDiv(box, d) {
+  const all = d.rsidiv;
+  if (!all) { box.replaceChildren(h("section", { class: "card mb" }, h("h2", { text: "RSI-Divergence (weekly)" }), h("p", { class: "sub", text: "Not available for this stock." }))); return; }
+  const pivs = Object.keys(all).filter(x => !x.endsWith("t"));
+  if (!pivs.includes(rdPivot)) rdPivot = pivs[0];
+  const H = all[rdPivot + (rdExit === "trail" ? "t" : "")] || all[rdPivot], now = H.now, sm = H.summary, sym = d.sym, trail = rdExit === "trail";
+  const sel = h("select", { "aria-label": "Swing size", onchange: e => { rdPivot = e.target.value; try { localStorage.setItem("rsidiv-piv", rdPivot); } catch (err) {} renderRsiDiv(box, d); } },
+    ...pivs.map(k => h("option", { value: k, text: `swing ${k} weeks` + (k === "7" ? " (no setups possible)" : "") })));
+  sel.value = rdPivot;
+  const xsel = h("select", { "aria-label": "Exit style", onchange: e => { rdExit = e.target.value; try { localStorage.setItem("rsidiv-exit", rdExit); } catch (err) {} renderRsiDiv(box, d); } },
+    h("option", { value: "fixed", text: "fixed exits (−3% / +12% / +15%)" }), h("option", { value: "trail", text: "trailing exit (−10%, 10-week avg)" }));
+  xsel.value = rdExit;
+  const fdate = x => { const t = new Date(x + "T00:00:00"); return t.getDate() + " " + MON[t.getMonth()] + " " + t.getFullYear(); };
+  let nowText;
+  if (now.state === "signal") nowText = `▲ Buy signal on the last week (strength ${now.score}, ${now.grade}): buy at the next week's open; ${trail ? "stop 10% below, then sell on a weekly close below the 10-week average" : "stop 3% below, half at +12%, the rest at +15%"}.`;
+  else if (now.state === "armed") {
+    const need = !now.rsi_ok ? "a weekly close with RSI > 40" : "the week to close";
+    nowText = `◆ Setup armed: double bottom ${fdate(now.p1[0])} ₹${px(now.p1[1])} → ${fdate(now.p2[0])} ₹${px(now.p2[1])} with RSI ${now.rsi1} → ${now.rsi2}. ` +
+      `Waiting up to ${now.left} weeks for ${need}; cancelled by a weekly close below ₹${px(now.cancel)}.`;
+  } else if (now.state === "holding") nowText = `● Trade open since ${fdate(now.entry_day)} at ₹${px(now.entry)}: ${pct(now.ret, 1)}, week ${now.bars} of 15` +
+      (now.half ? ", half already sold at +12%" : "") + `. Stop ₹${px(now.stop)}` +
+      (trail ? `; sell on a weekly close below the 10-week average (₹${px(now.sma10)} now).` : `, targets ₹${px(now.t1)} / ₹${px(now.t2)}.`);
+  else if (now.state === "closed") nowText = `■ A trade ended on the last week: ${now.reason_text} (${pct(now.ret, 1)}).`;
+  else nowText = "No divergence setup right now for this swing size.";
+  if (now.partial && now.state !== "none") nowText += " This week's candle is still forming: final at Friday's close.";
+  const ends = Object.entries(sm.ends || {}).map(([k, v]) => `${v} × ${k}`).join(", ");
+  const summary = sm.trades
+    ? `Past record since ${fdate(sm.since)}: ${sm.triggers} trigger${sm.triggers === 1 ? "" : "s"}, ${sm.trades} closed trade${sm.trades === 1 ? "" : "s"}, ` +
+      `${sm.win}% winners, ${pct(sm.avg, 2)} a trade on average after costs (best ${pct(sm.best, 1)}, worst ${pct(sm.worst, 1)}). Ended: ${ends}.`
+    : `No closed RSI-Divergence trades in ${sym} since ${fdate(sm.since)} with swing ${rdPivot}.`;
+  const RES = { target: "✓", stop: "✕", "t1+stop": "½✓ ½✕", time: "◷", "t1+time": "½✓ ◷", open: "●", trail: "↘" };
+  const rows = H.last.map(r => {
+    const t = r.trade;
+    return h("tr", {},
+      h("td", { text: fdate(r.trigger) }),
+      h("td", { text: `${fdate(r.p1[0])} ₹${px(r.p1[1])} → ${fdate(r.p2[0])} ₹${px(r.p2[1])}` }),
+      h("td", { text: `${r.p1[2]} → ${r.p2[2]}` }),
+      h("td", {}, h("span", { class: "grade " + r.grade, text: `${r.grade} ${r.score}` })),
+      h("td", { text: r.vol_ratio != null ? r.vol_ratio.toFixed(1) + "×" : "—" }),
+      h("td", { text: t ? `₹${px(t.entry)} (${fdate(t.entry_day)})` : r.skipped ? "not taken" : "next open" }),
+      h("td", { text: t && t.reason !== "open" ? `₹${px(t.exit)} (${fdate(t.exit_day)})` : t ? "open" : "—" }),
+      h("td", { class: t ? pnlClass(t.ret) : "", text: t ? pct(t.ret, 1) : "—" }),
+      h("td", { "data-tip": t ? `${t.reason_text}${t.weeks ? `, after ${t.weeks} week${t.weeks === 1 ? "" : "s"}` : ""}` : (r.skipped ? "An earlier trade was still open, so this trigger was not taken." : "") },
+        t ? `${RES[t.reason]} ${t.reason_text}` : r.skipped ? "skipped (trade open)" : "—"));
+  });
+  box.replaceChildren(h("section", { class: "card mb" },
+    h("div", { class: "filters" }, h("h2", { text: "RSI-Divergence (weekly double bottom + RSI divergence)", style: "margin:0" }), sel, xsel,
+      h("a", { class: "small", href: `/rsidiv?p=${rdPivot}&sym=${encodeURIComponent(sym)}`, text: "Show on the chart ▸" })),
+    h("p", { class: "headline", style: "font-size:14px", text: nowText }),
+    h("p", { class: "small", text: summary }),
+    rows.length ? h("div", { class: "tablebox", style: "max-height:none" }, h("table", { class: "season-tbl rd-tbl" },
+      h("thead", {}, h("tr", {}, ...["Trigger week", "Low 1 → Low 2", "RSI at the lows", "Strength", "Volume", "Entry", "Exit", "Result", "How it ended"].map(x => h("th", { text: x })))),
+      h("tbody", {}, ...rows))) : h("p", { class: "sub", text: "No triggers in this stock's history with this swing size." }),
+    h("p", { class: "small muted", style: "margin-top:8px", text: `Last ${Math.min(5, H.last.length)} triggers, newest first. Exits: ` + (trail ? "stop 10% below the entry, then a weekly close below the 10-week average (from week 3), 26-week limit. "
+      : "stop 3% below the entry, half at +12%, the rest at +15%, the rest at 15 weeks. ") + "Results are % on the whole position. Across the NIFTY 500 this rule had no proven edge over a random entry." })));
+}
+
+// ---------------------------------------------------------------- seasonality: month by month vs NIFTY
+function seasonCard(d) {
+  const s = d.season;
+  if (!s) return [h("section", { class: "card mb" }, h("h2", { text: "Seasonality" }),
+    h("p", { class: "sub", text: "Needs at least 3 years of monthly history." })), null];
+  const chart = h("div", { id: "seasonChart" });
+  const VD = { persistent: "persistent", possible: "possible (could be luck)", none: "no pattern" };
+  const rows = s.months.filter(m => m.verdict).map(m => h("tr", { class: m.mon === s.current || m.mon === s.next ? "now" : "" },
+    h("td", { text: m.mon + (m.mon === s.current ? " (now)" : m.mon === s.next ? " (next)" : "") }),
+    h("td", { class: pnlClass(m.ret), text: pct(m.ret, 1) }), h("td", { text: m.up + "%" }),
+    h("td", { class: pnlClass(m.ex), text: pct(m.ex, 1) }), h("td", { text: m.beat + "%" }),
+    h("td", { text: pct(m.market, 1) }), h("td", { class: pnlClass(m.spec), text: pct(m.spec, 1) }),
+    h("td", { text: `${pct(m.h1, 1)} / ${pct(m.h2, 1)}` }), h("td", { text: m.t.toFixed(1) }),
+    h("td", {}, h("span", { class: "vd " + m.verdict, text: VD[m.verdict] }))));
+  const sec = h("section", { class: "card mb" },
+    h("h2", { text: `Seasonality: ${d.sym} month by month vs NIFTY (${s.years})` }),
+    h("p", { class: "season-sum" }, h("b", { text: s.summary })),
+    h("p", { class: "sub", text: `Bars: the stock's average return in excess of NIFTY each month. The darker part is the stock-specific share, ` +
+      `after removing what all NIFTY 500 stocks did that month (e.g. mid and small caps beating NIFTY in April).` }),
+    chart,
+    h("div", { class: "tablebox", style: "max-height:none" }, h("table", { class: "season-tbl" },
+      h("thead", {}, h("tr", {}, ...["Month", "Avg return", "Years up", "vs NIFTY", "Beat NIFTY", "All stocks", "Stock-specific", `Halves (to ${s.split - 1} / from ${s.split})`, "t", "Verdict"]
+        .map(x => h("th", { text: x })))), h("tbody", {}, ...rows))),
+    h("p", { class: "small muted", style: "margin-top:8px", text: "Persistent = |t| ≥ 3.5 on the stock-specific part and the same direction (≥ 1%) in both halves of the years. " +
+      "Across the NIFTY 500 only a handful of stock-months pass this; most month patterns are luck. Past seasonality is not a forecast." }));
+  return [sec, chart];
+}
+function drawSeason(box, s) {
+  const ms = s.months.filter(m => m.verdict);
+  if (!ms.length) return;
+  const vals = ms.flatMap(m => [m.ex, m.spec]);
+  const lo = Math.min(0, ...vals), hi = Math.max(0, ...vals), pad = (hi - lo) * 0.1 || 1;
+  const P = frame(box, { height: 200, yLo: lo - pad, yHi: hi + pad, yFmt: v => (v > 0 ? "+" : "") + v.toFixed(0) + "%", padL: 48, padR: 12 });
+  const slot = (P.R - P.L) / 12, bw = Math.min(34, slot * 0.6);
+  xLabels(P, s.months.map((m, k) => ({ x: P.L + (k + 0.5) * slot, label: m.mon })), 20);
+  s_("line", { x1: P.L, x2: P.R, y1: P.y(0), y2: P.y(0), class: "axis" }, P.svg);
+  s.months.forEach((m, k) => {
+    if (!m.verdict) return;
+    const x = P.L + (k + 0.5) * slot - bw / 2, col = m.ex >= 0 ? "var(--pos)" : "var(--neg)";
+    const now = m.mon === s.current || m.mon === s.next;
+    const tipText = `${m.mon}: ${pct(m.ex, 1)} vs NIFTY on average (light bar), stock-specific ${pct(m.spec, 1)} (dark bar), beat NIFTY in ${m.beat}% of ${m.n} years. ` +
+      ({ persistent: "★ Persistent pattern.", possible: "? Possible pattern, could be luck.", none: "No reliable pattern." })[m.verdict];
+    s_("rect", { x, y: Math.min(P.y(0), P.y(m.ex)), width: bw, height: Math.max(1, Math.abs(P.y(m.ex) - P.y(0))), rx: 3,
+      style: `fill:${col};opacity:${now ? 0.45 : 0.25}`, "data-tip": tipText }, P.svg);
+    s_("rect", { x: x + bw * 0.2, y: Math.min(P.y(0), P.y(m.spec)), width: bw * 0.6, height: Math.max(1, Math.abs(P.y(m.spec) - P.y(0))), rx: 2,
+      style: `fill:${m.spec >= 0 ? "var(--pos)" : "var(--neg)"}`, "data-tip": tipText }, P.svg);
+    if (m.verdict !== "none") stext(P.svg, x + bw / 2, (m.ex >= 0 ? Math.min(P.y(m.ex), P.y(m.spec)) - 6 : Math.max(P.y(m.ex), P.y(m.spec)) + 14),
+      m.verdict === "persistent" ? "★" : "?", { "text-anchor": "middle", class: "lbl-strong",
+        "data-tip": m.verdict === "persistent" ? "★ Persistent: strong and held in both halves of the history." : "? Possible: might be a pattern, might be luck." });
+  });
+}
+function s_(tag, attrs, parent) { return s(tag, attrs, parent); }
+
+// ---------------------------------------------------------------- Monte Carlo
+const sgnPx = v => v == null ? "—" : (v > 0 ? "+₹" : v < 0 ? "−₹" : "₹") + px(Math.abs(v));
+function mcCard(d) {
+  const m = d.mc || {};
+  const sel = (id, label, opts, cur) => h("label", {}, label, h("select", { id },
+    ...opts.map(([v, t]) => { const o = h("option", { value: v, text: t }); o.selected = String(v) === String(cur); return o; })));
+  const inp = (id, label, val) => h("label", {}, label,
+    h("input", { id, type: "number", step: "0.05", min: "0", inputmode: "decimal", value: val == null ? "" : val, placeholder: "none" }));
+  const form = h("form", { class: "mc-form" },
+    sel("mcDays", "Days ahead", [[5, "5 (a week)"], [10, "10 (2 weeks)"], [20, "20 (a month)"], [60, "60 (3 months)"], [120, "120 (6 months)"], [250, "250 (a year)"]], m.days || 20),
+    sel("mcSide", "Side", [["long", "Long (buy)"], ["short", "Short"]], m.side || "long"),
+    inp("mcStop", "Stop-loss ₹", m.stop), inp("mcTarget", "Target ₹", m.target),
+    sel("mcDrift", "Trend", [["none", "Removed (moves only)"], ["past", "Keep past trend"]], m.drift || "none"),
+    h("button", { type: "submit", text: "Run again" }));
+  const body = h("div", { id: "mcBody" });
+  form.addEventListener("submit", e => { e.preventDefault(); runMc(d.sym, body); });
+  const sub = "Thousands of possible futures built by replaying this stock's own past daily moves in random order. " +
+    (m.ok && m.example ? "No GFS levels today, so the stop and target below are an example (2 ATR stop, 4 ATR target): change them to yours." : "Stop and target start from the verdict above: change them to test your own.");
+  return [h("section", { class: "card mb" }, h("h2", { text: "Monte Carlo: where the price could be" }), h("p", { class: "sub", text: sub }), form, body), body];
+}
+
+async function runMc(sym, body) {
+  const p = new URLSearchParams({ sym, days: $("mcDays").value, side: $("mcSide").value, drift: $("mcDrift").value,
+                                  stop: $("mcStop").value, target: $("mcTarget").value });
+  body.style.opacity = 0.5;
+  try {
+    const res = await fetch("/api/montecarlo?" + p.toString());
+    const m = await res.json();
+    if (!m.ok && m.error) throw new Error(m.error);
+    renderMc(body, m);
+  } catch (e) {
+    body.replaceChildren(h("p", { class: "status err", text: e.message }));
+  } finally { body.style.opacity = ""; }
+}
+
+function renderMc(body, m) {
+  if (!m.ok) return body.replaceChildren(h("p", { class: "sub", text: "Monte Carlo not available: " + (m.why || "no data") }));
+  const f = m.final, r = m.result, chg = v => pct(100 * (v / m.c0 - 1), 1), span = `${m.days} trading day${m.days > 1 ? "s" : ""}`;
+  const sum = h("p", { class: "mc-sum" }, `Over the next ${span}, half the paths end above ₹${px(f.p50)} (${chg(f.p50)}), and 9 in 10 end between `,
+    h("b", { text: `₹${px(f.p5)} and ₹${px(f.p95)}` }), ` (${chg(f.p5)} to ${chg(f.p95)}). The price ends higher in ${m.p_up}% of them.`);
+  const stats = kv([["Median after " + m.days + "d", "₹" + px(f.p50)], ["Middle 50% of paths", `${px(f.p25)} – ${px(f.p75)}`],
+    ["Ends higher", m.p_up + "%", m.p_up >= 50 ? "tgt" : "stop"], ["Volatility (a year)", m.vol_annual + "%"],
+    ["Falls 10%+ on the way", m.p_dip10 + "%"], ["Rises 10%+ on the way", m.p_rise10 + "%"], ["Ends 10%+ down", m.p_down10 + "%"], ["Ends 10%+ up", m.p_up10 + "%"]]);
+  let trade = null;
+  if (m.stop != null || m.target != null) {
+    const bar = h("div", { class: "mc-bar", role: "img", "aria-label": `Target first ${r.target}%, stop first ${r.stop}%, neither ${r.neither}%` },
+      h("span", { class: "t", style: `width:${r.target}%` }), h("span", { class: "s", style: `width:${r.stop}%` }), h("span", { class: "n", style: `width:${r.neither}%` }));
+    trade = h("div", {}, h("h2", { text: `Your ${m.side} trade from ₹${px(m.c0)} (stop ${px(m.stop)}, target ${px(m.target)})`, style: "margin-top:16px" }), bar,
+      kv([["Target hit first", r.target + "%", "tgt"], ["Stop hit first", r.stop + "%", "stop"], ["Neither by day " + m.days, r.neither + "%"],
+          ["Average result / share", `${sgnPx(r.ev)} (${pct(r.ev_pct)})`, pnlClass(r.ev)], ["Paths in profit", r.win + "%"],
+          ["Typical days to target", r.days_target == null ? "—" : String(r.days_target)], ["Typical days to stop", r.days_stop == null ? "—" : String(r.days_stop)],
+          ["Worst 5% / best 5%", `${sgnPx(r.p5)} / ${sgnPx(r.p95)}`]]));
+  }
+  const chart = h("div", { style: "margin-top:12px" });
+  const legend = h("p", { class: "mc-legend" }, "Shading:", h("i", { style: "background:var(--pos);opacity:.5" }), "middle 50% of paths",
+    h("i", { style: "background:var(--pos);opacity:.2" }), "middle 90%", h("i", { style: "background:var(--pos);height:2px" }), "median");
+  const foot = h("p", { class: "small muted", style: "margin-top:8px", text:
+    `${m.n.toLocaleString("en-IN")} paths from this stock's daily moves since ${m.from} (${m.lookback} days), replayed in ${m.block}-day blocks so calm and wild stretches stay together. ` +
+    (m.drift === "none" ? `The past trend (${pct(m.drift_annual, 1)} a year) is removed, so only the size of the moves is used, not their direction. `
+                        : `Keeps the past trend of ${pct(m.drift_annual, 1)} a year, which may well not repeat. `) +
+    "Daily closes only: a stop counts at the close that crosses it. Not a forecast: it shows the spread of outcomes if the coming weeks swing like the last three years." });
+  body.replaceChildren(sum, stats, ...(m.notes || []).map(t => h("p", { class: "status err", text: t })), trade, legend, chart, foot);
+  drawFan(chart, m);
+}
+
+function drawFan(box, m) {
+  const F = m.fan, N = F.p50.length, lv = [m.stop, m.target].filter(v => v != null);
+  const lo = Math.min(...F.p5, ...lv), hi = Math.max(...F.p95, ...lv), pad = (hi - lo) * 0.05 || 1;
+  const P = frame(box, { height: 240, yLo: lo - pad, yHi: hi + pad, yFmt: v => px(v), padL: 56, padR: 64 });
+  const x = i => P.L + i / (N - 1) * (P.R - P.L), pt = (v, i) => `${x(i).toFixed(1)},${P.y(v).toFixed(1)}`;
+  const band = (a, b, op) => s("path", { d: "M" + a.map(pt).join("L") + "L" + b.map(pt).reverse().join("L") + "Z",
+    style: `fill:var(--pos);fill-opacity:${op};stroke:none` }, P.svg);
+  band(F.p5, F.p95, 0.14); band(F.p25, F.p75, 0.26);
+  s("line", { x1: P.L, x2: P.R, y1: P.y(m.c0), y2: P.y(m.c0), style: "stroke:var(--ink2);stroke-width:1;stroke-dasharray:3 3" }, P.svg);
+  s("path", { d: "M" + F.p50.map(pt).join("L"), style: "fill:none;stroke:var(--pos);stroke-width:2" }, P.svg);
+  const marks = [[m.c0, "today"], ...(m.stop != null ? [[m.stop, "stop"]] : []), ...(m.target != null ? [[m.target, "target"]] : [])];
+  for (const [v, name] of marks.slice(1))
+    s("line", { x1: P.L, x2: P.R, y1: P.y(v), y2: P.y(v), style: `stroke:var(--${name === "stop" ? "bad" : "good"});stroke-width:1.2` }, P.svg);
+  const labels = [];
+  for (const [v, name] of marks.sort((a, b) => b[0] - a[0])) {
+    const last = labels[labels.length - 1];
+    if (last && Math.abs(P.y(v) - last.y) < 11) last.text += " · " + name; else labels.push({ y: P.y(v), text: name });
+  }
+  for (const l of labels) stext(P.svg, P.R + 4, l.y, l.text, { "dominant-baseline": "middle", class: "zone-label" });
+  const ticks = [...new Set([0, 0.25, 0.5, 0.75, 1].map(t => Math.round(t * (N - 1))))];
+  xLabels(P, ticks.map(i => ({ x: x(i), label: i === 0 ? "today" : `day ${i}` })), 50);
+}
+
+// today's 5-min candles with the opening range and the ORB entry / stop / target
+function drawDay(box, sc) {
+  const c = sc.candles, p = sc.plan, sr = sc.row;
+  const lvls = [sr.or_high, sr.or_low, p.entry, p.stop, p.target].filter(v => v != null);
+  const lo = Math.min(...c.map(x => x.l), ...lvls), hi = Math.max(...c.map(x => x.h), ...lvls), pad = (hi - lo) * 0.05 || 1;
+  const P = frame(box, { height: 220, yLo: lo - pad, yHi: hi + pad, yFmt: v => px(v), padL: 56, padR: 104 });
+  const n = 75, slot = (P.R - P.L) / n, xi = k => P.L + (k + 0.5) * slot, cw = Math.max(1, slot * 0.6);
+  const toIdx = t => (+t.slice(0, 2) * 60 + +t.slice(3, 5) - 555) / 5;
+  xLabels(P, ["09:15", "11:00", "13:00", "15:00"].map(t => ({ x: xi(toIdx(t)), label: t })), 50);
+  const marks = [[sr.or_high, "var(--axis)", "OR high"], [sr.or_low, "var(--axis)", "OR low"], [p.entry, "var(--ink)", "entry"], [p.stop, "var(--bad)", "stop"], [p.target, "var(--good)", "target"]]
+    .filter(m => m[0] != null);
+  for (const [v, col, name] of marks) s("line", { x1: P.L, x2: P.R, y1: P.y(v), y2: P.y(v), style: `stroke:${col};stroke-width:1.2;stroke-dasharray:${name.startsWith("OR") ? "3 3" : "0"}` }, P.svg);
+  const labels = [];                                   // merge labels that would overlap (e.g. "OR high · stop")
+  for (const [v, , name] of marks.sort((a, b) => b[0] - a[0])) {
+    const last = labels[labels.length - 1];
+    if (last && Math.abs(P.y(v) - last.y) < 11) last.text += " · " + name; else labels.push({ y: P.y(v), text: name });
+  }
+  for (const l of labels) stext(P.svg, P.R + 4, l.y, l.text, { "dominant-baseline": "middle", class: "zone-label" });
+  for (const x of c) {
+    const k = toIdx(x.t), X = xi(k), up = x.c >= x.o;
+    s("line", { x1: X, x2: X, y1: P.y(x.h), y2: P.y(x.l), style: "stroke:var(--candle);stroke-width:1" }, P.svg);
+    const yT = P.y(Math.max(x.o, x.c)), yB = P.y(Math.min(x.o, x.c));
+    s("rect", { x: X - cw / 2, y: yT, width: cw, height: Math.max(1, yB - yT), style: up ? "fill:var(--surface);stroke:var(--candle)" : "fill:var(--candle)" }, P.svg);
+  }
+}
+
+// ---------------------------------------------------------------- form
+async function analyzeNow() {
+  const sym = $("sym").value.trim().toUpperCase();
+  if (!sym) return;
+  const params = new URLSearchParams({ sym });
+  if ($("holds").checked && +$("avg").value > 0) { params.set("avg", $("avg").value); params.set("qty", $("qty").value || "0"); params.set("side", $("side").value); }
+  store.set("last", { sym, holds: $("holds").checked, avg: $("avg").value, qty: $("qty").value, side: $("side").value });
+  history.replaceState(null, "", "?" + params.toString());
+  $("status").className = "status"; $("status").textContent = `Analyzing ${sym}… (daily data, then today's intraday candles: a few seconds)`;
+  $("go").disabled = true;
+  try {
+    const res = await fetch("/api/analyze?" + params.toString());
+    const d = await res.json();
+    if (!d.ok) throw new Error(d.error || res.statusText);
+    render(d);
+    if (d.sym !== sym) {                                   // a company name was typed: show and remember the symbol
+      $("sym").value = d.sym; params.set("sym", d.sym);
+      history.replaceState(null, "", "?" + params.toString());
+      store.set("last", { ...store.get("last"), sym: d.sym });
+    }
+    $("status").textContent = `Analyzed ${d.built} IST · daily close ${d.row.day}` + (d.scan && d.scan.ok ? ` · intraday ${d.scan.day} ${d.scan.as_of}` : "");
+  } catch (e) {
+    $("status").className = "status err"; $("status").textContent = e.message;
+  } finally { $("go").disabled = false; }
+}
+$("form").addEventListener("submit", e => { e.preventDefault(); analyzeNow(); });
+
+// ---- today's top 5 buy / sell candidates (from the board scan; new prices each trading day after 4:15 pm)
+async function loadTop() {
+  let d;
+  try { d = await (await fetch("/api/top")).json(); } catch (e) { $("topSub").textContent = "Could not load the list."; return; }
+  if (d.status !== "ready") {
+    $("topSub").textContent = d.error ? `The scan failed: ${d.error}` : `The daily scan is running (${d.status}); the list appears in a few minutes…`;
+    setTimeout(loadTop, 20000); return;
+  }
+  $("topSub").textContent = `Prices to ${d.asof} · ${d.stocks} NIFTY 500 stocks · scanned ${d.built} · ${d.buy_total} buy and ${d.sell_total} sell candidates today` +
+    (d.forming ? " · scanned during market hours: today's candle is still forming, so the list can change by the close (it refreshes after 4:15 pm)" : "");
+  const fmt = v => v == null ? "—" : Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  const col = (side, list) => h("div", {},
+    h("h3", { class: "top-h " + side, text: side === "buy" ? "▲ Top 5 to buy" : "▼ Top 5 to sell / exit" }),
+    ...(list.length ? list.map((p, i) => h("div", { class: "top-row" },
+      h("div", { class: "top-l" },
+        h("b", { text: `${i + 1}. ${p.sym}` }), h("span", { class: "small muted", text: " " + p.name }),
+        p.fno ? h("span", { class: "badge", "data-tip": `F&O stock, lot ${p.lot}` + (side === "sell" ? ": can be shorted with futures." : "."), text: "F&O" }) : null,
+        h("div", { class: "small", text: p.signals.join(" · ") }),
+        h("div", { class: "small muted", text: `Close ₹${fmt(p.close)}${p.chg != null ? ` (${p.chg > 0 ? "+" : ""}${p.chg}%)` : ""} · ` +
+          `${side === "buy" ? "Buy" : (p.fno ? "Exit / short" : "Exit")} at the next open · stop ₹${fmt(p.stop)} · target ₹${fmt(p.target)} · GFS trend ${p.trend}` +
+          (p.weekly_provisional ? " · weekly signal final only at Friday's close" : "") }),
+        side === "sell" && !p.fno ? h("div", { class: "small muted", text: "Not F&O: only an exit if you hold it (no overnight short)." }) : null),
+      h("div", { class: "top-r" }, h("span", { class: "grade", "data-tip": "Score: sum of the signal weights", text: p.score.toFixed(1) }),
+        h("button", { type: "button", class: "linkbtn", text: "Analyze ▸", onclick: () => { $("sym").value = p.sym; $("holds").checked = false;
+          $("holdBox").hidden = true; analyzeNow(); $("out").scrollIntoView({ behavior: "smooth" }); } }))))
+      : [h("p", { class: "muted small", text: "No fresh signals today." })]));
+  $("topBody").replaceChildren(col("buy", d.buy), col("sell", d.sell));
+}
+loadTop();
+setInterval(loadTop, 15 * 60 * 1000);                     // picks up the daily refresh after 4:15 pm
+$("holds").addEventListener("change", () => { $("holdBox").hidden = !$("holds").checked; });
+fetch("/api/symbols").then(r => r.json()).then(names => {
+  $("symlist").replaceChildren(...Object.entries(names).sort().map(([s, n]) => h("option", { value: s, label: n })));
+}).catch(() => {});
+initTheme();
+const qs = new URLSearchParams(location.search), last = store.get("last") || {};
+const init = { sym: qs.get("sym") || last.sym || "", avg: qs.get("avg") || (qs.get("sym") ? "" : last.avg) || "", qty: qs.get("qty") || (qs.get("sym") ? "" : last.qty) || "",
+               side: qs.get("side") || last.side || "long" };
+$("sym").value = init.sym; $("avg").value = init.avg; $("qty").value = init.qty; $("side").value = init.side;
+$("holds").checked = !!init.avg; $("holdBox").hidden = !init.avg;
+if (qs.get("sym")) analyzeNow();
+</script>
+</body>
+</html>

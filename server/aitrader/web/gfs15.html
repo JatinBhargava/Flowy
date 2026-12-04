@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GFS 15m</title>
+<style>
+/*__BASE_CSS__*/
+.verdict-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.verdict-row h2 { font-size: 22px; line-height: 1.2; margin: 0 0 6px; }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.kpi { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.kpi .l { font-size: 12px; color: var(--ink2); } .kpi .v { font-size: 22px; font-weight: 650; margin-top: 2px; white-space: nowrap; }
+.kpi .d { font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.hrow { display: grid; grid-template-columns: 6em minmax(0, 1fr) 5.5em; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.hbar { position: relative; height: 14px; background: var(--grid); border-radius: 3px; }
+.hbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.hbar .zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--ink2); }
+.fig { position: relative; height: 240px; } .fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink2); margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; }
+.rules li { margin: 4px 0; line-height: 1.5; }
+.sigs { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.sig { border: 1px solid var(--border); border-left: 3px solid var(--good); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 5px 10px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.rsi { font-variant-numeric: tabular-nums; }
+.rsi.ok { color: var(--good-text); font-weight: 650; }
+.st { font-size: 12px; font-weight: 650; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.st.buy { background: var(--good); border-color: var(--good); color: #fff; }
+.st.setup_below, .st.setup_above { border-color: var(--good); color: var(--good-text); }
+.st.sell { background: var(--bad); border-color: var(--bad); color: #fff; }
+.st.ssetup_below, .st.ssetup_above { border-color: var(--bad); color: var(--bad-text); }
+.rsi.sok { color: var(--bad-text); font-weight: 650; }
+.sig.short { border-left-color: var(--bad); }
+.grp td { font-weight: 650; background: var(--page); }
+.spark { width: 130px; height: 30px; display: block; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+@media (max-width: 760px) { .verdict-row { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>GFS 15m</h1>
+    <span class="muted small">Buy: monthly + weekly RSI &gt; 60, daily 35–45, 15-minute RSI crosses up through its smoothed MA · Sell: the mirror · paper only</span>
+    <span class="spacer"></span>
+    <a class="small" href="/gfs">GFS board</a>
+    <a class="small" href="/rsimtf">RSI MTF 15m</a>
+    <a class="small" href="/signals">Signal board</a>
+    <a class="small" href="/">Scanner</a>
+    <a class="small" href="/analyze">Analyze a stock</a>
+    <a class="small" href="/rsidiv">RSI-Divergence</a>
+    <a class="small" href="/verv">VERV</a>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <section class="card mb" id="verdict"><p class="muted">Loading the backtest…</p></section>
+
+  <section class="card mb" aria-labelledby="liveTitle">
+    <div class="toolbar">
+      <h2 id="liveTitle" style="margin:0">Now: F&amp;O stocks</h2>
+      <span class="muted small" id="liveSub">Loading 5-minute candles (the first load can take a minute)…</span>
+      <span class="spacer" style="flex:1"></span>
+      <select id="liveFilter" aria-label="Show">
+        <option value="setup">Buy / sell now + in a setup</option>
+        <option value="near">… + near a setup</option>
+        <option value="trend">Every stock with monthly + weekly &gt; 60 or &lt; 40</option>
+        <option value="all">All stocks</option>
+      </select>
+      <button type="button" id="liveBtn">Refresh</button>
+    </div>
+    <p class="small muted" style="margin:6px 0 10px">Read on the last finished 15-minute candle. Monthly, weekly and daily RSI 14 are live: the last finished
+      month / week / day plus the move since, as a chart shows them. <b>Buy now</b> = monthly and weekly above 60, daily 35–45, and the 15-minute
+      RSI crossed above its smoothed MA (RMA 14) on that candle; buy at the next candle's open. <b>Sell now</b> = the mirror: monthly and weekly below 40,
+      daily 55–65, 15-minute RSI crossed below its MA (short via futures or intraday). <b>In setup</b> = the three are in range, waiting for the cross.
+      The chart column is the last 50 fifteen-minute candles: RSI (solid), its MA (dashed), buy setups shaded green, sell setups red.
+      <b>The backtest below found no edge on the sell side or intraday</b>; those signals are shown for paper trading only.</p>
+    <div id="liveSigs"></div>
+    <div class="tablebox" style="max-height:620px"><table id="liveTbl"></table></div>
+  </section>
+
+  <section class="card mb" id="recentLive" hidden>
+    <div class="toolbar">
+      <h2 style="margin:0">Signals in the last 20 sessions (buy and sell)</h2>
+      <span class="muted small">Same rules, on the intraday candles the board holds. Result so far, before charges.</span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="seg" id="recentSeg" role="group" aria-label="Exit"></span>
+    </div>
+    <div class="tablebox" style="max-height:420px;margin-top:8px"><table id="recentTbl"></table></div>
+  </section>
+
+  <section class="card mb" id="gridCard" hidden>
+    <h2 style="margin:0">Every variant: buy / sell, swing / intraday</h2>
+    <p class="small muted" style="margin:4px 0 8px">Same setup and 15-minute trigger in every row. Sell rows mirror the buy rules (monthly and weekly below 40,
+      daily 55–65 or 45–65). Stops and targets are checked on every 15-minute candle (stop first when both touch one candle; a gap fills at the open).
+      Intraday rows close everything at 15:15 and take no signals from 15:00. Click a row for its years and account below; hover it for how trades ended.</p>
+    <div class="tablebox" style="max-height:none"><table id="gridTbl"></table></div>
+  </section>
+
+  <div id="bt"></div>
+
+  <section class="card mb">
+    <h2>The rules as tested</h2>
+    <ul class="rules small">
+      <li><b>Setup:</b> monthly RSI 14 above 60, weekly RSI 14 above 60, daily RSI 14 between 35 and 45. Each is read live at the 15-minute
+        candle's close from split-adjusted daily closes (Wilder smoothing). Days with a split or bonus are skipped.</li>
+      <li><b>Trigger:</b> the 15-minute RSI 14 crosses above its smoothed moving average (RMA / SMMA 14 of the RSI, TradingView's
+        "smoothing line"). Buy at the next 15-minute candle's open. One position per stock at a time.</li>
+      <li><b>Exits</b> (you named none): <b>daily RSI above 60</b>, the GFS exit: sell at the next day's open after a daily close with RSI above 60,
+        with no stop. <b>15m RSI below its MA</b>: sell at the next candle's open after the 15-minute RSI crosses back down. <b>15:15 same day</b>:
+        intraday, with no signals from 15:00.</li>
+      <li><b>Costs:</b> 0.10% round trip for same-day trades, 0.25% when held overnight (delivery). <b>Account:</b> ₹2L, up to 5 positions,
+        each a fifth of the account when it opens, first signals first.</li>
+      <li><b>Variants:</b> daily RSI 35–45 or 35–55; stop-loss 5% with a 12% or 15% target, alone or together with the daily-RSI exit.</li>
+      <li><b>Sell (short), the mirror:</b> monthly and weekly RSI below 40, daily RSI 55–65 (or 45–65), 15-minute RSI crosses below its MA → short at the
+        next open. Exit: a daily close with RSI below 40, or the same stops and targets mirrored. Costs 0.10% round trip (futures / intraday).</li>
+      <li><b>Intraday (both sides):</b> no signals from 15:00; exits: square off at the 15:15 open, the 15-minute RSI crossing back (or 15:15),
+        or a 1% stop with a 2% target (or 15:15). Costs 0.10% round trip.</li>
+      <li><b>Random checks</b>, each 10 random entries per trade run through the <i>same</i> exit rules (stop, target, RSI exit):
+        <b>vs random entry</b> = random candles in the same stock (does the rule beat just owning the stock?); <b>15m cross vs random time</b> =
+        random candles on the same day while the setup was on (does the 15-minute cross help, or would any time that day do?).</li>
+    </ul>
+  </section>
+  <p class="note">Backtest on Groww 5-minute candles of today's F&amp;O stocks (2020–26), so stocks that were dropped or delisted are missing
+    (survivorship bias), and 2020–26 was a strong market for these stocks. Not investment advice. Paper trade only: nothing here places orders.</p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+/*__CHARTS_JS__*/
+{
+const $ = id => document.getElementById(id);
+const P = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const CIs = c => c && c[0] != null ? `${P(c[0])} to ${P(c[1])}` : "—";
+const EXIT_NAME = { d60: "Daily RSI > 60", x15: "15m RSI < MA", eod: "15:15 same day" };
+let BT = null, EXIT = "d60", LIVE = null, liveTimer = null, REXIT = "d60";
+const LIVE_EXIT = { d60: "Swing: daily RSI exit", i15: "Intraday: 15m cross back", eod: "Intraday: 15:15" };
+const grpOf = k => BT && (BT.groups || []).find(g => g.keys.includes(k));
+const nm = k => { if (!BT || !BT.variants[k]) return k; const v = BT.variants[k], g = grpOf(k);
+  return `${g ? g.title : "Buy · swing"} · daily ${v.range} · ${v.name}`; };
+
+const seg = (el, cur, onPick, names = EXIT_NAME) => el.replaceChildren(...Object.entries(names).map(([k, v]) =>
+  h("button", { type: "button", "aria-pressed": String(k === cur), text: v, onclick: () => onPick(k) })));
+const tbl = (head, rows) => h("div", { class: "tablebox", style: "max-height:none" }, h("table", {},
+  h("thead", {}, h("tr", {}, ...head.map(x => h("th", { text: x })))), h("tbody", {}, ...rows.map(r => h("tr", {}, ...r.map(c =>
+    c instanceof Node ? h("td", {}, c) : h("td", { text: String(c) })))))));
+const span = (v, txt) => h("span", { class: pnlClass(v), text: txt ?? P(v) });
+
+// ---------------------------------------------------------------- backtest
+async function loadBt() {
+  let d;
+  try { d = await (await fetch("/api/gfs15/results")).json(); } catch (e) { $("verdict").textContent = "Could not load the backtest."; return; }
+  if (d.status !== "ready") {
+    $("verdict").replaceChildren(h("p", { class: "muted", text: "No backtest yet. Build it with: uv run python runs/gfs15_results.py (about half a minute)." }));
+    return;
+  }
+  BT = d;
+  verdict();
+  renderBt();
+}
+
+function verdict() {
+  const d = BT, v = d.variants.d60, a = d.accounts.d60, n = d.nifty;
+  const best = g => g.keys.reduce((b, k) => !b || d.variants[k].avg > d.variants[b].avg ? k : b, null);
+  const others = (d.groups || []).filter(g => g.title !== "Buy · swing").map(g => { const k = best(g), x = d.variants[k], ac = d.accounts[k];
+    return `${g.title}: even the best of ${g.keys.length} variants (daily ${x.range}, ${x.name}) makes ${P(x.avg)} a trade, ${P(x.vs_any)} vs random, ` +
+      `₹2L → ${compact(ac.final)}`; });
+  const kpi = (l, val, dd, cls = "") => h("div", { class: "kpi" }, h("div", { class: "l", text: l }), h("div", { class: "v " + cls, text: val }), h("div", { class: "d", text: dd }));
+  const anyClear = v.vs_any_ci[0] > 0, dayClear = v.vs_day_ci[0] > 0;
+  const head = v.avg > 0 && a.final > n.final
+    ? `Only the buy-side swing works: ${P(v.avg)} a trade with the GFS exit, beating NIFTY. Selling, intraday and stops all fail`
+    : `With the GFS exit it made ${P(v.avg)} a trade, and did not beat NIFTY`;
+  $("verdict").replaceChildren(h("div", { class: "verdict-row" },
+    h("div", {},
+      h("h2", { text: head }),
+      h("p", { class: "small", text: `${d.universe}, ${d.period[0]} to ${d.period[1]}, ${v.trades.toLocaleString("en-IN")} trades held a median ` +
+        `${v.median_days} days. ${v.win}% won, but the average loss (${P(v.avg_loss)}) is larger than the average win (${P(v.avg_win)}): the exit waits for ` +
+        `the RSI to recover, with no stop. Compared with random entries in the same stock run through the same exit it is ${P(v.vs_any)} ` +
+        `(95% range ${CIs(v.vs_any_ci)})${anyClear ? "" : ", not clearly above zero"}. ` +
+        `Buying on the 15-minute cross instead of at a random time on the same setup day: ${P(v.vs_day)} (${CIs(v.vs_day_ci)})` +
+        `${dayClear ? "." : ", so the 15-minute timing adds nothing measurable; the higher timeframes do the work."}` }),
+      h("p", { class: "small", text: "Selling and intraday do not work. " + others.join(". ") + "." }),
+      h("p", { class: "small muted", text: `Built ${d.built}. One test on one period, on today's stock list. Earlier test: on NIFTY 500 since 2008 the daily ` +
+        `GFS rule (no 15-minute timing) was only +0.13% a trade better than a random hold. Paper trade before trusting it.` })),
+    h("div", { class: "kpis" },
+      kpi("Average trade (GFS exit)", P(v.avg), `after costs · 95% range ${CIs(v.ci)}`, pnlClass(v.avg)),
+      kpi("Winning trades", v.win + "%", `avg win ${P(v.avg_win)} · avg loss ${P(v.avg_loss)}`),
+      kpi("Years positive", v.pos_years, `${Math.round(v.trades / Object.keys(v.years).length)} trades a year`),
+      kpi("vs random entry", P(v.vs_any), `same stock, same exit · ${CIs(v.vs_any_ci)}`, pnlClass(v.vs_any)),
+      kpi("15m cross vs random time", P(v.vs_day), `same setup day, same exit`, pnlClass(v.vs_day)),
+      kpi("₹2L account", compact(a.final), `${a.cagr}%/yr, worst fall ${a.dd}% · NIFTY ${compact(n.final)} (${n.cagr}%/yr, ${n.dd}%)`, pnlClass(a.final - 200000)))));
+}
+
+function bars(rows, lo, hi) {
+  const sp = hi - lo, z = 100 * (0 - lo) / sp;
+  return rows.map(([lab, v, tipTxt]) => {
+    const x = 100 * (Math.min(v, 0) - lo) / sp, w = 100 * Math.abs(v) / sp;
+    return h("div", { class: "hrow", "data-tip": tipTxt || "" }, h("span", { text: lab }),
+      h("div", { class: "hbar" }, h("i", { style: `left:${x}%;width:${w}%;background:${v >= 0 ? "var(--good)" : "var(--bad)"}` }), h("span", { class: "zero", style: `left:${z}%` })),
+      h("span", { class: pnlClass(v), style: "text-align:right;font-variant-numeric:tabular-nums", text: P(v) }));
+  });
+}
+
+function renderBt() {
+  const d = BT, v = d.variants[EXIT], a = d.accounts[EXIT];
+  const HEAD = ["Exit", "Trades", "Win", "Avg trade", "95% range", "vs random entry", "15m cross vs random time", "Held (median)", "Years +", "₹2L →", "Per year", "Worst fall"];
+  const row = (k, label) => { const x = d.variants[k], ac = d.accounts[k]; return h("tr", { style: "cursor:pointer;" + (k === EXIT ? "background:var(--hover)" : ""),
+      onclick: () => { EXIT = k; renderBt(); }, "data-tip": `Exits: ${Object.entries(x.why).map(([w, n]) => `${w} ${(100 * n / x.trades).toFixed(0)}%`).join(", ")}. Click for details.` },
+      h("td", {}, h("b", { text: label })),
+      h("td", { text: x.trades.toLocaleString("en-IN") }), h("td", { text: x.win + "%" }),
+      h("td", {}, span(x.avg)), h("td", { class: "muted", text: CIs(x.ci) }),
+      h("td", { "data-tip": `95% range ${CIs(x.vs_any_ci)}` }, span(x.vs_any)), h("td", { "data-tip": `95% range ${CIs(x.vs_day_ci)} · ${x.n_day} trades` }, span(x.vs_day)),
+      h("td", { text: x.median_days ? x.median_days + " days" : "same day" }), h("td", { text: x.pos_years }),
+      h("td", {}, span(ac.final - 200000, compact(ac.final))), h("td", {}, span(ac.cagr, ac.cagr + "%")), h("td", { text: ac.dd + "%" })); };
+  const niftyRow = () => h("tr", { class: "muted" }, h("td", { text: "NIFTY (hold)" }), ...Array(8).fill(0).map(() => h("td", { text: "" })),
+    h("td", { text: compact(d.nifty.final) }), h("td", { text: d.nifty.cagr + "%" }), h("td", { text: d.nifty.dd + "%" }));
+  if (d.groups && d.groups.length) {
+    $("gridCard").hidden = false;
+    $("gridTbl").replaceChildren(h("thead", {}, h("tr", {}, ...HEAD.map(x => h("th", { text: x === "Exit" ? "Daily RSI · exit" : x })))),
+      h("tbody", {}, ...d.groups.flatMap(g => [h("tr", { class: "grp" }, h("td", { colspan: "12", text: g.title })),
+        ...g.keys.map(k => row(k, `${d.variants[k].range} · ${d.variants[k].name}`))]), niftyRow()));
+  }
+  const yrs = Object.entries(v.years);
+  const lo = Math.min(-1, ...yrs.map(y => y[1])), hi = Math.max(1, ...yrs.map(y => y[1]));
+  const fig = h("div", { class: "fig" }), svgEl = document.createElementNS("http://www.w3.org/2000/svg", "svg"); fig.append(svgEl);
+  const exits = Object.entries(v.why).sort((p, q) => q[1] - p[1]), tot = exits.reduce((s2, x) => s2 + x[1], 0);
+  const showBuckets = EXIT === "d60" || EXIT === "L_r45_d60";
+  $("bt").replaceChildren(
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      h("div", {}, h("h2", { text: `${nm(EXIT)}: by year` }), h("p", { class: "sub", text: "Average trade after costs (hover for the number of trades)" }),
+        ...bars(yrs.map(([y, x]) => [y, x, `${y}: ${v.year_n[y]} trades, ${P(x, 3)} a trade`]), lo, hi)),
+      h("div", {}, h("h2", { text: "₹2L account vs NIFTY" }),
+        h("p", { class: "sub", text: "Account value month by month, after costs; up to 5 positions at a time" }), fig,
+        h("div", { class: "legend" },
+          h("span", {}, h("i", { style: "background:var(--good)" }), `${nm(EXIT)}: ₹2L → ${compact(a.final)} (${a.taken} trades taken)`),
+          h("span", {}, h("i", { style: "background:var(--ink2)" }), `NIFTY: ₹2L → ${compact(d.nifty.final)}`))))),
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      showBuckets ? h("div", {}, h("h2", { text: "By daily RSI at the signal" }), h("p", { class: "sub", text: "GFS exit. Lower = a deeper pullback." }),
+        tbl(["Daily RSI", "Trades", "Avg trade", "vs random entry"], d.by_daily.map(r => [r.bucket, r.trades, span(r.avg), span(r.vs_any)]))) :
+        h("div", {}, h("h2", { text: "How trades ended" }), tbl(["Exit", "Trades", "Share"], exits.map(([k, n]) => [k, n.toLocaleString("en-IN"), (100 * n / tot).toFixed(1) + "%"]))),
+      h("div", {}, h("h2", { text: "By hour of the 15-minute cross" }), h("p", { class: "sub", text: "Daily 35–45, GFS exit. Last column = vs a random setup candle that day." }),
+        tbl(["Hour", "Trades", "Avg trade", "vs random time"], d.by_hour.map(r => [r.hour + ":00", r.trades, span(r.avg), span(r.vs_day)]))))),
+    h("section", { class: "card mb" }, h("h2", { text: "Latest backtest trades (GFS exit)" }),
+      h("p", { class: "sub", text: `The last 30 signals in the data. Best stocks (3+ trades): ` + d.by_stock.best.map(b => `${b[0]} ${P(b[2])}`).join(", ") +
+        `; worst: ` + d.by_stock.worst.map(b => `${b[0]} ${P(b[2])}`).join(", ") + "." }),
+      tbl(["Signal", "Stock", "M / W / D RSI", "Entry", "Exit", "Exit day", "Days", "Result", "Why"], d.recent.map(r => [r.sig.slice(0, 16), r.sym,
+        `${r.m} / ${r.w} / ${r.d}`, num(r.entry), num(r.px_out), r.t_out.slice(0, 10), r.days, span(r.net), r.why]))));
+  const draw = () => {
+    const W = fig.clientWidth, H = fig.clientHeight, m = { l: 48, r: 10, t: 10, b: 22 };
+    const all = [...new Set([...a.monthly, ...d.nifty.monthly].map(p => p[0]))].sort();
+    const vals = [...a.monthly, ...d.nifty.monthly].map(p => p[1]);
+    const top = Math.max(...vals) * 1.05, bot = Math.min(0, ...vals);
+    const X = i => m.l + (W - m.l - m.r) * i / Math.max(1, all.length - 1), Y = val => m.t + (H - m.t - m.b) * (1 - (val - bot) / (top - bot));
+    let out = "";
+    for (const g of niceTicks(bot, top, 4)) out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(g) + 4}" text-anchor="end" font-size="11" fill="var(--ink2)">${compact(g)}</text>`;
+    const yrs2 = all.map((k, i) => [k.slice(0, 4), i]).filter(([y, i], j, arr) => j === 0 || arr[j - 1][0] !== y);
+    for (const [y, i] of yrs2) out += `<text x="${X(i)}" y="${H - 6}" font-size="11" fill="var(--ink2)">${y}</text>`;
+    out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(200000)}" y2="${Y(200000)}" stroke="var(--axis)" stroke-dasharray="3 3"/>`;
+    const path = (ser, col) => `<path d="${ser.map(([mo, val], j) => (j ? "L" : "M") + X(all.indexOf(mo)).toFixed(1) + " " + Y(val).toFixed(1)).join("")}" fill="none" stroke="${col}" stroke-width="2"/>`;
+    out += path(d.nifty.monthly, "var(--ink2)") + path(a.monthly, "var(--good)");
+    svgEl.innerHTML = out;
+  };
+  new ResizeObserver(draw).observe(fig);
+}
+
+// ---------------------------------------------------------------- live board
+const STATE = { buy: "Buy now", sell: "Sell now", setup_below: "Buy setup · RSI under MA", setup_above: "Buy setup · RSI over MA",
+  ssetup_above: "Sell setup · RSI over MA", ssetup_below: "Sell setup · RSI under MA", near: "Near buy (daily 45–52)", snear: "Near sell (daily 48–55)",
+  trend: "Up-trend only", strend: "Down-trend only", none: "—" };
+const RANK = { buy: 0, sell: 1, setup_below: 2, ssetup_above: 3, setup_above: 4, ssetup_below: 5, near: 6, snear: 7, trend: 8, strend: 9, none: 10 };
+function spark(r) {
+  const W = 130, H = 30, [rs, ma] = r.spark, n = rs.length, ok = r.spark_setup, sok = r.spark_ssetup || [];
+  const vals = [...rs, ...ma].filter(x => x != null), lo = Math.min(...vals) - 2, hi = Math.max(...vals) + 2;
+  const X = i => W * i / Math.max(1, n - 1), Y = v => H - H * (v - lo) / (hi - lo);
+  const line = (a, extra) => `<path d="${a.map((v, i) => v == null ? "" : (i && a[i - 1] != null ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join("")}" fill="none" ${extra}/>`;
+  let shade = "";
+  const box = (i, col) => `<rect x="${(X(i) - W / n / 2).toFixed(1)}" y="0" width="${(W / n).toFixed(1)}" height="${H}" fill="${col}" opacity="0.15"/>`;
+  ok.forEach((on, i) => { if (on) shade += box(i, "var(--good)"); });
+  sok.forEach((on, i) => { if (on) shade += box(i, "var(--bad)"); });
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  el.setAttribute("viewBox", `0 0 ${W} ${H}`); el.setAttribute("class", "spark"); el.setAttribute("preserveAspectRatio", "none");
+  el.innerHTML = shade + line(ma, 'stroke="var(--ink2)" stroke-width="1.2" stroke-dasharray="3 2"') + line(rs, 'stroke="var(--ink)" stroke-width="1.5"');
+  return el;
+}
+async function loadLive() {
+  clearTimeout(liveTimer);
+  $("liveBtn").disabled = true;
+  try { LIVE = await (await fetch("/api/gfs15/live")).json(); } catch (e) { LIVE = { ok: false, error: String(e) }; }
+  $("liveBtn").disabled = false;
+  if (LIVE && LIVE.loading) {                                   // the server is building the board: ask again shortly
+    $("liveSub").textContent = `Loading today's 15-minute candles… (${LIVE.waited || 0} s)`;
+    liveTimer = setTimeout(loadLive, 5000);
+    return;
+  }
+  renderLive();
+  const n = new Date(), mm = n.getHours() * 60 + n.getMinutes(), wd = n.getDay();
+  if (wd > 0 && wd < 6 && mm >= 9 * 60 + 15 && mm <= 15 * 60 + 35) liveTimer = setTimeout(loadLive, 900000);    // every 15 min in market hours
+}
+function renderLive() {
+  if (!LIVE || !LIVE.ok) { $("liveSub").textContent = "Could not load: " + (LIVE && LIVE.error || "no data"); return; }
+  const rows = LIVE.rows, f = $("liveFilter").value;
+  const last = rows.reduce((a, r) => (r.day + r.time) > a ? r.day + r.time : a, "");
+  const cnt = k => rows.filter(r => r.state === k).length;
+  $("liveSub").textContent = `${LIVE.source === "groww" ? "Groww" : "Yahoo"} candles · last 15-min candle ${last.slice(10)} on ${last.slice(0, 10)} · ` +
+    `${cnt("buy")} buy now, ${cnt("setup_below") + cnt("setup_above")} in a buy setup, ${cnt("sell")} sell now, ${cnt("ssetup_below") + cnt("ssetup_above")} in a sell setup · ` +
+    `${rows.filter(r => r.trend).length} with monthly + weekly > 60, ${rows.filter(r => r.strend).length} below 40 · ` +
+    `daily data to ${LIVE.daily_to} · fetched ${LIVE.as_of}` + (LIVE.missing.length ? ` · no data: ${LIVE.missing.length} stocks` : "");
+  const today = rows.flatMap(r => r.signals.filter(s => s.exit === "d60" && s.day === r.day).map(s => ({ ...s, sym: r.sym, name: r.name })));
+  $("liveSigs").replaceChildren(...(today.length ? [h("h3", { style: "font-size:13px;margin:0 0 6px", text: "Signals today (paper)" }),
+    h("div", { class: "sigs mb" }, ...today.sort((a, b) => b.time.localeCompare(a.time)).map(s => h("div", { class: "sig" + (s.side === "short" ? " short" : "") },
+      h("b", { text: `${s.time.slice(7)} ${s.sym} ${s.side === "short" ? "SELL" : "BUY"}` }), h("span", { class: "muted", text: ` · daily RSI ${s.d}` }),
+      h("div", { class: "small", text: `Entry ₹${num(s.entry)} · now ₹${num(s.now)} ` }, span(s.ret)),
+      h("div", { class: "small muted", text: s.side === "short" ? "Exit: cover after a daily close with RSI below 40 (backtest: no edge)"
+        : "GFS exit: sell after a daily close with RSI above 60" }))))] : []));
+  let list = rows.slice();
+  const SET = ["buy", "sell", "setup_below", "setup_above", "ssetup_below", "ssetup_above"];
+  const keep = { setup: SET, near: [...SET, "near", "snear"], trend: [...SET, "near", "snear", "trend", "strend"] }[f];
+  if (keep) list = list.filter(r => keep.includes(r.state));
+  list.sort((a, b) => RANK[a.state] - RANK[b.state] || (a.strend ? b.d - a.d : a.d - b.d));
+  const rsiCell = (v, ok, sok, tipTxt) => h("td", { class: "rsi" + (ok ? " ok" : sok ? " sok" : ""), "data-tip": tipTxt, text: v == null ? "—" : v.toFixed(1) });
+  $("liveTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Stock", "Price", "Monthly RSI", "Weekly RSI", "Daily RSI", "15m RSI", "15m MA", "State", "15m RSI vs MA", "Last signal"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(list.length ? list.map(r => {
+      const ls = r.signals.filter(s => s.exit === "d60").sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time)).slice(-1)[0];
+      return h("tr", {},
+        h("td", {}, h("a", { href: `/analyze?sym=${encodeURIComponent(r.sym)}`, text: r.sym }), h("div", { class: "small muted", text: r.name })),
+        h("td", { text: num(r.close) }),
+        rsiCell(r.m, r.m > 60, r.m < 40, "Monthly RSI 14 now (buy needs > 60, sell < 40)"),
+        rsiCell(r.w, r.w > 60, r.w < 40, "Weekly RSI 14 now (buy needs > 60, sell < 40)"),
+        rsiCell(r.d, r.trend && r.d >= 35 && r.d <= 45, r.strend && r.d >= 55 && r.d <= 65, `Daily RSI 14 now (buy needs 35–45, sell 55–65); yesterday's close ${r.d_prev ?? "—"}`),
+        h("td", { class: "rsi" + (r.rsi > r.ma ? " ok" : " sok"), text: r.rsi.toFixed(1) }),
+        h("td", { class: "rsi", text: r.ma.toFixed(1) }),
+        h("td", {}, h("span", { class: "st " + r.state, text: STATE[r.state] })),
+        h("td", {}, spark(r)),
+        h("td", { class: "small" }, ls ? h("span", {}, `${ls.side === "short" ? "SELL" : "BUY"} ${ls.time} `, span(ls.ret), ls.open ? " open" : " closed") : h("span", { class: "muted", text: "none in 20 sessions" })));
+    }) : [h("tr", {}, h("td", { colspan: "10", class: "muted", text: "No stock matches right now. Widen the filter to see the watchlist." }))])));
+  renderRecent();
+}
+function renderRecent() {
+  if (!LIVE || !LIVE.ok) return;
+  seg($("recentSeg"), REXIT, k => { REXIT = k; renderRecent(); }, LIVE_EXIT);
+  const sigs = LIVE.rows.flatMap(r => r.signals.filter(s => s.exit === REXIT).map(s => ({ ...s, sym: r.sym })))
+    .sort((a, b) => b.day.localeCompare(a.day) || b.time.localeCompare(a.time));
+  $("recentLive").hidden = false;
+  $("recentTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Signal", "Stock", "Side", "Daily RSI", "Entry", "Exit / now", "Result", "Status"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(sigs.length ? sigs.map(s => h("tr", {}, h("td", { text: s.time }), h("td", { text: s.sym }),
+      h("td", { class: s.side === "short" ? "neg-text" : "pos-text", text: s.side === "short" ? "SELL" : "BUY" }), h("td", { text: s.d }),
+      h("td", { text: num(s.entry) }), h("td", { text: num(s.now) }), h("td", {}, span(s.ret)), h("td", { class: "small", text: s.open ? "open" : s.why })))
+      : [h("tr", {}, h("td", { colspan: "8", class: "muted", text: "No signals in the candles held." }))])));
+}
+$("liveBtn").addEventListener("click", loadLive);
+$("liveFilter").addEventListener("change", renderLive);
+initTheme();
+loadBt();
+loadLive();
+}
+</script>
+</body>
+</html>

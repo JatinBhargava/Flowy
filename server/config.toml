@@ -1,0 +1,52 @@
+# AITrader settings. Every key is optional; missing keys use the defaults in aitrader/config.py.
+# Use with:  uv run aitrader --config config.toml backtest ...
+
+[indicators]
+ema_fast = 5
+ema_slow = 15
+rsi_period = 14
+adx_period = 14
+
+[strategy]
+rsi_ce_min = 55
+rsi_ce_max = 75
+rsi_pe_min = 25
+rsi_pe_max = 45
+adx_min = 20
+use_di_filter = true
+entry_start = "09:30"
+entry_end = "14:45"
+squareoff = "15:15"
+max_trades_per_day = 4
+exit_on_ema_cross = true
+
+[risk]
+initial_capital = 200000
+lots = 1
+stop_loss_pct = 0.20
+target_pct = 0.40
+breakeven_at_pct = 0.20
+max_daily_loss = 6000
+min_premium = 5
+
+[options]
+underlying = "NIFTY"
+lot_size = 65          # verify the current NSE lot size
+strike_step = 50
+strike_offset = 0      # 0 = ATM, 1 = 1 strike OTM, -1 = 1 strike ITM
+expiry_weekday = 1     # Tuesday
+roll_on_expiry_day = true
+iv = 0.13
+risk_free_rate = 0.065
+
+[execution]
+slippage_pct = 0.005
+apply_charges = true
+brokerage_per_order = 20
+
+[data]
+yahoo_symbol = "^NSEI"
+use_india_vix = false
+interval_minutes = 5
+warmup_days = 5
+poll_seconds = 20

@@ -1,0 +1,449 @@
+import { AnimatePresence, motion } from "motion/react"
+import { ChevronDown } from "lucide-react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+
+import { Starburst } from "@/components/dash/decor"
+import { Pager } from "@/components/mc"
+import { Stagger, rise } from "@/components/dash/motion"
+import { Stillness } from "@/components/dash/panel"
+import { Hero } from "@/components/layout"
+import { Controls } from "@/components/scanner/controls"
+import { PlanCard } from "@/components/scanner/plan-card"
+import { TradeChart } from "@/components/scanner/trade-chart"
+import { Watchlist } from "@/components/scanner/watchlist"
+import { dataOf } from "@/lib/api"
+import { cn } from "@/lib/utils"
+import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
+import { CANDIDATE, NO_FILTERS, activeFilters, matches, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
+import { FRESH_MS } from "@/lib/store"
+
+const KEY = "orb-settings"
+const AUTO_MS = FRESH_MS // new candles every 15 minutes, in the background
+
+/** NSE cash hours on this machine's clock (IST). */
+const marketOpenNow = () => {
+  const d = new Date()
+  const m = d.getHours() * 60 + d.getMinutes()
+  return d.getDay() >= 1 && d.getDay() <= 5 && m >= 9 * 60 + 15 && m <= 15 * 60 + 30
+}
+
+function load<T>(key: string, fallback: T): T {
+  try {
+    return { ...fallback, ...JSON.parse(localStorage.getItem(key) ?? "{}") }
+  } catch {
+    return fallback
+  }
+}
+
+/** The ORB intraday scanner: today's in-play stocks and a full trade plan for each. Paper only. */
+export function Scanner() {
+  const [settings, setSettings] = useState<Settings>(() => load(KEY, CANDIDATE))
+  const [filters, setFilters] = useState<Filters>(() => load(KEY + ":filters", NO_FILTERS))
+  const [auto, setAuto] = useState(() => localStorage.getItem(KEY + ":auto") !== "off")
+  // the search is applied in the page; every other filter goes to the server with the rules
+  // one request for every passing plan (no side, state or top N cut): those are chosen in the page, instantly
+  const request = useMemo(() => ({ ...settings, top: 0, ...serverFilters(filters), sides: "mixed", states: "" }), [settings, filters])
+  const requestKey = JSON.stringify(request)
+  const { result, busy, error, ranAt, run, restore } = useScan(request)
+  const first = useRef(true)
+
+  useEffect(() => localStorage.setItem(KEY + ":filters", JSON.stringify(filters)), [filters])
+
+  // on open and on every rule or filter change: show the scan saved in the browser for these settings at once, and ask
+  // the server again only when that is older than 15 minutes (it re-filters the candles it holds: seconds)
+  useEffect(() => localStorage.setItem(KEY, JSON.stringify(settings)), [settings])
+  useEffect(() => {
+    let gone = false
+    const t = window.setTimeout(
+      async () => {
+        const old = await restore()
+        if (!gone && old >= FRESH_MS) run("filter")
+      },
+      first.current ? 0 : 700,
+    )
+    first.current = false
+    return () => {
+      gone = true
+      window.clearTimeout(t)
+    }
+  }, [requestKey, run, restore])
+
+  // new candles in the background, 15 minutes after the last scan, only while the market is open
+  useEffect(() => {
+    localStorage.setItem(KEY + ":auto", auto ? "on" : "off")
+    if (!auto || !ranAt) return
+    const t = window.setTimeout(
+      () => {
+        if (marketOpenNow()) run("refresh")
+      },
+      Math.max(5_000, AUTO_MS - (Date.now() - ranAt.getTime())),
+    )
+    return () => window.clearTimeout(t)
+  }, [auto, ranAt, run])
+
+  const info = result?.info
+  // the index candles are downloaded only once their section is opened, or a search could match an index
+  const [showIx, setShowIx] = useState(false)
+  const ixOpen = showIx || looksLikeIndex(filters.q)
+  const ixR = useIndexIntraday(ixOpen)
+  const ixData = dataOf(ixR)
+  const ixPlans = (ixData?.orb ?? []).filter((p) => indexMatches(filters.q, p.symbol))
+  // every plan that passes, in the chosen states and side (no top N cut), then the day's trades: its top N
+  const pool = useMemo(() => choosePicks(result?.picks ?? [], filters, 0), [result, filters])
+  const allPicks = useMemo(() => choosePicks(result?.picks ?? [], filters, settings.top), [result, filters, settings.top])
+  const picks = allPicks.filter((p) => matches(filters.q, p.symbol))
+  // the trade cards, 12 a page (the tested rules give 3 at most; the loose ones can give dozens)
+  const CARDS = 12
+  const [cardPage, setCardPage] = useState(0)
+  const cardAt = Math.min(cardPage, Math.max(0, Math.ceil(picks.length / CARDS) - 1))
+  useEffect(() => setCardPage(0), [picks.length, filters.q])
+  const nFilters = activeFilters(filters)
+
+  // the trade whose chart is open below the cards: none until you click one (its candles download then)
+  const [sel, setSel] = useState<string | null>(null)
+  const chartRef = useRef<HTMLDivElement>(null)
+  const selected = sel
+  const selPlan = [...pool, ...ixPlans].find((p) => p.symbol === selected)
+  const selTraded = allPicks.some((p) => p.symbol === selected) || ixPlans.some((p) => p.symbol === selected)
+  const extra = pool.filter((p) => !allPicks.some((x) => x.symbol === p.symbol) && matches(filters.q, p.symbol))
+  const selRow = selPlan ? undefined : result?.all.find((r) => r.symbol === selected)
+  const select = (sym: string) => {
+    setSel((cur) => (cur === sym ? null : sym))
+    window.setTimeout(
+      () =>
+        chartRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        }),
+      60,
+    )
+  }
+
+  return (
+    <>
+      <Hero
+        bold="Opening range,"
+        light="patiently."
+        aside={
+          info && (
+            <motion.div
+              initial={{ scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{
+                type: "spring",
+                stiffness: 160,
+                damping: 14,
+                delay: 0.4,
+              }}
+              className="mc-card flex items-center gap-2.5 px-3 py-2"
+            >
+              <Starburst size={26} color={info.market_open ? "var(--mustard)" : "var(--tan)"} spin={info.market_open} />
+              <div>
+                <p className="font-heading text-sm leading-tight font-bold">
+                  {info.replay ? `Replay ${info.day}` : info.market_open ? "Market open" : "Market closed"}
+                </p>
+                <p className="text-[0.7rem] text-muted-foreground tabular-nums">
+                  as of {info.as_of} IST · {info.source === "groww" ? "Groww" : "Yahoo"} candles {info.data_time}
+                </p>
+              </div>
+            </motion.div>
+          )
+        }
+      >
+        Catch the stocks that wake up early: unusual volume, then a break out of the first {result?.config.or_minutes ?? 15} minutes' range. Paper
+        trades only, nothing is ordered.
+      </Hero>
+
+      <div className="flex flex-col gap-4">
+        <HowItWorks minutes={result?.config.or_minutes ?? 15} s={settings} />
+        <Controls
+          value={settings}
+          onChange={setSettings}
+          filters={filters}
+          onFilters={setFilters}
+          counts={info?.states ?? {}}
+          onRun={() => run("refresh")}
+          busy={!!busy}
+          auto={auto}
+          onAuto={setAuto}
+        />
+
+        <AnimatePresence>
+          {busy && result && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              className="-my-1.5 flex items-center gap-3 text-xs text-muted-foreground"
+            >
+              <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                <motion.div
+                  className="absolute inset-y-0 w-1/3 rounded-full bg-mustard"
+                  animate={{ x: ["-100%", "300%"] }}
+                  transition={{
+                    duration: 1.4,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                  }}
+                />
+              </div>
+              {busy === "refresh" ? "Fetching today's newest candles (Groww: about 2 minutes)…" : "Re-filtering…"}
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {error && (
+          <div className="mc-card border-dashed px-5 py-4 text-sm">
+            <span className="font-heading font-semibold">The scan failed.</span> {error}
+            {result && (
+              <span className="text-muted-foreground">
+                {" "}
+                Showing the last good scan, from{" "}
+                {ranAt?.toLocaleTimeString("en-IN", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+                .
+              </span>
+            )}
+          </div>
+        )}
+
+        {!result ? (
+          <div className="mc-card grid min-h-48 place-items-center p-6 text-center">
+            <div className="flex flex-col items-center gap-4">
+              <Starburst size={44} />
+              <p className="font-heading text-lg font-semibold">{busy ? "Scanning the market…" : "No scan yet."}</p>
+              <p className="max-w-sm text-sm text-muted-foreground">
+                The first scan of the day downloads every stock's candles and takes 1–3 minutes. After that a refresh takes seconds.
+              </p>
+            </div>
+          </div>
+        ) : (
+          <Stagger key={ranAt?.getTime()} className="flex flex-col gap-4">
+            {/* the scan in one sentence */}
+            <motion.p variants={rise} className="mc-card px-4 py-2.5 text-sm">
+              Checked <b>{info!.with_data}</b> of {info!.universe} stocks.{" "}
+              {info!.passed === 0 ? (
+                <>
+                  <b>None</b> passes the rules right now.
+                </>
+              ) : (
+                <>
+                  <b>{info!.passed}</b> pass{info!.passed === 1 ? "es" : ""} the rules ({info!.passed_long} to buy, {info!.passed_short} to sell)
+                  {pool.length > allPicks.length
+                    ? `. The rules trade only the ${allPicks.length}${filters.sides === "long" ? " buys" : filters.sides === "short" ? " sells" : ""} with the loudest volume: the cards below. The other ${pool.length - allPicks.length} are listed under them.`
+                    : "."}
+                </>
+              )}
+              {info!.banned.length > 0 && (
+                <span className="text-muted-foreground" title={info!.banned.join(", ")}>
+                  {" "}
+                  {info!.banned.length} skipped: in the F&amp;O ban today.
+                </span>
+              )}
+            </motion.p>
+
+            {info!.source_note && <p className="-mt-2 text-xs text-muted-foreground">{info!.source_note}</p>}
+
+            {nFilters > 0 && (
+              <p className="-my-1.5 text-xs text-muted-foreground">
+                Showing {picks.length} of {info!.passed} stocks that pass the rules, after {nFilters} filter{nFilters > 1 ? "s" : ""}
+                {settings.top ? ` and the top ${settings.top} cut` : ""}.{" "}
+                <button
+                  onClick={() => setFilters(NO_FILTERS)}
+                  className="font-semibold text-foreground underline decoration-mustard decoration-2 underline-offset-2"
+                >
+                  Clear filters
+                </button>
+              </p>
+            )}
+
+            {picks.length === 0 ? (
+              <motion.div variants={rise}>
+                <Stillness>
+                  {nFilters > 0 && info!.passed > 0
+                    ? `${info!.passed} stock${info!.passed > 1 ? "s pass" : " passes"} the rules, but none matches the filters.`
+                    : `No trade idea right now: no stock has volume ${settings.min_rvol}× its usual with a daily range of ${settings.atr_min}–${settings.atr_max}%. Most days only a few do; a quiet list is the rule working, not a fault.`}
+                </Stillness>
+              </motion.div>
+            ) : (
+              <div className="flex flex-col gap-3">
+                <motion.div layout className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                  <AnimatePresence mode="popLayout">
+                    {picks.slice(cardAt * CARDS, (cardAt + 1) * CARDS).map((p) => (
+                      <motion.div
+                        key={p.symbol}
+                        layout
+                        initial={{ opacity: 0, scale: 0.92 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        exit={{ opacity: 0, scale: 0.92 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 260,
+                          damping: 24,
+                        }}
+                        className="[&>article]:w-full"
+                      >
+                        <PlanCard
+                          plan={p}
+                          rank={allPicks.indexOf(p) + 1}
+                          orMinutes={result.config.or_minutes}
+                          selected={selected === p.symbol}
+                          onSelect={() => select(p.symbol)}
+                        />
+                      </motion.div>
+                    ))}
+                  </AnimatePresence>
+                </motion.div>
+                <Pager page={cardAt} size={CARDS} total={picks.length} onPage={setCardPage} what="trade ideas" />
+              </div>
+            )}
+
+            {/* stocks that pass but are below the day's top N: listed, not traded */}
+            {extra.length > 0 && (
+              <motion.section variants={rise} className="mc-card flex flex-col gap-2 px-4 py-3">
+                <div>
+                  <p className="eyebrow">Also pass the rules · not traded</p>
+                  <p className="text-xs text-muted-foreground">
+                    The tested plan takes only the {settings.top} loudest a day; these {extra.length} come next, by volume. Click one for its chart.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {extra.map((r) => (
+                    <button
+                      key={r.symbol}
+                      onClick={() => select(r.symbol)}
+                      aria-pressed={selected === r.symbol}
+                      className={cn(
+                        "flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] px-2.5 py-1 text-xs",
+                        selected === r.symbol ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent",
+                      )}
+                    >
+                      <b className="font-heading tracking-wide">{r.symbol}</b>
+                      <span>{r.side === "LONG" ? "buy" : "sell"}</span>
+                      <span className="tabular-nums opacity-75">{r.rvol?.toFixed(1) ?? "—"}× volume</span>
+                    </button>
+                  ))}
+                </div>
+              </motion.section>
+            )}
+
+            {/* the selected trade's chart, large */}
+            <div ref={chartRef} className="scroll-mt-4">
+              <AnimatePresence mode="wait">
+                {(selPlan || selRow) && (
+                  <TradeChart
+                    key={selected}
+                    plan={selPlan}
+                    row={selRow}
+                    orMinutes={result.config.or_minutes}
+                    onClose={() => setSel(null)}
+                    eyebrow={selPlan && !selTraded ? "Passes the rules · below the day's top by volume: not traded" : undefined}
+                  />
+                )}
+              </AnimatePresence>
+            </div>
+
+            {
+              <Fold
+                eyebrow="For reference · not the tested rule"
+                title="NIFTY, BANK NIFTY, FIN NIFTY"
+                open={ixOpen}
+                onOpen={setShowIx}
+                note={ixData?.ok ? `Groww 5-minute candles · fetched ${ixData.as_of}` : (ixData?.error ?? "")}
+              >
+                {!ixData ? (
+                  <Stillness>Downloading the index candles…</Stillness>
+                ) : !ixData.ok ? (
+                  <Stillness>{ixData.error ?? "No index candles."}</Stillness>
+                ) : (
+                  <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                    {ixPlans.map((p, i) => (
+                      <PlanCard
+                        key={p.symbol}
+                        plan={p}
+                        rank={i + 1}
+                        orMinutes={result.config.or_minutes}
+                        selected={selected === p.symbol}
+                        onSelect={() => select(p.symbol)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </Fold>
+            }
+
+            <Watchlist
+              rows={result.all.filter((r) => matches(filters.q, r.symbol))}
+              minRvol={settings.min_rvol}
+              selected={selected}
+              onSelect={select}
+            />
+          </Stagger>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** The plan in four short steps, at the top of the page. */
+function HowItWorks({ minutes, s }: { minutes: number; s: Settings }) {
+  const steps = [
+    ["Find", `Stocks trading at ${s.min_rvol}× their usual volume that usually move ${s.atr_min}–${s.atr_max}% a day.`],
+    ["Wait", `Let the first ${minutes} minutes set a high and a low (the opening range).`],
+    ["Enter", "Buy if the price breaks above the high, sell if it breaks below the low."],
+    ["Exit", `Stop at the other side of the range; target ${s.target_r ?? 2}× the risk; out by 15:15 at the latest.`],
+  ]
+  return (
+    <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      {steps.map(([k, v], i) => (
+        <li key={k} className="mc-card-sm flex items-start gap-2.5 px-3 py-2">
+          <span className="font-heading grid size-6 shrink-0 place-items-center rounded-full border-2 border-[var(--outline)] bg-mustard text-[0.7rem] font-bold text-[#2e2419]">
+            {i + 1}
+          </span>
+          <p className="text-xs leading-snug">
+            <b className="font-heading">{k}.</b> {v}
+          </p>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+/** A section that stays a one-line bar until clicked. */
+function Fold({
+  eyebrow,
+  title,
+  note,
+  open,
+  onOpen,
+  children,
+}: {
+  eyebrow: string
+  title: string
+  note?: string
+  open: boolean
+  onOpen: (v: boolean) => void
+  children: ReactNode
+}) {
+  return (
+    <motion.section variants={rise} className="flex flex-col gap-3">
+      <button
+        onClick={() => onOpen(!open)}
+        aria-expanded={open}
+        className="mc-card flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-transform hover:-translate-x-px hover:-translate-y-px"
+      >
+        <span className="space-y-0.5">
+          <span className="eyebrow block">{eyebrow}</span>
+          <span className="font-heading block text-base leading-tight font-bold">{title}</span>
+          {open && note && <span className="block text-[0.7rem] text-muted-foreground">{note}</span>}
+        </span>
+        <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold">
+          {open ? "Hide" : "Show"} <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+        </span>
+      </button>
+      {open && children}
+    </motion.section>
+  )
+}

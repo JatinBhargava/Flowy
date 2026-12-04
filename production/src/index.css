@@ -1,0 +1,193 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+@import "@fontsource-variable/jost";
+@import "@fontsource-variable/jost/wght-italic.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/*
+ * Mid-Century Modern theme: cream paper and walnut, mustard, olive, flat offset shadows,
+ * geometric type (Jost, a Futura cousin), atomic starbursts and boomerangs as ornament.
+ *
+ * Chart pair (validated light + dark): peacock teal = gain, burnt orange = loss.
+ * Mustard and olive are ornament only; they never carry data.
+ */
+
+@theme inline {
+  --font-heading: 'Jost Variable', 'Futura', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --color-gain: var(--gain);
+  --color-loss: var(--loss);
+  --color-mustard: var(--mustard);
+  --color-mustard-ink: var(--mustard-ink);
+  --color-olive: var(--olive);
+  --color-tan: var(--tan);
+  --color-ink: var(--ink);
+  --color-paper: var(--paper);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --paper: #f4ebd9;
+  --ink: #2e2419; /* walnut */
+  --gain: #00869e;
+  --loss: #c14a12;
+  --mustard: #e3a92f;
+  --mustard-ink: #9a6b0e; /* mustard dark enough for icons and small text */
+  --olive: #7d8b3a;
+  --tan: #d9b98c;
+  /* indicator lines: fast EMA and RSI's average red, slow EMA and RSI blue (validated on both surfaces) */
+  --line-red: #dc2626;
+  --line-blue: #1d4ed8;
+  --line-green: #15803d; /* the 20-period average; dash-dot as well, so it never relies on colour alone */
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #fbf5e9;
+  --card-foreground: var(--ink);
+  --popover: #fffaf0;
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #fbf5e9;
+  --secondary: #ecdfc6;
+  --secondary-foreground: var(--ink);
+  --muted: #ecdfc6;
+  --muted-foreground: #6e5f4a;
+  --accent: #f1e4c8;
+  --accent-foreground: var(--ink);
+  --destructive: var(--loss);
+  --border: #e0d0b2;
+  --input: #e0d0b2;
+  --ring: var(--mustard);
+  --radius: 0.9rem;
+  --outline: color-mix(in oklab, var(--ink) 88%, transparent);
+  --grain-opacity: 0.07;
+}
+
+.dark {
+  --paper: #2a211b;
+  --ink: #f4ebd9;
+  --gain: #1fa8b3;
+  --loss: #e57a3c;
+  --mustard: #e8b54a;
+  --mustard-ink: #e8b54a;
+  --olive: #a3b25a;
+  --tan: #8a6d4a;
+  --line-red: #ef5b5b;
+  --line-blue: #4f8ef0;
+  --line-green: #6cc487;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: #342920;
+  --card-foreground: var(--ink);
+  --popover: #3b2f25;
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: #342920;
+  --secondary: #40342a;
+  --secondary-foreground: var(--ink);
+  --muted: #40342a;
+  --muted-foreground: #bba98c;
+  --accent: #463829;
+  --accent-foreground: var(--ink);
+  --destructive: var(--loss);
+  --border: #4a3c30;
+  --input: #4a3c30;
+  --ring: var(--mustard);
+  --outline: #120d09;
+  --grain-opacity: 0.05;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans antialiased;
+    font-feature-settings: "tnum" 1;
+  }
+  body {
+    @apply bg-background text-foreground min-h-dvh overflow-x-clip;
+    transition: background-color 500ms ease, color 500ms ease;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  ::selection {
+    background: color-mix(in oklab, var(--mustard) 45%, transparent);
+  }
+}
+
+@layer components {
+  /* Printed-poster grain over everything: fixed, non-interactive. */
+  .print-grain {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 50;
+    opacity: var(--grain-opacity);
+    mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 .25  0 0 0 0 .18  0 0 0 0 .1  0 0 0 1 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  .dark .print-grain {
+    mix-blend-mode: screen;
+  }
+
+  /* The card: flat colour, a firm walnut outline, a solid offset shadow (no blur). */
+  .mc-card {
+    border-radius: 1rem;
+    background: var(--card);
+    border: 2px solid var(--outline);
+    box-shadow: 4px 4px 0 0 var(--outline);
+  }
+  .mc-card-sm {
+    border-radius: 0.8rem;
+    background: var(--popover);
+    border: 2px solid var(--outline);
+    box-shadow: 3px 3px 0 0 var(--outline);
+  }
+
+  /* A three-colour divider, like the stripe on a 1958 appliance. */
+  .mc-stripe {
+    height: 4px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      var(--mustard) 0 33.3%,
+      var(--olive) 33.3% 66.6%,
+      var(--tan) 66.6% 100%
+    );
+  }
+
+  .eyebrow {
+    @apply font-heading text-[0.62rem] font-semibold tracking-[0.16em] uppercase text-muted-foreground;
+  }
+}

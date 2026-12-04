@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Signal Board</title>
+<style>
+/*__BASE_CSS__*/
+.ktiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.ktile { text-align: left; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.ktile .label { font-size: 12px; color: var(--ink2); }
+.ktile .value { font-size: 26px; font-weight: 600; margin-top: 2px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ktile .detail { font-size: 12px; color: var(--ink2); }
+.ktile.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.group-h { font-size: 12px; color: var(--ink2); margin: 0 0 6px; font-weight: 650; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.filters input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px; min-width: 0; flex: 1 1 160px; max-width: 260px; }
+.count { font-size: 12px; color: var(--ink2); margin-left: auto; }
+.tablebox { max-height: 70vh; }
+td .nm { display: block; font-size: 11px; color: var(--ink2); max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+td .dt { display: block; font-size: 11px; color: var(--ink2); }
+td.st { min-width: 200px; max-width: 260px; white-space: normal; }
+.pill { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.pill.sig { color: var(--good-text); border-color: currentColor; }
+.pill.arm { color: var(--s-vwap); border-color: currentColor; }
+.pill.hold { color: var(--pos); border-color: currentColor; }
+.pill.exit { color: var(--bad-text); border-color: currentColor; }
+.pill.dim { color: var(--ink2); }
+.links a { margin-right: 10px; white-space: nowrap; }
+a { color: var(--pos); }
+.stale { color: var(--bad-text); font-size: 11px; }
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px; }
+.rules ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.rules li { margin: 3px 0; }
+.plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 400px) { .plans { grid-template-columns: minmax(0, 1fr); } }
+.pcard h3 { font-size: 15px; margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.pcard .nm { font-size: 12px; color: var(--ink2); font-weight: 400; }
+.pcard .why { margin-top: 6px; }
+.plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; margin-top: 10px; font-size: 13px; }
+.plan .k { font-size: 11.5px; color: var(--ink2); }
+.plan .v { font-weight: 650; font-variant-numeric: tabular-nums; }
+.plan .stop { color: var(--bad-text); } .plan .tgt { color: var(--good-text); }
+.sizing { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 12px; color: var(--ink2); margin: 0 0 10px; }
+.sizing input { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; width: 110px; }
+.sizing input.sm { width: 64px; }
+td.stop { color: var(--bad-text); } td.tgt { color: var(--good-text); }
+@media (max-width: 760px) { .rules { grid-template-columns: minmax(0, 1fr); } .count { margin-left: 0; flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Signal board</h1>
+    <span class="muted small" id="sub"></span>
+    <span class="spacer"></span>
+    <a class="small" href="/golden">Golden cross board</a>
+    <a class="small" href="/gfs">GFS board</a>
+    <a class="small" href="/analyze"><b>Analyze a stock</b></a>
+    <a class="small" href="/rsidiv">RSI-Divergence</a>
+    <a class="small" href="/verv">VERV</a>
+    <a class="small" href="/">Intraday scanner</a>
+    <button id="refreshBtn" type="button" title="Download the latest daily candles and rescan (about 3 minutes)">Update prices</button>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+  <p class="note" id="intro"></p>
+
+  <div class="sizing card">
+    <b style="color:var(--ink)">Position sizing</b>
+    <label>Capital ₹ <input id="capIn" type="number" min="1000" step="1000" inputmode="numeric"></label>
+    <label>Risk per trade <input id="riskIn" class="sm" type="number" min="0.1" max="10" step="0.1"> %</label>
+    <span>EMA / RSI plans: stop <input id="atrIn" class="sm" type="number" min="0.5" max="10" step="0.5"> × ATR,
+      target <input id="tgtIn" class="sm" type="number" min="0.5" max="10" step="0.5"> R</span>
+    <label><input id="ruleOnly" type="checkbox" style="width:auto"> Rule exit only (no stop / target)</label>
+    <span id="sizeNote"></span>
+  </div>
+  <div class="filters">
+    <h2 class="group-h" id="plansHead" style="font-size:14px;color:var(--ink);margin:0">Act at the next open</h2>
+    <select id="cardSel" aria-label="Plans for which rule"></select>
+  </div>
+  <div class="plans" id="plans"></div>
+  <p id="moreBox" hidden><button id="moreBtn" type="button"></button></p>
+
+  <div class="group-h" id="swingHead">Double bottom + RSI 60 (swing)</div>
+  <div class="ktiles" id="swingTiles"></div>
+  <div class="group-h">EMA 9/21 + RSI 50 (long only)</div>
+  <div class="ktiles" id="emaTiles"></div>
+  <div class="group-h">RSI 14 + smoothed MA (buy above MA and 40, sell below MA and 60)</div>
+  <div class="ktiles" id="rsiTiles"></div>
+
+  <div class="card mb">
+    <div class="filters">
+      <select id="fSel" aria-label="Which stocks">
+        <option value="pass">Passes any condition</option>
+        <optgroup label="Double bottom + RSI 60">
+          <option value="swing-signal">Signal today (buy at next open)</option>
+          <option value="swing-armed">Setup armed (waiting for trigger)</option>
+          <option value="swing-holding">In a trade</option>
+          <option value="swing-any">Any of these</option>
+        </optgroup>
+        <optgroup label="EMA 9/21 + RSI 50">
+          <option value="ema-buy">Buy signal today</option>
+          <option value="ema-exit">Exit signal today</option>
+          <option value="ema-holding">In a trade</option>
+          <option value="ema-any">Any of these</option>
+        </optgroup>
+        <optgroup label="RSI + smoothed MA">
+          <option value="rsi-buy">Buy signal today</option>
+          <option value="rsi-sell">Sell signal today</option>
+          <option value="rsi-holding">In a trade</option>
+          <option value="rsi-any">Any of these</option>
+        </optgroup>
+        <option value="both">Both: swing setup and EMA trend up</option>
+        <option value="all">All stocks</option>
+      </select>
+      <label class="muted small" for="planSel">Plan for</label>
+      <select id="planSel" aria-label="Plan columns for"><option value="swing">Double bottom</option><option value="ema">EMA 9/21</option><option value="rsi">RSI + MA</option></select>
+      <label class="muted small" for="pSel">Swing size</label>
+      <select id="pSel" aria-label="Swing size"></select>
+      <select id="iSel" aria-label="Industry"><option value="">All industries</option></select>
+      <input id="q" type="search" placeholder="Search stock" aria-label="Search stock">
+      <span class="count" id="count"></span>
+    </div>
+    <div class="tablebox"><table id="tbl"></table></div>
+    <p class="why" id="empty" hidden></p>
+  </div>
+
+  <div class="card mb rules">
+    <div>
+      <h2>Double bottom + RSI 60 (swing)</h2>
+      <ul id="swingRules"></ul>
+    </div>
+    <div>
+      <h2>EMA 9/21 + RSI 50</h2>
+      <ul>
+        <li><b>Buy signal:</b> today is the first close with EMA 9 above EMA 21 <i>and</i> RSI 14 above 50. Buy at the next open.</li>
+        <li><b>Exit signal:</b> in a trade and EMA 9 closed below EMA 21. Sell at the next open.</li>
+        <li><b>In a trade:</b> bought on an earlier signal and no exit yet. There is no stop or target.</li>
+        <li><b>Trend up / down:</b> no trade, just where EMA 9 sits against EMA 21.</li>
+        <li><b>History:</b> the rule's yearly growth in this stock vs just holding it, with 0.25% costs per round trip. Click the column to sort by the difference.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>RSI 14 + smoothed MA</h2>
+      <ul>
+        <li><b>Smoothed MA:</b> a 14-day Wilder (RMA) average of RSI 14, the signal line drawn on the RSI.</li>
+        <li><b>Buy signal:</b> the first close where RSI is above its MA <i>and</i> above 40. Buy at the next open.</li>
+        <li><b>Sell signal:</b> in a trade and RSI closes below its MA <i>and</i> below 60. Sell at the next open. No stop or target.</li>
+        <li><b>Backtest:</b> NIFTY 2008–2026 4.7% a year vs 7.8% holding; on NIFTY 500 stocks about +0.02% per trade vs a random hold (95% CI −0.03 to +0.07): no edge. Trades last about a week.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note" id="caveat"></p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+/*__CHARTS_JS__*/
+
+const D = DATA, ROWS = D.rows, SC = D.swing_cfg;
+const pct = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const px = v => v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 });
+const longDate = d => { const t = new Date(d + "T00:00:00"); return t.getDate() + " " + MON[t.getMonth()] + " " + t.getFullYear(); };
+const store = { get(k) { try { return localStorage.getItem("signals-" + k); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem("signals-" + k, v); } catch (e) {} } };
+
+let atrMult = +store.get("atr") || 3, tgtR = +store.get("tgt") || 2, ruleOnly = store.get("ruleOnly") === "1";
+let capital = +store.get("capital") || 30000, riskPct = +store.get("risk") || 1, planFor = ["ema", "rsi"].includes(store.get("plan")) ? store.get("plan") : "swing";
+let piv = store.get("piv") || "5", filt = store.get("filter") || "pass", ind = "", q = "", sortKey = "rank", sortDir = 1;
+if (!D.pivots.map(String).includes(piv)) piv = "5";
+
+const SW = { signal: ["sig", "▲ Signal today"], armed: ["arm", "◆ Setup armed"], holding: ["hold", "● In a trade"], none: ["dim", "—"] };
+const EM = { buy: ["sig", "▲ Buy signal"], exit: ["close", "■ Exit: sell if held"], holding: ["hold", "● In a trade"], up: ["dim", "Trend up"], down: ["dim", "Trend down"] };
+const sw = r => r.swing[piv];
+const swingAny = r => D.pivots.some(k => r.swing[k].state !== "none");
+const emaAct = r => ["buy", "exit", "holding"].includes(r.ema.state);
+const RM = { buy: ["sig", "▲ Buy signal"], sell: ["close", "■ Exit: sell if held"], holding: ["hold", "● In a trade"], flat: ["dim", "In cash"] };
+const rsiAct = r => r.rsima && ["buy", "sell"].includes(r.rsima.state);
+const TESTS = {
+  pass: r => sw(r).state !== "none" || emaAct(r) || rsiAct(r),
+  "rsi-buy": r => r.rsima?.state === "buy", "rsi-sell": r => r.rsima?.state === "sell",
+  "rsi-holding": r => r.rsima?.state === "holding", "rsi-any": r => r.rsima && r.rsima.state !== "flat",
+  "rsi-agree": r => r.rsima?.state === "buy" && r.ema.bull,
+  "swing-signal": r => sw(r).state === "signal", "swing-armed": r => sw(r).state === "armed",
+  "swing-holding": r => sw(r).state === "holding", "swing-any": r => sw(r).state !== "none",
+  "ema-buy": r => r.ema.state === "buy", "ema-exit": r => r.ema.state === "exit",
+  "ema-holding": r => r.ema.state === "holding", "ema-any": emaAct,
+  both: r => ["signal", "armed"].includes(sw(r).state) && r.ema.bull, all: () => true,
+};
+const RANK = r => ({ signal: 0, armed: 2, holding: 4, none: 9 })[sw(r).state] + ({ buy: 0.5, exit: 1, holding: 3, up: 6, down: 7 })[r.ema.state] / 10;
+
+// ---------------------------------------------------------------- tiles
+function tiles() {
+  const mk = (key, label, detail) => {
+    const n = ROWS.filter(TESTS[key]).length;
+    return h("button", { type: "button", class: "ktile" + (filt === key ? " on" : ""), "aria-pressed": String(filt === key),
+      onclick: () => setFilter(filt === key ? "pass" : key) },
+      h("div", { class: "label", text: label }), h("div", { class: "value", text: String(n) }), h("div", { class: "detail", text: detail }));
+  };
+  document.getElementById("swingHead").textContent = `Double bottom + RSI 60 (swing size ${piv} days each side)`;
+  document.getElementById("swingTiles").replaceChildren(
+    mk("swing-signal", "Signal today", "buy at the next open"), mk("swing-armed", "Setup armed", "waiting for RSI > 60 + volume"),
+    mk("swing-holding", "In a trade", `up to ${SC.max_hold_days} days, stop and 2R target`), mk("both", "Setup + EMA trend up", "both rules agree"));
+  document.getElementById("emaTiles").replaceChildren(
+    mk("ema-buy", "Buy signal today", "buy at the next open"), mk("ema-exit", "Exit signal today", "sell at the next open"),
+    mk("ema-holding", "In a trade", "since an earlier buy signal"), mk("pass", "Passes any condition", "all fresh signals and trades"));
+  document.getElementById("rsiTiles").replaceChildren(
+    mk("rsi-buy", "Buy signal today", "buy at the next open"), mk("rsi-sell", "Sell signal today", "sell at the next open"),
+    mk("rsi-holding", "In a trade", "RSI has not dropped below MA and 60"), mk("rsi-agree", "RSI buy + EMA trend up", "both rules agree"));
+}
+
+// ---------------------------------------------------------------- trade plan (same sizing as the intraday scanner)
+// Swing: stop just under the second low, target = entry + 2 × risk, qty so a stop-out loses riskPct of capital,
+// capped at capital ÷ price (no leverage, delivery). EMA: the rule has no stop or target (it exits on the EMA cross),
+// so the quantity is simply capital ÷ price.
+function plan(r, rule) {
+  if (rule === "swing") {
+    const s = sw(r);
+    if (s.state === "none") return null;
+    let entry, stop, target, est = s.state !== "holding", note;
+    if (s.state === "holding") { entry = s.entry; stop = s.stop; target = s.target; note = `bought ${dayLabel(s.entry_day)} · day ${s.day} of ${s.max_days}`; }
+    else {
+      entry = r.close; stop = s.state === "signal" ? s.stop : s.cancel * (1 - SC.stop_buffer);
+      target = entry + SC.target_r * (entry - stop);
+      note = s.state === "signal" ? "buy at the next open (entry ≈ today's close)" : "only if RSI > 60 + volume trigger it";
+    }
+    const rps = entry - stop;
+    if (!(rps > 0)) return { rule, entry, est, stop, target, qty: 0, risk: 0, pos: 0, rps, note: "price is already below the stop: skip" };
+    const qty = Math.max(0, Math.min(Math.floor(capital * riskPct / 100 / rps), Math.floor(capital / entry)));
+    if (qty === 0) {
+      const need = rps > capital * riskPct / 100
+        ? `the stop is ${rs(rps)} a share away, more than your ${rs(capital * riskPct / 100)} risk: needs about ${rs(rps * 100 / Math.max(riskPct, 0.01))} capital at ${riskPct}% risk`
+        : `one share costs more than the capital`;
+      note = `Qty 0: ${need} · ${note}`;
+    }
+    return { rule, entry, est, stop, target, qty, risk: qty * rps, pos: qty * entry, rps, note };
+  }
+  if (rule === "rsi") {
+    const m = r.rsima;
+    if (!m || !["buy", "holding", "sell"].includes(m.state)) return null;
+    const entry = m.state === "buy" ? r.close : m.entry;
+    const note = { buy: "buy at the next open (entry ≈ today's close)", holding: `bought ${dayLabel(m.entry_day)} · or sell when RSI closes below its MA and 60`,
+                   sell: `sell at the next open · bought ${dayLabel(m.entry_day)} at ${px(m.entry)}` }[m.state];
+    return withExits(r, rule, entry, m.state === "buy", note);
+  }
+  const e = r.ema;
+  if (!["buy", "holding", "exit"].includes(e.state)) return null;
+  const entry = e.state === "buy" ? r.close : e.entry;
+  const note = { buy: "buy at the next open (entry ≈ today's close)", holding: `bought ${dayLabel(e.entry_day)} · or sell when EMA 9 closes below EMA 21`,
+                 exit: `sell at the next open · bought ${dayLabel(e.entry_day)} at ${px(e.entry)}` }[e.state];
+  return withExits(r, rule, entry, e.state === "buy", note);
+}
+// EMA and RSI + MA rules exit on their own signal. Optional protection: stop = entry − atrMult × ATR(14),
+// target = entry + tgtR × (entry − stop), qty sized like the double bottom. Backtest: this LOWERED the average trade.
+function withExits(r, rule, entry, est, note) {
+  if (ruleOnly || !(r.atr > 0)) {
+    const qty = Math.floor(capital / entry);
+    return { rule, entry, est, stop: null, target: null, qty, risk: null, pos: qty * entry, rps: null, note };
+  }
+  const stop = entry - atrMult * r.atr, rps = entry - stop, target = entry + tgtR * rps;
+  const qty = Math.max(0, Math.min(Math.floor(capital * riskPct / 100 / rps), Math.floor(capital / entry)));
+  if (qty === 0) note = `Qty 0: the stop is ${rs(rps)} a share away, more than your ${rs(capital * riskPct / 100)} risk · ${note}`;
+  return { rule, entry, est, stop, target, qty, risk: qty * rps, pos: qty * entry, rps, note, atr: true };
+}
+const rs = v => v == null ? "—" : "₹" + Math.round(v).toLocaleString("en-IN");
+
+function planCard(r, rule) {
+  const p = plan(r, rule), isSwing = rule === "swing", isRsi = rule === "rsi", st = isRsi ? r.rsima : r.ema;
+  const exit = !isSwing && (isRsi ? st.state === "sell" : st.state === "exit");
+  const pill = isSwing ? h("span", { class: "pill sig", text: "▲ Double bottom signal" })
+    : h("span", { class: "pill " + (exit ? "close" : "sig"), text: exit ? `■ ${isRsi ? "RSI + MA" : "EMA"} exit: sell if held` : `▲ ${isRsi ? "RSI + MA" : "EMA"} buy signal` });
+  const cells = exit
+    ? [["Action", "EXIT"], ["Bought at", px(p.entry)], ["Now", px(r.close)], ["P&L", pct(st.ret, 2), pnlClass(st.ret)],
+       ["Qty", String(p.qty)], ["Position", rs(p.qty * r.close)], ["P&L ₹", signed(p.qty * (r.close - p.entry)), pnlClass(r.close - p.entry)], ["Held", st.days + " days"]]
+    : [["Side", "BUY"], ["Entry ≈", px(p.entry)], ["Stop", p.stop != null ? px(p.stop) : isRsi ? "RSI exit" : "EMA cross", "stop"], ["Target", p.target != null ? px(p.target) : "rule exit", "tgt"],
+       ["Qty", String(p.qty)], ["Risk", p.risk != null ? rs(p.risk) : "no stop"], ["Position", rs(p.pos)],
+       isSwing ? ["Risk / share", px(p.rps)] : isRsi ? ["RSI vs MA", `${st.rsi} / ${st.ma}`] : ["EMA 21 now", px(r.ema.e21)]];
+  const base = `sim/${encodeURIComponent(r.sym)}.html`;
+  return h("div", { class: "card pcard" },
+    h("h3", {}, h("span", { text: r.sym }), h("span", { class: "nm", text: r.name }), pill),
+    actionLine(exit ? "EXIT" : "BUY", r.sym, exit ? { entry: st.entry, since: longDate(st.entry_day), ret: st.ret } : p),
+    h("div", { class: "plan" }, ...cells.map(([k, v, c]) => h("div", {}, h("div", { class: "k", text: k }), h("div", { class: "v " + (c || ""), text: v })))),
+    h("p", { class: "why", text: p.note + (isSwing ? ` · target = ${SC.target_r}× risk · exit after ${SC.max_hold_days} days at the latest`
+      : p.atr && !exit ? ` · stop ${atrMult}× ATR (₹${px(r.atr)}), target ${tgtR}R, or the rule's own exit, whichever comes first` : "") }),
+    h("div", { class: "links small" }, h("a", { href: `${base}?${isSwing ? "" : isRsi ? "strategy=rsi&" : "strategy=ema&"}pivot=${piv}#${r.day}`, text: "Replay in the simulator ▸" })));
+}
+const CARD_LIMIT = 24;
+let cardRule = store.get("cards") || "all", showAll = false;
+function plans() {
+  const live = r => !r.stale;
+  const groups = {
+    swing: ROWS.filter(r => sw(r).state === "signal" && live(r)).map(r => [r, "swing"]),
+    ema: [...ROWS.filter(r => r.ema.state === "buy" && live(r)), ...ROWS.filter(r => r.ema.state === "exit" && live(r))].map(r => [r, "ema"]),
+    rsi: [...ROWS.filter(r => r.rsima?.state === "buy" && live(r)), ...ROWS.filter(r => r.rsima?.state === "sell" && live(r))].map(r => [r, "rsi"]),
+  };
+  const all = [...groups.swing, ...groups.ema, ...groups.rsi];
+  const sel = document.getElementById("cardSel");
+  sel.replaceChildren(...[["all", "All rules", all.length], ["swing", "Double bottom", groups.swing.length], ["ema", "EMA 9/21", groups.ema.length],
+    ["rsi", "RSI + MA", groups.rsi.length]].map(([v, t, n]) => h("option", { value: v, text: `${t} (${n})` })));
+  if (!groups[cardRule] && cardRule !== "all") cardRule = "all";
+  sel.value = cardRule;
+  const list = cardRule === "all" ? all : groups[cardRule];
+  const shown = showAll ? list : list.slice(0, CARD_LIMIT);
+  document.getElementById("plansHead").textContent = `Act at the next open: ${list.length} plan${list.length === 1 ? "" : "s"}`;
+  document.getElementById("plans").replaceChildren(...(shown.length ? shown.map(([r, rule]) => planCard(r, rule)) : [h("p", { class: "empty", text: "No new signal at the last close." })]));
+  const more = document.getElementById("moreBox");
+  more.hidden = list.length <= CARD_LIMIT;
+  document.getElementById("moreBtn").textContent = showAll ? `Show the first ${CARD_LIMIT}` : `Show all ${list.length} plans`;
+  document.getElementById("sizeNote").textContent = isFinite(capital) && capital > 0
+    ? `A stop-out loses ≈ ${rs(capital * riskPct / 100)}, position ≤ ${rs(capital)}. ` + (ruleOnly
+      ? "EMA and RSI + MA use the full capital and exit only on their own signal (as backtested)."
+      : `EMA and RSI + MA: stop ${atrMult}× ATR, target ${tgtR}R. Backtest warning: on NIFTY 500 stocks a stop + target lowered the average trade (EMA +3.8% → +1.5%, RSI + MA +0.7% → +0.5% at 3× ATR / 2R) because it cuts the big winners; tick “Rule exit only” to follow the tested rule.`) : "";
+}
+
+// ---------------------------------------------------------------- cells
+function swingCell(r) {
+  const s = sw(r), [cls, word] = SW[s.state];
+  let det = "";
+  if (s.state === "signal") det = `Lows ${px(s.p1[1])} → ${px(s.p2[1])}, RSI ${s.p1[2]} → ${s.p2[2]}. Stop ${px(s.stop)}.`;
+  else if (s.state === "armed") {
+    const need = [!s.rsi_ok && `RSI > ${SC.rsi_trigger}`, !s.vol_ok && "volume > average"].filter(Boolean).join(" + ");
+    det = `${s.left}d left · needs ${need || "one more close"} · void < ${px(s.cancel)} (${pct(s.room)})`;
+  } else if (s.state === "holding") det = `Day ${s.day}/${s.max_days} · bought ${px(s.entry)} · ${pct(s.ret, 2)} · stop ${px(s.stop)}, target ${px(s.target)}`;
+  else if (s.last) det = `Last trade ended ${dayLabel(s.last[0])} ${s.last[0].slice(0, 4)} (${s.last[1]}, ${pct(s.last[2])})`;
+  return h("td", { class: "st" }, h("span", { class: "pill " + cls, text: word }), det ? h("span", { class: "dt", text: det }) : null);
+}
+function emaCell(r) {
+  const e = r.ema, [cls, word] = EM[e.state];
+  const age = e.cross ? `cross ${e.cross[0] === "up" ? "↑" : "↓"} ${e.cross[1]} day${e.cross[1] === 1 ? "" : "s"} ago` : "";
+  let det;
+  if (e.state === "buy") det = `EMA 9 ${px(e.e9)} > EMA 21 ${px(e.e21)} · RSI ${e.rsi}`;
+  else if (e.state === "exit") det = `EMA 9 crossed below EMA 21 · bought ${px(e.entry)} on ${dayLabel(e.entry_day)} · ${pct(e.ret, 2)}`;
+  else if (e.state === "holding") det = `Since ${dayLabel(e.entry_day)} at ${px(e.entry)} · ${pct(e.ret, 2)} · day ${e.days}`;
+  else det = `RSI ${e.rsi} · ${age}`;
+  return h("td", { class: "st" }, h("span", { class: "pill " + cls, text: word }), h("span", { class: "dt", text: det }));
+}
+function rsiCell(r) {
+  const m = r.rsima;
+  if (!m) return h("td", { class: "st muted", text: "—" });
+  const [cls, word] = RM[m.state];
+  let det = `RSI ${m.rsi} ${m.above ? ">" : "<"} MA ${m.ma}`;
+  if (m.state === "sell" || m.state === "holding") det += ` · bought ${px(m.entry)} on ${dayLabel(m.entry_day)} · ${pct(m.ret, 2)}`;
+  return h("td", { class: "st" }, h("span", { class: "pill " + cls, text: word }), h("span", { class: "dt", text: det }));
+}
+function simLinks(r) {
+  const base = `sim/${encodeURIComponent(r.sym)}.html`, hash = "#" + r.day;
+  return h("td", { class: "links", onclick: e => e.stopPropagation() },
+    h("a", { href: `${base}?pivot=${piv}${hash}`, text: "Swing ▸", title: "Replay the double-bottom rule" }),
+    h("a", { href: `${base}?strategy=ema&pivot=${piv}${hash}`, text: "EMA ▸", title: "Replay the EMA 9/21 + RSI 50 rule" }),
+    h("a", { href: `${base}?strategy=rsi&pivot=${piv}${hash}`, text: "RSI ▸", title: "Replay the RSI + smoothed MA rule" }));
+}
+
+// ---------------------------------------------------------------- table
+const COLS = [
+  { k: "sym", t: "Stock", v: r => r.sym },
+  { k: "sim", t: "Replay" },
+  { k: "close", t: "Close", num: 1, v: r => r.close },
+  { k: "chg", t: "Day", num: 1, v: r => r.chg },
+  { k: "entry", t: "Entry", num: 1, v: r => plan(r, planFor)?.entry },
+  { k: "stop", t: "Stop", num: 1, v: r => plan(r, planFor)?.stop },
+  { k: "tgt", t: "Target", num: 1, v: r => plan(r, planFor)?.target },
+  { k: "qty", t: "Qty", num: 1, v: r => plan(r, planFor)?.qty },
+  { k: "risk", t: "Risk ₹", num: 1, v: r => plan(r, planFor)?.risk },
+  { k: "rank", t: "Double bottom + RSI 60", v: RANK },
+  { k: "ema", t: "EMA 9/21 + RSI 50", v: r => ({ buy: 0, exit: 1, holding: 2, up: 3, down: 4 })[r.ema.state] },
+  { k: "rsima", t: "RSI + smoothed MA", v: r => r.rsima ? ({ buy: 0, sell: 1, holding: 2, flat: 3 })[r.rsima.state] : null },
+  { k: "rsi", t: "RSI", num: 1, v: r => r.ema.rsi },
+  { k: "vol", t: "Volume vs 30d", num: 1, v: r => r.vol },
+  { k: "sh", t: "Swing history", num: 1, v: r => sw(r).hist.avg },
+  { k: "eh", t: "EMA rule vs hold /yr", num: 1, v: r => r.ema.hist.cagr - r.ema.hist.hold },
+];
+function planCells(r) {
+  const p = plan(r, planFor);
+  if (!p) return [0, 1, 2, 3, 4].map(() => h("td", { class: "num muted", text: "—" }));
+  const ema = p.rule !== "swing", rsiRule = p.rule === "rsi";
+  return [
+    h("td", { class: "num", title: p.note, text: (p.est ? "≈" : "") + px(p.entry) }),
+    h("td", { class: "num stop", text: p.stop != null ? px(p.stop) : rsiRule ? "RSI ×" : "EMA ×",
+      title: rsiRule ? "Exit when RSI closes below its MA and below 60" : ema ? "Exit when EMA 9 closes below EMA 21" : "Stop just under the second low" }),
+    h("td", { class: "num tgt", text: p.target != null ? px(p.target) : "—" }),
+    h("td", { class: "num" + (p.qty ? "" : " muted"), text: String(p.qty), title: p.qty ? `Position ${rs(p.pos)}` : p.note }),
+    h("td", { class: "num", text: p.risk != null ? rs(p.risk) : "—" }),
+  ];
+}
+function table() {
+  const test = TESTS[filt], ql = q.toLowerCase();
+  let rows = ROWS.filter(r => test(r) && (!ind || r.industry === ind) && (!ql || r.sym.toLowerCase().includes(ql) || r.name.toLowerCase().includes(ql)));
+  const col = COLS.find(c => c.k === sortKey) || COLS[3];
+  rows.sort((a, b) => {
+    const x = col.v(a), y = col.v(b);
+    if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * sortDir || a.sym.localeCompare(b.sym);
+  });
+  const head = h("tr", {}, ...COLS.map(c => {
+    const on = c.k === sortKey, th = h("th", { class: (c.num ? "num " : "") + (c.v ? "sortable" : ""), text: c.t + (on ? (sortDir > 0 ? " ↑" : " ↓") : ""),
+      "aria-sort": on ? (sortDir > 0 ? "ascending" : "descending") : "none" });
+    if (c.v) { th.tabIndex = 0; th.onclick = () => { if (sortKey === c.k) sortDir = -sortDir; else { sortKey = c.k; sortDir = c.num && c.k !== "rsi" ? -1 : 1; } table(); };
+      th.onkeydown = e => { if (e.key === "Enter") th.onclick(); }; }
+    return th;
+  }));
+  const body = rows.map(r => {
+    const s = sw(r), eh = r.ema.hist;
+    return h("tr", {},
+      h("td", {}, h("b", { text: r.sym }), h("span", { class: "nm", text: r.name, title: r.name + " · " + r.industry }),
+        r.stale ? h("span", { class: "stale", text: "data ends " + r.day }) : null,
+        r.fix ? h("span", { class: "stale", text: `split / bonus: prices adjusted (traded ×${r.fix})`, title: "The daily prices are adjusted for a split or bonus; the last traded price differs by this factor" }) : null),
+      simLinks(r),
+      h("td", { class: "num", text: px(r.close) }),
+      h("td", { class: "num " + pnlClass(r.chg), text: pct(r.chg, 2) }),
+      ...planCells(r),
+      swingCell(r), emaCell(r), rsiCell(r),
+      h("td", { class: "num", text: r.ema.rsi == null ? "—" : r.ema.rsi.toFixed(0) }),
+      h("td", { class: "num", text: r.vol == null ? "—" : r.vol.toFixed(1) + "×" }),
+      h("td", { class: "num", title: "Closed trades at this swing size, win rate and average return after 0.25% costs" },
+        s.hist.n ? `${s.hist.n} · ${s.hist.win}% · ${pct(s.hist.avg, 2)}` : h("span", { class: "muted", text: "no trades" })),
+      h("td", { class: "num", title: `Yearly growth since ${eh.since}: EMA rule vs holding the stock` },
+        `${pct(eh.cagr)} vs ${pct(eh.hold)}`));
+  });
+  document.getElementById("tbl").replaceChildren(h("thead", {}, head), h("tbody", {}, ...body));
+  document.getElementById("count").textContent = `${rows.length} of ${ROWS.length} stocks`;
+  const empty = document.getElementById("empty");
+  empty.hidden = rows.length > 0;
+  empty.textContent = "No stock matches this filter today. Try another swing size or “All stocks”.";
+}
+
+function setFilter(v) { filt = v; store.set("filter", v); document.getElementById("fSel").value = v; tiles(); table(); }
+
+// ---------------------------------------------------------------- init
+const stale = ROWS.filter(r => r.stale).length;
+document.getElementById("sub").textContent = `NIFTY 500 · daily close ${longDate(D.asof)} · paper only`;
+document.getElementById("intro").textContent =
+  `Which stocks pass the simulator's conditions after the ${longDate(D.asof)} close (${ROWS.length} stocks scanned` +
+  (D.missing ? `, ${D.missing} without data` : "") + (stale ? `, ${stale} with older data` : "") +
+  `). Signals use the close, so any buy or sell is at the next open. Open “Swing ▸”, “EMA ▸” or “RSI ▸” to replay how a stock got there ` +
+  `(the first open of a stock takes a few seconds). Scanned ${D.built}.`;
+document.getElementById("swingRules").replaceChildren(...[
+  `<b>Setup armed:</b> two swing lows within ${SC.bottom_tol * 100}% of each other, ${SC.min_gap}–${SC.max_gap} days apart, RSI at least ${SC.min_divergence} points higher at the second low (first low RSI ≤ ${SC.rsi_bottom_max}). Valid for ${SC.setup_valid_days} days; a close below the second low cancels it.`,
+  `<b>Signal today:</b> while armed, RSI 14 closes above ${SC.rsi_trigger} and volume beats its ${SC.volume_days}-day average. Buy at the next open.`,
+  `<b>In a trade:</b> stop ${SC.stop_buffer * 100}% under the second low, target ${SC.target_r}× the risk, or sell after ${SC.max_hold_days} days.`,
+  `<b>Swing size:</b> a swing low is lower than the N days on each side, so it is confirmed N days later.`,
+  `<b>History:</b> closed trades in this stock · win rate · average return after ${D.cost}% costs.`,
+].map(t => { const li = h("li"); li.innerHTML = t; return li; }));
+document.getElementById("caveat").textContent =
+  "Backtests on NIFTY 500 stocks found no proven edge: the double-bottom rule did no better than random days in the same stock, and the EMA rule's gain " +
+  "comes from today's index members (survivorship bias). Treat this as a watchlist for paper trading only. No orders are ever placed.";
+
+const pSel = document.getElementById("pSel");
+pSel.replaceChildren(...D.pivots.map(k => h("option", { value: String(k), text: `${k} days each side` })));
+pSel.value = piv;
+pSel.onchange = e => { piv = e.target.value; store.set("piv", piv); plans(); tiles(); table(); };
+const iSel = document.getElementById("iSel");
+for (const name of [...new Set(ROWS.map(r => r.industry))].sort()) iSel.appendChild(h("option", { value: name, text: name }));
+iSel.onchange = e => { ind = e.target.value; table(); };
+document.getElementById("q").oninput = e => { q = e.target.value.trim(); table(); };
+document.getElementById("fSel").onchange = e => setFilter(e.target.value);
+document.getElementById("fSel").value = filt;
+document.getElementById("refreshBtn").onclick = async e => {
+  e.target.disabled = true; e.target.textContent = "Starting…";
+  try { await fetch("/api/signals/refresh", { method: "POST" }); } catch (err) {}
+  setTimeout(() => location.reload(), 800);
+};
+const capIn = document.getElementById("capIn"), riskIn = document.getElementById("riskIn"), planSel = document.getElementById("planSel");
+const atrIn = document.getElementById("atrIn"), tgtIn = document.getElementById("tgtIn"), ruleBox = document.getElementById("ruleOnly");
+capIn.value = capital; riskIn.value = riskPct; planSel.value = planFor; atrIn.value = atrMult; tgtIn.value = tgtR; ruleBox.checked = ruleOnly;
+const sizing = () => { capital = Math.max(0, +capIn.value || 0); riskPct = Math.max(0, +riskIn.value || 0);
+  atrMult = Math.max(0.5, +atrIn.value || 3); tgtR = Math.max(0.5, +tgtIn.value || 2); ruleOnly = ruleBox.checked;
+  atrIn.disabled = tgtIn.disabled = ruleOnly;
+  store.set("capital", capital); store.set("risk", riskPct); store.set("atr", atrMult); store.set("tgt", tgtR); store.set("ruleOnly", ruleOnly ? "1" : "0");
+  plans(); table(); };
+capIn.oninput = sizing; riskIn.oninput = sizing; atrIn.oninput = sizing; tgtIn.oninput = sizing; ruleBox.onchange = sizing;
+atrIn.disabled = tgtIn.disabled = ruleOnly;
+document.getElementById("cardSel").onchange = e => { cardRule = e.target.value; store.set("cards", cardRule); showAll = false; plans(); };
+document.getElementById("moreBtn").onclick = () => { showAll = !showAll; plans(); };
+planSel.onchange = e => { planFor = e.target.value; store.set("plan", planFor); table(); };
+initTheme(); plans(); tiles(); table();
+</script>
+</body>
+</html>

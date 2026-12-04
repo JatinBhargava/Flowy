@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMA 5/15 + RSI</title>
+<style>
+/*__BASE_CSS__*/
+.verdict-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.verdict-row h2 { font-size: 22px; line-height: 1.2; margin: 0 0 6px; }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.kpi { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.kpi .l { font-size: 12px; color: var(--ink2); } .kpi .v { font-size: 22px; font-weight: 650; margin-top: 2px; white-space: nowrap; }
+.kpi .d { font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.hrow { display: grid; grid-template-columns: 6em minmax(0, 1fr) 5.5em; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.hbar { position: relative; height: 14px; background: var(--grid); border-radius: 3px; }
+.hbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.hbar .zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--ink2); }
+.fig { position: relative; height: 240px; } .fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink2); margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; }
+.rules li { margin: 4px 0; line-height: 1.5; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 5px 10px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.num { font-variant-numeric: tabular-nums; }
+.st { font-size: 12px; font-weight: 650; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.st.buy { background: var(--good); border-color: var(--good); color: #fff; }
+.st.sell { background: var(--bad); border-color: var(--bad); color: #fff; }
+.st.up { border-color: var(--good); color: var(--good-text); }
+.st.down { border-color: var(--bad); color: var(--bad-text); }
+.st.weak { opacity: .55; }
+.tfc .r { font-size: 11px; color: var(--ink2); margin-top: 2px; white-space: nowrap; }
+.grp td { font-weight: 650; background: var(--page); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+@media (max-width: 760px) { .verdict-row { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>EMA 5/15 + RSI</h1>
+    <span class="muted small">5 EMA crosses 15 EMA, confirmed by RSI 14 crossing its 9-SMA · 5m / 15m / 1h · buy and sell · paper only</span>
+    <span class="spacer"></span>
+    <a class="small" href="/gfs15">GFS 15m</a>
+    <a class="small" href="/rsimtf">RSI MTF 15m</a>
+    <a class="small" href="/gfs">GFS board</a>
+    <a class="small" href="/signals">Signal board</a>
+    <a class="small" href="/">Scanner</a>
+    <a class="small" href="/analyze">Analyze a stock</a>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <section class="card mb" id="verdict"><p class="muted">Loading the backtest…</p></section>
+
+  <section class="card mb" aria-labelledby="liveTitle">
+    <div class="toolbar">
+      <h2 id="liveTitle" style="margin:0">Now: F&amp;O stocks</h2>
+      <span class="muted small" id="liveSub">Loading 5-minute candles (the first load takes a minute or two)…</span>
+      <span class="spacer" style="flex:1"></span>
+      <select id="liveFilter" aria-label="Show">
+        <option value="fired">A signal on the last candle (any timeframe)</option>
+        <option value="aligned">… + EMAs and RSI agree on 15m and 1h</option>
+        <option value="all">All stocks</option>
+      </select>
+      <button type="button" id="liveBtn">Refresh</button>
+    </div>
+    <p class="small muted" style="margin:6px 0 10px">Each timeframe is read on its last finished candle. <b>Buy A/B/C</b> = that strategy's buy signal fired on the
+      candle (buy at the next open); <b>Sell</b> the mirror. Otherwise <b>Up</b> / <b>Down</b> = 5 EMA above / below 15 EMA, solid when the RSI agrees
+      (above its signal line and 50 for up, below both for down), faded when it does not. Under each: RSI / signal line.</p>
+    <div class="tablebox" style="max-height:560px"><table id="liveTbl"></table></div>
+  </section>
+
+  <section class="card mb" id="todayCard" hidden>
+    <div class="toolbar">
+      <h2 style="margin:0">Trades signalled in the latest session</h2>
+      <span class="muted small" id="todaySub"></span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="seg" id="tfSeg" role="group" aria-label="Timeframe"></span>
+      <span class="seg" id="stSeg" role="group" aria-label="Strategy"></span>
+      <span class="seg" id="exSeg" role="group" aria-label="Exit"></span>
+    </div>
+    <p class="small muted" style="margin:6px 0 8px">Every signal of that strategy and timeframe in the latest session (1-hour: the last week), followed through
+      the exit rules on the candles held. Stop = the swing low / high of the last 5 candles; target = 2 × the risk. Result before charges.</p>
+    <div class="tablebox" style="max-height:440px"><table id="todayTbl"></table></div>
+  </section>
+
+  <section class="card mb" id="gridCard" hidden>
+    <h2 style="margin:0">Every variant</h2>
+    <p class="small muted" style="margin:4px 0 8px">Averages are per trade, after costs. <b>vs random</b> = the trade minus random entries in the same stock run
+      through the same stop, target and cross-back exit (does the signal beat entering at any time?). <b>X</b> is the plain EMA cross with no RSI,
+      the control the RSI confirmation is meant to improve on. The last column is the same rules on the NIFTY 50 index (futures cost).
+      Click a row for its years, account and trades below.</p>
+    <div class="tablebox" style="max-height:none"><table id="gridTbl"></table></div>
+  </section>
+
+  <div id="bt"></div>
+
+  <section class="card mb">
+    <h2>The rules as tested</h2>
+    <ul class="rules small">
+      <li><b>Indicators:</b> EMA 5 and EMA 15 of the close; RSI 14 (Wilder); the RSI signal line = 9-period SMA of the RSI; volume vs its
+        20-candle average. Computed on 5-minute, 15-minute and 1-hour candles (1-hour candles start 09:15, the last is 15:15–15:30).</li>
+      <li><b>A · early (buy):</b> 5 EMA crosses above 15 EMA, RSI crosses above its signal line, RSI above 50. The two crosses need not be on the
+        same candle: both within the last 3 candles, all conditions true on the signal candle, the first candle they all are.</li>
+      <li><b>B · strong (buy):</b> A, with RSI above 55, the candle closing above both EMAs, and volume above its 20-candle average.</li>
+      <li><b>C · pullback (buy):</b> 5 EMA above 15 EMA; a candle's low touched the 15 EMA within the last 6 candles; RSI stayed above 50 over
+        those 6 candles; RSI crosses above its signal line; the candle closes above the 5 EMA.</li>
+      <li><b>X · EMA cross only:</b> the control: 5 EMA crosses above 15 EMA, nothing else.</li>
+      <li><b>Sell (short):</b> the mirror of each: crosses down, RSI below 50 (B: below 45), closes below the EMAs, the 15 EMA touched from below.</li>
+      <li><b>Entry:</b> the next candle's open after the signal candle closes. One position per stock at a time.</li>
+      <li><b>Stop:</b> the recent swing low (short: swing high) = the lowest low of the last 5 candles up to the signal candle. If the entry opens
+        beyond it there is no trade. Checked on every candle's high and low; a gap fills at the open.</li>
+      <li><b>Exit:</b> the 5 EMA crosses back over the 15 EMA (at the next open), or the stop. <b>"+ 1:2 target"</b> rows also book profit at
+        2 × the risk. If the stop and target touch the same candle, the stop counts. The RSI crossing back is only a warning in the rules, so it is
+        not an exit.</li>
+      <li><b>Intraday on 5m and 15m:</b> no signals from 15:00, everything squared off at the 15:15 open. <b>1-hour</b> trades are held overnight
+        until an exit.</li>
+      <li><b>Costs</b> (brokerage, taxes, slippage), round trip: stocks 0.10% same day or short (futures), 0.25% long held overnight (delivery);
+        NIFTY index 0.05% (futures). <b>Account:</b> ₹2L, up to 5 positions at a time, each a fifth of the account when it opens, first signals first.</li>
+    </ul>
+  </section>
+  <p class="note">Backtest on Groww 5-minute candles of today's F&amp;O stocks (2020–26), split-adjusted, so stocks that were dropped or delisted are
+    missing (survivorship bias). NIFTY row: the index itself, traded as if through futures. Not investment advice. Paper trade only: nothing here
+    places orders. Not for options buying: option premiums also move with volatility and time decay.</p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+/*__CHARTS_JS__*/
+{
+const $ = id => document.getElementById(id);
+const P = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const CIs = c => c && c[0] != null ? `${P(c[0], 3)} to ${P(c[1], 3)}` : "—";
+const TF = { 5: "5-minute", 15: "15-minute", 60: "1-hour" };
+const TFS = { 5: "5m", 15: "15m", 60: "1h" };
+const STRAT = { X: "X · EMA cross only", A: "A · early", B: "B · strong", C: "C · pullback" };
+const EXIT = { x: "cross back + stop", r2: "+ 1:2 target" };
+let BT = null, SEL = null, LIVE = null, liveTimer = null, LTF = 15, LST = "A", LEX = "r2";
+
+const seg = (el, cur, onPick, names) => el.replaceChildren(...Object.entries(names).map(([k, v]) =>
+  h("button", { type: "button", "aria-pressed": String(String(k) === String(cur)), text: v, onclick: () => onPick(k) })));
+const tbl = (head, rows) => h("div", { class: "tablebox", style: "max-height:none" }, h("table", {},
+  h("thead", {}, h("tr", {}, ...head.map(x => h("th", { text: x })))), h("tbody", {}, ...rows.map(r => h("tr", {}, ...r.map(c =>
+    c instanceof Node ? h("td", {}, c) : h("td", { text: String(c) })))))));
+const span = (v, txt, d = 3) => h("span", { class: pnlClass(v), text: txt ?? P(v, d) });
+const nm = k => { const v = BT.variants[k]; return `${TFS[v.tf]} · ${v.side === "short" ? "sell" : "buy"} · ${STRAT[v.strategy]} · ${EXIT[v.exit]}`; };
+const clear = v => v.vs_any_ci && v.vs_any_ci[0] > 0;
+
+// ---------------------------------------------------------------- backtest
+async function loadBt() {
+  let d;
+  try { d = await (await fetch("/api/emarsi/results")).json(); } catch (e) { $("verdict").textContent = "Could not load the backtest."; return; }
+  if (d.status !== "ready") {
+    $("verdict").replaceChildren(h("p", { class: "muted", text: "No backtest yet. Build it with: uv run python runs/emarsi_results.py (about 10 minutes)." }));
+    return;
+  }
+  BT = d;
+  const keys = Object.keys(d.variants).filter(k => d.variants[k].trades >= 200);
+  SEL = keys.reduce((b, k) => !b || d.variants[k].avg > d.variants[b].avg ? k : b, null);
+  verdict();
+  renderBt();
+}
+
+function verdict() {
+  const d = BT, V = d.variants, keys = Object.keys(V).filter(k => V[k].trades > 0);
+  const pos = keys.filter(k => V[k].avg > 0), beat = keys.filter(k => clear(V[k]));
+  const beatN = keys.filter(k => d.accounts[k] && d.accounts[k].final > d.nifty.final);
+  const avg = (ks, f) => ks.length ? ks.reduce((s, k) => s + f(k), 0) / ks.length : null;
+  const rsiGain = ["A", "B", "C"].map(st => {
+    const ks = keys.filter(k => V[k].strategy === st);
+    return [st, avg(ks, k => V[k].avg - V[k.replace(`_${st}_`, "_X_")].avg)];
+  });
+  const b = V[SEL], a = d.accounts[SEL], n = d.nifty;
+  const ik = keys.filter(k => V[k].tf < 60), ipos = ik.filter(k => V[k].avg > 0);
+  const gr = ik.map(k => V[k].gross), lo = Math.min(...gr), hi = Math.max(...gr);
+  const intra = ipos.length ? `${ipos.length} of ${ik.length} intraday (5m / 15m) variants make money after costs.`
+    : `All ${ik.length} intraday variants (5m and 15m) lose after costs: before costs they make ${P(lo, 3)} to ${P(hi, 3)} a trade, ` +
+      `about what random entries make, and the 0.10% round-trip cost is larger than that. Only the 1-hour buys, held overnight, make money.`;
+  const kpi = (l, val, dd, cls = "") => h("div", { class: "kpi" }, h("div", { class: "l", text: l }), h("div", { class: "v " + cls, text: val }), h("div", { class: "d", text: dd }));
+  const head = pos.length === 0 ? `None of the ${keys.length} variants makes money after costs`
+    : `${pos.length} of ${keys.length} variants make money after costs; ${beatN.length} beat holding NIFTY`;
+  $("verdict").replaceChildren(h("div", { class: "verdict-row" },
+    h("div", {},
+      h("h2", { text: head }),
+      h("p", { class: "small", text: `${d.universe} and the NIFTY 50 index, ${d.period[0]} to ${d.period[1]}: 4 strategies × buy / sell × 5m, 15m, 1h × 2 exits. ` +
+        `${beat.length} of ${keys.length} beat random entries with the same exits by a margin clearly above zero (95% range). ` +
+        `RSI confirmation vs the plain EMA cross (X), average change per trade across timeframes, sides and exits: ` +
+        rsiGain.map(([st, g]) => `${st} ${P(g, 3)}`).join(", ") + "." }),
+      h("p", { class: "small", text: intra }),
+      h("p", { class: "small", text: `Best average trade (200+ trades): ${nm(SEL)}, ${P(b.avg, 3)} after costs (${P(b.gross, 3)} before), ` +
+        `${b.trades.toLocaleString("en-IN")} trades, vs random ${P(b.vs_any, 3)} (${CIs(b.vs_any_ci)}). Shown below; click any row to switch.` }),
+      h("p", { class: "small muted", text: `Built ${d.built}. One test on one period, on today's stock list.` })),
+    h("div", { class: "kpis" },
+      kpi("Average trade", P(b.avg, 3), `after costs · 95% range ${CIs(b.ci)}`, pnlClass(b.avg)),
+      kpi("Win rate · profit factor", `${b.win}% · ${b.pf ?? "—"}`, `avg win ${P(b.avg_win)} · avg loss ${P(b.avg_loss)}`),
+      kpi("Trades a month", (b.per_month ?? 0).toLocaleString("en-IN"), `median risk ${(b.risk ?? 0).toFixed(2)}% to the stop`),
+      kpi("vs random entry", P(b.vs_any, 3), `same stock, same exits · ${CIs(b.vs_any_ci)}`, pnlClass(b.vs_any)),
+      kpi("Years positive", b.pos_years, `NIFTY index, same rules: ${d.index[SEL].trades ? P(d.index[SEL].avg, 3) + " a trade" : "no trades"}`),
+      kpi("₹2L account", compact(a.final), `${a.cagr}%/yr, worst fall ${a.dd}% · NIFTY ${compact(n.final)} (${n.cagr}%/yr)`, pnlClass(a.final - 200000)))));
+}
+
+function bars(rows, lo, hi) {
+  const sp = hi - lo, z = 100 * (0 - lo) / sp;
+  return rows.map(([lab, v, tipTxt]) => {
+    const x = 100 * (Math.min(v, 0) - lo) / sp, w = 100 * Math.abs(v) / sp;
+    return h("div", { class: "hrow", "data-tip": tipTxt || "" }, h("span", { text: lab }),
+      h("div", { class: "hbar" }, h("i", { style: `left:${x}%;width:${w}%;background:${v >= 0 ? "var(--good)" : "var(--bad)"}` }), h("span", { class: "zero", style: `left:${z}%` })),
+      h("span", { class: pnlClass(v), style: "text-align:right;font-variant-numeric:tabular-nums", text: P(v, 3) }));
+  });
+}
+
+function renderBt() {
+  const d = BT, v = d.variants[SEL], a = d.accounts[SEL];
+  const HEAD = ["Strategy · exit", "Trades", "/ month", "Win", "Avg trade", "Profit factor", "Avg win / loss", "vs random", "Years +", "₹2L →", "Worst fall", "NIFTY index"];
+  const row = k => { const x = d.variants[k], ac = d.accounts[k], ix = d.index[k];
+    if (!x.trades) return h("tr", {}, h("td", { text: `${STRAT[x.strategy]} · ${EXIT[x.exit]}` }), h("td", { colspan: "11", class: "muted", text: "no trades" }));
+    return h("tr", { style: "cursor:pointer;" + (k === SEL ? "background:var(--hover)" : ""), onclick: () => { SEL = k; verdict(); renderBt(); },
+      "data-tip": `Exits: ${Object.entries(x.why).map(([w, n]) => `${w} ${(100 * n / x.trades).toFixed(0)}%`).join(", ")} · before costs ${P(x.gross, 3)} · median risk ${P(x.risk)}. Click for details.` },
+      h("td", {}, h("b", { text: STRAT[x.strategy] }), h("span", { class: "muted", text: " · " + EXIT[x.exit] })),
+      h("td", { class: "num", text: x.trades.toLocaleString("en-IN") }), h("td", { class: "num", text: x.per_month }),
+      h("td", { text: x.win + "%" }), h("td", { "data-tip": `95% range ${CIs(x.ci)}` }, span(x.avg)), h("td", { text: x.pf ?? "—" }),
+      h("td", { class: "small" }, span(x.avg_win, null, 2), " / ", span(x.avg_loss, null, 2)),
+      h("td", { "data-tip": `95% range ${CIs(x.vs_any_ci)}` }, span(x.vs_any), clear(x) ? h("b", { class: "pos-text", text: " ✓" }) : ""),
+      h("td", { text: x.pos_years }),
+      h("td", {}, ac ? span(ac.final - 200000, compact(ac.final)) : "—"), h("td", { text: ac ? ac.dd + "%" : "—" }),
+      h("td", { "data-tip": ix.trades ? `${ix.trades} trades · win ${ix.win}% · vs random ${P(ix.vs_any, 3)} · years + ${ix.pos_years}` : "" },
+        ix.trades ? span(ix.avg) : "—"));
+  };
+  $("gridCard").hidden = false;
+  const groups = [];
+  for (const tf of [5, 15, 60]) for (const sd of ["l", "s"])
+    groups.push([`${TF[tf]} · ${sd === "l" ? "buy" : "sell (short)"}${tf < 60 ? " · intraday" : " · held overnight"}`,
+      Object.keys(d.variants).filter(k => d.variants[k].tf === tf && k.split("_")[2] === sd)]);
+  $("gridTbl").replaceChildren(h("thead", {}, h("tr", {}, ...HEAD.map(x => h("th", { text: x })))),
+    h("tbody", {}, ...groups.flatMap(([t, ks]) => [h("tr", { class: "grp" }, h("td", { colspan: "12", text: t })), ...ks.map(row)]),
+      h("tr", { class: "muted" }, h("td", { text: "NIFTY (hold)" }), ...Array(8).fill(0).map(() => h("td", { text: "" })),
+        h("td", { text: compact(d.nifty.final) }), h("td", { text: d.nifty.dd + "%" }), h("td", { text: "" }))));
+  const yrs = Object.entries(v.years);
+  const lo = Math.min(-0.1, ...yrs.map(y => y[1])), hi = Math.max(0.1, ...yrs.map(y => y[1]));
+  const fig = h("div", { class: "fig" }), svgEl = document.createElementNS("http://www.w3.org/2000/svg", "svg"); fig.append(svgEl);
+  const exits = Object.entries(v.why).sort((p, q) => q[1] - p[1]), tot = exits.reduce((s2, x) => s2 + x[1], 0);
+  const hours = d.by_hour[SEL] || [];
+  $("bt").replaceChildren(
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      h("div", {}, h("h2", { text: `${nm(SEL)}: by year` }), h("p", { class: "sub", text: "Average trade after costs (hover for the number of trades)" }),
+        ...bars(yrs.map(([y, x]) => [y, x, `${y}: ${v.year_n[y].toLocaleString("en-IN")} trades, ${P(x, 3)} a trade`]), lo, hi)),
+      h("div", {}, h("h2", { text: "₹2L account vs NIFTY" }),
+        h("p", { class: "sub", text: "Account value month by month, after costs; up to 5 positions at a time" }), fig,
+        h("div", { class: "legend" },
+          h("span", {}, h("i", { style: "background:var(--good)" }), `This variant: ₹2L → ${compact(a.final)} (${a.taken.toLocaleString("en-IN")} trades taken)`),
+          h("span", {}, h("i", { style: "background:var(--ink2)" }), `NIFTY: ₹2L → ${compact(d.nifty.final)}`))))),
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      h("div", {}, h("h2", { text: "How trades ended" }), h("p", { class: "sub", text: "Average after costs for each kind of exit" }),
+        tbl(["Exit", "Trades", "Share", "Avg trade"], exits.map(([k, n]) => [k, n.toLocaleString("en-IN"), (100 * n / tot).toFixed(1) + "%", span(v.why_avg[k], null, 2)]))),
+      h("div", {}, h("h2", { text: "By hour of the signal" }), h("p", { class: "sub", text: "Last column = vs random entries with the same exits" }),
+        tbl(["Hour", "Trades", "Avg trade", "vs random"], hours.map(r => [r.hour + ":00", r.trades.toLocaleString("en-IN"), span(r.avg), span(r.vs_any)]))))),
+    h("section", { class: "card mb" }, h("h2", { text: `Latest backtest trades · ${nm(SEL)}` }),
+      h("p", { class: "sub", text: "The last 30 signals in the data, after costs" }),
+      tbl(["Signal", "Stock", "RSI", "Entry", "Risk", "Exit", "Exit time", "Candles", "Result", "Why"], d.recent[SEL].map(r => [r.sig.slice(0, 16), r.sym,
+        r.rsi, num(r.entry), P(r.risk), num(r.px_out), r.t_out.slice(0, 16), r.bars, span(r.net, null, 2), r.why]))));
+  const draw = () => {
+    const W = fig.clientWidth, H = fig.clientHeight, m = { l: 48, r: 10, t: 10, b: 22 };
+    const all = [...new Set([...a.monthly, ...d.nifty.monthly].map(p => p[0]))].sort();
+    const vals = [...a.monthly, ...d.nifty.monthly].map(p => p[1]);
+    const top = Math.max(...vals) * 1.05, bot = Math.min(0, ...vals);
+    const X = i => m.l + (W - m.l - m.r) * i / Math.max(1, all.length - 1), Y = val => m.t + (H - m.t - m.b) * (1 - (val - bot) / (top - bot));
+    let out = "";
+    for (const g of niceTicks(bot, top, 4)) out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(g) + 4}" text-anchor="end" font-size="11" fill="var(--ink2)">${compact(g)}</text>`;
+    const yrs2 = all.map((k, i) => [k.slice(0, 4), i]).filter(([y, i], j, arr) => j === 0 || arr[j - 1][0] !== y);
+    for (const [y, i] of yrs2) out += `<text x="${X(i)}" y="${H - 6}" font-size="11" fill="var(--ink2)">${y}</text>`;
+    out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(200000)}" y2="${Y(200000)}" stroke="var(--axis)" stroke-dasharray="3 3"/>`;
+    const path = (ser, col) => `<path d="${ser.map(([mo, val], j) => (j ? "L" : "M") + X(all.indexOf(mo)).toFixed(1) + " " + Y(val).toFixed(1)).join("")}" fill="none" stroke="${col}" stroke-width="2"/>`;
+    out += path(d.nifty.monthly, "var(--ink2)") + path(a.monthly, "var(--good)");
+    svgEl.innerHTML = out;
+  };
+  new ResizeObserver(draw).observe(fig);
+}
+
+// ---------------------------------------------------------------- live board
+const RANK = { buy: 0, sell: 1, up: 2, down: 3 };
+async function loadLive(force = false) {
+  clearTimeout(liveTimer);
+  $("liveBtn").disabled = true;
+  try { LIVE = await (await fetch("/api/emarsi/live" + (force === true ? "?force=1" : ""))).json(); } catch (e) { LIVE = { ok: false, error: String(e) }; }
+  $("liveBtn").disabled = false;
+  if (LIVE && LIVE.loading) {                           // the server is downloading today's candles (1–3 minutes the first time)
+    $("liveSub").textContent = `Downloading 5-minute candles for the F&O stocks (1–3 minutes on the first load; ${LIVE.waited}s so far)…`;
+    liveTimer = setTimeout(loadLive, 8000); return;
+  }
+  renderLive();
+  const n = new Date(), mm = n.getHours() * 60 + n.getMinutes(), wd = n.getDay();
+  if (wd > 0 && wd < 6 && mm >= 9 * 60 + 15 && mm <= 15 * 60 + 35) liveTimer = setTimeout(loadLive, 150000);
+}
+function tfCell(x) {
+  if (!x) return h("td", { class: "muted", text: "—" });
+  const lab = x.state === "buy" ? "Buy " + x.fired.long.join("") : x.state === "sell" ? "Sell " + x.fired.short.join("") : x.state === "up" ? "Up" : "Down";
+  return h("td", { class: "tfc", "data-tip": `${x.time} candle · close ${num(x.close)} · EMA 5 ${num(x.fast)} / 15 ${num(x.slow)} · ` +
+      `RSI ${x.rsi} / signal ${x.sig}` + (x.x_age != null ? ` · last EMA cross ${x.x_age} candles ago` : "") },
+    h("span", { class: `st ${x.state}${(x.state === "up" || x.state === "down") && !x.ready ? " weak" : ""}`, text: lab }),
+    h("div", { class: "r num", text: `${x.rsi} / ${x.sig}` }));
+}
+function renderLive() {
+  if (!LIVE || !LIVE.ok) { $("liveSub").textContent = "Could not load: " + (LIVE && LIVE.error || "no data"); return; }
+  const rows = LIVE.rows, f = $("liveFilter").value;
+  const fired = r => ["5", "15", "60"].some(t => r.tf[t] && (r.tf[t].state === "buy" || r.tf[t].state === "sell"));
+  const agree = r => { const a = r.tf["15"], b = r.tf["60"]; return a && b && a.ready && b.ready && (a.fast > a.slow) === (b.fast > b.slow); };
+  const t15 = rows.map(r => r.tf["15"]).filter(Boolean), last = rows.reduce((a, r) => r.day > a ? r.day : a, "");
+  $("liveSub").textContent = `${LIVE.source === "groww" ? "Groww" : "Yahoo"} candles · ${last} · last 15-min candle ${t15.length ? t15[0].time : "—"} · ` +
+    `${rows.filter(fired).length} with a signal on a last candle · 15m: ${t15.filter(x => x.fast > x.slow).length} up, ${t15.filter(x => x.fast <= x.slow).length} down · ` +
+    `fetched ${LIVE.as_of}` + (LIVE.computed ? ` (computed ${LIVE.computed})` : "") + (LIVE.missing.length ? ` · no data: ${LIVE.missing.length} stocks` : "");
+  let list = rows.slice();
+  if (f === "fired") list = list.filter(fired);
+  else if (f === "aligned") list = list.filter(r => fired(r) || agree(r));
+  const score = r => Math.min(...["5", "15", "60"].map(t => r.tf[t] ? RANK[r.tf[t].state] : 9));
+  list.sort((a, b) => score(a) - score(b) || a.sym.localeCompare(b.sym));
+  $("liveTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Stock", "Price", "5 min", "15 min", "1 hour", "Open trades (A/B/C, 1:2 exit)"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(list.length ? list.map(r => {
+      const open = r.signals.filter(s => s.open && s.exit === "r2");
+      return h("tr", {},
+        h("td", {}, h("a", { href: `/analyze?sym=${encodeURIComponent(r.sym)}`, text: r.sym }), h("div", { class: "small muted", text: r.name })),
+        h("td", { class: "num", text: num((r.tf["5"] || r.tf["15"]).close) }),
+        tfCell(r.tf["5"]), tfCell(r.tf["15"]), tfCell(r.tf["60"]),
+        h("td", { class: "small" }, open.length ? open.map(s => h("div", {}, `${TFS[s.tf]} ${s.strategy} ${s.side === "short" ? "SELL" : "BUY"} ${s.time.slice(7)} `, span(s.ret, null, 2)))
+          : h("span", { class: "muted", text: "none" })));
+    }) : [h("tr", {}, h("td", { colspan: "6", class: "muted", text: "No stock matches right now. Widen the filter." }))])));
+  renderToday();
+}
+function renderToday() {
+  if (!LIVE || !LIVE.ok) return;
+  seg($("tfSeg"), LTF, k => { LTF = +k; renderToday(); }, TFS);
+  seg($("stSeg"), LST, k => { LST = k; renderToday(); }, { A: "A", B: "B", C: "C" });
+  seg($("exSeg"), LEX, k => { LEX = k; renderToday(); }, { x: "Cross back", r2: "1:2 target" });
+  const sigs = LIVE.rows.flatMap(r => r.signals.filter(s => s.tf === LTF && s.strategy === LST && s.exit === LEX).map(s => ({ ...s, sym: r.sym })))
+    .sort((a, b) => b.open - a.open || b.time.localeCompare(a.time));
+  const k = `${LTF}_${LST}_l_${LEX}`, ks = `${LTF}_${LST}_s_${LEX}`;
+  const bt = BT && BT.variants[k] ? ` Backtest: buy ${P(BT.variants[k].avg, 3)}, sell ${P(BT.variants[ks].avg, 3)} a trade after costs.` : "";
+  $("todayCard").hidden = false;
+  $("todaySub").textContent = `${sigs.length} signals, ${sigs.filter(s => s.open).length} still open.` + bt;
+  $("todayTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Signal", "Stock", "Side", "Entry", "Stop", "Target 1:2", "Exit / now", "Result", "Status"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(sigs.length ? sigs.map(s => h("tr", {}, h("td", { text: s.time }), h("td", { text: s.sym }),
+      h("td", { class: s.side === "short" ? "neg-text" : "pos-text", text: s.side === "short" ? "SELL" : "BUY" }),
+      h("td", { class: "num", text: num(s.entry) }), h("td", { class: "num", text: `${num(s.stop)} (${P(-s.risk)})` }), h("td", { class: "num", text: num(s.target) }),
+      h("td", { class: "num", text: num(s.now) }), h("td", {}, span(s.ret, null, 2)), h("td", { class: "small", text: s.open ? "open" : s.why })))
+      : [h("tr", {}, h("td", { colspan: "9", class: "muted", text: "No signals in the latest session." }))])));
+}
+$("liveBtn").addEventListener("click", () => loadLive(true));
+$("liveFilter").addEventListener("change", renderLive);
+initTheme();
+loadBt();
+loadLive();
+}
+</script>
+</body>
+</html>

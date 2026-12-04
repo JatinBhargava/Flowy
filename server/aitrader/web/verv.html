@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VERV Strategy</title>
+<style>
+/*__BASE_CSS__*/
+.verdict-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.verdict-row h2 { font-size: 22px; line-height: 1.2; margin: 0 0 6px; }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.kpi { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.kpi .l { font-size: 12px; color: var(--ink2); } .kpi .v { font-size: 22px; font-weight: 650; margin-top: 2px; white-space: nowrap; }
+.kpi .d { font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.hrow { display: grid; grid-template-columns: 9em minmax(0, 1fr) 5.5em; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.hbar { position: relative; height: 14px; background: var(--grid); border-radius: 3px; }
+.hbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.hbar .zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--ink2); }
+.ck { display: inline-flex; gap: 3px; vertical-align: middle; }
+.ck b { width: 14px; height: 14px; border-radius: 3px; display: inline-block; border: 1px solid var(--border); }
+.ck b.on { background: var(--good); border-color: var(--good); }
+.ck.short b.on { background: var(--bad); border-color: var(--bad); }
+.ck-n { font-size: 12px; color: var(--ink2); margin-left: 6px; }
+.fig { position: relative; height: 240px; } .fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink2); margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; }
+.rules li { margin: 4px 0; line-height: 1.5; }
+.sigs { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.sig { border: 1px solid var(--border); border-left: 3px solid var(--good); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.sig.short { border-left-color: var(--bad); }
+@media (max-width: 760px) { .verdict-row { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>VERV</h1>
+    <span class="muted small">VWAP · 20 EMA · RSI · Volume + PDH / PDL, opening range, CPR · 5-minute · paper only</span>
+    <span class="spacer"></span>
+    <a class="small" href="/">Scanner</a>
+    <a class="small" href="/analyze">Analyze a stock</a>
+    <a class="small" href="/rsidiv">RSI-Divergence</a>
+    <a class="small" href="/signals">Signal board</a>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <section class="card mb" id="verdict"><p class="muted">Loading the backtest…</p></section>
+
+  <section class="card mb" aria-labelledby="liveTitle">
+    <div class="filters" style="display:flex;flex-wrap:wrap;gap:10px;align-items:baseline">
+      <h2 id="liveTitle" style="margin:0">Today's checklist: NIFTY 50</h2>
+      <span class="muted small" id="liveSub">Loading 5-minute candles (the first load can take a minute)…</span>
+      <span class="spacer" style="flex:1"></span>
+      <select id="liveFilter" aria-label="Show"><option value="all">All stocks</option><option value="5">5 or 6 conditions</option><option value="sig">Signal today</option></select>
+      <button type="button" id="liveBtn">Refresh</button>
+    </div>
+    <p class="small muted" style="margin:6px 0 10px">Each square is one condition on the last finished 5-minute candle, in order: 1 VWAP · 2 20 EMA and its slope ·
+      3 CPR · 4 RSI band · 5 trigger (breakout or pullback) on this candle · 6 volume ≥ 1.5× the last 20 candles. Green = long, red = short.
+      A trade needs all six. Hover a square for its meaning.</p>
+    <div id="liveSigs"></div>
+    <div class="tablebox" style="max-height:560px"><table id="liveTbl"></table></div>
+  </section>
+
+  <div id="bt"></div>
+
+  <section class="card mb">
+    <h2>The rules as tested</h2>
+    <ul class="rules small">
+      <li><b>Long, all six on the trigger candle:</b> close above VWAP; above a rising 20 EMA; above the CPR top (TC); RSI 50–70;
+        a trigger; volume at least 1.5× the average of the previous 20 candles. Shorts mirror (below BC, RSI 30–50).</li>
+      <li><b>Breakout (09:30–11:00):</b> a fresh close above the opening-range high (09:15–09:30) or the previous day's high.
+        <b>Pullback (10:30–14:30):</b> a low-volume candle touches VWAP or the EMA and closes back above both with RSI above 40 and rising;
+        within 3 candles a high-volume candle closes above its high. No new trades 12:00–13:30.</li>
+      <li><b>Entry</b> at the next candle's open. <b>Stop</b> below the trigger candle's low or VWAP, whichever is closer. Quantity = 1% of capital ÷ risk.</li>
+      <li><b>Exits:</b> half at 2R, stop to breakeven, the rest on a close below the 20 EMA; early exit when RSI went above 75 and falls back, or on a
+        close back below VWAP; everything at 15:10.</li>
+      <li><b>Days:</b> skipped when the CPR is wider than 70% of the stock's last 60 days; at most 2 trades a day for the account.
+        Not modelled: news days (no RBI / results calendar) and the indices (no volume). 0.05% slippage a fill; Groww charges.</li>
+    </ul>
+  </section>
+  <p class="note">Backtest on Groww 5-minute candles of today's NIFTY 50 stocks (survivorship bias). Not investment advice. Paper trade only: nothing here places orders.</p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+/*__CHARTS_JS__*/
+{
+const $ = id => document.getElementById(id);
+const R = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "R";
+const COND = ["VWAP", "20 EMA + slope", "CPR", "RSI band", "trigger on this candle", "volume ≥ 1.5×"];
+const COND_TIP = {
+  LONG: ["close above VWAP", "close above the 20 EMA and the EMA rising", "close above the CPR top (TC)", "RSI 14 between 50 and 70",
+         "a breakout close above the OR high / PDH, or a pullback trigger, on this candle", "volume at least 1.5× the previous 20 candles"],
+  SHORT: ["close below VWAP", "close below the 20 EMA and the EMA falling", "close below the CPR bottom (BC)", "RSI 14 between 30 and 50",
+          "a breakdown close below the OR low / PDL, or a pullback trigger, on this candle", "volume at least 1.5× the previous 20 candles"] };
+
+// ---------------------------------------------------------------- backtest
+async function loadBt() {
+  let d;
+  try { d = await (await fetch("/api/verv/results")).json(); } catch (e) { $("verdict").textContent = "Could not load the backtest."; return; }
+  if (d.status !== "ready") {
+    $("verdict").replaceChildren(h("p", { class: "muted", text: "The backtest results are still being built (runs/verv_results.py, about 20 minutes). This page shows them when ready." }));
+    setTimeout(loadBt, 30000); return;
+  }
+  const V = d.variants, all = V[0], ns = V[1], acc2 = d.accounts.find(a => a.capital === 200000);
+  const kpi = (l, v, dd, cls = "") => h("div", { class: "kpi" }, h("div", { class: "l", text: l }), h("div", { class: "v " + cls, text: v }), h("div", { class: "d", text: dd }));
+  $("verdict").replaceChildren(h("div", { class: "verdict-row" },
+    h("div", {},
+      h("h2", { text: `VERV lost ${Math.abs(all.avgR).toFixed(2)}R a trade and every account went to zero` }),
+      h("p", { class: "small", text: `${d.universe}, ${d.period[0]} to ${d.period[1]}, ${all.trades.toLocaleString("en-IN")} signals. ` +
+        `Negative in ${all.pos_years.split("/")[1] - all.pos_years.split("/")[0]} of ${all.pos_years.split("/")[1]} years. The stop is only ` +
+        `${d.median_risk_pct}% of the price (median), so 0.05% slippage on entry and exit alone costs about 0.4R. Without any costs the signal makes ` +
+        `${R(ns.avgR, 3)}, which is ${R(Math.abs(ns.vs_rand), 2).replace("+", "")} worse than a random entry in the same stock, day and side.` }),
+      h("p", { class: "small muted", text: `Built ${d.built}. All 222 F&O stocks: ${R(d.fno.avgR)} a trade (${d.fno.trades.toLocaleString("en-IN")} signals).` })),
+    h("div", { class: "kpis" },
+      kpi("Average trade", R(all.avgR), `95% range ${R(all.ci[0])} to ${R(all.ci[1])}`, "neg-text"),
+      kpi("Winning trades", all["win%"] + "%", `${all.per_day} signals a day across the NIFTY 50`),
+      kpi("Years positive", all.pos_years, "every year lost"),
+      kpi("Before costs", R(ns.avgR, 3), `vs random entry ${R(ns.vs_rand, 2)}`),
+      kpi("Median stop", d.median_risk_pct + "%", "of the price: costs ≈ 0.4R a trade"),
+      kpi("₹2L account", compact(acc2.final), `2 trades a day · charges ${compact(acc2.charges)}`, "neg-text"))));
+  renderBt(d);
+}
+
+function bars(rows, lo, hi) {                         // HTML rows with a bar around zero
+  const span = hi - lo, z = 100 * (0 - lo) / span;
+  return rows.map(([lab, v, tipTxt]) => {
+    const x = 100 * (Math.min(v, 0) - lo) / span, w = 100 * Math.abs(v) / span;
+    return h("div", { class: "hrow", "data-tip": tipTxt || "" }, h("span", { text: lab }),
+      h("div", { class: "hbar" }, h("i", { style: `left:${x}%;width:${w}%;background:${v >= 0 ? "var(--good)" : "var(--bad)"}` }), h("span", { class: "zero", style: `left:${z}%` })),
+      h("span", { class: pnlClass(v), style: "text-align:right;font-variant-numeric:tabular-nums", text: R(v) }));
+  });
+}
+
+function renderBt(d) {
+  const V = d.variants, all = V[0];
+  const years = Object.entries(all.years);
+  const yRows = years.map(([y, v]) => [y, v, `${y}: ${R(v, 3)} a trade with your rules; ${R(V[1].years[y], 3)} without slippage`]);
+  const lo = Math.min(-0.6, ...V.map(v => v.avgR)), hi = Math.max(0.2, ...V.map(v => v.avgR));
+  const vRows = V.map(v => [v.name, v.avgR, `${v.name}: ${v.trades.toLocaleString("en-IN")} trades, ${v["win%"]}% winners, ${R(v.avgR, 3)} a trade ` +
+    `(95% ${R(v.ci[0])}..${R(v.ci[1])}), vs a random entry ${R(v.vs_rand)}, positive years ${v.pos_years}`]);
+  const exits = Object.entries(all.exits).sort((a, b) => b[1] - a[1]);
+  const tot = exits.reduce((s, e) => s + e[1], 0);
+  const NAMES = { stop: "stopped out", "rsi fade": "RSI went above 75 and fell back", "15:10": "15:10 square-off", vwap: "close back across VWAP",
+    breakeven: "half at 2R, rest at breakeven", "ema trail": "half at 2R, rest on the 20 EMA", target: "target", end: "end of data" };
+  const tbl = (head, rows) => h("div", { class: "tablebox", style: "max-height:none" }, h("table", {},
+    h("thead", {}, h("tr", {}, ...head.map(x => h("th", { text: x })))), h("tbody", {}, ...rows.map(r => h("tr", {}, ...r.map(c =>
+      c instanceof Node ? h("td", {}, c) : h("td", { text: String(c) })))))));
+  const fig = h("div", { class: "fig" }), svgEl = document.createElementNS("http://www.w3.org/2000/svg", "svg"); fig.append(svgEl);
+  const COLS = ["var(--bad)", "var(--ink)", "var(--ink2)"];
+  $("bt").replaceChildren(
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      h("div", {}, h("h2", { text: "Every year lost money" }), h("p", { class: "sub", text: "Average result per trade, all your rules (hover for the no-slippage figure)" }), ...bars(yRows, -0.6, 0.2)),
+      h("div", {}, h("h2", { text: "No variant fixes it" }), h("p", { class: "sub", text: "Average R per trade for each change to the rules" }), ...bars(vRows, lo, hi)))),
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      h("div", {}, h("h2", { text: "₹ accounts, max 2 trades a day" }),
+        h("p", { class: "sub", text: "Equity as % of the starting capital, month by month, after Groww charges" }), fig,
+        h("div", { class: "legend" }, ...d.accounts.map((a, i) => h("span", {}, h("i", { style: `background:${COLS[i]}` }),
+          `${compact(a.capital)} → ${compact(a.final)}` + (a.below_5pct ? ` (below 5% on ${a.below_5pct})` : ""))))),
+      h("div", {}, h("h2", { text: "How trades ended" }), h("p", { class: "sub", text: "All your rules" }),
+        tbl(["Exit", "Trades", "Share"], exits.map(([k, n]) => [NAMES[k] || k, n.toLocaleString("en-IN"), (100 * n / tot).toFixed(1) + "%"]))))),
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      h("div", {}, h("h2", { text: "Entry type and side" }),
+        tbl(["Entry", "Side", "Trades", "Win", "Avg"], d.by_type_side.map(r => [r.type, r.side, r.trades.toLocaleString("en-IN"), r.win + "%",
+          h("span", { class: pnlClass(r.avgR), text: R(r.avgR) })]))),
+      h("div", {}, h("h2", { text: "By hour of the trigger" }),
+        tbl(["Hour", "Trades", "Avg"], d.by_hour.map(r => [r.hour + ":00", r.trades.toLocaleString("en-IN"), h("span", { class: pnlClass(r.avgR), text: R(r.avgR) })]))))),
+    h("section", { class: "card mb" }, h("h2", { text: "Latest backtest signals" }),
+      h("p", { class: "sub", text: `The last 25 signals in the data (to ${d.period[1]}). Best stocks: ` + d.by_stock.best.map(b => `${b[0]} ${R(b[2])}`).join(", ") +
+        `; worst: ` + d.by_stock.worst.map(b => `${b[0]} ${R(b[2])}`).join(", ") + "." }),
+      tbl(["Day", "Time", "Stock", "Side", "Entry type", "Entry", "Stop", "Result", "Exit"], d.recent.map(r => [r.day, r.time, r.sym, r.side, r.type,
+        num(r.entry), num(r.stop), h("span", { class: pnlClass(r.r), text: R(r.r) }), NAMES[r.why] || r.why]))));
+  const draw = () => {
+    const W = fig.clientWidth, H = fig.clientHeight, m = { l: 40, r: 10, t: 10, b: 22 };
+    const months = d.accounts[0].monthly.map(p => p[0]);
+    const all = [...new Set(d.accounts.flatMap(a => a.monthly.map(p => p[0])))].sort();
+    const X = i => m.l + (W - m.l - m.r) * i / Math.max(1, all.length - 1), Y = v => m.t + (H - m.t - m.b) * (1 - v / 120);
+    let out = "";
+    for (const g of [0, 50, 100]) out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(g) + 4}" text-anchor="end" font-size="11" fill="var(--ink2)">${g}%</text>`;
+    const yrs = all.map((k, i) => [k.slice(0, 4), i]).filter(([y, i], j, a) => j === 0 || a[j - 1][0] !== y);
+    for (const [y, i] of yrs) out += `<text x="${X(i)}" y="${H - 6}" font-size="11" fill="var(--ink2)">${W < 520 && +y % 2 ? "" : y}</text>`;
+    d.accounts.forEach((a, k) => {
+      const pts = a.monthly.map(([mo, v]) => [all.indexOf(mo), Math.min(120, 100 * v / a.capital)]);
+      out += `<path d="${pts.map(([i, v], j) => (j ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join("")}" fill="none" stroke="${COLS[k]}" stroke-width="2"/>`;
+    });
+    svgEl.innerHTML = out;
+  };
+  new ResizeObserver(draw).observe(fig);
+}
+
+// ---------------------------------------------------------------- live checklist
+let LIVE = null, liveTimer = null;
+const squares = (arr, side) => h("span", { class: "ck" + (side === "SHORT" ? " short" : "") },
+  ...arr.map((on, i) => h("b", { class: on ? "on" : "", "data-tip": `${i + 1}. ${COND_TIP[side][i]}: ${on ? "yes" : "no"}` })));
+async function loadLive() {
+  clearTimeout(liveTimer);
+  $("liveBtn").disabled = true;
+  try { LIVE = await (await fetch("/api/verv/live")).json(); } catch (e) { LIVE = { ok: false, error: String(e) }; }
+  $("liveBtn").disabled = false;
+  renderLive();
+  const n = new Date(), mins = n.getHours() * 60 + n.getMinutes(), wd = n.getDay();
+  if (wd > 0 && wd < 6 && mins >= 9 * 60 + 15 && mins <= 15 * 60 + 35) liveTimer = setTimeout(loadLive, 120000);   // every 2 min in market hours
+}
+function renderLive() {
+  if (!LIVE || !LIVE.ok) { $("liveSub").textContent = "Could not load: " + (LIVE && LIVE.error || "no data"); return; }
+  const rows = LIVE.rows, f = $("liveFilter").value;
+  const sigs = rows.flatMap(r => r.signals.map(s => ({ ...s, sym: r.sym })));
+  const last = rows.reduce((a, r) => r.day > a ? r.day : a, "");
+  $("liveSub").textContent = `${LIVE.source === "groww" ? "Groww" : "Yahoo"} 5-minute candles · last candle ${rows[0] ? rows[0].time : "—"} on ${last} · ` +
+    `${sigs.length} signal${sigs.length === 1 ? "" : "s"} today · fetched ${LIVE.as_of}` + (LIVE.missing.length ? ` · no data: ${LIVE.missing.join(", ")}` : "");
+  $("liveSigs").replaceChildren(...(sigs.length ? [h("h3", { style: "font-size:13px;margin:0 0 6px", text: "Signals today (paper)" }),
+    h("div", { class: "sigs mb" }, ...sigs.sort((a, b) => b.time.localeCompare(a.time)).map(s => h("div", { class: "sig" + (s.side === "SHORT" ? " short" : "") },
+      h("b", { text: `${s.time} ${s.sym} ${s.side === "LONG" ? "BUY" : "SHORT"}` }), ` · ${s.type}`,
+      h("div", { class: "small", text: `Entry ≈ ₹${num(s.entry)} · stop ₹${num(s.stop)} (${(100 * s.risk / s.entry).toFixed(2)}%) · target 1 ₹${num(s.entry + (s.side === "LONG" ? 2 : -2) * s.risk)}` }),
+      h("div", { class: "small " + pnlClass(s.r), text: s.open ? `open, ${R(s.r)} so far` : `closed: ${s.why}, ${R(s.r)}` }))))] : []));
+  let list = rows.slice().sort((a, b) => Math.max(b.long_n, b.short_n) - Math.max(a.long_n, a.short_n) || a.sym.localeCompare(b.sym));
+  if (f === "5") list = list.filter(r => Math.max(r.long_n, r.short_n) >= 5);
+  if (f === "sig") list = list.filter(r => r.signals.length);
+  const cpr = r => r.wide == null ? `${r.cprw}%` : (r.wide ? `wide ${r.cprw}%: skip` : `narrow ${r.cprw}%`);
+  $("liveTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Stock", "Price", "VWAP", "20 EMA", "RSI", "Volume", "CPR (width)", "Long 1–6", "Short 1–6", "OR high / low", "PDH / PDL"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...list.map(r => h("tr", {},
+      h("td", {}, h("b", { text: r.sym }), h("div", { class: "small muted", text: r.name })),
+      h("td", { text: num(r.close) }),
+      h("td", { class: r.close > r.vwap ? "pos-text" : "neg-text", text: num(r.vwap) }),
+      h("td", { text: `${num(r.ema)} ${r.ema_up ? "↑" : "↓"}` }),
+      h("td", { text: r.rsi.toFixed(1) }),
+      h("td", { text: r.vol_x == null ? "—" : r.vol_x.toFixed(1) + "×" }),
+      h("td", { class: r.wide ? "neg-text" : "", "data-tip": `CPR ${num(r.levels.bc)}–${num(r.levels.tc)}; wide when above ${r.cpr_lim ?? "—"}% (70th percentile of 60 days)`, text: cpr(r) }),
+      h("td", {}, squares(r.long, "LONG"), h("span", { class: "ck-n", text: `${r.long_n}/6` })),
+      h("td", {}, squares(r.short, "SHORT"), h("span", { class: "ck-n", text: `${r.short_n}/6` })),
+      h("td", { text: `${num(r.levels.orh)} / ${num(r.levels.orl)}` }),
+      h("td", { text: `${num(r.levels.pdh)} / ${num(r.levels.pdl)}` })))));
+}
+$("liveBtn").addEventListener("click", loadLive);
+$("liveFilter").addEventListener("change", renderLive);
+initTheme();
+loadBt();
+loadLive();
+}
+</script>
+</body>
+</html>

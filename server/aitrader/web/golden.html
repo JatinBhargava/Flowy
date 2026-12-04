@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Golden Cross Board</title>
+<style>
+/*__BASE_CSS__*/
+.ktiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.ktile { text-align: left; padding: 12px 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--border); }
+.ktile .label { font-size: 12px; color: var(--ink2); }
+.ktile .value { font-size: 26px; font-weight: 600; margin-top: 2px; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.ktile .detail { font-size: 12px; color: var(--ink2); }
+.ktile.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.filters input[type=search] { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 10px; min-width: 0; flex: 1 1 160px; max-width: 260px; }
+.count { font-size: 12px; color: var(--ink2); margin-left: auto; }
+.tablebox { max-height: 70vh; }
+td .nm { display: block; font-size: 11px; color: var(--ink2); max-width: 190px; overflow: hidden; text-overflow: ellipsis; }
+td .dt { display: block; font-size: 11px; color: var(--ink2); }
+td.st { min-width: 190px; max-width: 250px; white-space: normal; }
+.pill { display: inline-block; font-size: 11px; font-weight: 650; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.pill.sig { color: var(--good-text); border-color: currentColor; }
+.pill.hold { color: var(--pos); border-color: currentColor; }
+.pill.exit { color: var(--bad-text); border-color: currentColor; }
+.pill.near { color: var(--s-vwap); border-color: currentColor; }
+.pill.dim { color: var(--ink2); }
+.links a { margin-right: 10px; white-space: nowrap; }
+a { color: var(--pos); }
+.stale { color: var(--bad-text); font-size: 11px; }
+.plans { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 12px; margin-bottom: 12px; }
+@media (max-width: 400px) { .plans { grid-template-columns: minmax(0, 1fr); } }
+.pcard h3 { font-size: 15px; margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.pcard .nm { font-size: 12px; color: var(--ink2); font-weight: 400; }
+.pcard .why { margin-top: 6px; }
+.plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 12px; margin-top: 10px; font-size: 13px; }
+.plan .k { font-size: 11.5px; color: var(--ink2); }
+.plan .v { font-weight: 650; font-variant-numeric: tabular-nums; }
+.plan .stop { color: var(--bad-text); }
+.sizing { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 12px; color: var(--ink2); margin: 0 0 12px; }
+.sizing input { font: inherit; font-size: 13px; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 5px 8px; width: 110px; }
+.sizing input.sm { width: 64px; }
+h2.sec { font-size: 14px; margin: 4px 0 8px; }
+.verdict { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+.verdict ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; }
+.verdict li { margin: 3px 0; }
+td.stop { color: var(--bad-text); }
+@media (max-width: 760px) { .count { margin-left: 0; flex-basis: 100%; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>Golden cross board</h1>
+    <span class="muted small" id="sub"></span>
+    <span class="spacer"></span>
+    <a class="small" href="/signals">Signal board</a>
+    <a class="small" href="/gfs">GFS board</a>
+    <a class="small" href="/analyze"><b>Analyze a stock</b></a>
+    <a class="small" href="/rsidiv">RSI-Divergence</a>
+    <a class="small" href="/verv">VERV</a>
+    <a class="small" href="/">Intraday scanner</a>
+    <button id="refreshBtn" type="button" title="Download the latest daily candles and rescan (about 3 minutes)">Update prices</button>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+  <p class="note" id="intro"></p>
+
+  <div class="sizing card">
+    <b style="color:var(--ink)">Position sizing</b>
+    <label>Capital ₹ <input id="capIn" type="number" min="1000" step="1000" inputmode="numeric"></label>
+    <label>Protective stop <input id="stopIn" class="sm" type="number" min="0" max="50" step="1"> % below entry</label>
+    <label>Risk per trade <input id="riskIn" class="sm" type="number" min="0.1" max="10" step="0.1"> %</label>
+    <span id="sizeNote"></span>
+  </div>
+
+  <h2 class="sec" id="plansHead">Act at the next open</h2>
+  <div class="plans" id="plans"></div>
+
+  <div class="ktiles" id="tiles"></div>
+
+  <div class="card mb">
+    <div class="filters">
+      <select id="fSel" aria-label="Which stocks">
+        <option value="action">Golden or death cross today</option>
+        <option value="golden">Golden cross today (buy)</option>
+        <option value="death">Death cross today (sell)</option>
+        <option value="recent">Golden cross in the last 20 days</option>
+        <option value="holding">In a trade (SMA 50 above SMA 200)</option>
+        <option value="near-golden">Approaching a golden cross</option>
+        <option value="near-death">Approaching a death cross</option>
+        <option value="below">Below (waiting in cash)</option>
+        <option value="all">All stocks</option>
+      </select>
+      <select id="iSel" aria-label="Industry"><option value="">All industries</option></select>
+      <input id="q" type="search" placeholder="Search stock" aria-label="Search stock">
+      <span class="count" id="count"></span>
+    </div>
+    <div class="tablebox"><table id="tbl"></table></div>
+    <p class="why" id="empty" hidden></p>
+  </div>
+
+  <div class="card mb verdict">
+    <div>
+      <h2>The rule</h2>
+      <ul>
+        <li><b>Golden cross:</b> the 50-day simple average closes above the 200-day average for the first time. Buy at the next open.</li>
+        <li><b>Death cross:</b> the 50-day closes back below the 200-day. Sell at the next open.</li>
+        <li>No stop, no target, long only. Trades usually last months. The protective stop above is your own addition, not part of the tested rule.</li>
+        <li><b>Approaching:</b> the 50-day is within 2% of the 200-day and has closed in over the last 10 days.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Backtest (29 Nov 2026, 0.25% costs per round trip)</h2>
+      <ul>
+        <li><b>NIFTY 2008–2026:</b> 12 trades, 4.6% a year vs 7.8% just holding; worst fall −43% vs −60%. Since 2013: 4.4% vs 11.0%.</li>
+        <li><b>NIFTY 500 stocks:</b> 432 stocks, 4,401 trades, 47% winners. The rule beat holding in only 97 of 432 stocks (median 10.1% a year vs 17.1%).</li>
+        <li>It is in the market about half the time and cuts the worst fall (median −56% vs −75%), but it buys late and sells late, so it gives up much of the trend.</li>
+        <li>Verdict: not an edge over holding. A risk filter at best. Paper trade only.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note">Prices are Yahoo daily candles (adjusted). Stock history uses today's NIFTY 500 list, so it is affected by survivorship bias. No orders are ever placed.</p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+/*__CHARTS_JS__*/
+
+const D = DATA, ROWS = D.rows.filter(r => r.golden), SHORT = D.rows.length - ROWS.length;
+const pct = (v, d = 1) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const px = v => v == null ? "—" : v.toLocaleString("en-IN", { maximumFractionDigits: v < 100 ? 2 : 0 });
+const rs = v => v == null ? "—" : "₹" + Math.round(v).toLocaleString("en-IN");
+const longDate = d => { const t = new Date(d + "T00:00:00"); return t.getDate() + " " + MON[t.getMonth()] + " " + t.getFullYear(); };
+const store = { get(k) { try { return localStorage.getItem("golden-" + k); } catch (e) { return null; } },
+                set(k, v) { try { localStorage.setItem("golden-" + k, v); } catch (e) {} } };
+const num0 = (k, d) => { const v = store.get(k); return v == null || v === "" || isNaN(+v) ? d : +v; };
+
+let capital = num0("capital", 30000), stopPct = num0("stop", 0), riskPct = num0("risk", 1);
+let filt = store.get("filter") || "action", ind = "", q = "", sortKey = "rank", sortDir = 1;
+const G = r => r.golden;
+const recent = r => G(r).cross && G(r).cross[0] === "up" && G(r).cross[1] <= 20 && ["golden", "holding"].includes(G(r).state);
+const TESTS = {
+  action: r => ["golden", "death"].includes(G(r).state), golden: r => G(r).state === "golden", death: r => G(r).state === "death",
+  recent, holding: r => G(r).state === "holding", "near-golden": r => G(r).near === "golden", "near-death": r => G(r).near === "death",
+  below: r => G(r).state === "below", all: () => true,
+};
+if (!TESTS[filt]) filt = "action";
+const ST = { golden: ["sig", "▲ Golden cross today"], death: ["close", "■ Death cross: sell if held"], holding: ["hold", "● In a trade"],
+             above: ["dim", "50 above 200 (no trade)"], below: ["dim", "Below: in cash"] };
+const RANK = r => ({ golden: 0, death: 1, holding: 3, above: 5, below: 6 })[G(r).state] - (G(r).near ? 0.5 : 0);
+
+// ---------------------------------------------------------------- plan: entry, optional stop, qty
+function plan(r) {
+  const g = G(r);
+  if (!["golden", "holding", "death"].includes(g.state)) return null;
+  const est = g.state === "golden", entry = est ? r.close : g.entry;
+  const stop = stopPct > 0 ? entry * (1 - stopPct / 100) : null;
+  let qty = Math.floor(capital / entry);
+  if (stop != null) qty = Math.min(qty, Math.floor(capital * riskPct / 100 / (entry - stop)));
+  qty = Math.max(0, qty);
+  return { entry, est, stop, qty, pos: qty * entry, risk: stop != null ? qty * (entry - stop) : null };
+}
+function planCard(r) {
+  const g = G(r), p = plan(r), sell = g.state === "death", base = `sim/${encodeURIComponent(r.sym)}.html`;
+  const cells = sell
+    ? [["Action", "EXIT"], ["Bought at", px(p.entry)], ["Now", px(r.close)], ["P&L", pct(g.ret, 2), pnlClass(g.ret)],
+       ["Qty", String(p.qty)], ["Position", rs(p.qty * r.close)], ["P&L ₹", signed(p.qty * (r.close - p.entry)), pnlClass(r.close - p.entry)], ["Held", g.days + " days"]]
+    : [["Side", "BUY"], ["Entry ≈", px(p.entry)], ["Stop", p.stop != null ? px(p.stop) : "death cross", "stop"], ["Target", "none"],
+       ["Qty", String(p.qty)], ["Risk", p.risk != null ? rs(p.risk) : "no stop"], ["Position", rs(p.pos)], ["SMA 200 now", px(g.sma200)]];
+  const note = sell ? `Why: the 50-day average closed below the 200-day (death cross), so the golden cross trade ends.`
+    : `Buy at the next open (entry ≈ today's close) · hold until the death cross · SMA 50 ${px(g.sma50)} vs SMA 200 ${px(g.sma200)}` +
+      (p.qty === 0 ? ` · Qty 0: one share costs more than the ${p.stop != null ? "risk budget allows" : "capital"}` : "");
+  const h1 = g.hist;
+  return h("div", { class: "card pcard" },
+    h("h3", {}, h("span", { text: r.sym }), h("span", { class: "nm", text: r.name }), h("span", { class: "pill " + ST[g.state][0], text: ST[g.state][1] })),
+    actionLine(sell ? "EXIT" : "BUY", r.sym, sell ? { entry: g.entry, since: longDate(g.entry_day), ret: g.ret } : p),
+    h("div", { class: "plan" }, ...cells.map(([k, v, c]) => h("div", {}, h("div", { class: "k", text: k }), h("div", { class: "v " + (c || ""), text: v })))),
+    h("p", { class: "why", text: note }),
+    h("p", { class: "why", text: `In this stock since ${h1.since}: ${h1.n} trades, ${h1.win ?? "—"}% winners, ${pct(h1.cagr)} a year vs ${pct(h1.hold)} holding.` }),
+    h("div", { class: "links small" }, h("a", { href: `${base}?strategy=golden#${r.day}`, text: "Replay in the simulator ▸" })));
+}
+function plans() {
+  const act = ROWS.filter(r => ["golden", "death"].includes(G(r).state) && !r.stale).sort((a, b) => RANK(a) - RANK(b) || a.sym.localeCompare(b.sym));
+  document.getElementById("plansHead").textContent = `Act at the next open: ${act.length} plan${act.length === 1 ? "" : "s"}`;
+  document.getElementById("plans").replaceChildren(...(act.length ? act.map(planCard) : [h("p", { class: "empty", text: "No golden or death cross at the last close." })]));
+  document.getElementById("sizeNote").textContent = stopPct > 0
+    ? `With a ${stopPct}% stop, a stop-out loses ≈ ${rs(capital * riskPct / 100)}; position ≤ ${rs(capital)}.`
+    : `No stop (the rule as tested): each buy uses the full ${rs(capital)}. Set a protective stop % to size by risk instead.`;
+}
+
+// ---------------------------------------------------------------- tiles + table
+function tiles() {
+  const mk = (key, label, detail) => h("button", { type: "button", class: "ktile" + (filt === key ? " on" : ""), "aria-pressed": String(filt === key),
+    onclick: () => setFilter(filt === key ? "action" : key) },
+    h("div", { class: "label", text: label }), h("div", { class: "value", text: String(ROWS.filter(TESTS[key]).length) }), h("div", { class: "detail", text: detail }));
+  document.getElementById("tiles").replaceChildren(
+    mk("golden", "Golden cross today", "buy at the next open"), mk("death", "Death cross today", "sell at the next open"),
+    mk("recent", "Golden cross ≤ 20 days ago", "fresh up-trends"), mk("holding", "In a trade", "SMA 50 above SMA 200"),
+    mk("near-golden", "Approaching golden", "within 2%, closing in"), mk("near-death", "Approaching death", "within 2%, closing in"));
+}
+function stateCell(r) {
+  const g = G(r), [cls, word] = ST[g.state];
+  const since = g.cross ? `${g.cross[0] === "up" ? "golden" : "death"} cross ${g.cross[1]} days ago (${dayLabel(g.cross[2])} ${g.cross[2].slice(0, 4)})` : "no cross in the data";
+  let det = since;
+  if (g.state === "holding" || g.state === "death") det = `Bought ${dayLabel(g.entry_day)} ${g.entry_day.slice(0, 4)} at ${px(g.entry)} · ${pct(g.ret, 2)} · ${g.days} days`;
+  return h("td", { class: "st" }, h("span", { class: "pill " + cls, text: word }), " ",
+    g.near ? h("span", { class: "pill near", text: g.near === "golden" ? "◆ nearing golden" : "◆ nearing death" }) : null,
+    h("span", { class: "dt", text: det }));
+}
+const COLS = [
+  { k: "sym", t: "Stock", v: r => r.sym },
+  { k: "sim", t: "Replay" },
+  { k: "close", t: "Close", num: 1, v: r => r.close },
+  { k: "chg", t: "Day", num: 1, v: r => r.chg },
+  { k: "rank", t: "Golden cross state", v: RANK },
+  { k: "gap", t: "SMA 50 vs 200", num: 1, v: r => G(r).gap },
+  { k: "vs200", t: "Price vs 200", num: 1, v: r => G(r).vs200 },
+  { k: "entry", t: "Entry", num: 1, v: r => plan(r)?.entry },
+  { k: "stop", t: "Stop", num: 1, v: r => plan(r)?.stop },
+  { k: "qty", t: "Qty", num: 1, v: r => plan(r)?.qty },
+  { k: "hn", t: "Trades · win", num: 1, v: r => G(r).hist.n },
+  { k: "hc", t: "Rule vs hold /yr", num: 1, v: r => G(r).hist.cagr - G(r).hist.hold },
+  { k: "hd", t: "Worst fall rule vs hold", num: 1, v: r => G(r).hist.dd - G(r).hist.hdd },
+];
+function table() {
+  const test = TESTS[filt], ql = q.toLowerCase();
+  const rows = ROWS.filter(r => test(r) && (!ind || r.industry === ind) && (!ql || r.sym.toLowerCase().includes(ql) || r.name.toLowerCase().includes(ql)));
+  const col = COLS.find(c => c.k === sortKey) || COLS[4];
+  rows.sort((a, b) => {
+    const x = col.v(a), y = col.v(b);
+    if (x == null && y == null) return 0; if (x == null) return 1; if (y == null) return -1;
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * sortDir || a.sym.localeCompare(b.sym);
+  });
+  const head = h("tr", {}, ...COLS.map(c => {
+    const on = c.k === sortKey, th = h("th", { class: (c.num ? "num " : "") + (c.v ? "sortable" : ""), text: c.t + (on ? (sortDir > 0 ? " ↑" : " ↓") : ""),
+      "aria-sort": on ? (sortDir > 0 ? "ascending" : "descending") : "none" });
+    if (c.v) { th.tabIndex = 0; th.onclick = () => { if (sortKey === c.k) sortDir = -sortDir; else { sortKey = c.k; sortDir = c.num ? -1 : 1; } table(); };
+      th.onkeydown = e => { if (e.key === "Enter") th.onclick(); }; }
+    return th;
+  }));
+  const body = rows.map(r => {
+    const g = G(r), p = plan(r), hs = g.hist;
+    return h("tr", {},
+      h("td", {}, h("b", { text: r.sym }), h("span", { class: "nm", text: r.name, title: r.name + " · " + r.industry }),
+        r.stale ? h("span", { class: "stale", text: "data ends " + r.day }) : null,
+        r.fix ? h("span", { class: "stale", text: `split / bonus: prices adjusted (traded ×${r.fix})`, title: "The daily prices are adjusted for a split or bonus; the last traded price differs by this factor" }) : null),
+      h("td", { class: "links" }, h("a", { href: `sim/${encodeURIComponent(r.sym)}.html?strategy=golden#${r.day}`, text: "Golden ▸" })),
+      h("td", { class: "num", text: px(r.close) }),
+      h("td", { class: "num " + pnlClass(r.chg), text: pct(r.chg, 2) }),
+      stateCell(r),
+      h("td", { class: "num " + pnlClass(g.gap), text: pct(g.gap), title: `SMA 50 ${px(g.sma50)} · SMA 200 ${px(g.sma200)}` }),
+      h("td", { class: "num " + pnlClass(g.vs200), text: pct(g.vs200) }),
+      h("td", { class: "num", text: p ? (p.est ? "≈" : "") + px(p.entry) : "—" }),
+      h("td", { class: "num stop", text: p ? (p.stop != null ? px(p.stop) : "death ×") : "—", title: "Exit on the death cross" + (stopPct > 0 ? ` or ${stopPct}% below entry` : "") }),
+      h("td", { class: "num", text: p ? String(p.qty) : "—", title: p ? `Position ${rs(p.pos)}` : "" }),
+      h("td", { class: "num", text: hs.n ? `${hs.n} · ${hs.win}%` : "none" }),
+      h("td", { class: "num", title: `Yearly growth since ${hs.since}`, text: `${pct(hs.cagr)} vs ${pct(hs.hold)}` }),
+      h("td", { class: "num", text: `${hs.dd}% vs ${hs.hdd}%` }));
+  });
+  document.getElementById("tbl").replaceChildren(h("thead", {}, head), h("tbody", {}, ...body));
+  document.getElementById("count").textContent = `${rows.length} of ${ROWS.length} stocks`;
+  const empty = document.getElementById("empty");
+  empty.hidden = rows.length > 0;
+  empty.textContent = "No stock matches this filter today. Try “Approaching a golden cross” or “All stocks”.";
+}
+function setFilter(v) { filt = v; store.set("filter", v); document.getElementById("fSel").value = v; tiles(); table(); }
+
+// ---------------------------------------------------------------- init
+const stale = ROWS.filter(r => r.stale).length;
+document.getElementById("sub").textContent = `NIFTY 500 · SMA 50 / SMA 200 · daily close ${longDate(D.asof)} · paper only`;
+document.getElementById("intro").textContent =
+  `Golden cross = the 50-day average closes above the 200-day average (buy); death cross = it closes back below (sell). ` +
+  `${ROWS.length} stocks checked` + (SHORT ? ` (${SHORT} have under a year of data)` : "") + (D.missing ? `, ${D.missing} without data` : "") +
+  (stale ? `, ${stale} with older data` : "") + `. Scanned ${D.built}.`;
+const iSel = document.getElementById("iSel");
+for (const name of [...new Set(ROWS.map(r => r.industry))].sort()) iSel.appendChild(h("option", { value: name, text: name }));
+iSel.onchange = e => { ind = e.target.value; table(); };
+document.getElementById("q").oninput = e => { q = e.target.value.trim(); table(); };
+document.getElementById("fSel").onchange = e => setFilter(e.target.value);
+document.getElementById("fSel").value = filt;
+const capIn = document.getElementById("capIn"), stopIn = document.getElementById("stopIn"), riskIn = document.getElementById("riskIn");
+capIn.value = capital; stopIn.value = stopPct; riskIn.value = riskPct;
+const sizing = () => { capital = Math.max(0, +capIn.value || 0); stopPct = Math.min(90, Math.max(0, +stopIn.value || 0)); riskPct = Math.max(0, +riskIn.value || 0);
+  store.set("capital", capital); store.set("stop", stopPct); store.set("risk", riskPct); plans(); table(); };
+capIn.oninput = sizing; stopIn.oninput = sizing; riskIn.oninput = sizing;
+document.getElementById("refreshBtn").onclick = async e => {
+  e.target.disabled = true; e.target.textContent = "Starting…";
+  try { await fetch("/api/signals/refresh", { method: "POST" }); } catch (err) {}
+  setTimeout(() => location.reload(), 800);
+};
+initTheme(); plans(); tiles(); table();
+</script>
+</body>
+</html>

@@ -1,0 +1,772 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swing Simulator</title>
+<style>
+/*__BASE_CSS__*/
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
+.controls input[type=range] { flex: 1 1 240px; min-width: 160px; accent-color: var(--s-ema5); }
+.controls .date { font-weight: 650; font-variant-numeric: tabular-nums; min-width: 120px; }
+button.primary { background: var(--ink); color: var(--surface); border-color: var(--ink); min-width: 84px; }
+button.primary:hover { opacity: .9; background: var(--ink); }
+.sim { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; margin-bottom: 12px; }
+@media (max-width: 980px) { .sim { grid-template-columns: minmax(0, 1fr); } }
+.panel-title { font-size: 12px; color: var(--ink2); margin: 10px 0 2px; }
+.story { font-size: 14px; line-height: 1.5; margin: 6px 0 12px; }
+.story b { font-weight: 650; }
+.phase { display: inline-block; font-size: 11px; font-weight: 650; letter-spacing: .02em; padding: 2px 8px; border-radius: 999px;
+  border: 1px solid var(--border); margin-bottom: 6px; }
+.check { display: grid; grid-template-columns: 22px 1fr; gap: 2px 6px; align-items: start; font-size: 13px; margin: 6px 0; }
+.check .ic { font-weight: 700; text-align: center; }
+.check .ok { color: var(--good-text); } .check .no { color: var(--ink2); }
+.check .val { grid-column: 2; font-size: 12px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.log { max-height: 300px; overflow: auto; font-size: 12px; }
+.log div { padding: 5px 0; border-bottom: 1px solid var(--grid); }
+.log .d { color: var(--ink2); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.lk.dash { background: none; border-top: 2px dashed; height: 0; }
+svg text.halo { paint-order: stroke; stroke: var(--surface); stroke-width: 3px; stroke-linejoin: round; }
+.opts { display: inline-flex; align-items: center; gap: 8px; }
+.opts[hidden] { display: none; }
+kbd { font: 11px ui-monospace, monospace; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a id="backLink" class="small" href="../signals.html" hidden>← Signal board</a>
+    <h1>Swing simulator</h1>
+    <span class="muted small" id="subTitle">NIFTY daily · double bottom + RSI divergence → RSI &gt; 60 on high volume · paper only</span>
+    <span class="spacer"></span>
+    <label class="muted small" for="stratSel">Strategy</label>
+    <select id="stratSel" aria-label="Strategy">
+      <option value="swing">Double bottom + RSI 60</option><option value="ema">EMA 9/21 + RSI 50</option><option value="golden">Golden cross (SMA 50/200)</option><option value="rsi">RSI + smoothed MA</option>
+    </select>
+    <span id="swingOpts" class="opts">
+      <label class="muted small" for="pivSel">Swing size</label>
+      <select id="pivSel" aria-label="Swing size">
+        <option value="3">3 days each side</option><option value="5" selected>5 days each side</option><option value="7">7 days each side</option>
+      </select>
+    </span>
+    <span id="emaOpts" class="opts" hidden>
+      <select id="emaSides" aria-label="Trade direction"><option value="L" selected>Long only</option><option value="LS">Long + short</option></select>
+      <select id="emaExit" aria-label="Exit rule"><option value="x" selected>Exit on EMA cross</option><option value="xr">Exit on EMA cross or RSI 50</option></select>
+    </span>
+    <span id="rsiOpts" class="opts" hidden>
+      <select id="rsiMode" aria-label="RSI rule"><option value="ma" selected>RSI vs its MA (buy &gt; 40, sell &lt; 60)</option><option value="levels">RSI crosses 40 up / 60 down</option></select>
+    </span>
+    <label class="muted small" for="winSel">Show</label>
+    <select id="winSel" aria-label="Days shown"><option value="90">90 days</option><option value="160" selected>160 days</option><option value="300">300 days</option><option value="600">600 days</option><option value="1000">1,000 days</option></select>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <div class="card controls">
+    <button id="prevSig" type="button" title="Previous signal">⏮ Prev signal</button>
+    <button id="back" type="button" title="One day back (←)">◀ Day</button>
+    <button id="play" type="button" class="primary" title="Play / pause (space)">▶ Play</button>
+    <button id="fwd" type="button" title="One day forward (→)">Day ▶</button>
+    <button id="nextSig" type="button" title="Next signal">Next signal ⏭</button>
+    <select id="speed" aria-label="Speed"><option value="2">2 days/s</option><option value="5" selected>5 days/s</option><option value="12">12 days/s</option><option value="30">30 days/s</option></select>
+    <input id="slider" type="range" min="0" value="0" aria-label="Replay date">
+    <span class="date" id="dateLbl"></span>
+  </div>
+
+  <div class="sim">
+    <div class="card">
+      <h2>What the strategy sees</h2>
+      <p class="sub" id="chartSub">Only what was known on the replay day: a swing low appears once it is confirmed, never earlier.</p>
+      <div class="legend" id="legend"></div>
+      <div class="panel-title">Price</div><div id="pricebox"></div>
+      <div class="panel-title">RSI 14</div><div id="rsibox"></div>
+      <div class="panel-title" id="volTitle">Volume vs 30-day average</div><div id="volbox"></div>
+      <div id="eqWrap" hidden><div class="panel-title" id="eqTitle">₹30,000 put in at the left edge of the chart: this strategy vs just holding NIFTY</div><div id="eqbox"></div></div>
+    </div>
+    <div class="stack" style="align-content:start">
+      <div class="card">
+        <h2>Right now</h2>
+        <div id="phase"></div>
+        <div class="story" id="story"></div>
+        <div id="checks"></div>
+      </div>
+      <div class="card">
+        <h2>Event log</h2>
+        <p class="sub">Newest first, up to the replay day.</p>
+        <div class="log" id="log"></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card mb">
+    <h2 id="tradeTitle">All trades with this swing size</h2>
+    <p class="sub" id="tradeSub"></p>
+    <div class="tablebox"><table id="trades"></table></div>
+  </div>
+  <p class="note" id="emaNote" hidden>EMA mode: P&amp;L per trade is for 1 NIFTY futures lot (65) after approximate charges and slippage; a futures lot needs roughly ₹1.5–2 lakh margin.
+    The ₹30,000 line assumes a NIFTY ETF (0.25% cost per round trip, cash earns nothing while out). Prices are the NIFTY index, without dividends.</p>
+  <p class="note">Keys: <kbd>Space</kbd> play/pause · <kbd>←</kbd> <kbd>→</kbd> one day · <kbd>N</kbd> next signal · <kbd>P</kbd> previous.
+    <span id="optNote">Option P&amp;L is a Black-Scholes estimate (ATM CE, 45 days to expiry, India VIX).</span> No orders are ever placed.</p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+/*__CHARTS_JS__*/
+
+const D = DATA, N = D.dates.length, CFG = D.cfg;
+const C = { pat: "var(--s-vwap)", neck: "var(--s-ema15)", rsi: "var(--s-ema5)", avg: "var(--s-ema15)", hv: "var(--s-ema5)",
+            stop: "var(--bad)", tgt: "var(--good)", ink: "var(--ink)" };
+const vfmt = v => { const a = Math.abs(v); return a >= 1e7 ? +(a / 1e7).toFixed(1) + "Cr" : a >= 1e5 ? +(a / 1e5).toFixed(1) + "L" : a >= 1e3 ? +(a / 1e3).toFixed(0) + "K" : String(a); };
+const pfmt = v => plain(v);
+const fullDate = i => { const d = new Date(D.dates[i] + "T00:00:00"); return d.getDate() + " " + MON[d.getMonth()] + " " + d.getFullYear(); };
+const pct = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2) + "%";
+const NAME = D.name || "NIFTY", STOCK = !!D.stock;
+const pnl30 = ret => 30000 * ret / 100 - 30000 * 0.0025;          // ₹30k in the shares, 0.25% round trip
+const optLabel = STOCK ? "₹30k ≈" : "Option ≈", optVal = t => STOCK ? pnl30(t.ret) : t.opt;
+const lotLabel = STOCK ? "₹30k ≈" : "1 lot ≈", lotVal = t => STOCK ? pnl30(t.ret) : t.lot_net;
+
+const Q0 = new URLSearchParams(location.search);
+let piv = D.runs[Q0.get("pivot")] ? Q0.get("pivot") : "5", R = D.runs[piv], cur = 0, win = 160, timer = null;
+// the EMA mode runs two moving-average strategies: EMA 9/21 + RSI 50, and the golden cross (SMA 50/200, no RSI)
+const MA = { ema: { f: "EMA 9", s: "EMA 21", rsi: true, name: "EMA 9/21 + RSI 50", up: "EMA 9 crossed above EMA 21", dn: "EMA 9 crossed below EMA 21" },
+             rsi: { f: "RSI", s: "RSI MA", rsi: false, osc: true, name: "RSI + smoothed MA", up: "RSI crossed above its MA", dn: "RSI crossed below its MA" },
+             golden: { f: "SMA 50", s: "SMA 200", rsi: false, name: "golden cross", up: "Golden cross: SMA 50 crossed above SMA 200", dn: "Death cross: SMA 50 crossed below SMA 200" } };
+let E = D.ema, EC = E.cfg, M = MA.ema;
+const nz = v => v == null ? "—" : plain(v);
+const DEFAULT_STRATEGY = /*__STRATEGY__*/"swing";
+let strat = (v => (v === "golden" && D.golden) || (v === "rsi" && D.rsima) || v === "ema" ? v : "swing")(new URLSearchParams(location.search).get("strategy") || DEFAULT_STRATEGY), ev = "L-x", ER = E.variants[ev];
+C.fast = "var(--s-ema5)"; C.slow = "var(--s-ema15)"; C.ersi = "var(--s-vwap)"; C.hold = "var(--candle)";
+
+// ---------------------------------------------------------------- state as of day `cur`
+function known() {
+  const pivots = R.pivots.filter(p => p.c <= cur);
+  const setups = R.setups.filter(st => st.a <= cur);
+  const act = setups.filter(st => st.e == null || st.e > cur);
+  const trades = R.trades.filter(t => t.sig <= cur);
+  return { pivots, setups, trades, active: act.length ? act[act.length - 1] : null,
+           open: trades.find(t => t.in <= cur && cur <= t.out) || null,
+           sigToday: trades.find(t => t.sig === cur) || null };
+}
+
+// ---------------------------------------------------------------- charts
+function render() {
+  if (strat !== "swing") return renderEma();
+  const K = known();
+  const s0 = Math.max(0, cur - win + 1), pad = Math.max(4, Math.round(win * 0.06));
+  const slots = cur - s0 + 1 + pad;
+  const idx = []; for (let i = s0; i <= cur; i++) idx.push(i);
+  const priceBox = document.getElementById("pricebox"), rsiBox = document.getElementById("rsibox"), volBox = document.getElementById("volbox");
+
+  // price range: visible candles + lines that are in view
+  let lo = Math.min(...idx.map(i => D.l[i])), hi = Math.max(...idx.map(i => D.h[i]));
+  if (K.open) { lo = Math.min(lo, K.open.stop); hi = Math.max(hi, K.open.target); }
+  const padY = (hi - lo) * 0.04; lo -= padY; hi += padY;
+  const P = frame(priceBox, { height: 340, yLo: lo, yHi: hi, yFmt: pfmt, padL: 60, padR: 92 });
+  const slot = (P.R - P.L) / slots, xi = i => P.L + (i - s0 + 0.5) * slot, cw = Math.max(1, Math.min(10, slot * 0.62));
+  const iOf = px => Math.max(s0, Math.min(cur, Math.floor((px - P.L) / slot) + s0));
+  const inView = i => i >= s0 && i <= cur;
+  const clipX = i => xi(Math.max(s0, Math.min(cur, i)));
+
+  // month labels
+  const lab = []; let lastM = -1;
+  for (const i of idx) { const m = +D.dates[i].slice(5, 7); if (m !== lastM) { lab.push({ x: xi(i), label: MON[m - 1] + (m === 1 || lab.length === 0 ? " " + D.dates[i].slice(0, 4) : "") }); lastM = m; } }
+  xLabels(P, lab, 56);
+
+  // trade zones (behind candles)
+  for (const t of K.trades) {
+    if (t.in > cur) continue;
+    const end = Math.min(t.out, cur);
+    if (end < s0) continue;
+    s("rect", { x: clipX(t.in) - slot / 2, y: P.T, width: clipX(end) - clipX(t.in) + slot, height: P.B - P.T,
+      style: `fill:${t.out <= cur && t.reason !== "open" ? (t.ret > 0 ? "var(--pos-wash)" : "var(--neg-wash)") : "var(--pos-wash)"}` }, P.svg);
+  }
+
+  // candles
+  const cg = s("g", {}, P.svg);
+  for (const i of idx) {
+    const x = xi(i), up = D.c[i] >= D.o[i];
+    s("line", { x1: x, x2: x, y1: P.y(D.h[i]), y2: P.y(D.l[i]), style: "stroke:var(--candle);stroke-width:1" }, cg);
+    const yT = P.y(Math.max(D.o[i], D.c[i])), yB = P.y(Math.min(D.o[i], D.c[i]));
+    s("rect", { x: x - cw / 2, y: yT, width: cw, height: Math.max(1, yB - yT),
+      style: up ? "fill:var(--surface);stroke:var(--candle);stroke-width:1" : "fill:var(--candle)" }, cg);
+  }
+
+  // confirmed swing lows
+  for (const p of K.pivots) if (inView(p.i)) s("circle", { cx: xi(p.i), cy: P.y(p.p) + 7, r: 3, style: "fill:var(--ink2)" }, P.svg);
+
+  // setups: double-bottom line + neckline
+  const shown = K.setups.filter(st => (st.e == null ? cur : Math.min(st.e, cur)) >= s0);
+  for (const st of shown) {
+    const live = st.e == null || st.e >= cur, end = st.e == null ? cur : Math.min(st.e, cur);
+    const op = live || st.out === "trigger" ? 1 : 0.45;
+    if (st.p2.i >= s0 || st.p1.i >= s0) {
+      s("line", { x1: clipX(st.p1.i), y1: P.y(st.p1.p), x2: clipX(st.p2.i), y2: P.y(st.p2.p), style: `stroke:${C.pat};stroke-width:2;opacity:${op}` }, P.svg);
+      for (const [pp, name] of [[st.p1, "Low 1"], [st.p2, "Low 2"]]) if (inView(pp.i)) {
+        s("circle", { cx: xi(pp.i), cy: P.y(pp.p), r: 4.5, style: `fill:${C.pat};stroke:var(--surface);stroke-width:2;opacity:${op}` }, P.svg);
+        if (live || st.out === "trigger") stext(P.svg, xi(pp.i), P.y(pp.p) + 22, name, { "text-anchor": "middle", class: "lbl-strong halo" });
+      }
+    }
+    s("line", { x1: clipX(st.p1.i), x2: clipX(end), y1: P.y(st.neck), y2: P.y(st.neck), style: `stroke:${C.neck};stroke-width:1.5;stroke-dasharray:5 4;opacity:${op}` }, P.svg);
+    if (live) stext(P.svg, clipX(end) + 4, P.y(st.neck) - 4, "neckline", { class: "zone-label halo" });
+  }
+
+  // trades: entry / stop / target lines + markers
+  for (const t of K.trades) {
+    if (t.in > cur) { // signal fired today: entry is tomorrow's open
+      if (inView(t.sig)) s("path", { d: `M${xi(t.sig)},${P.y(D.l[t.sig]) + 6}l5,9h-10z`, style: `fill:${C.ink}` }, P.svg);
+      continue;
+    }
+    const end = Math.min(t.out, cur);
+    if (end < s0) continue;
+    const xa = clipX(t.in) - slot / 2, xb = clipX(end) + slot / 2;
+    for (const [v, col, name, dash] of [[t.stop, C.stop, "stop", ""], [t.target, C.tgt, "target 2R", ""], [t.entry, C.ink, "entry", "4 3"]]) {
+      s("line", { x1: xa, x2: xb, y1: P.y(v), y2: P.y(v), style: `stroke:${col};stroke-width:1.5${dash ? ";stroke-dasharray:" + dash : ""}` }, P.svg);
+      if (t.out >= cur) stext(P.svg, xb + 4, P.y(v), name + " " + plain(v), { "dominant-baseline": "middle", class: "zone-label" });
+    }
+    if (inView(t.sig)) s("path", { d: `M${xi(t.sig)},${P.y(D.l[t.sig]) + 6}l5,9h-10z`, style: `fill:${C.ink}` }, P.svg);
+    if (inView(t.in)) s("circle", { cx: xi(t.in), cy: P.y(t.entry), r: 4.5, style: `fill:${C.ink};stroke:var(--surface);stroke-width:2` }, P.svg);
+    if (t.out <= cur && t.reason !== "open" && inView(t.out)) {
+      s("circle", { cx: xi(t.out), cy: P.y(t.exit), r: 5, style: `fill:${t.ret > 0 ? "var(--good)" : "var(--bad)"};stroke:var(--surface);stroke-width:2` }, P.svg);
+      stext(P.svg, xi(t.out), P.y(t.exit) - 10, pct(t.ret), { "text-anchor": "middle", class: "lbl-strong halo" });
+    }
+  }
+  // "today" marker
+  s("line", { x1: xi(cur) + slot / 2, x2: xi(cur) + slot / 2, y1: P.T, y2: P.B, class: "ref", "stroke-dasharray": "2 3" }, P.svg);
+
+  // ---- RSI
+  const Q = frame(rsiBox, { height: 150, yLo: 0, yHi: 100, yTicks: [0, 20, 45, 60, 80, 100], yFmt: v => String(v), padL: 60, padR: 92 });
+  s("rect", { x: Q.L, y: Q.y(100), width: Q.R - Q.L, height: Q.y(CFG.rsi_trigger) - Q.y(100), style: "fill:var(--pos-wash)" }, Q.svg);
+  for (const lv of [CFG.rsi_trigger, CFG.rsi_bottom_max]) s("line", { x1: Q.L, x2: Q.R, y1: Q.y(lv), y2: Q.y(lv), class: "ref", "stroke-dasharray": "3 3" }, Q.svg);
+  s("path", { d: linePath(idx.map(i => D.rsi[i]), (k) => xi(idx[k]), Q.y), class: "line", style: `stroke:${C.rsi}` }, Q.svg);
+  stext(Q.svg, Q.L + 6, Q.y(CFG.rsi_trigger) - 5, `trigger zone > ${CFG.rsi_trigger}`, { class: "zone-label halo" });
+  stext(Q.svg, Q.L + 6, Q.y(CFG.rsi_bottom_max) + 12, `Low 1 must be ≤ ${CFG.rsi_bottom_max}`, { class: "zone-label halo" });
+  for (const st of shown) {
+    const live = st.e == null || st.e >= cur, op = live || st.out === "trigger" ? 1 : 0.45;
+    s("line", { x1: clipX(st.p1.i), y1: Q.y(st.p1.r), x2: clipX(st.p2.i), y2: Q.y(st.p2.r), style: `stroke:${C.pat};stroke-width:2;opacity:${op}` }, Q.svg);
+    for (const pp of [st.p1, st.p2]) if (inView(pp.i)) s("circle", { cx: xi(pp.i), cy: Q.y(pp.r), r: 4, style: `fill:${C.pat};stroke:var(--surface);stroke-width:2;opacity:${op}` }, Q.svg);
+    if (live && inView(st.p2.i)) stext(Q.svg, xi(st.p2.i) + 8, Q.y(st.p2.r) + 4, `higher low (+${(st.p2.r - st.p1.r).toFixed(1)})`, { class: "zone-label halo" });
+  }
+  s("line", { x1: xi(cur) + slot / 2, x2: xi(cur) + slot / 2, y1: Q.T, y2: Q.B, class: "ref", "stroke-dasharray": "2 3" }, Q.svg);
+
+  // ---- Volume
+  const vmax = Math.max(...idx.map(i => D.v[i]), ...idx.map(i => D.avgv[i] || 0));
+  const V = frame(volBox, { height: 120, yLo: 0, yHi: vmax, yFmt: vfmt, padL: 60, padR: 92 });
+  const vg = s("g", {}, V.svg), bw = Math.max(1, slot - 2);
+  for (const i of idx) {
+    const above = D.avgv[i] != null && D.v[i] > D.avgv[i] * CFG.volume_mult;
+    s("path", { d: barPathV(xi(i) - bw / 2, V.y(0), V.y(D.v[i]), bw, Math.min(4, bw / 2)), style: `fill:${above ? C.hv : "var(--axis)"}` }, vg);
+  }
+  s("path", { d: linePath(idx.map(i => D.avgv[i]), k => xi(idx[k]), V.y), class: "line", style: `stroke:${C.avg}` }, V.svg);
+
+  // ---- crosshair across all three panels
+  const G = makeGroup(N, i => ({ title: fullDate(i), rows: [
+    { label: "close", value: plain(D.c[i]), color: "var(--candle)" },
+    { label: "high / low", value: plain(D.h[i]) + " / " + plain(D.l[i]) },
+    { label: "RSI", value: D.rsi[i] == null ? "—" : D.rsi[i].toFixed(1), color: C.rsi },
+    { label: "volume", value: vfmt(D.v[i]), color: C.hv },
+    { label: "30-day avg", value: D.avgv[i] == null ? "—" : vfmt(D.avgv[i]), color: C.avg } ] }));
+  attachCross(G, P, xi, iOf, [{ color: "var(--candle)", val: i => D.c[i] }], "price chart");
+  attachCross(G, Q, xi, iOf, [{ color: C.rsi, val: i => D.rsi[i] }], "RSI chart");
+  attachCross(G, V, xi, iOf, [], "volume chart");
+
+  side(K);
+}
+
+// ---------------------------------------------------------------- side panel: story + checklist + log
+function side(K) {
+  const phase = document.getElementById("phase"), story = document.getElementById("story"), checks = document.getElementById("checks");
+  const rsi = D.rsi[cur], av = D.avgv[cur], vol = D.v[cur];
+  const rsiOk = rsi != null && rsi > CFG.rsi_trigger, volOk = av != null && vol > av * CFG.volume_mult;
+  const t = K.open || K.sigToday, a = K.active;
+  const lastLow = K.pivots[K.pivots.length - 1];
+  let tag, text;
+  if (t && t.in <= cur) {
+    const held = cur - t.in + 1, now = t.out === cur && t.reason !== "open" ? t.exit : D.c[cur], ret = (now / t.entry - 1) * 100;
+    if (t.out === cur && t.reason !== "open") {
+      tag = "Exit today";
+      const why = { stop: "price fell to the stop below Low 2", target: "price reached the 2R target", time: `${CFG.max_hold_days} days are up, so the trade closes` }[t.reason];
+      text = `<b>Trade closed: ${why}.</b> Bought at ${plain(t.entry)}, sold at ${plain(t.exit)}: <b class="${t.ret > 0 ? "pos-text" : "neg-text"}">${pct(t.ret)}</b> on ${NAME}` +
+        ` (${t.r > 0 ? "+" : ""}${t.r.toFixed(2)}R). ${STOCK ? "₹30,000 in the shares" : "Option estimate"}: <b class="${pnlClass(optVal(t))}">${signed(optVal(t))}</b>${STOCK ? " after costs" : " per lot"}.`;
+    } else {
+      tag = `In trade · day ${held} of ${CFG.max_hold_days}`;
+      text = `<b>${STOCK ? "Holding the shares" : "Holding a CE (call)"}.</b> Bought at the open on ${fullDate(t.in)} at ${plain(t.entry)}. Now ${plain(now)} (<b class="${pnlClass(ret)}">${pct(ret)}</b>).` +
+        ` Exit if price hits the <b>stop ${plain(t.stop)}</b> (just under Low 2: the pattern failed), the <b>target ${plain(t.target)}</b> (2 × the risk), or after ${CFG.max_hold_days} days.`;
+    }
+  } else if (t && t.sig === cur) {
+    tag = "Signal!";
+    text = `<b>All conditions met today.</b> The double bottom held, RSI broke above ${CFG.rsi_trigger} and volume beat its 30-day average. ` +
+      `The strategy buys ${STOCK ? "the shares" : "an ATM CE"} at <b>tomorrow's open</b>; the stop goes just below Low 2 (${plain(t.stop)}).`;
+  } else if (a) {
+    const left = CFG.setup_valid_days - (cur - a.a);
+    tag = "Setup armed · waiting for the trigger";
+    text = `<b>Double bottom found.</b> Low 1 ${fullDate(a.p1.i)} at ${plain(a.p1.p)} (RSI ${a.p1.r}) and Low 2 ${fullDate(a.p2.i)} at ${plain(a.p2.p)} (RSI ${a.p2.r}). ` +
+      `Price made about the same low but RSI made a <b>higher low</b>: selling pressure is fading (bullish divergence). ` +
+      `Now waiting up to <b>${left} more day${left === 1 ? "" : "s"}</b> for RSI &gt; ${CFG.rsi_trigger} with volume above average. A close below ${plain(a.p2.p)} cancels it.`;
+  } else {
+    const last = K.setups[K.setups.length - 1];
+    const prev = last && last.e != null && last.e <= cur && cur - last.e <= 10
+      ? ` The last setup was <b>${{ trigger: "triggered", broken: "cancelled: price closed below Low 2", expired: `cancelled: no trigger within ${CFG.setup_valid_days} days`, replaced: "replaced by a newer one" }[last.out]}</b>.` : "";
+    tag = "Scanning";
+    text = `<b>Looking for a double bottom.</b> A swing low is a day lower than the ${piv} days on each side, so it is only confirmed ${piv} days later.` +
+      (lastLow ? ` Latest confirmed swing low: ${fullDate(lastLow.i)} at ${plain(lastLow.p)} (RSI ${lastLow.r}).` : "") + prev;
+  }
+  phase.replaceChildren(h("span", { class: "phase", text: tag }));
+  story.innerHTML = text;
+
+  const row = (ok, rule, val) => [h("span", { class: "ic " + (ok ? "ok" : "no"), text: ok ? "✓" : "○" }), h("span", { text: rule }), h("span", { class: "val", text: val })];
+  checks.replaceChildren(h("div", { class: "check" },
+    ...row(!!a || !!K.sigToday, "Double bottom + RSI higher low", a ? `${plain(a.p1.p)} → ${plain(a.p2.p)}, RSI ${a.p1.r} → ${a.p2.r}` : "none active"),
+    ...row(rsiOk, `RSI above ${CFG.rsi_trigger}`, rsi == null ? "—" : `RSI ${rsi.toFixed(1)}`),
+    ...row(volOk, "Volume above 30-day average", av == null ? "—" : `${vfmt(vol)} vs ${vfmt(av)}`)));
+
+  // event log
+  const ev = [];
+  for (const p of K.pivots.slice(-6)) ev.push([p.c, `Swing low confirmed: ${fullDate(p.i)} at ${plain(p.p)} (RSI ${p.r})`]);
+  for (const st of K.setups) {
+    ev.push([st.a, `Setup: double bottom ${plain(st.p1.p)} / ${plain(st.p2.p)}, RSI ${st.p1.r} → ${st.p2.r}`]);
+    if (st.e != null && st.e <= cur && st.out !== "trigger")
+      ev.push([st.e, { broken: "Setup cancelled: close below Low 2", expired: "Setup expired: no trigger in time", replaced: "Setup replaced by a newer swing low" }[st.out]]);
+  }
+  for (const tr of K.trades) {
+    ev.push([tr.sig, `Signal: RSI ${D.rsi[tr.sig].toFixed(1)}, volume ${vfmt(D.v[tr.sig])} vs avg ${vfmt(D.avgv[tr.sig])}`]);
+    if (tr.in <= cur) ev.push([tr.in, `${STOCK ? "Bought" : "Bought CE"} at open, ${NAME} ${plain(tr.entry)} (stop ${plain(tr.stop)}, target ${plain(tr.target)})`]);
+    if (tr.out <= cur && tr.reason !== "open") ev.push([tr.out, `Exit (${tr.reason}) at ${plain(tr.exit)}: ${pct(tr.ret)}, ${optLabel.toLowerCase()} ${signed(optVal(tr))}`]);
+  }
+  ev.sort((x, y) => y[0] - x[0]);
+  document.getElementById("log").replaceChildren(...ev.slice(0, 40).map(([i, m]) => h("div", {}, h("span", { class: "d", text: D.dates[i] }), m)));
+}
+
+// ---------------------------------------------------------------- legend + trades table
+function legend() {
+  if (strat !== "swing") return legendEma();
+  const it = (el, txt) => h("span", { class: "item" }, el, txt);
+  const lk = (col, dash) => { const e = h("span", { class: "lk" + (dash ? " dash" : "") }); if (dash) e.style.borderColor = col; else e.style.background = col; return e; };
+  const dot = col => { const e = h("span", { class: "sw" }); e.style.background = col; e.style.borderRadius = "50%"; return e; };
+  document.getElementById("legend").replaceChildren(
+    it(legendSvg("candle"), "Candle"), it(dot("var(--ink2)"), "Swing low (confirmed)"), it(lk(C.pat), "Double bottom / RSI divergence"),
+    it(lk(C.neck, true), "Neckline"), it(legendSvg("ce"), "Signal"), it(lk(C.stop), "Stop"), it(lk(C.tgt), "Target"),
+    it(lk(C.rsi), "RSI"), it(lk(C.avg), "30-day avg volume"));
+}
+function tradesTable() {
+  if (strat !== "swing") return tradesTableEma();
+  const tb = document.getElementById("trades");
+  const closed = R.trades.filter(t => t.reason !== "open");
+  const net = closed.reduce((a, t) => a + optVal(t), 0), wins = closed.filter(t => t.ret > 0).length;
+  document.getElementById("tradeSub").textContent = `${closed.length} closed trade${closed.length === 1 ? "" : "s"}, ${wins} winners · ${STOCK ? "₹30,000 per trade, after costs," : "option estimate"} ${signed(net)}${STOCK ? " in total" : " per lot"}. Click a row to replay it.`;
+  const head = h("tr", {}, ...["Signal", "Entry", "Exit", "Days", "Exit reason", NAME + " move", optLabel].map((x, j) => h("th", { class: j >= 3 && j !== 4 ? "num" : "", text: x })));
+  const body = R.trades.map(t => {
+    const tr = h("tr", { tabindex: 0, onclick: () => jump(Math.max(0, t.sig - 25)), onkeydown: e => { if (e.key === "Enter") jump(Math.max(0, t.sig - 25)); } },
+      h("td", { text: D.dates[t.sig] }), h("td", { text: plain(t.entry) }), h("td", { text: t.reason === "open" ? "open" : plain(t.exit) }),
+      h("td", { class: "num", text: String(t.days) }), h("td", { text: t.reason }),
+      h("td", { class: "num " + pnlClass(t.ret), text: pct(t.ret) }), h("td", { class: "num " + pnlClass(optVal(t)), text: signed(optVal(t)) }));
+    return tr;
+  });
+  tb.replaceChildren(h("thead", {}, head), h("tbody", {}, ...body));
+}
+
+// ---------------------------------------------------------------- EMA 9/21 + RSI 50 mode
+const rs = v => "₹" + Math.round(v).toLocaleString("en-IN");
+const sideName = t => t.side === 1 ? "long" : "short";
+const closedBy = t => t.reason !== "open";
+function emaKnown() {
+  const trades = ER.trades.filter(t => t.sig <= cur);
+  const holding = trades.find(t => t.in <= cur && (cur < t.out || (cur === t.out && !closedBy(t)))) || null;
+  const exitedToday = trades.find(t => t.out === cur && closedBy(t)) || null;
+  const sigToday = trades.find(t => t.sig === cur) || null;
+  const crosses = [];
+  for (let i = 1; i <= cur; i++) {
+    if (E.fast[i - 1] == null || E.slow[i - 1] == null || E.fast[i] == null || E.slow[i] == null) continue;
+    const a = E.fast[i - 1] - E.slow[i - 1], b = E.fast[i] - E.slow[i];
+    if (a <= 0 && b > 0) crosses.push({ i, up: true }); else if (a >= 0 && b < 0) crosses.push({ i, up: false });
+  }
+  return { trades, holding, exitedToday, sigToday, crosses };
+}
+
+function renderEma() {
+  const K = emaKnown();
+  const s0 = Math.max(0, cur - win + 1), pad = Math.max(4, Math.round(win * 0.06));
+  const slots = cur - s0 + 1 + pad;
+  const idx = []; for (let i = s0; i <= cur; i++) idx.push(i);
+  const pf = M.osc ? [] : E.fast, ps = M.osc ? [] : E.slow;          // lines drawn on the price chart (none for RSI + MA)
+  let lo = Math.min(...idx.map(i => Math.min(D.l[i], ps[i] ?? D.l[i], pf[i] ?? D.l[i])));
+  let hi = Math.max(...idx.map(i => Math.max(D.h[i], ps[i] ?? D.h[i], pf[i] ?? D.h[i])));
+  const padY = (hi - lo) * 0.05; lo -= padY; hi += padY;
+  const P = frame(document.getElementById("pricebox"), { height: 340, yLo: lo, yHi: hi, yFmt: pfmt, padL: 60, padR: 92 });
+  const slot = (P.R - P.L) / slots, xi = i => P.L + (i - s0 + 0.5) * slot, cw = Math.max(1, Math.min(10, slot * 0.62));
+  const iOf = px => Math.max(s0, Math.min(cur, Math.floor((px - P.L) / slot) + s0));
+  const inView = i => i >= s0 && i <= cur, clipX = i => xi(Math.max(s0, Math.min(cur, i)));
+  const lab = []; let lastM = -1;
+  for (const i of idx) { const m = +D.dates[i].slice(5, 7); if (m !== lastM) { lab.push({ x: xi(i), label: MON[m - 1] + (m === 1 || lab.length === 0 ? " " + D.dates[i].slice(0, 4) : "") }); lastM = m; } }
+  xLabels(P, lab, 56);
+
+  // trade zones: from the entry open to the exit (or today)
+  for (const t of K.trades) {
+    if (t.in > cur) continue;
+    const end = Math.min(t.out, cur); if (end < s0) continue;
+    const done = closedBy(t) && t.out <= cur;
+    const now = done ? t.exit : D.c[cur], good = t.side * (now - t.entry) > 0;
+    s("rect", { x: clipX(t.in) - slot / 2, y: P.T, width: clipX(end) - clipX(t.in) + slot, height: P.B - P.T,
+      style: `fill:${good ? "var(--pos-wash)" : "var(--neg-wash)"}` }, P.svg);
+  }
+  // candles
+  const cg = s("g", {}, P.svg);
+  for (const i of idx) {
+    const x = xi(i), up = D.c[i] >= D.o[i];
+    s("line", { x1: x, x2: x, y1: P.y(D.h[i]), y2: P.y(D.l[i]), style: "stroke:var(--candle);stroke-width:1" }, cg);
+    const yT = P.y(Math.max(D.o[i], D.c[i])), yB = P.y(Math.min(D.o[i], D.c[i]));
+    s("rect", { x: x - cw / 2, y: yT, width: cw, height: Math.max(1, yB - yT),
+      style: up ? "fill:var(--surface);stroke:var(--candle);stroke-width:1" : "fill:var(--candle)" }, cg);
+  }
+  // EMA lines + crosses
+  s("path", { d: linePath(idx.map(i => ps[i]), k => xi(idx[k]), P.y), class: "line", style: `stroke:${C.slow}` }, P.svg);
+  s("path", { d: linePath(idx.map(i => pf[i]), k => xi(idx[k]), P.y), class: "line", style: `stroke:${C.fast}` }, P.svg);
+  if (!M.osc) for (const x of K.crosses) if (inView(x.i))
+    s("circle", { cx: xi(x.i), cy: P.y(E.fast[x.i]), r: 3.5, style: `fill:var(--surface);stroke:${x.up ? C.fast : C.slow};stroke-width:2` }, P.svg);
+  if (!M.osc && E.fast[cur] != null && E.slow[cur] != null) {
+    stext(P.svg, xi(cur) + 8, P.y(E.fast[cur]), M.f, { "dominant-baseline": "middle", class: "zone-label halo" });
+    stext(P.svg, xi(cur) + 8, P.y(E.slow[cur]) + (Math.abs(P.y(E.slow[cur]) - P.y(E.fast[cur])) < 12 ? (E.slow[cur] < E.fast[cur] ? 12 : -12) : 0),
+      M.s, { "dominant-baseline": "middle", class: "zone-label halo" });
+  }
+  // signals, entries, exits
+  for (const t of K.trades) {
+    if (inView(t.sig)) {
+      const d = t.side === 1 ? `M${xi(t.sig)},${P.y(D.l[t.sig]) + 6}l5,9h-10z` : `M${xi(t.sig)},${P.y(D.h[t.sig]) - 6}l5,-9h-10z`;
+      s("path", { d, style: `fill:${C.ink}` }, P.svg);
+    }
+    if (t.in > cur) continue;
+    const end = Math.min(t.out, cur); if (end < s0) continue;
+    const live = !(closedBy(t) && t.out <= cur);
+    if (live) {
+      s("line", { x1: clipX(t.in) - slot / 2, x2: clipX(end) + slot / 2, y1: P.y(t.entry), y2: P.y(t.entry), style: `stroke:${C.ink};stroke-width:1.5;stroke-dasharray:4 3` }, P.svg);
+      stext(P.svg, P.R + 4, P.y(t.entry), "entry " + plain(t.entry), { "dominant-baseline": "middle", class: "zone-label" });
+    }
+    if (inView(t.in)) s("circle", { cx: xi(t.in), cy: P.y(t.entry), r: 4.5, style: `fill:${C.ink};stroke:var(--surface);stroke-width:2` }, P.svg);
+    if (!live && inView(t.out)) {
+      s("circle", { cx: xi(t.out), cy: P.y(t.exit), r: 5, style: `fill:${t.ret > 0 ? "var(--good)" : "var(--bad)"};stroke:var(--surface);stroke-width:2` }, P.svg);
+      stext(P.svg, xi(t.out), P.y(t.exit) + (t.side === 1 ? -10 : 18), pct(t.ret), { "text-anchor": "middle", class: "lbl-strong halo" });
+    }
+  }
+  s("line", { x1: xi(cur) + slot / 2, x2: xi(cur) + slot / 2, y1: P.T, y2: P.B, class: "ref", "stroke-dasharray": "2 3" }, P.svg);
+
+  // RSI with the 50 line
+  const lvl = EC.rsi_level;
+  const Q = frame(document.getElementById("rsibox"), { height: 150, yLo: 0, yHi: 100, yTicks: [0, 30, 50, 70, 100], yFmt: v => String(v), padL: 60, padR: 92 });
+  if (M.rsi) {
+    s("rect", { x: Q.L, y: Q.y(100), width: Q.R - Q.L, height: Q.y(lvl) - Q.y(100), style: "fill:var(--pos-wash)" }, Q.svg);
+    s("rect", { x: Q.L, y: Q.y(lvl), width: Q.R - Q.L, height: Q.y(0) - Q.y(lvl), style: "fill:var(--neg-wash)" }, Q.svg);
+  }
+  if (!M.osc) s("line", { x1: Q.L, x2: Q.R, y1: Q.y(lvl), y2: Q.y(lvl), class: "ref", "stroke-dasharray": "3 3" }, Q.svg);
+  if (M.osc) {
+    for (const [lv, txt, dy] of [[EC.buy_level, ER === E.variants.levels ? `buy: RSI crosses up through ${EC.buy_level}` : `buy needs RSI > ${EC.buy_level}`, 12],
+                                 [EC.sell_level, ER === E.variants.levels ? `sell: RSI crosses down through ${EC.sell_level}` : `sell needs RSI < ${EC.sell_level}`, -5]]) {
+      s("line", { x1: Q.L, x2: Q.R, y1: Q.y(lv), y2: Q.y(lv), class: "ref", "stroke-dasharray": "3 3" }, Q.svg);
+      stext(Q.svg, Q.L + 6, Q.y(lv) + dy, txt, { class: "zone-label halo" });
+    }
+    s("path", { d: linePath(idx.map(i => E.slow[i]), k => xi(idx[k]), Q.y), class: "line", style: `stroke:${C.slow}` }, Q.svg);
+  }
+  s("path", { d: linePath(idx.map(i => D.rsi[i]), k => xi(idx[k]), Q.y), class: "line", style: `stroke:${C.ersi}` }, Q.svg);
+  if (M.osc) {
+    for (const x of K.crosses) if (inView(x.i))
+      s("circle", { cx: xi(x.i), cy: Q.y(E.slow[x.i]), r: 3, style: `fill:var(--surface);stroke:${x.up ? C.ersi : C.slow};stroke-width:1.5` }, Q.svg);
+    for (const tr of K.trades) {
+      if (inView(tr.sig)) s("path", { d: `M${xi(tr.sig)},${Q.y(D.rsi[tr.sig]) + 5}l5,9h-10z`, style: `fill:${C.ink}` }, Q.svg);
+      if (closedBy(tr) && tr.out <= cur && inView(tr.out - 1))
+        s("path", { d: `M${xi(tr.out - 1)},${Q.y(D.rsi[tr.out - 1]) - 5}l5,-9h-10z`, style: `fill:${tr.ret > 0 ? "var(--good)" : "var(--bad)"}` }, Q.svg);
+    }
+  }
+  if (M.rsi) {
+    stext(Q.svg, Q.L + 6, Q.y(100) + 13, "above 50: buyers stronger", { class: "zone-label halo" });
+    stext(Q.svg, Q.L + 6, Q.y(0) - 5, "below 50: sellers stronger", { class: "zone-label halo" });
+  } else if (!M.osc) stext(Q.svg, Q.L + 6, Q.y(100) + 13, "for context only: the golden cross does not use RSI", { class: "zone-label halo" });
+  s("line", { x1: xi(cur) + slot / 2, x2: xi(cur) + slot / 2, y1: Q.T, y2: Q.B, class: "ref", "stroke-dasharray": "2 3" }, Q.svg);
+
+  // volume (context only: this strategy does not use it)
+  const vmax = Math.max(...idx.map(i => D.v[i]), ...idx.map(i => D.avgv[i] || 0));
+  const V = frame(document.getElementById("volbox"), { height: 100, yLo: 0, yHi: vmax || 1, yFmt: vfmt, padL: 60, padR: 92 });
+  const vg = s("g", {}, V.svg), bw = Math.max(1, slot - 2);
+  for (const i of idx) s("path", { d: barPathV(xi(i) - bw / 2, V.y(0), V.y(D.v[i]), bw, Math.min(4, bw / 2)), style: "fill:var(--axis)" }, vg);
+  s("path", { d: linePath(idx.map(i => D.avgv[i]), k => xi(idx[k]), V.y), class: "line", style: `stroke:${C.avg}` }, V.svg);
+
+  // ₹30k from the left edge: strategy vs holding
+  const base = 30000, eqS = idx.map(i => base * ER.eq[i] / ER.eq[s0]), eqH = idx.map(i => base * D.c[i] / D.c[s0]);
+  const elo = Math.min(...eqS, ...eqH), ehi = Math.max(...eqS, ...eqH), ep = (ehi - elo) * 0.08 || 500;
+  const Q2 = frame(document.getElementById("eqbox"), { height: 140, yLo: elo - ep, yHi: ehi + ep, yFmt: v => "₹" + vfmt(v), padL: 60, padR: 92 });
+  s("line", { x1: Q2.L, x2: Q2.R, y1: Q2.y(base), y2: Q2.y(base), class: "ref", "stroke-dasharray": "3 3" }, Q2.svg);
+  s("path", { d: linePath(eqH, k => xi(idx[k]), Q2.y), class: "line", style: `stroke:${C.hold};stroke-dasharray:5 4` }, Q2.svg);
+  s("path", { d: linePath(eqS, k => xi(idx[k]), Q2.y), class: "line", style: `stroke:${C.ink}` }, Q2.svg);
+  let yS = Q2.y(eqS[eqS.length - 1]), yH = Q2.y(eqH[eqH.length - 1]);
+  if (Math.abs(yS - yH) < 13) { const m = (yS + yH) / 2, up = yS <= yH; yS = m + (up ? -7 : 7); yH = m + (up ? 7 : -7); }
+  stext(Q2.svg, xi(cur) + 8, yS, "strategy ₹" + vfmt(eqS[eqS.length - 1]), { "dominant-baseline": "middle", class: "lbl-strong halo" });
+  stext(Q2.svg, xi(cur) + 8, yH, "hold ₹" + vfmt(eqH[eqH.length - 1]), { "dominant-baseline": "middle", class: "zone-label halo" });
+
+  const G = makeGroup(N, i => ({ title: fullDate(i), rows: [
+    { label: "close", value: plain(D.c[i]), color: "var(--candle)" },
+    ...(M.osc ? [] : [{ label: M.f, value: nz(E.fast[i]), color: C.fast }]),
+    ...(M.osc ? [] : [{ label: M.s, value: nz(E.slow[i]), color: C.slow }]),
+    { label: "RSI", value: D.rsi[i] == null ? "—" : D.rsi[i].toFixed(1), color: C.ersi },
+    ...(M.osc ? [{ label: "RSI MA", value: E.slow[i] == null ? "—" : E.slow[i].toFixed(1), color: C.slow }] : []),
+    { label: "₹30k strategy", value: i >= s0 ? rs(base * ER.eq[i] / ER.eq[s0]) : "—", color: C.ink },
+    { label: "₹30k hold", value: i >= s0 ? rs(base * D.c[i] / D.c[s0]) : "—", color: C.hold } ] }));
+  attachCross(G, P, xi, iOf, M.osc ? [{ color: "var(--candle)", val: i => D.c[i] }] : [{ color: C.fast, val: i => E.fast[i] }, { color: C.slow, val: i => E.slow[i] }], "price chart");
+  attachCross(G, Q, xi, iOf, [{ color: C.ersi, val: i => D.rsi[i] }, ...(M.osc ? [{ color: C.slow, val: i => E.slow[i] }] : [])], "RSI chart");
+  attachCross(G, V, xi, iOf, [], "volume chart");
+  attachCross(G, Q2, xi, iOf, [{ color: C.ink, val: i => base * ER.eq[i] / ER.eq[s0] }, { color: C.hold, val: i => base * D.c[i] / D.c[s0] }], "money chart");
+  sideEma(K);
+}
+
+function sideRsi(K) {
+  const r = D.rsi[cur], m = E.slow[cur], pr = cur > 0 ? D.rsi[cur - 1] : null, B = EC.buy_level, S = EC.sell_level;
+  const levels = ER === E.variants.levels, f1 = v => v == null ? "—" : v.toFixed(1);
+  const buyNow = r != null && m != null && r > m && r > B, sellNow = levels ? (r != null && pr != null && r < S && pr >= S) : (r != null && m != null && r < m && r < S);
+  const rule = levels ? `RSI crosses down through ${S}` : `RSI closes below its MA and below ${S}`;
+  // a signal on the last day of data has no next open yet, so it is not in the trade list: detect it directly
+  const pm = cur > 0 ? E.slow[cur - 1] : null, prevBuy = pr != null && pm != null && pr > pm && pr > B;
+  const freshBuy = levels ? (r != null && pr != null && r > B && pr <= B) : (buyNow && !prevBuy);
+  let tag, text;
+  const t = K.holding, x = K.exitedToday;
+  if (x) {
+    tag = "Exit today";
+    text = `<b>Sold at today's open (${plain(x.exit)}).</b> Yesterday's close gave the sell: ${x.reason}. Bought at ${plain(x.entry)} on ${fullDate(x.in)}, ` +
+      `held ${x.days} days: <b class="${pnlClass(x.ret)}">${pct(x.ret)}</b>, ${lotLabel} <b class="${pnlClass(lotVal(x))}">${signed(lotVal(x))}</b> after costs.`;
+  } else if (t && sellNow) {
+    const ret = (D.c[cur] / t.entry - 1) * 100;
+    tag = "Sell signal!";
+    text = `<b>${levels ? `RSI crossed below ${S} today` : `RSI (${f1(r)}) closed below its MA (${f1(m)}) and below ${S}`}.</b> The strategy sells at <b>tomorrow's open</b>. ` +
+      `Bought at ${plain(t.entry)} on ${fullDate(t.in)}; now ${plain(D.c[cur])} (<b class="${pnlClass(ret)}">${pct(ret)}</b>).`;
+  } else if (t) {
+    const ret = (D.c[cur] / t.entry - 1) * 100;
+    tag = `In a trade · day ${cur - t.in + 1}`;
+    text = `<b>Holding ${NAME}</b> since ${fullDate(t.in)} at ${plain(t.entry)}. Now ${plain(D.c[cur])} (<b class="${pnlClass(ret)}">${pct(ret)}</b>). ` +
+      `No stop or target: stay in until <b>${rule}</b>, then sell at the next open.`;
+  } else if (K.sigToday || freshBuy) {
+    tag = "Buy signal!";
+    text = levels ? `<b>RSI crossed up through ${B} today</b> (${f1(pr)} → ${f1(r)}). The strategy buys at <b>tomorrow's open</b>.`
+      : `<b>RSI (${f1(r)}) is above its smoothed MA (${f1(m)}) and above ${B}</b>, and today is the first day both are true. The strategy buys at <b>tomorrow's open</b>.`;
+  } else {
+    tag = "Waiting (in cash)";
+    text = r == null || m == null ? "<b>Not enough history yet for RSI and its MA.</b>"
+      : levels ? `<b>RSI ${f1(r)}.</b> Waiting for RSI to cross up through ${B}.`
+      : buyNow ? "<b>RSI is above its MA and 40</b>, but it already was yesterday: the strategy waits for a fresh signal."
+      : `<b>RSI ${f1(r)} vs its MA ${f1(m)}.</b> A buy needs RSI above its MA <i>and</i> above ${B}.`;
+  }
+  const eqNow = 30000 * ER.eq[cur] / ER.eq[0], holdNow = 30000 * D.c[cur] / D.c[0];
+  text += `<br><span class="muted small">₹30,000 from ${fullDate(0)} would now be <b>${rs(eqNow)}</b> with this strategy vs <b>${rs(holdNow)}</b> just holding ${NAME}.</span>`;
+  document.getElementById("phase").replaceChildren(h("span", { class: "phase", text: tag }));
+  document.getElementById("story").innerHTML = text;
+  const row = (ok, rl, val) => [h("span", { class: "ic " + (ok ? "ok" : "no"), text: ok ? "✓" : "○" }), h("span", { text: rl }), h("span", { class: "val", text: val })];
+  const items = levels
+    ? [...row(r != null && pr != null && r > B && pr <= B, `Buy: RSI crosses up through ${B}`, `RSI ${f1(pr)} → ${f1(r)}`),
+       ...row(sellNow, `Sell: RSI crosses down through ${S}`, `RSI ${f1(pr)} → ${f1(r)}`)]
+    : [...row(r != null && m != null && r > m, "Buy: RSI above its MA", `RSI ${f1(r)} vs MA ${f1(m)}`), ...row(r != null && r > B, `Buy: RSI above ${B}`, `RSI ${f1(r)}`),
+       ...row(r != null && m != null && r < m, "Sell: RSI below its MA", `RSI ${f1(r)} vs MA ${f1(m)}`), ...row(r != null && r < S, `Sell: RSI below ${S}`, `RSI ${f1(r)}`)];
+  document.getElementById("checks").replaceChildren(h("div", { class: "check" }, ...items));
+  const evs = [];
+  if (!levels) for (const c of K.crosses.slice(-10)) evs.push([c.i, c.up ? M.up : M.dn]);
+  for (const tr of K.trades) {
+    evs.push([tr.sig, `Buy signal: RSI ${f1(D.rsi[tr.sig])}${levels ? ` crossed above ${B}` : `, MA ${f1(E.slow[tr.sig])}`}`]);
+    if (tr.in <= cur) evs.push([tr.in, `Bought at the open, ${NAME} ${plain(tr.entry)}`]);
+    if (closedBy(tr) && tr.out <= cur) evs.push([tr.out, `Sold (${tr.reason}) at ${plain(tr.exit)}: ${pct(tr.ret)}, ${lotLabel} ${signed(lotVal(tr))}`]);
+  }
+  evs.sort((a, b) => b[0] - a[0]);
+  document.getElementById("log").replaceChildren(...evs.slice(0, 40).map(([i, m2]) => h("div", {}, h("span", { class: "d", text: D.dates[i] }), m2)));
+}
+
+function sideEma(K) {
+  if (M.osc) return sideRsi(K);
+  const f = E.fast[cur], sl = E.slow[cur], r = D.rsi[cur], lvl = EC.rsi_level, shorts = ev.startsWith("LS"), rsiExit = ev.endsWith("xr");
+  const exitRule = side => side === 1
+    ? `${M.f} closes below ${M.s}${rsiExit && M.rsi ? " or RSI closes below 50" : ""}${M.rsi ? "" : " (the death cross)"}`
+    : `${M.f} closes above ${M.s}${rsiExit && M.rsi ? " or RSI closes above 50" : ""}`;
+  let tag, text;
+  const t = K.holding, x = K.exitedToday;
+  const pf0 = cur > 0 ? E.fast[cur - 1] : null, ps0 = cur > 0 ? E.slow[cur - 1] : null, pr0 = cur > 0 ? D.rsi[cur - 1] : null;
+  const longOk = (a, b, rr) => a != null && b != null && a > b && (!M.rsi || (rr != null && rr > lvl));
+  const freshLong = !t && longOk(f, sl, r) && !longOk(pf0, ps0, pr0);     // last-day signal not yet in the trade list
+  if (x) {
+    tag = "Exit today";
+    text = `<b>Trade closed at today's open (${plain(x.exit)}).</b> Yesterday's close gave the exit: ${x.reason}. ` +
+      `${sideName(x) === "long" ? "Bought" : "Sold short"} at ${plain(x.entry)} on ${fullDate(x.in)}, held ${x.days} days: ` +
+      `<b class="${pnlClass(x.ret)}">${pct(x.ret)}</b>, ${lotLabel} <b class="${pnlClass(lotVal(x))}">${signed(lotVal(x))}</b> after costs.`;
+    if (t) text += ` A new <b>${sideName(t)}</b> trade started at the same open.`;
+  } else if (t) {
+    const now = D.c[cur], ret = t.side * (now / t.entry - 1) * 100;
+    tag = `In a ${sideName(t)} trade · day ${cur - t.in + 1}`;
+    text = `<b>${t.side === 1 ? `Holding ${NAME} (long)` : `Short ${NAME}`}</b> since ${fullDate(t.in)} at ${plain(t.entry)}. Now ${plain(now)} ` +
+      `(<b class="${pnlClass(ret)}">${pct(ret)}</b>). There is no fixed stop or target: stay in until <b>${exitRule(t.side)}</b>, then exit at the next open.`;
+    // the exit condition is met on today's close (the sale itself happens tomorrow, which the data may not have yet)
+    const exitNow = f != null && sl != null && (t.side === 1
+      ? f < sl || (rsiExit && M.rsi && r != null && r < lvl) : f > sl || (rsiExit && M.rsi && r != null && r > lvl));
+    if (exitNow) {
+      tag = M.rsi ? "Exit signal!" : "Death cross!";
+      text = `<b>${M.rsi ? "The exit condition is met on today's close" : "Death cross today: SMA 50 closed below SMA 200"}.</b> ` +
+        `The strategy ${t.side === 1 ? "sells" : "covers"} at <b>tomorrow's open</b>. ${t.side === 1 ? "Bought" : "Shorted"} at ${plain(t.entry)} on ${fullDate(t.in)}; ` +
+        `now ${plain(now)} (<b class="${pnlClass(ret)}">${pct(ret)}</b>).`;
+    }
+  } else if (K.sigToday || freshLong) {
+    const st = K.sigToday || { side: 1 };
+    tag = st.side === 1 ? "Buy signal!" : "Short signal!";
+    text = !M.rsi
+      ? `<b>Golden cross today:</b> the 50-day average closed above the 200-day average for the first time. The strategy buys at <b>tomorrow's open</b> and holds until the death cross.`
+      : st.side === 1
+      ? `<b>EMA 9 is above EMA 21 and RSI is above 50</b>, and today is the first day both are true. The strategy buys at <b>tomorrow's open</b>.`
+      : `<b>EMA 9 is below EMA 21 and RSI is below 50</b>, and today is the first day both are true. The strategy goes short at <b>tomorrow's open</b>.`;
+  } else {
+    tag = "Waiting (in cash)";
+    const trend = f == null || sl == null ? `Not enough history yet for the ${M.s.split(" ")[1]}-day average`
+      : f > sl ? `${M.f} is above ${M.s} (${M.rsi ? "short-term" : "long-term"} trend up)` : `${M.f} is below ${M.s} (${M.rsi ? "short-term" : "long-term"} trend down)`;
+    let need;
+    if (f == null || sl == null) need = "";
+    else if (!M.rsi) need = f > sl ? "The cross happened before the replay start or the trade already ended: the strategy waits for the next golden cross."
+      : `Waiting for the golden cross: ${M.f} is ${(100 * (1 - f / sl)).toFixed(1)}% below ${M.s}. Money sits in cash, which is how this rule sidesteps long falls.`;
+    else if (f > sl && r != null && r > lvl) need = "Both are true, but they were already true yesterday: the strategy waits for a fresh signal.";
+    else if (f > sl) need = `Waiting for RSI to close above 50 (now ${r == null ? "—" : r.toFixed(1)}).`;
+    else need = shorts ? (r != null && r < lvl ? "Short conditions already true: waiting for a fresh signal." : `A short needs RSI below 50 (now ${r == null ? "—" : r.toFixed(1)}).`)
+                       : "Long only: nothing to do in a down-trend. The money sits in cash, which is how this rule avoids big crashes.";
+    text = `<b>${trend}.</b> ${need}`;
+  }
+  const eqNow = 30000 * ER.eq[cur] / ER.eq[0], holdNow = 30000 * D.c[cur] / D.c[0];
+  text += `<br><span class="muted small">₹30,000 from ${fullDate(0)} would now be <b>${rs(eqNow)}</b> with this strategy vs <b>${rs(holdNow)}</b> just holding ${NAME}.</span>`;
+  document.getElementById("phase").replaceChildren(h("span", { class: "phase", text: tag }));
+  document.getElementById("story").innerHTML = text;
+
+  const row = (ok, rule, val) => [h("span", { class: "ic " + (ok ? "ok" : "no"), text: ok ? "✓" : "○" }), h("span", { text: rule }), h("span", { class: "val", text: val })];
+  const ev2 = `${M.f} ${nz(f)} vs ${M.s} ${nz(sl)}`, rv = r == null ? "—" : `RSI ${r.toFixed(1)}`;
+  const items = [...row(f != null && f > sl, `Buy: ${M.f} above ${M.s}`, ev2)];
+  if (M.rsi) items.push(...row(r != null && r > lvl, "Buy: RSI above 50", rv));
+  if (shorts && M.rsi) items.push(...row(f < sl, `Short: ${M.f} below ${M.s}`, ev2), ...row(r != null && r < lvl, "Short: RSI below 50", rv));
+  document.getElementById("checks").replaceChildren(h("div", { class: "check" }, ...items));
+
+  const evs = [];
+  for (const c of K.crosses.slice(-12)) evs.push([c.i, c.up ? M.up : M.dn]);
+  for (const tr of K.trades) {
+    evs.push([tr.sig, M.rsi ? `${tr.side === 1 ? "Buy" : "Short"} signal: RSI ${D.rsi[tr.sig].toFixed(1)}, ${M.f} ${tr.side === 1 ? "above" : "below"} ${M.s}` : "Buy signal: golden cross"]);
+    if (tr.in <= cur) evs.push([tr.in, `${tr.side === 1 ? "Bought" : "Shorted"} at the open, ${NAME} ${plain(tr.entry)}`]);
+    if (closedBy(tr) && tr.out <= cur) evs.push([tr.out, `Exit (${tr.reason}) at ${plain(tr.exit)}: ${pct(tr.ret)}, ${lotLabel} ${signed(lotVal(tr))}`]);
+  }
+  evs.sort((a, b) => b[0] - a[0]);
+  document.getElementById("log").replaceChildren(...evs.slice(0, 40).map(([i, m]) => h("div", {}, h("span", { class: "d", text: D.dates[i] }), m)));
+}
+
+function legendEma() {
+  const it = (el, txt) => h("span", { class: "item" }, el, txt);
+  const lk = (col, dash) => { const e = h("span", { class: "lk" + (dash ? " dash" : "") }); if (dash) e.style.borderColor = col; else e.style.background = col; return e; };
+  const ring = col => { const e = h("span", { class: "sw" }); e.style.border = `2px solid ${col}`; e.style.borderRadius = "50%"; e.style.background = "none"; return e; };
+  if (M.osc) {
+    document.getElementById("legend").replaceChildren(it(legendSvg("candle"), "Candle"), it(legendSvg("ce"), "Buy signal"),
+      it(legendSvg("win"), "Exit, profit"), it(legendSvg("loss"), "Exit, loss"), it(lk(C.ersi), "RSI 14"), it(lk(C.slow), "RSI smoothed MA (14)"),
+      it(ring(C.ersi), "RSI / MA cross"), it(lk(C.ink), "₹30k strategy"), it(lk(C.hold, true), "₹30k just holding"));
+    return;
+  }
+  const items = [it(legendSvg("candle"), "Candle"), it(lk(C.fast), M.f), it(lk(C.slow), M.s), it(ring(C.fast), M.rsi ? "EMA cross" : "Golden / death cross"),
+    it(legendSvg("ce"), "Buy signal")];
+  if (ev.startsWith("LS") && M.rsi) items.push(it(legendSvg("pe"), "Short signal"));
+  items.push(it(legendSvg("win"), "Exit, profit"), it(legendSvg("loss"), "Exit, loss"), it(lk(C.ersi), "RSI"),
+    it(lk(C.ink), "₹30k strategy"), it(lk(C.hold, true), "₹30k just holding"));
+  document.getElementById("legend").replaceChildren(...items);
+}
+
+function tradesTableEma() {
+  const closed = ER.trades.filter(closedBy), wins = closed.filter(t => t.ret > 0).length;
+  const lot = closed.reduce((a, t) => a + lotVal(t), 0), last = N - 1;
+  document.getElementById("tradeSub").textContent =
+    `${closed.length} closed trades, ${wins} winners (${Math.round(100 * wins / Math.max(1, closed.length))}%) · ${STOCK ? "₹30,000 per trade" : "1 futures lot"} after costs ${signed(lot)} · ` +
+    `₹30,000 from ${D.dates[0].slice(0, 4)}: ${rs(30000 * ER.eq[last] / ER.eq[0])} vs ${rs(30000 * D.c[last] / D.c[0])} just holding. Click a row to replay it.`;
+  const head = h("tr", {}, ...["Signal", "Side", "Entry", "Exit day", "Exit", "Days", "Exit reason", NAME + " move", lotLabel].map((x, j) => h("th", { class: [2, 4, 5, 7, 8].includes(j) ? "num" : "", text: x })));
+  const body = ER.trades.map(t => h("tr", { tabindex: 0, onclick: () => jump(Math.max(0, t.sig - 30)), onkeydown: e => { if (e.key === "Enter") jump(Math.max(0, t.sig - 30)); } },
+    h("td", { text: D.dates[t.sig] }), h("td", { text: sideName(t) }), h("td", { class: "num", text: plain(t.entry) }),
+    h("td", { text: closedBy(t) ? D.dates[t.out] : "open" }), h("td", { class: "num", text: plain(t.exit) }), h("td", { class: "num", text: String(t.days) }),
+    h("td", { text: t.reason }), h("td", { class: "num " + pnlClass(t.ret), text: pct(t.ret) }), h("td", { class: "num " + pnlClass(lotVal(t)), text: signed(lotVal(t)) })));
+  document.getElementById("trades").replaceChildren(h("thead", {}, head), h("tbody", {}, ...body));
+}
+
+// ---------------------------------------------------------------- controls
+const slider = document.getElementById("slider"), playBtn = document.getElementById("play");
+slider.max = N - 1;
+function jump(i) { cur = Math.max(0, Math.min(N - 1, i)); slider.value = cur; document.getElementById("dateLbl").textContent = fullDate(cur); render(); }
+function stop() { clearInterval(timer); timer = null; playBtn.textContent = "▶ Play"; }
+function play() {
+  if (timer) return stop();
+  playBtn.textContent = "❚❚ Pause";
+  timer = setInterval(() => {
+    if (cur >= N - 1) return stop();
+    jump(cur + 1);
+    if (sigDays().includes(cur)) stop();                                         // pause on every signal so you can read it
+  }, 1000 / +document.getElementById("speed").value);
+}
+const sigDays = () => (strat !== "swing" ? ER.trades : R.trades).map(t => t.sig);
+document.getElementById("back").onclick = () => { stop(); jump(cur - 1); };
+document.getElementById("fwd").onclick = () => { stop(); jump(cur + 1); };
+document.getElementById("nextSig").onclick = () => { stop(); const n = sigDays().find(i => i > cur); if (n != null) jump(n); };
+document.getElementById("prevSig").onclick = () => { stop(); const p = sigDays().filter(i => i < cur).pop(); if (p != null) jump(p); };
+playBtn.onclick = play;
+slider.oninput = () => { stop(); jump(+slider.value); };
+document.getElementById("speed").onchange = () => { if (timer) { stop(); play(); } };
+document.getElementById("winSel").onchange = e => { win = +e.target.value; render(); };
+document.getElementById("pivSel").onchange = e => { piv = e.target.value; R = D.runs[piv]; const u = new URL(location.href); u.searchParams.set("pivot", piv); history.replaceState(null, "", u); tradesTable(); render(); };
+const TITLE = D.title && D.title !== NAME ? `${NAME} (${D.title})` : NAME;
+document.getElementById("pivSel").value = piv;
+if (STOCK) {
+  document.getElementById("backLink").hidden = false;
+  document.getElementById("eqTitle").textContent = `₹30,000 put in at the left edge of the chart: this strategy vs just holding ${NAME}`;
+  document.getElementById("emaNote").textContent = `P&L per trade assumes ₹30,000 in ${NAME} shares (delivery) with 0.25% costs per round trip. The ₹30,000 line compounds each trade; cash earns nothing while out. Prices are adjusted for splits and dividends.`;
+  document.getElementById("optNote").textContent = "P&L per trade assumes ₹30,000 in the shares with 0.25% costs per round trip.";
+}
+function setStrategy(v) {
+  if (v === "golden" && !D.golden) v = "ema";
+  if (v === "rsi" && !D.rsima) v = "ema";
+  const wasGolden = strat === "golden";
+  strat = v; document.getElementById("stratSel").value = v;
+  const ema = v !== "swing", golden = v === "golden", rsiM = v === "rsi";
+  M = MA[v] || MA.ema; E = golden ? D.golden : rsiM ? D.rsima : D.ema; EC = E.cfg;
+  if (golden) ev = "L-x"; else if (rsiM) ev = document.getElementById("rsiMode").value;
+  else ev = document.getElementById("emaSides").value + "-" + document.getElementById("emaExit").value;
+  ER = E.variants[ev];
+  document.getElementById("rsiOpts").hidden = !rsiM;
+  if (golden && win < 600) { win = 600; document.getElementById("winSel").value = "600"; }
+  else if (!golden && wasGolden) { win = 160; document.getElementById("winSel").value = "160"; }
+  document.querySelector("header.top h1").textContent = golden ? "Golden cross simulator" : rsiM ? "RSI + MA simulator" : ema ? "EMA cross simulator" : "Swing simulator";
+  document.title = (STOCK ? NAME + " · " : "") + (golden ? "Golden Cross Simulator" : rsiM ? "RSI MA Simulator" : ema ? "EMA Cross Simulator" : "Swing Simulator");
+  document.getElementById("swingOpts").hidden = ema; document.getElementById("emaOpts").hidden = v !== "ema";
+  const back = document.getElementById("backLink");
+  back.href = golden ? "../golden.html" : "../signals.html"; back.textContent = golden ? "← Golden cross board" : "← Signal board";
+  document.getElementById("eqWrap").hidden = !ema; document.getElementById("emaNote").hidden = !ema;
+  document.getElementById("subTitle").innerHTML = rsiM
+    ? `${TITLE} daily · buy when RSI 14 is above its smoothed MA and 40, sell when below its MA and 60 · paper only`
+    : golden
+    ? `${TITLE} daily · buy when SMA 50 crosses above SMA 200, sell on the death cross · paper only`
+    : ema
+    ? `${TITLE} daily · buy when EMA 9 &gt; EMA 21 and RSI &gt; 50, exit on the opposite cross · paper only`
+    : `${TITLE} daily · double bottom + RSI divergence → RSI &gt; 60 on high volume · paper only`;
+  document.getElementById("chartSub").textContent = ema
+    ? "Signals use the day's close; the trade happens at the next day's open. Shaded = in a trade (blue = winner, red = loser)."
+    : "Only what was known on the replay day: a swing low appears once it is confirmed, never earlier.";
+  document.getElementById("volTitle").textContent = ema ? "Volume (for context only: this strategy does not use it)" : "Volume vs 30-day average";
+  document.getElementById("tradeTitle").textContent = golden ? "All golden cross trades" : rsiM ? "All RSI + smoothed MA trades" : ema ? "All EMA 9/21 + RSI 50 trades" : "All trades with this swing size";
+  const u = new URL(location.href); u.searchParams.set("pivot", piv); if (ema) u.searchParams.set("strategy", v); else u.searchParams.delete("strategy");
+  history.replaceState(null, "", u);
+  legend(); tradesTable(); render();
+}
+function setVariant() { ev = document.getElementById("emaSides").value + "-" + document.getElementById("emaExit").value; ER = E.variants[ev]; legend(); tradesTable(); render(); }
+document.getElementById("stratSel").onchange = e => { stop(); setStrategy(e.target.value); };
+document.getElementById("emaSides").onchange = setVariant;
+document.getElementById("emaExit").onchange = setVariant;
+document.getElementById("rsiMode").onchange = e => { ev = e.target.value; ER = E.variants[ev]; legend(); tradesTable(); render(); };
+document.addEventListener("keydown", e => {
+  if (e.target.closest("select, input, .overlay, tr")) return;
+  if (e.key === " ") { e.preventDefault(); play(); }
+  else if (e.key === "ArrowRight") { stop(); jump(cur + 1); }
+  else if (e.key === "ArrowLeft") { stop(); jump(cur - 1); }
+  else if (e.key.toLowerCase() === "n") document.getElementById("nextSig").click();
+  else if (e.key.toLowerCase() === "p") document.getElementById("prevSig").click();
+});
+let rT; addEventListener("resize", () => { clearTimeout(rT); rT = setTimeout(render, 120); });
+
+initTheme(); legend(); tradesTable();
+// start a little before the first setup so the first story unfolds
+const first = R.setups.find(st => R.trades.some(t => t.sig === st.e));
+const hashDay = location.hash.slice(1), hi0 = hashDay ? D.dates.findIndex(d => d >= hashDay) : -1;
+jump(hi0 >= 0 ? hi0 : first ? Math.max(60, first.p1.i - 15) : 60);
+setStrategy(strat);
+</script>
+</body>
+</html>

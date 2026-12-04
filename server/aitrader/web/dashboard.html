@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AITrader Results</title>
+<style>
+/*__BASE_CSS__*/
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>AITrader</h1>
+    <label class="muted small" for="runSel">Run</label>
+    <select id="runSel" aria-label="Choose a run"></select>
+    <span class="spacer"></span>
+    <span class="muted small" id="gen"></span>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <div id="app"></div>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+const DATA = /*__DATA__*/null;
+/*__CHARTS_JS__*/
+
+// ---------------------------------------------------------------- state
+const state = { run: null, day: null, trade: null, sort: { key: "id", dir: 1 } };
+
+function init() {
+  document.getElementById("gen").textContent = DATA ? "Generated " + DATA.generated : "";
+  const sel = document.getElementById("runSel");
+  if (!DATA || !DATA.runs.length) {
+    document.getElementById("app").append(h("div", { class: "card empty" },
+      h("p", { text: "No runs found yet." }),
+      h("p", { class: "small", text: "Run  uv run aitrader backtest --source synthetic  then  uv run aitrader ui" })));
+    sel.disabled = true; return;
+  }
+  for (const r of DATA.runs) {
+    const tag = r.id.match(/-\d+m-([A-Za-z][\w]*)-\d{8}-/);
+    const label = `${r.mode[0].toUpperCase() + r.mode.slice(1)}${r.source ? " · " + r.source : ""} · ${r.interval} min${tag ? " · " + tag[1] : ""} · ${r.created} · ${r.metrics.trades} trades`;
+    sel.append(h("option", { value: r.id, text: label }));
+  }
+  sel.addEventListener("change", () => selectRun(sel.value));
+  selectRun(DATA.runs[0].id);
+  let t; new ResizeObserver(() => { clearTimeout(t); t = setTimeout(renderCharts, 120); }).observe(document.querySelector(".wrap"));
+}
+
+function selectRun(id) {
+  const run = DATA.runs.find(r => r.id === id);
+  state.run = run; state.trade = null;
+  if (run.bars) {
+    run._days = new Map();
+    run.bars.t.forEach((t, i) => { const d = t.slice(0, 10); const e = run._days.get(d); if (e) e[1] = i + 1; else run._days.set(d, [i, i + 1]); });
+    const daysWithTrades = run.trades.map(t => t.et.slice(0, 10));
+    state.day = daysWithTrades.length ? daysWithTrades[daysWithTrades.length - 1] : [...run._days.keys()].pop();
+  } else state.day = null;
+  renderShell(run);
+  renderCharts();
+}
+
+// ---------------------------------------------------------------- layout
+function renderShell(run) {
+  const app = document.getElementById("app");
+  const m = run.metrics, c = run.config, st = c.strategy, rk = c.risk, op = c.options;
+  const eq = run.equity.t;
+  const period = eq.length ? `${dayLabel(eq[0].slice(0, 10))} ${eq[0].slice(0, 4)} → ${dayLabel(eq[eq.length - 1].slice(0, 10))} ${eq[eq.length - 1].slice(0, 4)}` : "";
+  const strikeTxt = op.strike_offset === 0 ? "ATM" : op.strike_offset > 0 ? `${op.strike_offset} OTM` : `${-op.strike_offset} ITM`;
+  const chips = [
+    `EMA ${c.indicators.ema_fast}/${c.indicators.ema_slow} · RSI ${c.indicators.rsi_period} · VWAP · ADX ${c.indicators.adx_period}`,
+    `CE: RSI ${st.rsi_ce_min}–${st.rsi_ce_max} · PE: RSI ${st.rsi_pe_min}–${st.rsi_pe_max} · ADX ≥ ${st.adx_min}`,
+    `SL ${rk.stop_loss_pct * 100}% · Target ${rk.target_pct * 100}%` + (rk.breakeven_at_pct ? ` · breakeven at +${rk.breakeven_at_pct * 100}%` : ""),
+    `${rk.lots} lot × ${op.lot_size} · ${strikeTxt} · weekly expiry`,
+    `Entries ${st.entry_start}–${st.entry_end} · square-off ${st.squareoff} · max ${st.max_trades_per_day}/day`,
+  ];
+  const pf = m.profit_factor == null ? "∞" : m.profit_factor.toFixed(2);
+  const tile = (label, value, detail, hero = false, cls = "") =>
+    h("div", { class: "card tile" }, h("div", { class: "label", text: label }),
+      h("div", { class: "value" + (hero ? " hero" : "") + (cls ? " " + cls : ""), text: value }),
+      h("div", { class: "detail", text: detail }));
+
+  app.replaceChildren(
+    h("div", { class: "muted small", text: `${period} · ${run.bars ? (run.bar_count || run.bars.t.length).toLocaleString("en-IN") + ` ${run.interval}-minute candles` : run.equity.t.length + " equity points"} · starting capital ${money(run.initial_capital)}` }),
+    h("div", { class: "chips" }, ...chips.map(t => h("span", { class: "chip", text: t }))),
+    h("p", { class: "note", text: (run.source === "groww"
+      ? "Option premiums are REAL historical Groww candles for each traded contract. "
+      : `Option premiums are modelled with Black-Scholes at ${(op.iv * 100).toFixed(0)}% IV from the NIFTY spot, not real option quotes. `)
+      + `Paper fills only · slippage ${(c.execution.slippage_pct * 100).toFixed(1)}% per fill and brokerage + taxes included · ${op.lot_size} units per lot throughout.` }),
+    h("section", { class: "tiles", "aria-label": "Key results" },
+      tile("Net P&L", signed(m.net_pnl), `${m.return_pct >= 0 ? "+" : ""}${m.return_pct.toFixed(2)}% · gross ${signed(m.gross_pnl)} − charges ${money(m.charges)}`, true, pnlClass(m.net_pnl)),
+      tile("Win rate", m.win_rate_pct.toFixed(1) + "%", `${m.wins} won · ${m.losses} lost`),
+      tile("Trades", String(m.trades), `${m.trading_days} days · ${m.profitable_days} profitable`),
+      tile("Profit factor", pf, `Expectancy ${signed(m.expectancy_per_trade)} per trade`),
+      tile("Max drawdown", money(m.max_drawdown), `${m.max_drawdown_pct.toFixed(2)}% from peak · worst streak ${m.max_consecutive_losses} losses`),
+      tile("Avg win / avg loss", `${signed(m.avg_win)} / ${signed(m.avg_loss)}`, `Best ${signed(m.largest_win)} · worst ${signed(m.largest_loss)}`, false, "mid")),
+    h("div", { class: "grid2" },
+      h("section", { class: "card" }, h("h2", { text: "Equity curve" }), h("p", { class: "sub", text: "Account value marked to market at every candle close" }),
+        h("div", { id: "equity" }), h("h2", { text: "Drawdown", style: "margin-top:14px" }), h("p", { class: "sub", text: "Distance below the previous equity peak" }), h("div", { id: "drawdown" })),
+      h("div", { class: "stack" },
+        h("section", { class: "card" }, h("h2", { text: "Exit reasons" }), h("p", { class: "sub", text: "How trades ended · hover for P&L" }), h("div", { id: "exits" })),
+        h("section", { class: "card" }, h("h2", { text: "CE vs PE" }), h("p", { class: "sub", text: "Calls bought on bullish signals, puts on bearish" }), h("div", { id: "sides" })))),
+    h("section", { class: "card mb" }, h("h2", { text: "Daily P&L" }), h("p", { class: "sub", text: "Net P&L per trading day · click a day to open its chart" }),
+      h("div", { class: "legend" }, h("span", { class: "item" }, h("span", { class: "sw", style: "background:var(--pos)" }), "Profit day"), h("span", { class: "item" }, h("span", { class: "sw", style: "background:var(--neg)" }), "Loss day")),
+      h("div", { id: "daily" }), h("details", {}, h("summary", { text: "Show as table" }), h("div", { id: "dailyTable", class: "tablebox" }))),
+    h("section", { class: "card mb", id: "dayCard" }),
+    h("section", { class: "card" }, h("h2", { text: "Trades" }), h("p", { class: "sub", text: "Every virtual entry and exit · click a row to see it on the chart" }), h("div", { id: "trades", class: "tablebox" })),
+  );
+  renderSides(run); renderTrades(run); renderDailyTable(run);
+}
+
+function renderCharts() {
+  const run = state.run; if (!run) return;
+  hideTip();
+  renderEquity(run); renderExits(run); renderDaily(run); renderDay(run);
+}
+
+// ---------------------------------------------------------------- date axis: days for short runs, months for long ones
+function dateTicks(times, xi) {
+  const first = new Date(times[0].slice(0, 10)), last = new Date(times[times.length - 1].slice(0, 10));
+  const long = (last - first) / 864e5 > 200, out = [];
+  times.forEach((tt, i) => {
+    const prev = i ? times[i - 1] : null;
+    if (long ? (!prev || tt.slice(0, 7) !== prev.slice(0, 7)) : (!prev || tt.slice(0, 10) !== prev.slice(0, 10)))
+      out.push({ x: xi(i), label: long ? `${MON[+tt.slice(5, 7) - 1]} ${tt.slice(0, 4)}` : dayLabel(tt.slice(0, 10)) });
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------- equity + drawdown
+function renderEquity(run) {
+  const box = document.getElementById("equity"), ddBox = document.getElementById("drawdown");
+  const { t, v } = run.equity, n = v.length;
+  if (n < 2) { box.replaceChildren(h("p", { class: "empty", text: "Not enough equity data yet." })); ddBox.replaceChildren(); return; }
+  const cap = run.initial_capital;
+  let peak = -Infinity; const dd = v.map(x => { peak = Math.max(peak, x); return +(x - peak).toFixed(2); });
+  const [lo, hi] = minmax([v, [cap]]);
+  const P = frame(box, { height: 250, yLo: lo, yHi: hi, padR: 70 });
+  const xi = i => P.L + i / (n - 1) * (P.R - P.L);
+  const iOf = px => Math.round((px - P.L) / (P.R - P.L) * (n - 1));
+  const yc = Math.round(P.y(cap)) + 0.5;
+  s("line", { x1: P.L, x2: P.R, y1: yc, y2: yc, class: "ref" }, P.svg);
+  stext(P.svg, P.R + 6, yc, "Start", { "dominant-baseline": "middle" });
+  const d = linePath(v, xi, P.y);
+  s("path", { d: `${d}L${xi(n - 1)},${P.B}L${xi(0)},${P.B}Z`, style: "fill:var(--s-ema5);opacity:.10" }, P.svg);
+  s("path", { d, class: "line", style: "stroke:var(--s-ema5)" }, P.svg);
+  s("circle", { cx: xi(n - 1), cy: P.y(v[n - 1]), r: 4, class: "cdot", style: "fill:var(--s-ema5)" }, P.svg);
+  const endY = Math.abs(P.y(v[n - 1]) - yc) < 14 ? P.y(v[n - 1]) + (P.y(v[n - 1]) < yc ? -10 : 12) : P.y(v[n - 1]);
+  stext(P.svg, P.R + 8, endY, compact(v[n - 1]), { class: "lbl-strong", "dominant-baseline": "middle" });
+  const dayTicks = dateTicks(t, xi);
+  xLabels(P, dayTicks, 70);
+
+  const [dlo] = minmax([dd]);
+  const D = frame(ddBox, { height: 120, yLo: Math.min(dlo * 1.1, -1), yHi: 0, padR: 70 });
+  const y0 = Math.round(D.y(0)) + 0.5;
+  s("line", { x1: D.L, x2: D.R, y1: y0, y2: y0, class: "axis" }, D.svg);
+  const dd2 = linePath(dd, xi, D.y);
+  s("path", { d: `${dd2}L${xi(n - 1)},${D.y(0)}L${xi(0)},${D.y(0)}Z`, style: "fill:var(--neg);opacity:.12" }, D.svg);
+  s("path", { d: dd2, class: "line", style: "stroke:var(--neg)" }, D.svg);
+  const mi = dd.indexOf(dlo);
+  if (dlo < 0) { s("circle", { cx: xi(mi), cy: D.y(dlo), r: 4, class: "cdot", style: "fill:var(--neg)" }, D.svg);
+    const left = xi(mi) > (D.L + D.R) / 2;
+    stext(D.svg, xi(mi) + (left ? -10 : 10), D.y(dlo), "Max " + money(dlo), { "text-anchor": left ? "end" : "start", "dominant-baseline": "middle", class: "lbl-strong" }); }
+  xLabels(D, dayTicks, 70);
+
+  const g = makeGroup(n, i => ({ title: `${dayLabel(t[i].slice(0, 10), true)} · ${t[i].slice(11)}`,
+    rows: [{ value: money(v[i]), label: "Equity", color: "var(--s-ema5)" },
+           { value: signed(v[i] - cap), label: "P&L vs start", cls: pnlClass(v[i] - cap) },
+           { value: money(dd[i]), label: "Drawdown", color: "var(--neg)" }] }));
+  attachCross(g, P, xi, iOf, [{ color: "var(--s-ema5)", val: i => v[i] }], "Equity curve");
+  attachCross(g, D, xi, iOf, [{ color: "var(--neg)", val: i => dd[i] }], "Drawdown");
+}
+
+// ---------------------------------------------------------------- exits / sides
+function groupBy(trades, key) {
+  const m = new Map();
+  for (const t of trades) { const k = key(t); const e = m.get(k) || { n: 0, net: 0, wins: 0 }; e.n++; e.net += t.net; if (t.net > 0) e.wins++; m.set(k, e); }
+  return m;
+}
+function renderExits(run) {
+  const box = document.getElementById("exits");
+  const rows = [...groupBy(run.trades, t => t.reason).entries()].sort((a, b) => b[1].n - a[1].n);
+  if (!rows.length) { box.replaceChildren(h("p", { class: "empty", text: "No trades yet." })); return; }
+  const W = Math.max(box.clientWidth, 260), rowH = 30, labelW = 118, H = rows.length * rowH;
+  const svg = s("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}`, class: "plot", role: "img", "aria-label": "Exit reasons" });
+  box.replaceChildren(svg);
+  const max = Math.max(...rows.map(r => r[1].n)), x0 = labelW, x1 = W - 40;
+  rows.forEach(([reason, e], i) => {
+    const y = i * rowH + 8, bh = 14;
+    stext(svg, 0, y + bh / 2, REASONS[reason] || reason, { "dominant-baseline": "middle", style: "fill:var(--ink)" });
+    const xv = x0 + (e.n / max) * (x1 - x0);
+    const bar = s("path", { d: barPathH(x0, y, xv, bh, 4), class: "bar", style: "fill:var(--s-ema5)" }, svg);
+    stext(svg, xv + 6, y + bh / 2, String(e.n), { "dominant-baseline": "middle", class: "lbl-strong" });
+    const hit = s("rect", { x: 0, y: i * rowH, width: W, height: rowH, class: "hit", tabindex: 0 }, svg);
+    const show = ev => { bar.classList.add("hover"); showTip(ev, REASONS[reason] || reason, [
+      { value: String(e.n), label: "Trades" }, { value: signed(e.net), label: "Net P&L", cls: pnlClass(e.net) },
+      { value: (100 * e.wins / e.n).toFixed(0) + "%", label: "Profitable" }]); };
+    hit.addEventListener("pointermove", show); hit.addEventListener("focus", () => show(centerEvt(hit)));
+    const off = () => { bar.classList.remove("hover"); hideTip(); };
+    hit.addEventListener("pointerleave", off); hit.addEventListener("blur", off);
+  });
+}
+function renderSides(run) {
+  const box = document.getElementById("sides");
+  const g = groupBy(run.trades, t => t.side);
+  const tbl = h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Side" }), h("th", { class: "num", text: "Trades" }), h("th", { class: "num", text: "Win rate" }), h("th", { class: "num", text: "Net P&L" }), h("th", { class: "num", text: "Avg / trade" }))));
+  const body = h("tbody");
+  for (const side of ["CE", "PE"]) {
+    const e = g.get(side) || { n: 0, net: 0, wins: 0 };
+    const tr = h("tr", { style: "cursor:default" }, h("td", {}, h("span", { class: "tag", text: side }), side === "CE" ? "  Call" : "  Put"),
+      h("td", { class: "num", text: String(e.n) }), h("td", { class: "num", text: e.n ? (100 * e.wins / e.n).toFixed(1) + "%" : "—" }),
+      h("td", { class: "num " + pnlClass(e.net), text: signed(e.net) }), h("td", { class: "num " + pnlClass(e.net), text: e.n ? signed(e.net / e.n) : "—" }));
+    body.append(tr);
+  }
+  tbl.append(body); box.replaceChildren(h("div", { class: "tablebox" }, tbl));
+}
+
+// ---------------------------------------------------------------- daily P&L
+function renderDaily(run) {
+  const box = document.getElementById("daily");
+  const d = run.daily; if (!d.length) { box.replaceChildren(h("p", { class: "empty", text: "No days yet." })); return; }
+  const vals = d.map(x => x.pnl);
+  const [lo, hi] = minmax([vals, [0]]);
+  const P = frame(box, { height: 210, yLo: lo < 0 ? lo * 1.2 : 0, yHi: hi > 0 ? hi * 1.15 : 0 });
+  const n = d.length, band = (P.R - P.L) / n, bw = Math.max(2, Math.min(24, band - 2));
+  const yb = P.y(0);
+  const best = vals.indexOf(Math.max(...vals)), worst = vals.indexOf(Math.min(...vals));
+  d.forEach((row, i) => {
+    const x = P.L + band * i + (band - bw) / 2;
+    const bar = s("path", { d: barPathV(x, yb, P.y(row.pnl), bw, 4), class: "bar" + (row.d === state.day ? " sel" : ""), style: `fill:var(${row.pnl >= 0 ? "--pos" : "--neg"})` }, P.svg);
+    if (row.d === state.day) s("rect", { x: P.L + band * i, y: P.T, width: band, height: P.B - P.T, style: "fill:var(--hover)" }, P.svg).parentNode.insertBefore(P.svg.lastChild, bar);
+    if ((i === best && row.pnl > 0) || (i === worst && row.pnl < 0)) {
+      const yy = row.pnl >= 0 ? P.y(row.pnl) - 6 : P.y(row.pnl) + 14;
+      stext(P.svg, Math.min(Math.max(x + bw / 2, P.L + 30), P.R - 30), yy, signed(row.pnl), { "text-anchor": "middle", class: "lbl-strong" });
+    }
+    const hit = s("rect", { x: P.L + band * i, y: P.T, width: band, height: P.B - P.T, class: "hit", tabindex: 0, "aria-label": `${row.d}: ${signed(row.pnl)}` }, P.svg);
+    const show = ev => { bar.classList.add("hover"); showTip(ev, dayLabel(row.d, true) + " " + row.d.slice(0, 4), [
+      { value: signed(row.pnl), label: "Net P&L", cls: pnlClass(row.pnl) }, { value: String(row.n), label: row.n === 1 ? "trade" : "trades" }]); };
+    hit.addEventListener("pointermove", show); hit.addEventListener("focus", () => show(centerEvt(hit)));
+    const off = () => { bar.classList.remove("hover"); hideTip(); };
+    hit.addEventListener("pointerleave", off); hit.addEventListener("blur", off);
+    const pick = () => { if (run.bars && run._days.has(row.d)) { state.day = row.d; state.trade = null; renderDaily(run); renderDay(run); highlightRows(); document.getElementById("dayCard").scrollIntoView({ behavior: "smooth", block: "start" }); } };
+    hit.addEventListener("click", pick); hit.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+  });
+  s("line", { x1: P.L, x2: P.R, y1: Math.round(yb) + 0.5, y2: Math.round(yb) + 0.5, class: "axis" }, P.svg);
+  xLabels(P, dateTicks(d.map(r => r.d), i => P.L + band * (i + 0.5)), 56);
+}
+function renderDailyTable(run) {
+  const body = h("tbody");
+  for (const r of run.daily) body.append(h("tr", { style: "cursor:default" }, h("td", { text: dayLabel(r.d, true) + " " + r.d.slice(0, 4) }), h("td", { class: "num", text: String(r.n) }), h("td", { class: "num " + pnlClass(r.pnl), text: signed(r.pnl) })));
+  document.getElementById("dailyTable").replaceChildren(h("table", {}, h("thead", {}, h("tr", {}, h("th", { text: "Day" }), h("th", { class: "num", text: "Trades" }), h("th", { class: "num", text: "Net P&L" }))), body));
+}
+
+// ---------------------------------------------------------------- intraday chart
+function renderDay(run) {
+  const card = document.getElementById("dayCard");
+  if (!run.bars) {
+    card.replaceChildren(h("h2", { text: "Intraday chart" }), h("p", { class: "empty", text: "This run has no saved candles. Re-run the backtest to record them." }));
+    return;
+  }
+  const days = [...run._days.keys()];
+  const di = days.indexOf(state.day);
+  const iv = run.interval;
+  const dayTrades = run.trades.filter(t => t.et.slice(0, 10) === state.day);
+  const dayRow = run.daily.find(r => r.d === state.day);
+  const dayPnl = dayRow ? dayRow.pnl : dayTrades.reduce((a, t) => a + t.net, 0);
+  const sel = h("select", { "aria-label": "Choose a day" });
+  const pnlByDay = new Map(run.daily.map(r => [r.d, r]));
+  for (const d of days) { const r = pnlByDay.get(d); sel.append(h("option", { value: d, text: `${dayLabel(d, true)} ${d.slice(0, 4)}${r && r.n ? ` · ${r.n} trade${r.n > 1 ? "s" : ""} · ${signed(r.pnl)}` : ""}` })); }
+  sel.value = state.day;
+  const go = d => { state.day = d; state.trade = null; renderDay(run); renderDaily(run); highlightRows(); };
+  sel.addEventListener("change", () => go(sel.value));
+  const prev = h("button", { type: "button", text: "‹ Prev", "aria-label": "Previous day", onclick: () => di > 0 && go(days[di - 1]) });
+  const next = h("button", { type: "button", text: "Next ›", "aria-label": "Next day", onclick: () => di < days.length - 1 && go(days[di + 1]) });
+  if (di <= 0) prev.disabled = true; if (di >= days.length - 1) next.disabled = true;
+  const legend = intradayLegend();
+  const why = h("div", { class: "why", id: "why" });
+  card.replaceChildren(
+    h("div", { class: "daybar" }, h("h2", { text: "Intraday chart", style: "margin:0" }), h("span", { class: "grow" }), prev, sel, next),
+    h("p", { class: "sub", text: `NIFTY ${iv}-minute candles with the strategy's indicators · ${dayTrades.length} trade${dayTrades.length === 1 ? "" : "s"}${dayTrades.length ? " · day " + signed(dayPnl) : ""}` }),
+    legend, h("div", { id: "price" }), h("div", { class: "muted small", text: "RSI 14 — blue band = CE zone, red band = PE zone", style: "margin-top:6px" }), h("div", { id: "rsi" }),
+    h("div", { class: "muted small", text: "ADX 14 — signals need ADX at or above the line", style: "margin-top:6px" }), h("div", { id: "adx" }), why);
+
+  const [a, b] = run._days.get(state.day), B = run.bars;
+  const d = {};
+  for (const k of ["t", "open", "high", "low", "close", "ema_fast", "ema_slow", "vwap", "rsi", "adx"]) d[k] = B[k].slice(a, b);
+  drawIntraday({ price: document.getElementById("price"), rsi: document.getElementById("rsi"), adx: document.getElementById("adx") },
+    d, dayTrades, { interval: iv, strategy: run.config.strategy, selected: state.trade,
+                    onTrade: id => selectTrade(id, false), dayLabel: dayLabel(state.day, true) });
+
+  const trd = run.trades.find(x => x.id === state.trade);
+  why.textContent = trd ? `Trade #${trd.id} entry signal: ${trd.why}` : (dayTrades.length ? "Click a marker or a trade row to see why it was entered." : "No trades on this day.");
+}
+
+// ---------------------------------------------------------------- trades table
+const COLS = [
+  { key: "id", label: "#", num: true, sort: true },
+  { key: "side", label: "Side" },
+  { key: "symbol", label: "Contract" },
+  { key: "et", label: "Entry", sort: true },
+  { key: "xt", label: "Exit" },
+  { key: "prem", label: "Premium in → out", num: true },
+  { key: "spot", label: "Spot in → out", num: true },
+  { key: "net", label: "Net P&L", num: true, sort: true },
+  { key: "reason", label: "Exit reason", sort: true },
+];
+function renderTrades(run) {
+  const box = document.getElementById("trades");
+  if (!run.trades.length) { box.replaceChildren(h("p", { class: "empty", text: "No trades in this run." })); return; }
+  const { key, dir } = state.sort;
+  const rows = [...run.trades].sort((a, b) => (a[key] > b[key] ? 1 : a[key] < b[key] ? -1 : 0) * dir);
+  const head = h("tr");
+  for (const c of COLS) {
+    const arrow = c.sort && key === c.key ? (dir > 0 ? " ↑" : " ↓") : "";
+    const th = h("th", { class: (c.num ? "num " : "") + (c.sort ? "sortable" : ""), text: c.label + arrow });
+    if (c.sort) { th.tabIndex = 0; th.setAttribute("aria-sort", key === c.key ? (dir > 0 ? "ascending" : "descending") : "none");
+      const go = () => { state.sort = { key: c.key, dir: key === c.key ? -dir : (c.key === "net" ? -1 : 1) }; renderTrades(run); };
+      th.addEventListener("click", go); th.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); }
+    head.append(th);
+  }
+  const body = h("tbody");
+  for (const t of rows) {
+    const tr = h("tr", { tabindex: 0, "data-id": t.id, "data-day": t.et.slice(0, 10) },
+      h("td", { class: "num", text: String(t.id) }), h("td", {}, h("span", { class: "tag", text: t.side })),
+      h("td", { text: t.symbol }), h("td", { text: `${dayLabel(t.et.slice(0, 10))} ${t.et.slice(11)}` }), h("td", { text: t.xt.slice(11) }),
+      h("td", { class: "num", text: `${num(t.ep)} → ${num(t.xp)}` }), h("td", { class: "num", text: `${plain(t.es)} → ${plain(t.xs)}` }),
+      h("td", { class: "num " + pnlClass(t.net), text: signed(t.net) }), h("td", { text: REASONS[t.reason] || t.reason }));
+    tr.addEventListener("click", () => selectTrade(t.id, true));
+    tr.addEventListener("keydown", e => { if (e.key === "Enter") selectTrade(t.id, true); });
+    body.append(tr);
+  }
+  box.replaceChildren(h("table", {}, h("thead", {}, head), body));
+  highlightRows();
+}
+function highlightRows() {
+  document.querySelectorAll("#trades tbody tr").forEach(r => r.classList.toggle("sel", +r.dataset.id === state.trade));
+}
+function selectTrade(id, scroll) {
+  const run = state.run, t = run.trades.find(x => x.id === id);
+  if (!t) return;
+  state.trade = id;
+  if (run.bars) { state.day = t.et.slice(0, 10); renderDay(run); renderDaily(run); }
+  highlightRows();
+  if (scroll) document.getElementById("dayCard").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+
+initTheme();
+init();
+</script>
+</body>
+</html>

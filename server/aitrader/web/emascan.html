@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMA 5/15 + RSI scanner</title>
+<style>
+/*__BASE_CSS__*/
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 5px 10px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.ctl { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--ink2); }
+.num { font-variant-numeric: tabular-nums; }
+.st { font-size: 12px; font-weight: 650; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.st.confirmed.long { background: var(--good); border-color: var(--good); color: #fff; }
+.st.confirmed.short { background: var(--bad); border-color: var(--bad); color: #fff; }
+.st.forming.long { border-color: var(--good); color: var(--good-text); border-style: dashed; }
+.st.forming.short { border-color: var(--bad); color: var(--bad-text); border-style: dashed; }
+.new { font-size: 11px; font-weight: 700; color: #fff; background: var(--accent, #2f6fde); border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
+tr.fresh td { background: var(--hover); }
+.ps { font-size: 12px; font-weight: 650; padding: 2px 7px; border-radius: 6px; white-space: nowrap; border: 1px solid var(--border); }
+.ps.buy { background: var(--good); border-color: var(--good); color: #fff; }
+.ps.wait { border-style: dashed; }
+.ps.open { border-color: var(--good); color: var(--good-text); }
+.ps.target { color: var(--good-text); }
+.ps.stopped { color: var(--bad-text); }
+.ps.late, .ps.skip { color: var(--ink2); }
+td.when { font-size: 12px; white-space: normal; min-width: 200px; max-width: 260px; line-height: 1.35; }
+.big { font-size: 28px; font-weight: 650; }
+.stat { display: flex; gap: 22px; flex-wrap: wrap; align-items: baseline; margin: 8px 0 4px; }
+.stat div .l { font-size: 12px; color: var(--ink2); }
+.symbtn { background: none; border: 0; padding: 0; font: inherit; font-weight: 650; color: var(--ink); cursor: pointer; text-decoration: underline dotted; }
+.symbtn:hover { color: var(--good-text); }
+#chartModal { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 50; display: flex; align-items: flex-start; justify-content: center; padding: 3vh 12px; overflow: auto; }
+#chartModal[hidden] { display: none; }
+.cbox { background: var(--surface); border-radius: 12px; width: min(1100px, 100%); padding: 14px 16px; box-shadow: 0 10px 40px rgba(0,0,0,.3); }
+.chead { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.chead h2 { margin: 0; font-size: 20px; }
+.cplan { display: flex; flex-wrap: wrap; gap: 18px; font-size: 13px; margin: 8px 0; }
+.cplan div .l { font-size: 11px; color: var(--ink2); }
+.cplan div .v { font-weight: 650; font-variant-numeric: tabular-nums; }
+#cPrice, #cRsi { width: 100%; display: block; }
+.clegend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink2); margin-top: 4px; }
+.clegend i { display: inline-block; width: 14px; height: 3px; margin-right: 5px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>EMA 5/15 + RSI scanner</h1>
+    <span class="muted small">5 EMA crosses 15 EMA (+ RSI crossing its smoothed line, RSI above 50) · 5m / 15m intraday · 1h swing · every F&amp;O stock · paper only</span>
+    <span class="spacer"></span>
+    <a class="small" href="/emarsi">EMA 5/15 + RSI backtest</a>
+    <a class="small" href="/">Scanner</a>
+    <a class="small" href="/signals">Signal board</a>
+    <a class="small" href="/analyze">Analyze a stock</a>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <section class="card mb">
+    <div class="toolbar">
+      <span class="ctl">Scan every <span class="seg" id="everySeg" role="group" aria-label="Scan every"></span></span>
+      <span class="ctl">Candles <span class="seg" id="tfSeg" role="group" aria-label="Timeframe"></span></span>
+      <span class="ctl">Side <span class="seg" id="sideSeg" role="group" aria-label="Side"></span></span>
+      <span class="ctl">RSI line <span class="seg" id="maSeg" role="group" aria-label="RSI smoothing"></span></span>
+      <span class="ctl">Crosses <span class="seg" id="winSeg" role="group" aria-label="Cross window"></span></span>
+      <span class="ctl">Keep listed <span class="seg" id="ageSeg" role="group" aria-label="Keep listed for"></span></span>
+      <span class="ctl">Rule <span class="seg" id="ruleSeg" role="group" aria-label="Rule"></span></span>
+      <label class="ctl" data-tip="Only signals while NIFTY's EMA 5 is above its EMA 15 on the same timeframe (below, for a sell)"><input type="checkbox" id="mkt"> NIFTY trend agrees</label>
+      <label class="ctl" data-tip="Skip a signal whose swing stop is closer than 1.5% to the entry"><input type="checkbox" id="minrisk"> Stop ≥ 1.5% away</label>
+      <label class="ctl"><input type="checkbox" id="sound"> Beep on new</label>
+      <button type="button" id="presetBtn" data-tip="1-hour candles, rule B, NIFTY trend + stop ≥ 1.5%, buys only: the only setup that made money after costs in the backtest">Backtested swing setup</button>
+      <span class="spacer" style="flex:1"></span>
+      <button type="button" id="pauseBtn">Pause</button>
+      <button type="button" id="scanBtn">Scan now</button>
+    </div>
+    <div class="stat">
+      <div><div class="l">Stocks with a signal</div><div class="big num" id="nHits">—</div></div>
+      <div><div class="l">New this scan</div><div class="big num" id="nNew">—</div></div>
+      <div><div class="l">Next scan</div><div class="big num" id="countdown">—</div></div>
+      <div class="small muted" id="status" style="flex:1;min-width:280px">Starting…</div>
+    </div>
+    <div class="small" id="modeNote" style="margin-top:6px"></div>
+  </section>
+
+  <section class="card mb">
+    <h2 style="margin:0 0 4px">Signals now</h2>
+    <p class="small muted" style="margin:0 0 8px"><b>Forming</b> (dashed) = all three conditions hold on the candle still forming, using the last traded price as its
+      close, as a live chart shows it; it can still disappear before the candle closes. <b>Confirmed</b> = they held when the candle closed.
+      A stock stays listed while the conditions still hold, for the number of candles chosen above.
+      <b>Entry</b> = the open of the candle after the signal candle (≈ the price now while waiting). <b>Stop-loss</b> = the swing low (sell: swing high)
+      of the last 5 candles up to the signal candle. <b>Intraday (5m / 15m):</b> target 2 × the risk (1:2), also exit if the 5 EMA crosses back,
+      square off by 15:15. <b>Swing (1 hour):</b> no target; hold overnight and exit at the next open after a 1-hour close with the 5 EMA back
+      below the 15 EMA, or at the stop; a stock stays listed while the EMAs have not crossed back. The plan column says where each trade stands now.</p>
+    <div class="tablebox" style="max-height:620px"><table id="hitTbl"></table></div>
+  </section>
+
+  <section class="card mb">
+    <h2 style="margin:0 0 4px">Today's log</h2>
+    <p class="small muted" style="margin:0 0 8px">Every signal this page's server has seen today with these settings, newest first, and what became of it.
+      The server keeps the log while it runs.</p>
+    <div class="tablebox" style="max-height:420px"><table id="logTbl"></table></div>
+  </section>
+
+  <section class="card mb">
+    <div class="toolbar">
+      <h2 style="margin:0">Paper journal (forward test)</h2>
+      <span class="muted small" id="jSub"></span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="seg" id="jSeg" role="group" aria-label="Journal setup"></span>
+    </div>
+    <p class="small muted" style="margin:6px 0 8px">While this server runs, it checks five fixed setups every minute in market hours, whether this page is
+      open or not. Each signal is recorded when its candle closes, entered at the next candle's open and closed by the backtest's own exit rules;
+      results are after the same costs (0.10% same day or short, 0.25% for a buy held overnight). Saved in runs/paper/emascan_journal.json, so it
+      continues after a restart. Compare these real-time results with the backtest below before trusting any setup.</p>
+    <div class="tablebox" style="max-height:none"><table id="jSum"></table></div>
+    <div class="tablebox" style="max-height:420px;margin-top:10px"><table id="jTbl"></table></div>
+  </section>
+
+  <section class="card mb" id="btCard" hidden>
+    <h2 style="margin:0 0 4px">Backtest: 1-hour swing buys, ₹2L account</h2>
+    <p class="small muted" style="margin:0 0 8px" id="btSub"></p>
+    <div class="tablebox" style="max-height:none"><table id="btTbl"></table></div>
+  </section>
+
+  <section class="card mb">
+    <h2>How it works</h2>
+    <ul class="small" style="line-height:1.6">
+      <li><b>Buy:</b> the 5 EMA crosses above the 15 EMA, the RSI 14 crosses above its smoothed line (9-period SMA of the RSI, or RMA 14,
+        TradingView's smoothing), and the RSI is above 50. <b>Sell</b> (if chosen): the mirror, with the RSI below 50.</li>
+      <li><b>Crosses:</b> "within 3" = the EMA cross and the RSI cross may be up to 3 candles apart (both must be recent and all conditions hold now);
+        "same candle" = both crosses on one candle, which is rarer.</li>
+      <li><b>Speed:</b> a full candle download for 200+ stocks takes about 1.5 minutes, so the server keeps the candles in memory (re-downloaded every
+        10 minutes) and, at every scan, fetches Groww's last traded price for every stock (about a second). The latest price becomes the close of the
+        candle now forming. EMAs and RSI use closes only.</li>
+      <li><b>Rules:</b> X = the EMA cross only; A = X + RSI crossing its line + RSI above 50 (your rule); B = A + RSI above 55, the candle closing
+        beyond both EMAs and volume above its 20-candle average (a candle built from live prices has no volume yet, so that check waits for it).</li>
+      <li><b>Backtest, intraday</b> (see <a href="/emarsi">EMA 5/15 + RSI</a>): rule A lost money on F&amp;O stocks 2020–26, about −0.1% a trade after
+        0.10% costs on both 5- and 15-minute candles, in every year, and no filter tested (volume, 1-hour / daily / NIFTY trend, stop distance,
+        time of day) fixed it.</li>
+      <li><b>Backtest, 1-hour swing:</b> buys with both filters (NIFTY 1-hour trend up, stop ≥ 1.5% away) made +0.38% to +0.39% a trade after costs,
+        positive in every year 2020–26, beating random entries with the same exits (table above). Sells did not work. One test on one period,
+        on today's stock list, so the paper journal is the real check.</li>
+    </ul>
+  </section>
+  <p class="note">Not investment advice. Paper trade only: nothing here places orders.</p>
+</div>
+<div id="chartModal" hidden role="dialog" aria-modal="true" aria-labelledby="cTitle">
+  <div class="cbox">
+    <div class="chead">
+      <h2 id="cTitle">—</h2>
+      <span class="muted small" id="cName"></span>
+      <span id="cBadge"></span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="ctl">Candles <span class="seg" id="cTfSeg" role="group" aria-label="Chart timeframe"></span></span>
+      <a class="small" id="cAnalyze" href="#">Full analysis ↗</a>
+      <button type="button" id="cClose" aria-label="Close chart">Close ✕</button>
+    </div>
+    <div class="small muted" id="cSub" style="margin-top:4px"></div>
+    <div class="cplan" id="cPlan"></div>
+    <svg id="cPrice" height="340" role="img" aria-label="Price chart with EMA 5 and EMA 15"></svg>
+    <svg id="cRsi" height="130" role="img" aria-label="RSI and its smoothed line"></svg>
+    <div class="clegend">
+      <span><i style="background:#e8890c"></i>EMA 5</span><span><i style="background:#2f6fde"></i>EMA 15</span>
+      <span><i style="background:var(--ink)"></i>RSI 14</span><span><i style="background:#9b59b6"></i>RSI line</span>
+      <span>▲ buy signal · ▼ sell signal</span><span><i style="background:var(--good)"></i>target</span>
+      <span><i style="background:var(--bad)"></i>stop-loss</span><span><i style="background:var(--ink2)"></i>entry</span>
+      <span>dashed candle = still forming</span>
+    </div>
+  </div>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+/*__CHARTS_JS__*/
+{
+const $ = id => document.getElementById(id);
+const P = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const saved = JSON.parse(localStorage.getItem("emascan") || "{}");
+const S = Object.assign({ every: 30, tf: 5, side: "long", ma: "sma9", window: 3, age: 3, sound: false, rule: "A", mkt: false, minrisk: false }, saved);
+const PLAN = { wait: "Wait for close", buy: "Enter now", open: "In trade", late: "Late: don't chase", target: "Target hit", stopped: "Stopped out", skip: "Skip" };
+const PLAN_TIP = { wait: "The signal is on the candle still forming. Enter only if it is still listed after that candle closes.",
+  buy: "The signal candle has closed: enter at the open of the next candle.",
+  open: "Entered at the open after the signal candle; neither the stop nor the target has been touched since.",
+  late: "Since the entry the price has already moved by the full risk (1R) or more. Entering now gives a much worse risk : reward.",
+  target: "The 1:2 target was touched after the entry: the trade is over.", stopped: "The stop-loss was touched after the entry: the trade is over.",
+  skip: "The entry is already beyond the stop-loss, so there is no trade." };
+let timer = null, tick = null, next = 0, paused = false, busy = false, seen = null, DATA = null;
+
+const seg = (el, key, names) => el.replaceChildren(...Object.entries(names).map(([k, v]) =>
+  h("button", { type: "button", "aria-pressed": String(String(S[key]) === k), text: v,
+    onclick: () => { S[key] = isNaN(+k) ? k : +k; save(); controls(); if (key !== "every") seen = null; scan(); } })));
+function save() { localStorage.setItem("emascan", JSON.stringify(S)); }
+const qs = (tf = S.tf) => `tf=${tf}&side=${S.side}&ma=${S.ma}&window=${S.window}&age=${S.age}&rule=${S.rule}&mkt=${S.mkt ? 1 : 0}&minrisk=${S.minrisk ? 1.5 : 0}`;
+function controls() {
+  seg($("everySeg"), "every", { 30: "30s", 60: "60s" });
+  seg($("tfSeg"), "tf", { 5: "5 min", 15: "15 min", 60: "1 hour (swing)" });
+  seg($("ruleSeg"), "rule", { X: "X · EMA only", A: "A · + RSI", B: "B · strong" });
+  $("mkt").checked = !!S.mkt; $("minrisk").checked = !!S.minrisk;
+  const good = S.tf === 60 && S.side === "long" && S.mkt && S.minrisk;
+  $("modeNote").replaceChildren(S.tf === 60
+    ? h("span", { class: good ? "pos-text" : "muted", text: good ? "Swing mode with both backtested filters: this is the setup that made money after costs in 2020–26 (see the backtest table)."
+        : "Swing mode. In the backtest only buys with both filters (NIFTY trend + stop ≥ 1.5%) held up in every year." })
+    : h("span", { class: "muted", text: "Intraday mode. In the backtest this lost about 0.1% a trade after costs with every rule and filter tested: paper trade only." }));
+  seg($("sideSeg"), "side", { long: "Buy", short: "Sell", both: "Both" });
+  seg($("maSeg"), "ma", { sma9: "9-SMA", rma14: "RMA 14" });
+  seg($("winSeg"), "window", { 1: "Same candle", 3: "Within 3" });
+  seg($("ageSeg"), "age", S.tf === 60 ? { 0: "Signal candle", 3: "+3 h", 7: "+1 day", 14: "+2 days", 30: "+4 days" }
+    : { 0: "Signal candle", 1: "+1 candle", 3: "+3 candles", 6: "+6" });
+  $("sound").checked = !!S.sound;
+}
+function beep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), o = ctx.createOscillator(), g = ctx.createGain();
+    o.frequency.value = 880; g.gain.value = 0.08; o.connect(g); g.connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.18);
+  } catch (e) { /* no audio */ }
+}
+function schedule() {
+  clearTimeout(timer);
+  if (paused) { $("countdown").textContent = "paused"; return; }
+  next = Date.now() + S.every * 1000;
+  timer = setTimeout(scan, S.every * 1000);
+}
+async function scan() {
+  if (busy) return;
+  busy = true; clearTimeout(timer);
+  $("scanBtn").disabled = true;
+  const q = qs();
+  let d;
+  try { d = await (await fetch("/api/emascan?" + q)).json(); } catch (e) { d = { ok: false, error: String(e) }; }
+  busy = false; $("scanBtn").disabled = false;
+  if (!d.ok && d.loading) {
+    $("status").textContent = `Loading 5-minute candles for the F&O stocks (1–3 minutes the first time; ${d.waited}s so far)…`;
+    clearTimeout(timer); timer = setTimeout(scan, 5000); next = Date.now() + 5000; return;
+  }
+  if (!d.ok) { $("status").textContent = "Scan failed: " + (d.error || "no data"); schedule(); return; }
+  DATA = d;
+  render();
+  if (CH) loadChart();
+  loadJournal();
+  schedule();
+}
+function render() {
+  const d = DATA, key = r => `${r.sym}|${r.side}|${r.sig_day}|${r.sig_time}`;
+  const fresh = seen ? d.rows.filter(r => !seen.has(key(r))) : [];
+  if (fresh.length && S.sound) beep();
+  seen = new Set(d.rows.map(key));
+  const freshKeys = new Set(fresh.map(key));
+  $("nHits").textContent = d.rows.length;
+  $("nNew").textContent = fresh.length;
+  $("status").textContent = `Scanned ${d.now} IST · ${d.ltp_n ? `last prices ${d.ltp_at} for ${d.ltp_n} stocks` : "no live prices (" + (d.source === "groww" ? (d.ltp_err || "outside market hours") : "Yahoo source: candles only") + ")"} · ` +
+    `candles downloaded to ${d.candles_to}${d.refreshing ? " (refreshing)" : ""} · latest candle ${d.last_candle} · ${d.stocks} stocks` +
+    (d.stale && d.stale.length ? ` (${d.stale.length} skipped: today's candles did not download, retried every 10 min)` : "") + " · " +
+    (d.nifty && d.nifty.trend && d.nifty.trend[String(S.tf)] != null ? `NIFTY ${d.nifty.price ? num(d.nifty.price) + " " : ""}${S.tf === 60 ? "1h" : S.tf + "m"} trend ${d.nifty.trend[String(S.tf)] > 0 ? "up" : "down"}`
+      : `NIFTY trend unavailable${d.nifty && d.nifty.error ? " (" + d.nifty.error + ")" : ""}${S.mkt ? ": the NIFTY filter blocks every signal" : ""}`);
+  const side = s => h("span", { class: s === "short" ? "neg-text" : "pos-text", text: s === "short" ? "SELL" : "BUY" });
+  $("hitTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Stock", "Signal", "Plan", "Buy / sell when", "Entry", "Stop-loss", S.tf === 60 ? "Exit" : "Target 1:2", "Price now", "P&L", "RSI / line"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(d.rows.length ? d.rows.map(r => h("tr", { class: freshKeys.has(key(r)) ? "fresh" : "" },
+      h("td", {}, h("button", { type: "button", class: "symbtn", text: r.sym, "aria-label": `Open the live chart of ${r.sym}`, onclick: () => openChart(r.sym) }),
+        freshKeys.has(key(r)) ? h("span", { class: "new", text: "NEW" }) : "",
+        h("div", { class: "small muted", text: r.name })),
+      h("td", { "data-tip": `First seen ${r.first_seen} at ₹${num(r.px_seen)} · EMA 5 ${num(r.fast)} vs 15 ${num(r.slow)} (${P(r.gap, 3)}) · ` +
+          `EMA cross ${r.x_age == null ? "—" : r.x_age === 0 ? "on this candle" : r.x_age + " candles ago"}` },
+        side(r.side), " ", h("span", { class: `st ${r.state} ${r.side}`, text: r.state === "forming" ? "Forming" : "Confirmed" }),
+        h("div", { class: "small muted num", text: `${r.sig_time} candle${r.age ? ` · ${r.age} ago` : ""}` })),
+      h("td", { "data-tip": PLAN_TIP[r.status] || "" }, h("span", { class: "ps " + r.status, text: PLAN[r.status] || r.status })),
+      h("td", { class: "when", text: r.when }),
+      h("td", { class: "num", text: r.entry == null ? "—" : (r.entry_time ? "" : "≈ ") + num(r.entry) }),
+      h("td", { class: "num" }, num(r.stop), r.risk_pct != null ? h("div", { class: "small muted", text: `risk ${r.risk_pct.toFixed(2)}%` }) : ""),
+      r.target == null ? h("td", { class: "when", "data-tip": r.exit_rule || "", text: r.status === "skip" ? "—" : "EMA 5 crosses back below 15 (no target)" })
+        : h("td", { class: "num", "data-tip": r.exit_rule || "" }, num(r.target), r.target_pct != null ? h("div", { class: "small muted", text: `+${r.target_pct.toFixed(2)}%` }) : ""),
+      h("td", { class: "num", text: num(r.price) }),
+      h("td", {}, r.pnl == null ? h("span", { class: "muted", text: "—" }) : h("span", { class: pnlClass(r.pnl), text: P(r.pnl) })),
+      h("td", { class: "num", text: `${r.rsi} / ${r.ma}` })))
+      : [h("tr", {}, h("td", { colspan: "10", class: "muted", text: "No stock meets all three conditions right now. The page keeps scanning." }))])));
+  $("logTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["First seen", "Stock", "Side", "Signal candle", "Price then", "Price now", "Since", "Status"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(d.log.length ? d.log.map(r => h("tr", {},
+      h("td", { class: "num", text: r.first_seen }),
+      h("td", {}, h("button", { type: "button", class: "symbtn", text: r.sym, onclick: () => openChart(r.sym) })), h("td", {}, side(r.side)), h("td", { class: "num", text: r.sig_time }),
+      h("td", { class: "num", text: num(r.px_seen) }), h("td", { class: "num", text: num(r.price) }),
+      h("td", {}, r.price == null ? "—" : h("span", { class: pnlClass((r.side === "short" ? -1 : 1) * (r.price - r.px_seen)), text: P((r.side === "short" ? -100 : 100) * (r.price / r.px_seen - 1)) })),
+      h("td", { class: "small", text: r.status })))
+      : [h("tr", {}, h("td", { colspan: "8", class: "muted", text: "Nothing yet today with these settings." }))])));
+}
+// ---------------------------------------------------------------- live chart of one stock
+let CH = null, CTF = null, CD = null;
+function openChart(sym) {
+  CH = sym; CTF = CTF || S.tf;
+  $("chartModal").hidden = false;
+  $("cTitle").textContent = sym; $("cName").textContent = ""; $("cSub").textContent = "Loading…";
+  $("cPlan").replaceChildren(); $("cPrice").innerHTML = ""; $("cRsi").innerHTML = "";
+  $("cAnalyze").href = `/analyze?sym=${encodeURIComponent(sym)}`;
+  loadChart();
+}
+function closeChart() { CH = null; $("chartModal").hidden = true; }
+async function loadChart() {
+  if (!CH) return;
+  seg2();
+  const sym = CH;
+  let d;
+  try { d = await (await fetch(`/api/emascan/chart?sym=${encodeURIComponent(sym)}&${qs(CTF)}`)).json(); }
+  catch (e) { d = { ok: false, error: String(e) }; }
+  if (sym !== CH) return;
+  if (!d.ok) { $("cSub").textContent = d.loading ? "Loading candles…" : "Could not load: " + (d.error || "no data"); return; }
+  CD = d;
+  drawChart();
+}
+function seg2() {
+  $("cTfSeg").replaceChildren(...Object.entries({ 5: "5 min", 15: "15 min", 60: "1 hour" }).map(([k, v]) =>
+    h("button", { type: "button", "aria-pressed": String(+k === CTF), text: v, onclick: () => { CTF = +k; loadChart(); } })));
+}
+function drawChart() {
+  const d = CD, p = d.plan, n = d.c.length;
+  $("cTitle").textContent = d.sym; $("cName").textContent = d.name;
+  $("cBadge").replaceChildren(...(p ? [h("span", { class: "ps " + p.status, "data-tip": PLAN_TIP[p.status] || "", text: (p.side === "short" ? "SELL · " : "BUY · ") + (PLAN[p.status] || p.status) })] : []));
+  $("cSub").textContent = `${d.tf === 60 ? "1-hour" : d.tf + "-minute"} candles · price ₹${num(d.price)} at ${d.now} IST · ${d.forming ? "last candle still forming (its close = the last traded price)" : "last candle closed"} · ` +
+    `updates with every scan (${S.every}s)` + (d.nifty != null ? ` · NIFTY ${d.tf === 60 ? "1h" : d.tf + "m"} trend ${d.nifty > 0 ? "up" : "down"}` : "") + (p && !p.listed ? " · latest signal shown is no longer listed by the scanner" : "");
+  const box = (l, v, cls = "") => h("div", {}, h("div", { class: "l", text: l }), h("div", { class: "v " + cls, text: v }));
+  $("cPlan").replaceChildren(...(p ? [
+    box("Signal", `${p.side === "short" ? "SELL" : "BUY"} · ${p.sig_time}${p.forming ? " (forming)" : ""}`, p.side === "short" ? "neg-text" : "pos-text"),
+    h("div", { style: "max-width:340px" }, h("div", { class: "l", text: p.side === "short" ? "Sell when" : "Buy when" }), h("div", { class: "v", style: "font-weight:500", text: p.when })),
+    box("Entry", p.entry == null ? "—" : (p.entry_time ? "" : "≈ ") + "₹" + num(p.entry)),
+    box("Stop-loss", p.stop == null ? "—" : `₹${num(p.stop)}${p.risk_pct != null ? ` (−${p.risk_pct.toFixed(2)}%)` : ""}`, "neg-text"),
+    p.target == null ? h("div", { style: "max-width:300px" }, h("div", { class: "l", text: "Exit" }), h("div", { class: "v", style: "font-weight:500", text: p.exit_rule || "—" }))
+      : box("Target 1:2", `₹${num(p.target)} (+${p.target_pct.toFixed(2)}%)`, "pos-text"),
+    box("P&L now", p.pnl == null ? "—" : P(p.pnl), pnlClass(p.pnl))]
+    : [h("span", { class: "muted", text: "No buy / sell signal in the candles shown." })]));
+  // ---- price pane
+  const svg = $("cPrice"), W = svg.clientWidth || 1000, H = 340, m = { l: 8, r: 70, t: 10, b: 22 };
+  const lv = p && p.stop != null ? [p.stop, p.target, p.entry].filter(v => v != null) : [];
+  const vals = [...d.h, ...d.l, ...d.fast, ...d.slow, ...lv].filter(v => v != null);
+  let lo = Math.min(...vals), hi = Math.max(...vals); const pad = (hi - lo) * 0.04 || 1; lo -= pad; hi += pad;
+  const step = (W - m.l - m.r) / n, X = i => m.l + step * (i + 0.5), Y = v => m.t + (H - m.t - m.b) * (1 - (v - lo) / (hi - lo));
+  let o = "";
+  for (const g of niceTicks(lo, hi, 6)) o += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--grid)"/>` +
+    `<text x="${W - m.r + 6}" y="${Y(g) + 4}" font-size="11" fill="var(--ink2)">${num(g)}</text>`;
+  let lastDay = "";
+  d.t.forEach((t, i) => { const dd = t.slice(0, 6), hm = t.slice(7);
+    if (dd !== lastDay) { o += `<line x1="${X(i) - step / 2}" x2="${X(i) - step / 2}" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" stroke-dasharray="2 3"/>` +
+      `<text x="${X(i)}" y="${H - 6}" font-size="11" fill="var(--ink2)">${dd}</text>`; lastDay = dd; }
+    else if (i % 12 === 0 && i < n - 4) o += `<text x="${X(i)}" y="${H - 6}" font-size="11" fill="var(--ink2)" text-anchor="middle">${hm}</text>`; });
+  const bw = Math.max(1.5, step * 0.62);
+  for (let i = 0; i < n; i++) {
+    if (d.c[i] == null) continue;
+    const up = d.c[i] >= d.o[i], col = up ? "var(--good)" : "var(--bad)", yo = Y(d.o[i]), yc = Y(d.c[i]);
+    const last = i === n - 1 && d.forming;
+    o += `<line x1="${X(i)}" x2="${X(i)}" y1="${Y(d.h[i])}" y2="${Y(d.l[i])}" stroke="${col}"/>` +
+      `<rect x="${X(i) - bw / 2}" y="${Math.min(yo, yc)}" width="${bw}" height="${Math.max(1, Math.abs(yc - yo))}" fill="${last ? "none" : col}" stroke="${col}"${last ? ' stroke-dasharray="3 2"' : ""}/>`;
+  }
+  const path = (a, col, extra = "") => `<path d="${a.map((v, i) => v == null ? "" : (i && a[i - 1] != null ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join("")}" fill="none" stroke="${col}" stroke-width="1.6" ${extra}/>`;
+  o += path(d.slow, "#2f6fde") + path(d.fast, "#e8890c");
+  if (p && p.stop != null) {
+    const x0 = X(Math.max(0, p.sig_i)) - step / 2;
+    const level = (v, col, lab, dash) => v == null ? "" : `<line x1="${x0}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="${col}" stroke-width="1.4"${dash ? ' stroke-dasharray="5 3"' : ""}/>` +
+      `<rect x="${W - m.r + 2}" y="${Y(v) - 8}" width="${m.r - 4}" height="16" rx="3" fill="${col}"/><text x="${W - m.r + 6}" y="${Y(v) + 4}" font-size="11" fill="#fff">${lab} ${num(v)}</text>`;
+    o += level(p.target, "var(--good)", "T", false) + level(p.stop, "var(--bad)", "SL", false) + level(p.entry, "var(--ink2)", "E", true);
+  }
+  for (const mk of d.marks) {
+    const x = X(mk.i);
+    o += mk.side === "long"
+      ? `<path d="M${x} ${Y(d.l[mk.i]) + 6} l-6 10 h12 z" fill="var(--good)"><title>Buy signal ${d.t[mk.i]}</title></path>`
+      : `<path d="M${x} ${Y(d.h[mk.i]) - 6} l-6 -10 h12 z" fill="var(--bad)"><title>Sell signal ${d.t[mk.i]}</title></path>`;
+  }
+  const yp = Y(d.price);
+  o += `<line x1="${m.l}" x2="${W - m.r}" y1="${yp}" y2="${yp}" stroke="var(--ink)" stroke-width="0.8" stroke-dasharray="1 3"/>` +
+    `<rect x="${W - m.r + 2}" y="${yp - 8}" width="${m.r - 4}" height="16" rx="3" fill="var(--ink)"/><text x="${W - m.r + 6}" y="${yp + 4}" font-size="11" fill="var(--surface)">${num(d.price)}</text>`;
+  for (let i = 0; i < n; i++) o += `<rect x="${X(i) - step / 2}" y="${m.t}" width="${step}" height="${H - m.t - m.b}" fill="transparent"><title>${d.t[i]}${i === n - 1 && d.forming ? " (forming)" : ""}\n` +
+    `O ${num(d.o[i])}  H ${num(d.h[i])}  L ${num(d.l[i])}  C ${num(d.c[i])}\nEMA 5 ${num(d.fast[i])} · EMA 15 ${num(d.slow[i])}\nRSI ${d.rsi[i] ?? "—"} · line ${d.ma[i] ?? "—"}</title></rect>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.innerHTML = o;
+  // ---- RSI pane
+  const rs = $("cRsi"), RH = 130, rm = { t: 6, b: 6 }, RY = v => rm.t + (RH - rm.t - rm.b) * (1 - v / 100);
+  let r = `<rect x="${m.l}" y="${RY(70)}" width="${W - m.l - m.r}" height="${RY(30) - RY(70)}" fill="var(--grid)" opacity="0.5"/>`;
+  for (const g of [30, 50, 70]) r += `<line x1="${m.l}" x2="${W - m.r}" y1="${RY(g)}" y2="${RY(g)}" stroke="${g === 50 ? "var(--ink2)" : "var(--grid)"}"${g === 50 ? ' stroke-dasharray="4 3"' : ""}/>` +
+    `<text x="${W - m.r + 6}" y="${RY(g) + 4}" font-size="11" fill="var(--ink2)">${g}</text>`;
+  const rpath = (a, col, extra = "") => `<path d="${a.map((v, i) => v == null ? "" : (i && a[i - 1] != null ? "L" : "M") + X(i).toFixed(1) + " " + RY(v).toFixed(1)).join("")}" fill="none" stroke="${col}" stroke-width="1.5" ${extra}/>`;
+  r += rpath(d.ma, "#9b59b6", 'stroke-dasharray="4 2"') + rpath(d.rsi, "var(--ink)");
+  const lr = d.rsi[n - 1];
+  if (lr != null) r += `<text x="${W - m.r + 6}" y="${Math.min(RH - 4, Math.max(12, RY(lr) + 4))}" font-size="11" font-weight="650" fill="var(--ink)">RSI ${lr.toFixed(1)}</text>`;
+  rs.setAttribute("viewBox", `0 0 ${W} ${RH}`); rs.innerHTML = r;
+}
+$("cClose").addEventListener("click", closeChart);
+$("chartModal").addEventListener("click", e => { if (e.target === $("chartModal")) closeChart(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && CH) closeChart(); });
+window.addEventListener("resize", () => { if (CH && CD) drawChart(); });
+
+// ---------------------------------------------------------------- paper journal + swing backtest
+let JS = "all", JD = null, jAt = 0;
+async function loadJournal(force = false) {
+  if (!force && Date.now() - jAt < 55000) return;
+  jAt = Date.now();
+  try { JD = await (await fetch("/api/emascan/journal")).json(); } catch (e) { JD = null; }
+  renderJournal();
+}
+function renderJournal() {
+  if (!JD || !JD.ok) { $("jSub").textContent = "Journal not available yet."; return; }
+  $("jSub").textContent = `since ${JD.since} · last check ${JD.last_pass || "— (waiting for the candles)"}` + (JD.error ? ` · error: ${JD.error}` : "");
+  seg3();
+  $("jSum").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Setup", "Open", "Closed", "Win", "Avg trade (after costs)", "Total of closed trades", "Open trades now (avg)"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...JD.setups.map(x => h("tr", { style: "cursor:pointer;" + (JS === x.key ? "background:var(--hover)" : ""), onclick: () => { JS = JS === x.key ? "all" : x.key; renderJournal(); } },
+      h("td", {}, h("b", { text: x.name })), h("td", { class: "num", text: x.open }), h("td", { class: "num", text: x.closed }),
+      h("td", { text: x.win == null ? "—" : x.win + "%" }), h("td", {}, x.avg == null ? "—" : h("span", { class: pnlClass(x.avg), text: P(x.avg, 3) })),
+      h("td", {}, x.total == null ? "—" : h("span", { class: pnlClass(x.total), text: P(x.total) })),
+      h("td", {}, x.open_avg == null ? "—" : h("span", { class: pnlClass(x.open_avg), text: P(x.open_avg) }))))));
+  const name = k => (JD.setups.find(x => x.key === k) || {}).name || k;
+  const rows = JD.trades.filter(t => JS === "all" || t.setup === JS).slice(0, 200);
+  $("jTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Setup", "Stock", "Side", "Signal", "Entry", "Stop", "Exit / now", "Result (after costs)", "Status"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(rows.length ? rows.map(t => h("tr", {},
+      h("td", { class: "small", text: name(t.setup) }),
+      h("td", {}, h("button", { type: "button", class: "symbtn", text: t.sym, onclick: () => { const st = (JD.setups.find(x => x.key === t.setup) || {}).setup; if (st) CTF = st.tf; openChart(t.sym); } })),
+      h("td", { class: t.side === "short" ? "neg-text" : "pos-text", text: t.side === "short" ? "SELL" : "BUY" }),
+      h("td", { class: "num", text: t.sig.slice(5) }),
+      h("td", { class: "num", text: `${t.entry_time.slice(5)} @ ${num(t.entry)}` }),
+      h("td", { class: "num", text: num(t.stop) + (t.target ? ` · T ${num(t.target)}` : "") }),
+      h("td", { class: "num", text: (t.exit_time ? t.exit_time.slice(5) + " @ " : "now ") + num(t.exit) }),
+      h("td", {}, h("span", { class: pnlClass(t.net), text: P(t.net) })),
+      h("td", { class: "small", text: t.status === "open" ? "open" : t.why })))
+      : [h("tr", {}, h("td", { colspan: "9", class: "muted", text: "No trades yet. Signals are recorded once their candle closes in market hours." }))])));
+}
+function seg3() {
+  $("jSeg").replaceChildren(...[["all", "All setups"], ...JD.setups.map(x => [x.key, x.key.replace("_", " ")])].map(([k, v]) =>
+    h("button", { type: "button", "aria-pressed": String(k === JS), text: v, onclick: () => { JS = k; renderJournal(); } })));
+}
+async function loadSwingBt() {
+  let d;
+  try { d = await (await fetch("/api/emascan/backtest")).json(); } catch (e) { return; }
+  if (!d || d.status !== "ready") return;
+  $("btCard").hidden = false;
+  $("btSub").textContent = `221 F&O stocks, ${d.period[0]} to ${d.period[1]}, buys on 1-hour candles held overnight, exit on the EMA cross back or the swing stop. ` +
+    `After costs (0.25% for a buy held overnight). Account: up to 5 positions, each a fifth of the account. Built ${d.built}.`;
+  const order = ["X", "A", "B"].flatMap(st => ["none", "market", "risk", "both"].map(f => `${st}_${f}`));
+  $("btTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Rule", "Filter", "Trades", "Avg trade", "vs random", "Win", "Years +", "₹2L → (2020–26)", "Per year", "Worst fall", "₹2L from 2025"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...order.map(k => { const v = d.variants[k], a = d.accounts[k], a5 = d.accounts_2025[k], best = k.endsWith("_both");
+      return h("tr", { style: best ? "font-weight:650" : "" },
+        h("td", { text: { X: "X · EMA only", A: "A · + RSI", B: "B · strong" }[v.strategy] }), h("td", { text: d.names[v.filter] }),
+        h("td", { class: "num", text: v.trades.toLocaleString("en-IN") }), h("td", {}, h("span", { class: pnlClass(v.avg), text: P(v.avg, 3) })),
+        h("td", { "data-tip": `95% range ${P(v.vs_any_ci[0], 3)} to ${P(v.vs_any_ci[1], 3)}` }, h("span", { class: pnlClass(v.vs_any), text: P(v.vs_any, 3) })),
+        h("td", { text: v.win + "%" }), h("td", { text: v.pos_years }),
+        h("td", {}, h("span", { class: pnlClass(a.final - d.nifty.final), text: compact(a.final) })), h("td", { text: a.cagr + "%" }), h("td", { text: a.dd + "%" }),
+        h("td", {}, h("span", { class: pnlClass(a5.final - d.nifty_2025.final), text: compact(a5.final) }))); }),
+      h("tr", { class: "muted" }, h("td", { text: "NIFTY (hold)" }), ...Array(6).fill(0).map(() => h("td", { text: "" })),
+        h("td", { text: compact(d.nifty.final) }), h("td", { text: d.nifty.cagr + "%" }), h("td", { text: d.nifty.dd + "%" }), h("td", { text: compact(d.nifty_2025.final) }))));
+}
+$("mkt").addEventListener("change", e => { S.mkt = e.target.checked; save(); controls(); seen = null; scan(); });
+$("minrisk").addEventListener("change", e => { S.minrisk = e.target.checked; save(); controls(); seen = null; scan(); });
+$("presetBtn").addEventListener("click", () => { Object.assign(S, { tf: 60, rule: "B", side: "long", mkt: true, minrisk: true, age: 14 }); save(); controls(); seen = null; scan(); });
+
+tick = setInterval(() => { if (!paused && next) $("countdown").textContent = Math.max(0, Math.round((next - Date.now()) / 1000)) + "s"; }, 1000);
+$("scanBtn").addEventListener("click", scan);
+$("pauseBtn").addEventListener("click", () => { paused = !paused; $("pauseBtn").textContent = paused ? "Resume" : "Pause"; paused ? schedule() : scan(); });
+$("sound").addEventListener("change", e => { S.sound = e.target.checked; save(); if (S.sound) beep(); });
+initTheme();
+controls();
+scan();
+loadSwingBt();
+}
+</script>
+</body>
+</html>

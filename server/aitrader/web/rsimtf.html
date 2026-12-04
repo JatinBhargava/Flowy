@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RSI MTF 15m</title>
+<style>
+/*__BASE_CSS__*/
+.verdict-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.verdict-row h2 { font-size: 22px; line-height: 1.2; margin: 0 0 6px; }
+.kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.kpi { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
+.kpi .l { font-size: 12px; color: var(--ink2); } .kpi .v { font-size: 22px; font-weight: 650; margin-top: 2px; white-space: nowrap; }
+.kpi .d { font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; }
+.hrow { display: grid; grid-template-columns: 6em minmax(0, 1fr) 5.5em; gap: 8px; align-items: center; font-size: 13px; padding: 3px 0; }
+.hbar { position: relative; height: 14px; background: var(--grid); border-radius: 3px; }
+.hbar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.hbar .zero { position: absolute; top: -3px; bottom: -3px; width: 1px; background: var(--ink2); }
+.fig { position: relative; height: 240px; } .fig svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--ink2); margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 3px; margin-right: 5px; vertical-align: middle; }
+.rules li { margin: 4px 0; line-height: 1.5; }
+.sigs { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.sig { border: 1px solid var(--border); border-left: 3px solid var(--good); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 5px 10px; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
+.rsi { font-variant-numeric: tabular-nums; }
+.rsi.ok { color: var(--good-text); font-weight: 650; }
+.st { font-size: 12px; font-weight: 650; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
+.st.buy { background: var(--good); border-color: var(--good); color: #fff; }
+.st.setup { border-color: var(--good); color: var(--good-text); }
+.grp td { font-weight: 650; background: var(--page); }
+.spark { width: 130px; height: 30px; display: block; }
+.plan td { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.plan .lvl { font-weight: 650; } .plan .sub2 { font-size: 11px; color: var(--ink2); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+@media (max-width: 760px) { .verdict-row { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <h1>RSI MTF 15m</h1>
+    <span class="muted small">Buy: 4h + 1h RSI &gt; 60, 15-minute RSI 35–45 crossing up through its smoothed MA · SL 5%, trail 1% per 2% up · exit 15m RSI &gt; 60 · paper only</span>
+    <span class="spacer"></span>
+    <a class="small" href="/gfs15">GFS 15m</a>
+    <a class="small" href="/gfs">GFS board</a>
+    <a class="small" href="/">Scanner</a>
+    <a class="small" href="/analyze">Analyze a stock</a>
+    <button id="themeBtn" type="button" aria-label="Toggle theme">Theme: auto</button>
+  </header>
+
+  <section class="card mb" id="verdict"><p class="muted">Loading the backtest…</p></section>
+
+  <section class="card mb" aria-labelledby="liveTitle">
+    <div class="toolbar">
+      <h2 id="liveTitle" style="margin:0">Now: F&amp;O stocks</h2>
+      <span class="muted small" id="liveSub">Loading 5-minute candles (the first load can take a minute)…</span>
+      <span class="spacer" style="flex:1"></span>
+      <select id="liveFilter" aria-label="Show">
+        <option value="setup">Buy now + in a setup</option>
+        <option value="near">… + 15m RSI just above 45</option>
+        <option value="trend">Every stock with 4h + 1h &gt; 60</option>
+        <option value="all">All stocks</option>
+      </select>
+      <button type="button" id="liveBtn">Refresh</button>
+    </div>
+    <p class="small muted" style="margin:6px 0 10px">Read on the last finished 15-minute candle. 4-hour and 1-hour RSI 14 are live: the last finished
+      4h / 1h candle plus the move since, as a chart shows them (NSE candles from 09:15; 4h = 09:15–13:15 and 13:15–15:30).
+      <b>Buy now</b> = 4h and 1h above 60, the 15-minute RSI was in 35–45 within the last hour, and it crossed above its smoothed MA (RMA 14)
+      on that candle; buy at the next candle's open. <b>In setup</b> = 4h and 1h above 60 and the 15m RSI in 35–45 (within the hour), waiting for the cross.
+      The chart column is the last 50 fifteen-minute candles: RSI (solid), its MA (dashed), setups shaded green.
+      <b>The backtest below found no edge</b>: these signals are for paper trading only.</p>
+    <div id="livePlan"></div>
+    <div id="liveSigs"></div>
+    <div class="tablebox" style="max-height:620px"><table id="liveTbl"></table></div>
+  </section>
+
+  <section class="card mb" id="recentLive" hidden>
+    <div class="toolbar">
+      <h2 style="margin:0">Signals in the last 30 days</h2>
+      <span class="muted small">Same rules, on the candles the board holds. Result so far, before charges. "Stop" = the stop now (or at the exit).</span>
+      <span class="spacer" style="flex:1"></span>
+      <span class="seg" id="recentSeg" role="group" aria-label="Mode"></span>
+    </div>
+    <div class="tablebox" style="max-height:420px;margin-top:8px"><table id="recentTbl"></table></div>
+  </section>
+
+  <section class="card mb" id="gridCard" hidden>
+    <h2 style="margin:0">Your rules and the variants</h2>
+    <p class="small muted" style="margin:4px 0 8px">Top row = your rules. <b>Entry</b> rows change only the entry and keep your exits; <b>Exit</b> rows keep your entry and
+      change only the exit. The stop is checked on every 15-minute candle's low (a gap fills at the open; a raised trailing stop counts from the next candle).
+      Click a row for its years and account below; hover it for how trades ended.</p>
+    <div class="tablebox" style="max-height:none"><table id="gridTbl"></table></div>
+  </section>
+
+  <div id="bt"></div>
+
+  <section class="card mb">
+    <h2>The rules as tested</h2>
+    <ul class="rules small">
+      <li><b>Trend:</b> 4-hour RSI 14 above 60 and 1-hour RSI 14 above 60, each read live at the 15-minute candle's close (last finished 4h / 1h candle +
+        the move since, Wilder smoothing). Prices are split-adjusted with the daily adjusted closes.</li>
+      <li><b>Trigger:</b> the 15-minute RSI 14 crosses above its smoothed moving average (RMA / SMMA 14 of the RSI, TradingView's "smoothing line"),
+        having been between 35 and 45 within the last 4 candles (the cross candle included). Buy at the next 15-minute candle's open. One position per stock.
+        <b>Read literally</b> (RSI 35–45 on the cross candle itself) the rule fired only 6 times in 6 years across all the stocks: when the 1-hour RSI is
+        above 60, a 15-minute RSI that low is rare, and by the time it turns up it is usually above 45. So the "within the last hour" reading is the headline;
+        the literal one is a row in the table.</li>
+      <li><b>Stop:</b> 5% below the entry. <b>Trailing:</b> the stop moves up 1% for every 2% the highest 15-minute high is above the entry
+        (+2% → stop at −4%, +4% → −3%, +10% → break-even, +12% → +1% …).</li>
+      <li><b>Target:</b> a 15-minute candle closes with RSI above 60 → sell at the next candle's open. Swing: positions are held overnight until an exit.</li>
+      <li><b>Costs:</b> 0.10% round trip for same-day trades, 0.25% when held overnight (delivery). <b>Account:</b> ₹2L, up to 5 positions,
+        each a fifth of the account when it opens, first signals first.</li>
+      <li><b>Random checks</b>, each 10 random entries per trade run through the <i>same</i> exits:
+        <b>vs random entry</b> = random candles in the same stock (does the rule beat just owning the stock?); <b>cross vs random trend time</b> =
+        random candles on the same day while 4h and 1h were above 60 (does the 15-minute 35–45 cross add anything over the trend filter?).</li>
+    </ul>
+  </section>
+  <p class="note">Backtest on Groww 5-minute candles of today's F&amp;O stocks (2020–26), so stocks that were dropped or delisted are missing
+    (survivorship bias), and 2020–26 was a strong market for these stocks. Not investment advice. Paper trade only: nothing here places orders.</p>
+</div>
+<div id="tip" hidden></div>
+
+<script>
+/*__CHARTS_JS__*/
+{
+const $ = id => document.getElementById(id);
+const P = (v, d = 2) => v == null ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+const CIs = c => c && c[0] != null ? `${P(c[0])} to ${P(c[1])}` : "—";
+let BT = null, SEL = "main", LIVE = null, liveTimer = null, RMODE = "swing";
+const MODES = { swing: "Swing (your rules)", intra: "Intraday (15:15)" };
+const seg = (el, cur, onPick, names) => el.replaceChildren(...Object.entries(names).map(([k, v]) =>
+  h("button", { type: "button", "aria-pressed": String(k === cur), text: v, onclick: () => onPick(k) })));
+const tbl = (head, rows) => h("div", { class: "tablebox", style: "max-height:none" }, h("table", {},
+  h("thead", {}, h("tr", {}, ...head.map(x => h("th", { text: x })))), h("tbody", {}, ...rows.map(r => h("tr", {}, ...r.map(c =>
+    c instanceof Node ? h("td", {}, c) : h("td", { text: String(c) })))))));
+const span = (v, txt) => h("span", { class: pnlClass(v), text: txt ?? P(v) });
+const held = x => x.bars == null ? "—" : x.bars < 25 ? `${x.bars * 15 >= 60 ? (x.bars / 4).toFixed(1) + " h" : x.bars * 15 + " min"}` : `${(x.bars / 25).toFixed(0)} days`;
+
+// ---------------------------------------------------------------- backtest
+async function loadBt() {
+  let d;
+  try { d = await (await fetch("/api/rsimtf/results")).json(); } catch (e) { $("verdict").textContent = "Could not load the backtest."; return; }
+  if (d.status !== "ready") {
+    $("verdict").replaceChildren(h("p", { class: "muted", text: "No backtest yet. Build it with: uv run python runs/rsimtf_results.py (about 6 minutes)." }));
+    return;
+  }
+  BT = d;
+  verdict();
+  renderBt();
+}
+
+function verdict() {
+  const d = BT, v = d.variants.main, a = d.accounts.main, n = d.nifty, s = d.variants.strict, t = d.variants.trailonly, ta = d.accounts.trailonly;
+  const kpi = (l, val, dd, cls = "") => h("div", { class: "kpi" }, h("div", { class: "l", text: l }), h("div", { class: "v " + cls, text: val }), h("div", { class: "d", text: dd }));
+  const why = Object.entries(v.why).sort((p, q) => q[1] - p[1]).map(([k, c]) => `${k} ${(100 * c / v.trades).toFixed(0)}%`).join(", ");
+  const head = v.avg > 0 ? `Your rules made ${P(v.avg)} a trade after costs` : `No edge: ${P(v.gross, 3)} a trade before costs, ${P(v.avg)} after`;
+  $("verdict").replaceChildren(h("div", { class: "verdict-row" },
+    h("div", {},
+      h("h2", { text: head }),
+      h("p", { class: "small", text: `${d.universe}, ${d.period[0]} to ${d.period[1]}: ${v.trades.toLocaleString("en-IN")} trades. ` +
+        `The 15m RSI > 60 exit comes fast (median ${held(v)}), so trades are tiny: ${v.win}% win an average ${P(v.avg_win)}, losers lose ${P(v.avg_loss)}, ` +
+        `and 0.10–0.25% charges eat the rest. Exits: ${why}. The trailing stop almost never acts, because the RSI exit sells first. ` +
+        `Against random entries in the same stock through the same exits: ${P(v.vs_any, 3)} (95% range ${CIs(v.vs_any_ci)}), i.e. nothing.` }),
+      h("p", { class: "small", text: `Read literally (15m RSI 35–45 on the cross candle) the rule fired only ${s.trades} times in 6 years. ` +
+        `The one variant that made money drops the RSI exit and lets the trailing stop run: ${P(t.avg)} a trade, held ~${Math.round(t.days)} days, ₹2L → ${compact(ta.final)} — ` +
+        `but random entries in the same stocks with the same trailing stop did about as well (${P(t.vs_any)}, range ${CIs(t.vs_any_ci)}): ` +
+        `that is the 2020–24 bull market and survivorship, not the signal. Since 2024 it is flat.` }),
+      h("p", { class: "small muted", text: `Built ${d.built}. One test on one period, on today's stock list. Paper trade before trusting any of it.` })),
+    h("div", { class: "kpis" },
+      kpi("Average trade (your rules)", P(v.avg), `after costs · 95% range ${CIs(v.ci)}`, pnlClass(v.avg)),
+      kpi("Winning trades", v.win + "%", `avg win ${P(v.avg_win)} · avg loss ${P(v.avg_loss)}`),
+      kpi("Years positive", v.pos_years, `${Math.round(v.trades / Object.keys(v.years).length).toLocaleString("en-IN")} trades a year`),
+      kpi("vs random entry", P(v.vs_any, 3), `same stock, same exits · ${CIs(v.vs_any_ci)}`, pnlClass(v.vs_any)),
+      kpi("Cross vs random trend time", P(v.vs_trend, 3), `same day, 4h + 1h > 60, same exits`, pnlClass(v.vs_trend)),
+      kpi("₹2L account", compact(a.final), `${a.cagr}%/yr, worst fall ${a.dd}% · NIFTY ${compact(n.final)} (${n.cagr}%/yr)`, pnlClass(a.final - 200000)))));
+}
+
+function bars(rows, lo, hi) {
+  const sp = hi - lo, z = 100 * (0 - lo) / sp;
+  return rows.map(([lab, v, tipTxt]) => {
+    const x = 100 * (Math.min(v, 0) - lo) / sp, w = 100 * Math.abs(v) / sp;
+    return h("div", { class: "hrow", "data-tip": tipTxt || "" }, h("span", { text: lab }),
+      h("div", { class: "hbar" }, h("i", { style: `left:${x}%;width:${w}%;background:${v >= 0 ? "var(--good)" : "var(--bad)"}` }), h("span", { class: "zero", style: `left:${z}%` })),
+      h("span", { class: pnlClass(v), style: "text-align:right;font-variant-numeric:tabular-nums", text: P(v) }));
+  });
+}
+
+function renderBt() {
+  const d = BT;
+  const HEAD = ["Variant", "Trades", "Win", "Avg trade", "95% range", "vs random entry", "Cross vs random trend time", "Held (median)", "Years +", "₹2L →", "Per year", "Worst fall"];
+  const row = k => { const x = d.variants[k], ac = d.accounts[k];
+    if (!x.trades) return h("tr", {}, h("td", { text: x.name }), h("td", { colspan: "11", class: "muted", text: "no trades" }));
+    return h("tr", { style: "cursor:pointer;" + (k === SEL ? "background:var(--hover)" : ""),
+      onclick: () => { SEL = k; renderBt(); }, "data-tip": `Exits: ${Object.entries(x.why).map(([w, c]) => `${w} ${(100 * c / x.trades).toFixed(0)}% (avg ${P(x.why_avg[w])})`).join(", ")}. Click for details.` },
+      h("td", {}, k === "main" ? h("b", { text: x.name }) : h("span", { text: x.name })),
+      h("td", { text: x.trades.toLocaleString("en-IN") }), h("td", { text: x.win + "%" }),
+      h("td", {}, span(x.avg)), h("td", { class: "muted", text: CIs(x.ci) }),
+      h("td", { "data-tip": `95% range ${CIs(x.vs_any_ci)}` }, span(x.vs_any, P(x.vs_any, 3))),
+      h("td", { "data-tip": `95% range ${CIs(x.vs_trend_ci)} · ${x.n_trend} trades` }, span(x.vs_trend, P(x.vs_trend, 3))),
+      h("td", { text: held(x) }), h("td", { text: x.pos_years }),
+      ...(ac ? [h("td", {}, span(ac.final - 200000, compact(ac.final))), h("td", {}, span(ac.cagr, ac.cagr + "%")), h("td", { text: ac.dd + "%" })]
+             : [h("td", { class: "muted", text: "too few" }), h("td", {}), h("td", {})])); };
+  const niftyRow = () => h("tr", { class: "muted" }, h("td", { text: "NIFTY (hold)" }), ...Array(8).fill(0).map(() => h("td", { text: "" })),
+    h("td", { text: compact(d.nifty.final) }), h("td", { text: d.nifty.cagr + "%" }), h("td", { text: d.nifty.dd + "%" }));
+  const groups = [...new Set(Object.values(d.variants).map(v => v.group))];
+  $("gridCard").hidden = false;
+  $("gridTbl").replaceChildren(h("thead", {}, h("tr", {}, ...HEAD.map(x => h("th", { text: x })))),
+    h("tbody", {}, ...groups.flatMap(g => [h("tr", { class: "grp" }, h("td", { colspan: "12", text: g === "Entry" ? "Entry (your exits)" : "Exit (your entry)" })),
+      ...Object.keys(d.variants).filter(k => d.variants[k].group === g).map(row)]), niftyRow()));
+
+  const v = d.variants[SEL], a = d.accounts[SEL];
+  if (!v.trades) { $("bt").replaceChildren(); return; }
+  const yrs = Object.entries(v.years);
+  const lo = Math.min(-0.5, ...yrs.map(y => y[1])), hi = Math.max(0.5, ...yrs.map(y => y[1]));
+  const fig = h("div", { class: "fig" }), svgEl = document.createElementNS("http://www.w3.org/2000/svg", "svg"); fig.append(svgEl);
+  const exits = Object.entries(v.why).sort((p, q) => q[1] - p[1]), tot = exits.reduce((s2, x) => s2 + x[1], 0);
+  const PEAK = ["< 1%", "1–2%", "2–4%", "4–6%", "6%+"];
+  const peak = d.by_peak.slice().sort((p, q) => PEAK.indexOf(p.bucket) - PEAK.indexOf(q.bucket));
+  $("bt").replaceChildren(
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      h("div", {}, h("h2", { text: `${v.name}: by year` }), h("p", { class: "sub", text: "Average trade after costs (hover for the number of trades)" }),
+        ...bars(yrs.map(([y, x]) => [y, x, `${y}: ${v.year_n[y]} trades, ${P(x, 3)} a trade`]), lo, hi)),
+      a ? h("div", {}, h("h2", { text: "₹2L account vs NIFTY" }),
+        h("p", { class: "sub", text: "Account value month by month, after costs; up to 5 positions at a time" }), fig,
+        h("div", { class: "legend" },
+          h("span", {}, h("i", { style: `background:${a.final >= 200000 ? "var(--good)" : "var(--bad)"}` }), `₹2L → ${compact(a.final)} (${a.taken.toLocaleString("en-IN")} trades taken)`),
+          h("span", {}, h("i", { style: "background:var(--ink2)" }), `NIFTY: ₹2L → ${compact(d.nifty.final)}`))) : h("div", {}))),
+    h("section", { class: "card mb" }, h("div", { class: "grid2" },
+      h("div", {}, h("h2", { text: "How trades ended" }), h("p", { class: "sub", text: v.name }),
+        tbl(["Exit", "Trades", "Share", "Avg trade"], exits.map(([k, c]) => [k, c.toLocaleString("en-IN"), (100 * c / tot).toFixed(1) + "%", span(v.why_avg[k])]))),
+      h("div", {}, h("h2", { text: "How far up trades got before the exit" }),
+        h("p", { class: "sub", text: "Your rules. Highest high from the entry to the exit. The trail only starts at +2%." }),
+        tbl(["Best point", "Trades", "Share", "Avg trade"], peak.map(r => [r.bucket, r.trades.toLocaleString("en-IN"), r.share + "%", span(r.avg)]))),
+      h("div", {}, h("h2", { text: "By hour of the 15-minute cross" }), h("p", { class: "sub", text: "Your rules. Last column = vs a random trend candle that day." }),
+        tbl(["Hour", "Trades", "Avg trade", "vs random time"], d.by_hour.map(r => [r.hour + ":00", r.trades.toLocaleString("en-IN"), span(r.avg), span(r.vs_trend)]))))),
+    h("section", { class: "card mb" }, h("h2", { text: "Latest backtest trades (your rules)" }),
+      h("p", { class: "sub", text: `The last 40 signals in the data. Best stocks (5+ trades): ` + d.by_stock.best.map(b => `${b[0]} ${P(b[2])}`).join(", ") +
+        `; worst: ` + d.by_stock.worst.map(b => `${b[0]} ${P(b[2])}`).join(", ") + "." }),
+      tbl(["Signal", "Stock", "4h / 1h / 15m RSI", "Entry", "Exit", "Exit time", "Best point", "Result", "Why"], d.recent.map(r => [r.sig.slice(0, 16), r.sym,
+        `${r.h4} / ${r.h1} / ${r.rsi}`, num(r.entry), num(r.px_out), r.t_out.slice(0, 16), P(r.peak), span(r.net), r.why]))));
+  if (!a) return;
+  const draw = () => {
+    const W = fig.clientWidth, H = fig.clientHeight, m = { l: 48, r: 10, t: 10, b: 22 };
+    const all = [...new Set([...a.monthly, ...d.nifty.monthly].map(p => p[0]))].sort();
+    const vals = [...a.monthly, ...d.nifty.monthly].map(p => p[1]);
+    const top = Math.max(...vals) * 1.05, bot = Math.min(0, ...vals);
+    const X = i => m.l + (W - m.l - m.r) * i / Math.max(1, all.length - 1), Y = val => m.t + (H - m.t - m.b) * (1 - (val - bot) / (top - bot));
+    let out = "";
+    for (const g of niceTicks(bot, top, 4)) out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(g)}" y2="${Y(g)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(g) + 4}" text-anchor="end" font-size="11" fill="var(--ink2)">${compact(g)}</text>`;
+    const yrs2 = all.map((k, i) => [k.slice(0, 4), i]).filter(([y, i], j, arr) => j === 0 || arr[j - 1][0] !== y);
+    for (const [y, i] of yrs2) out += `<text x="${X(i)}" y="${H - 6}" font-size="11" fill="var(--ink2)">${y}</text>`;
+    out += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(200000)}" y2="${Y(200000)}" stroke="var(--axis)" stroke-dasharray="3 3"/>`;
+    const path = (ser, col) => `<path d="${ser.map(([mo, val], j) => (j ? "L" : "M") + X(all.indexOf(mo)).toFixed(1) + " " + Y(val).toFixed(1)).join("")}" fill="none" stroke="${col}" stroke-width="2"/>`;
+    out += path(d.nifty.monthly, "var(--ink2)") + path(a.monthly, a.final >= 200000 ? "var(--good)" : "var(--bad)");
+    svgEl.innerHTML = out;
+  };
+  new ResizeObserver(draw).observe(fig);
+}
+
+// ---------------------------------------------------------------- live board
+const STATE = { buy: "Buy now", setup: "In setup · waiting for the cross", near: "Trend · 15m RSI 45–53", trend: "Trend only (4h + 1h > 60)", none: "—" };
+const RANK = { buy: 0, setup: 1, near: 2, trend: 3, none: 4 };
+function spark(r) {
+  const W = 130, H = 30, [rs, ma] = r.spark, n = rs.length, ok = r.spark_setup;
+  const vals = [...rs, ...ma].filter(x => x != null), lo = Math.min(...vals) - 2, hi = Math.max(...vals) + 2;
+  const X = i => W * i / Math.max(1, n - 1), Y = v => H - H * (v - lo) / (hi - lo);
+  const line = (a, extra) => `<path d="${a.map((v, i) => v == null ? "" : (i && a[i - 1] != null ? "L" : "M") + X(i).toFixed(1) + " " + Y(v).toFixed(1)).join("")}" fill="none" ${extra}/>`;
+  let shade = "";
+  ok.forEach((on, i) => { if (on) shade += `<rect x="${(X(i) - W / n / 2).toFixed(1)}" y="0" width="${(W / n).toFixed(1)}" height="${H}" fill="var(--good)" opacity="0.15"/>`; });
+  const el = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  el.setAttribute("viewBox", `0 0 ${W} ${H}`); el.setAttribute("class", "spark"); el.setAttribute("preserveAspectRatio", "none");
+  el.innerHTML = shade + line(ma, 'stroke="var(--ink2)" stroke-width="1.2" stroke-dasharray="3 2"') + line(rs, 'stroke="var(--ink)" stroke-width="1.5"');
+  return el;
+}
+async function loadLive(force = false) {
+  clearTimeout(liveTimer);
+  let d;
+  try { d = await (await fetch("/api/rsimtf/live" + (force === true ? "?force=1" : ""))).json(); } catch (e) { d = { ok: false, error: String(e) }; }
+  if (d.loading) {                                     // the server is downloading today's candles (1–3 minutes the first time)
+    $("liveSub").textContent = `Downloading 5-minute candles for the F&O stocks (1–3 minutes on the first load; ${d.waited}s so far)…`;
+    liveTimer = setTimeout(loadLive, 10000);
+    return;
+  }
+  if (d.ok || !LIVE || !LIVE.ok) LIVE = d;
+  renderLive();
+  const n = new Date(), mm = n.getHours() * 60 + n.getMinutes(), wd = n.getDay();
+  if (d.refreshing) liveTimer = setTimeout(loadLive, 15000);                                   // a background refresh is running
+  else if (wd > 0 && wd < 6 && mm >= 9 * 60 + 15 && mm <= 15 * 60 + 35) liveTimer = setTimeout(loadLive, 60000);
+}
+function renderLive() {
+  if (!LIVE || !LIVE.ok) { $("liveSub").textContent = "Could not load: " + (LIVE && LIVE.error || "no data"); return; }
+  const rows = LIVE.rows, f = $("liveFilter").value;
+  const last = rows.reduce((a, r) => (r.day + r.time) > a ? r.day + r.time : a, "");
+  const cnt = k => rows.filter(r => r.state === k).length;
+  $("liveSub").textContent = `${LIVE.source === "groww" ? "Groww" : "Yahoo"} candles · last 15-min candle ${last.slice(10)} on ${last.slice(0, 10)} · ` +
+    `${cnt("buy")} buy now, ${cnt("setup")} in a setup, ${rows.filter(r => r.trend).length} with 4h + 1h > 60 · fetched ${LIVE.as_of}` +
+    (LIVE.missing.length ? ` · no data: ${LIVE.missing.length} stocks` : "") + (LIVE.refreshing ? " · updating in the background…" : "");
+  const today = rows.flatMap(r => r.signals.filter(s => s.mode === "swing" && s.day === r.day).map(s => ({ ...s, sym: r.sym })));
+  $("liveSigs").replaceChildren(...(today.length ? [h("h3", { style: "font-size:13px;margin:0 0 6px", text: "Signals today (paper)" }),
+    h("div", { class: "sigs mb" }, ...today.sort((a, b) => b.time.localeCompare(a.time)).map(s => h("div", { class: "sig" },
+      h("b", { text: `${s.time.slice(7)} ${s.sym} BUY` }), h("span", { class: "muted", text: ` · 4h ${s.h4} · 1h ${s.h1}` }),
+      h("div", { class: "small", text: `Entry ₹${num(s.entry)} · now ₹${num(s.now)} ` }, span(s.ret)),
+      h("div", { class: "small muted", text: s.open && s.plan ? `SL ₹${num(s.plan.stop)} · target ₹${num(s.plan.target)} (15m RSI 60)` : `Closed: ${s.why}` }))))] : []));
+  renderPlan(rows);
+  let list = rows.slice();
+  const keep = { setup: ["buy", "setup"], near: ["buy", "setup", "near"], trend: ["buy", "setup", "near", "trend"] }[f];
+  if (keep) list = list.filter(r => keep.includes(r.state));
+  list.sort((a, b) => RANK[a.state] - RANK[b.state] || a.rsi - b.rsi);
+  const rsiCell = (v, ok, tipTxt) => h("td", { class: "rsi" + (ok ? " ok" : ""), "data-tip": tipTxt, text: v == null ? "—" : v.toFixed(1) });
+  $("liveTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Stock", "Price", "4h RSI", "1h RSI", "15m RSI", "15m MA", "State", "15m RSI vs MA", "Last signal"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(list.length ? list.map(r => {
+      const ls = r.signals.filter(s => s.mode === "swing").sort((a, b) => a.day.localeCompare(b.day) || a.time.localeCompare(b.time)).slice(-1)[0];
+      return h("tr", {},
+        h("td", {}, h("a", { href: `/analyze?sym=${encodeURIComponent(r.sym)}`, text: r.sym }), h("div", { class: "small muted", text: r.name })),
+        h("td", { text: num(r.close) }),
+        rsiCell(r.h4, r.h4 > 60, "4-hour RSI 14 now (needs > 60)"),
+        rsiCell(r.h1, r.h1 > 60, "1-hour RSI 14 now (needs > 60)"),
+        rsiCell(r.rsi, r.rsi >= 35 && r.rsi <= 45, "15-minute RSI 14 (35–45 within the last hour, then cross above its MA)"),
+        h("td", { class: "rsi", text: r.ma.toFixed(1) }),
+        h("td", {}, h("span", { class: "st " + r.state, text: STATE[r.state] })),
+        h("td", {}, spark(r)),
+        h("td", { class: "small" }, ls ? h("span", {}, `BUY ${ls.time} `, span(ls.ret), ls.open ? ` open · stop ${num(ls.stop)}` : ` · ${ls.why}`) : h("span", { class: "muted", text: "none in 30 days" })));
+    }) : [h("tr", {}, h("td", { colspan: "9", class: "muted", text: "No stock matches right now. Widen the filter to see the watchlist." }))])));
+  renderRecent();
+}
+function renderPlan(rows) {
+  const lv = (px, pct) => h("td", {}, h("div", { class: "lvl", text: px == null ? "—" : "₹" + num(px) }), h("div", { class: "sub2", text: pct == null ? "" : P(pct) }));
+  const trail = pl => h("td", { class: "small" }, ...(pl.trail.length ? pl.trail.map(([at, st]) => h("div", { text: `at ₹${num(at)} → SL ₹${num(st)}` })) : [h("span", { class: "muted", text: "—" })]));
+  const buys = rows.filter(r => r.state === "buy" && r.plan).map(r => ({ r, pl: r.plan, kind: "buy" }));
+  const open = rows.flatMap(r => r.signals.filter(s => s.mode === "swing" && s.open && s.plan).map(s => ({ r, s, pl: s.plan, kind: "open" })));
+  if (!buys.length && !open.length) { $("livePlan").replaceChildren(); return; }
+  const tr = x => h("tr", {},
+    h("td", {}, h("a", { href: `/analyze?sym=${encodeURIComponent(x.r.sym)}`, text: x.r.sym }),
+      h("div", { class: "sub2", text: x.kind === "buy" ? `Buy now · ${x.r.time}` : `Bought ${x.s.time}` })),
+    h("td", {}, h("span", { class: "st " + (x.kind === "buy" ? "buy" : "setup"), text: x.kind === "buy" ? "Buy at next open" : "Holding" })),
+    h("td", {}, h("div", { class: "lvl", text: "₹" + num(x.pl.entry) }), h("div", { class: "sub2", text: x.kind === "buy" ? "≈ last close" : "filled" })),
+    lv(x.pl.stop, x.pl.stop_pct), lv(x.pl.target, x.pl.target_pct), trail(x.pl),
+    h("td", {}, h("div", { text: "₹" + num(x.kind === "buy" ? x.r.close : x.s.now) }), x.kind === "open" ? h("div", { class: "sub2" }, span(x.s.ret)) : h("div", { class: "sub2", text: "15m RSI " + x.r.rsi })));
+  $("livePlan").replaceChildren(h("h3", { style: "font-size:13px;margin:0 0 4px", text: "Buy plan: stop-loss and target (paper)" }),
+    h("p", { class: "small muted", style: "margin:0 0 6px", text: "SL = 5% below the entry, raised 1% for every 2% the stock rises (the next steps are listed). " +
+      "Target = the price at which the next 15-minute close would take the RSI to 60; sell at the open after a 15m close at or above it. " +
+      "The target moves every candle (recalculated on each refresh). For 'Buy at next open' the entry is the last close; recalculate the SL from your real fill." }),
+    h("div", { class: "tablebox mb", style: "max-height:360px" }, h("table", { class: "plan" },
+      h("thead", {}, h("tr", {}, ...["Stock", "Action", "Entry", "Stop-loss", "Target (RSI 60)", "Next trailing steps", "Now"].map(x => h("th", { text: x })))),
+      h("tbody", {}, ...buys.map(tr), ...open.sort((a, b) => b.s.day.localeCompare(a.s.day) || b.s.time.localeCompare(a.s.time)).map(tr)))));
+}
+function renderRecent() {
+  if (!LIVE || !LIVE.ok) return;
+  seg($("recentSeg"), RMODE, k => { RMODE = k; renderRecent(); }, MODES);
+  const sigs = LIVE.rows.flatMap(r => r.signals.filter(s => s.mode === RMODE).map(s => ({ ...s, sym: r.sym })))
+    .sort((a, b) => b.day.localeCompare(a.day) || b.time.localeCompare(a.time));
+  $("recentLive").hidden = false;
+  $("recentTbl").replaceChildren(
+    h("thead", {}, h("tr", {}, ...["Signal", "Stock", "4h / 1h / 15m RSI", "Entry", "Stop", "Target (RSI 60)", "Best point", "Exit / now", "Result", "Status"].map(x => h("th", { text: x })))),
+    h("tbody", {}, ...(sigs.length ? sigs.map(s => h("tr", {}, h("td", { text: s.time }), h("td", { text: s.sym }),
+      h("td", { text: `${s.h4} / ${s.h1} / ${s.rsi}` }), h("td", { text: num(s.entry) }), h("td", { text: s.stop == null ? "—" : num(s.stop) }),
+      h("td", { text: s.open && s.plan && s.plan.target ? num(s.plan.target) : "—" }), h("td", { text: P(s.peak) }), h("td", { text: num(s.now) }), h("td", {}, span(s.ret)), h("td", { class: "small", text: s.open ? "open" : s.why })))
+      : [h("tr", {}, h("td", { colspan: "10", class: "muted", text: "No signals in the candles held." }))])));
+}
+$("liveBtn").addEventListener("click", () => { $("liveSub").textContent = "Refreshing (the Groww download takes 1–3 minutes)…"; loadLive(true); });
+$("liveFilter").addEventListener("change", renderLive);
+initTheme();
+loadBt();
+loadLive();
+}
+</script>
+</body>
+</html>

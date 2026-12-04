@@ -1,0 +1,366 @@
+import { useState } from "react"
+
+import { fromLow, rsiWords, type RiseRule } from "@/lib/rsi"
+
+/**
+ * A plain candle chart with optional overlay lines, horizontal levels, markers and an RSI pane.
+ * Up candles in gain, down candles in loss; overlay lines are told apart by dash and a legend, not by colour alone.
+ */
+export interface OhlcProps {
+  t: string[]
+  o: number[]
+  h: number[]
+  l: number[]
+  c: number[]
+  lines?: { label: string; values: (number | null)[]; dash?: string; stroke?: string }[]
+  levels?: { label: string; value: number; stroke: string; dash?: string }[]
+  marks?: { i: number; label?: string; at?: "high" | "low" }[]
+  /** `fromLow`: mark the last RSI low in the window and draw the move up from it */
+  rsi?: { values: (number | null)[]; ma?: (number | null)[]; guides?: number[]; fromLow?: RiseRule }
+  height?: number
+  /** viewBox width: raise it for full-width charts so they keep a wide, short shape */
+  width?: number
+}
+
+const PAD = { l: 6, r: 84, t: 8, b: 18 }
+
+export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, height = 210, width: W = 640 }: OhlcProps) {
+  const [hover, setHover] = useState<number | null>(null)
+  const n = c.length
+  if (!n) return <p className="py-6 text-center text-xs text-muted-foreground">No candles.</p>
+
+  const priceH = rsi ? height * (rsi.fromLow ? 0.55 : 0.7) : height
+  const fl = rsi?.fromLow ? fromLow(rsi.values, rsi.fromLow) : null
+  const rsiTop = priceH + 6
+  const vals = [...h, ...l, ...levels.map((x) => x.value), ...lines.flatMap((x) => x.values.filter((v): v is number => v != null))]
+  const lo = Math.min(...vals)
+  const hi = Math.max(...vals)
+  const span = hi - lo || 1
+  const y = (v: number) => PAD.t + (1 - (v - lo) / span) * (priceH - PAD.t - 4)
+  const yr = (v: number) => rsiTop + (1 - v / 100) * (height - rsiTop - PAD.b)
+  const step = (W - PAD.l - PAD.r) / n
+  const x = (i: number) => PAD.l + i * step + step / 2
+  const body = Math.max(1.2, Math.min(8, step * 0.62))
+  const path = (vs: (number | null)[], f: (v: number) => number) =>
+    vs.reduce((acc, v, i) => (v == null ? acc : acc + `${acc && vs[i - 1] != null ? "L" : "M"}${x(i).toFixed(1)},${f(v).toFixed(1)}`), "")
+
+  return (
+    <div className="relative">
+      {lines.length > 0 && (
+        <ul className="mb-1 flex flex-wrap gap-x-3 text-[0.65rem] text-muted-foreground">
+          {lines.map((ln) => (
+            <li key={ln.label} className="flex items-center gap-1">
+              <svg width="16" height="6" aria-hidden>
+                <line x1="0" x2="16" y1="3" y2="3" stroke={ln.stroke ?? "var(--foreground)"} strokeWidth="2" strokeDasharray={ln.dash} />
+              </svg>
+              {ln.label}
+            </li>
+          ))}
+        </ul>
+      )}
+      <svg
+        viewBox={`0 0 ${W} ${height}`}
+        className="w-full touch-none select-none"
+        role="img"
+        aria-label={`Candle chart, ${t[0]} to ${t[n - 1]}`}
+        onPointerMove={(e) => {
+          const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect()
+          const i = Math.floor((((e.clientX - r.left) / r.width) * W - PAD.l) / step)
+          setHover(i >= 0 && i < n ? i : null)
+        }}
+        onPointerLeave={() => setHover(null)}
+      >
+        {levels.map((lv) => (
+          <g key={lv.label}>
+            <line x1={PAD.l} x2={W - PAD.r} y1={y(lv.value)} y2={y(lv.value)} stroke={lv.stroke} strokeWidth={1.25} strokeDasharray={lv.dash} />
+            <text x={W - PAD.r + 5} y={y(lv.value)} dy="0.35em" fontSize={9.5} fill="var(--foreground)">
+              {lv.label} {lv.value.toFixed(lv.value < 100 ? 2 : 1)}
+            </text>
+          </g>
+        ))}
+        {c.map((cl, i) => {
+          const col = cl >= o[i] ? "var(--gain)" : "var(--loss)"
+          return (
+            <g key={i} opacity={hover == null || hover === i ? 1 : 0.5}>
+              <line x1={x(i)} x2={x(i)} y1={y(h[i])} y2={y(l[i])} stroke={col} strokeWidth={1} />
+              <rect x={x(i) - body / 2} width={body} y={y(Math.max(o[i], cl))} height={Math.max(1, Math.abs(y(o[i]) - y(cl)))} fill={col} rx={0.8} />
+            </g>
+          )
+        })}
+        {lines.map((ln) => (
+          <path key={ln.label} d={path(ln.values, y)} fill="none" stroke={ln.stroke ?? "var(--foreground)"} strokeWidth={1.5} strokeDasharray={ln.dash} />
+        ))}
+        {marks.map((m, k) => {
+          const low = m.at !== "high"
+          const yy = low ? y(l[m.i]) + 10 : y(h[m.i]) - 10
+          return (
+            <g key={k}>
+              <path d={low ? `M${x(m.i)},${yy - 6} l-4,6 h8 z` : `M${x(m.i)},${yy + 6} l-4,-6 h8 z`} fill="var(--mustard)" stroke="var(--outline)" strokeWidth={1} />
+              {m.label && (
+                <text x={x(m.i)} y={low ? yy + 9 : yy - 4} fontSize={9} textAnchor="middle" fill="var(--foreground)" fontWeight={600}>
+                  {m.label}
+                </text>
+              )}
+            </g>
+          )
+        })}
+        {rsi && (
+          <g>
+            <rect x={PAD.l} y={rsiTop} width={W - PAD.l - PAD.r} height={height - rsiTop - PAD.b} fill="var(--muted)" opacity={0.5} rx={3} />
+            {(rsi.guides ?? [30, 50, 70]).map((g) => (
+              <g key={g}>
+                <line x1={PAD.l} x2={W - PAD.r} y1={yr(g)} y2={yr(g)} stroke="var(--muted-foreground)" strokeWidth={0.75} strokeDasharray="2 3" />
+                <text x={W - PAD.r + 5} y={yr(g)} dy="0.35em" fontSize={9} fill="var(--muted-foreground)">
+                  {g}
+                </text>
+              </g>
+            ))}
+            {rsi.ma && <path d={path(rsi.ma, yr)} fill="none" stroke="var(--line-red)" strokeWidth={1.25} strokeDasharray="3 2" />}
+            <path d={path(rsi.values, yr)} fill="none" stroke="var(--line-blue)" strokeWidth={1.6} />
+            {fl && (
+              <g>
+                {/* the lookback window, the low's level, and the move up from the low to now */}
+                <rect
+                  x={x(Math.max(0, fl.e - rsi.fromLow!.lookback)) - step / 2}
+                  y={rsiTop}
+                  width={x(fl.e) - x(Math.max(0, fl.e - rsi.fromLow!.lookback)) + step}
+                  height={height - rsiTop - PAD.b}
+                  fill="var(--mustard)"
+                  opacity={0.1}
+                />
+                <line x1={x(fl.i)} x2={x(fl.e)} y1={yr(fl.low)} y2={yr(fl.low)} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="3 3" />
+                {/* the last lows joined: rising (higher lows) or not */}
+                {fl.lows.length > 1 && (
+                  <polyline
+                    points={fl.lows.map((p) => `${x(p.i)},${yr(p.v)}`).join(" ")}
+                    fill="none"
+                    stroke={fl.higher ? "var(--gain)" : "var(--loss)"}
+                    strokeWidth={1.75}
+                    strokeDasharray="6 3"
+                  />
+                )}
+                {/* where the lows are heading: the line through the last two lows, carried on to today */}
+                {fl.lows.length > 1 &&
+                  (() => {
+                    const [p1, p2] = fl.lows.slice(-2)
+                    const slope = (p2.v - p1.v) / Math.max(1, p2.i - p1.i)
+                    const proj = Math.max(0, Math.min(100, p2.v + slope * (fl.e - p2.i)))
+                    return (
+                      <g>
+                        <line
+                          x1={x(p2.i)}
+                          y1={yr(p2.v)}
+                          x2={x(fl.e)}
+                          y2={yr(proj)}
+                          stroke={fl.higher ? "var(--gain)" : "var(--loss)"}
+                          strokeWidth={1.25}
+                          strokeDasharray="1 3"
+                          strokeLinecap="round"
+                        />
+                        <text
+                          x={x(fl.e) + 4}
+                          y={yr(proj)}
+                          dy="0.35em"
+                          fontSize={8.5}
+                          fill="var(--muted-foreground)"
+                          stroke="var(--card)"
+                          strokeWidth={3}
+                          paintOrder="stroke"
+                        >
+                          lows line {proj.toFixed(0)}
+                        </text>
+                      </g>
+                    )
+                  })()}
+                {/* from the latest low to now */}
+                <line
+                  x1={x(fl.i)}
+                  y1={yr(fl.low)}
+                  x2={x(fl.e)}
+                  y2={yr(fl.now)}
+                  stroke={fl.rising ? "var(--gain)" : "var(--loss)"}
+                  strokeWidth={2.25}
+                  strokeLinecap="round"
+                />
+                {fl.lows.map((p, k) => (
+                  <g key={p.i}>
+                    <circle cx={x(p.i)} cy={yr(p.v)} r={6} fill="var(--mustard)" stroke="var(--outline)" strokeWidth={1.25} />
+                    <text x={x(p.i)} y={yr(p.v)} dy="0.35em" fontSize={8} textAnchor="middle" fontWeight={700} fill="#2e2419">
+                      {k + 1}
+                    </text>
+                    <text
+                      x={x(p.i)}
+                      y={yr(p.v) + 15}
+                      fontSize={9}
+                      textAnchor="middle"
+                      fill="var(--foreground)"
+                      stroke="var(--card)"
+                      strokeWidth={3}
+                      paintOrder="stroke"
+                    >
+                      {p.v.toFixed(1)}
+                    </text>
+                  </g>
+                ))}
+                <circle cx={x(fl.e)} cy={yr(fl.now)} r={3.5} fill={fl.rising ? "var(--gain)" : "var(--loss)"} stroke="var(--card)" strokeWidth={1.25} />
+                {/* label inside the pane, just left of today's point, with a paper halo so the RSI line can't hide it */}
+                <text
+                  x={x(fl.e) - 8}
+                  y={Math.max(rsiTop + 10, yr(fl.now) - 8)}
+                  fontSize={9.5}
+                  textAnchor="end"
+                  fill="var(--foreground)"
+                  fontWeight={600}
+                  stroke="var(--card)"
+                  strokeWidth={3}
+                  paintOrder="stroke"
+                >
+                  {fl.rising ? "↗ rising" : "– not rising"} · {fl.lows.length > 1 ? (fl.higher ? "higher lows" : "lows not rising") : "1 low"} ·{" "}
+                  {fl.rise >= 0 ? "+" : ""}
+                  {fl.rise.toFixed(1)} from the last low
+                </text>
+              </g>
+            )}
+            <text x={PAD.l + 4} y={rsiTop + 10} fontSize={9} fill="var(--muted-foreground)">
+              RSI 14 (blue){rsi.ma ? " · its average (red, dashed)" : ""}
+            </text>
+          </g>
+        )}
+        {hover != null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={height - PAD.b} stroke="var(--muted-foreground)" strokeDasharray="2 3" />}
+        {[0, Math.floor(n / 2), n - 1].map((i, j) => (
+          <text key={j} x={j === 0 ? PAD.l : x(i)} y={height - 4} fontSize={9.5} textAnchor={j === 0 ? "start" : j === 2 ? "end" : "middle"} fill="var(--muted-foreground)">
+            {t[i]}
+          </text>
+        ))}
+      </svg>
+      {hover != null && (
+        <Explain
+          i={hover}
+          side={x(hover) / W > 0.55 ? "left" : "right"}
+          leftPct={(x(hover) / W) * 100}
+          t={t}
+          o={o}
+          h={h}
+          l={l}
+          c={c}
+          lines={lines}
+          levels={levels}
+          rsi={rsi}
+          fl={fl}
+        />
+      )}
+    </div>
+  )
+}
+
+const f2 = (v: number) => v.toLocaleString("en-IN", { maximumFractionDigits: 2 })
+const sgn = (v: number, d = 2) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}`
+
+/** The hover card: the candle in words, then each line, level and the RSI, each with what it means. */
+function Explain({
+  i,
+  side,
+  leftPct,
+  t,
+  o,
+  h,
+  l,
+  c,
+  lines,
+  levels,
+  rsi,
+  fl,
+}: {
+  i: number
+  side: "left" | "right"
+  leftPct: number
+  t: string[]
+  o: number[]
+  h: number[]
+  l: number[]
+  c: number[]
+  lines: NonNullable<OhlcProps["lines"]>
+  levels: NonNullable<OhlcProps["levels"]>
+  rsi: OhlcProps["rsi"]
+  fl: ReturnType<typeof fromLow>
+}) {
+  const prev = i > 0 ? c[i - 1] : null
+  const chg = prev ? ((c[i] - prev) / prev) * 100 : null
+  const up = c[i] >= o[i]
+  const r = rsi?.values[i]
+  const rPrev = i > 0 ? rsi?.values[i - 1] : null
+  const ma = rsi?.ma?.[i]
+  return (
+    <div
+      className="mc-card-sm pointer-events-none absolute top-5 z-10 w-64 px-3 py-2 text-[0.7rem] leading-snug"
+      style={side === "right" ? { left: `calc(${leftPct}% + 14px)` } : { right: `calc(${100 - leftPct}% + 14px)` }}
+    >
+      <p className="font-heading text-xs font-bold">{t[i]}</p>
+      <p className="mt-0.5">
+        {up ? "Up candle" : "Down candle"}: opened {f2(o[i])}, closed {f2(c[i])}
+        {chg != null && (
+          <>
+            {" "}
+            (<b>{sgn(chg)}%</b> vs the candle before)
+          </>
+        )}
+        .
+      </p>
+      <p className="text-muted-foreground">
+        Range: low {f2(l[i])} to high {f2(h[i])} ({(((h[i] - l[i]) / l[i]) * 100).toFixed(2)}% wide)
+      </p>
+
+      {lines.map((ln) => {
+        const v = ln.values[i]
+        if (v == null) return null
+        return (
+          <p key={ln.label} className="mt-1">
+            <b>{ln.label}</b> {f2(v)}: price is <b>{c[i] >= v ? "above" : "below"}</b> it by {Math.abs(((c[i] - v) / v) * 100).toFixed(2)}%
+          </p>
+        )
+      })}
+      {lines.length >= 2 && lines[0].label.startsWith("EMA") && lines[1].label.startsWith("EMA") && lines[0].values[i] != null && lines[1].values[i] != null && (
+        <p className="text-muted-foreground">
+          {lines[0].label} is {lines[0].values[i]! > lines[1].values[i]! ? "above" : "below"} {lines[1].label}: short-term trend{" "}
+          {lines[0].values[i]! > lines[1].values[i]! ? "up" : "down"}.
+        </p>
+      )}
+
+      {levels.length > 0 && (
+        <div className="mt-1">
+          {levels.map((lv) => (
+            <p key={lv.label}>
+              <b>{lv.label}</b> {f2(lv.value)}: {sgn(((lv.value - c[i]) / c[i]) * 100)}% from this close
+            </p>
+          ))}
+        </div>
+      )}
+
+      {r != null && (
+        <div className="mt-1.5 border-t border-border pt-1.5">
+          <p>
+            <b>RSI {r.toFixed(1)}</b>: {rsiWords(r)}
+            {rPrev != null && <span className="text-muted-foreground"> · {r >= rPrev ? "up" : "down"} {Math.abs(r - rPrev).toFixed(1)} from the candle before</span>}
+          </p>
+          {ma != null && (
+            <p className="text-muted-foreground">
+              Its average {ma.toFixed(1)}: RSI is <b className="text-foreground">{r >= ma ? "above" : "below"}</b> it, so momentum is{" "}
+              {r >= ma ? "picking up" : "fading"}.
+            </p>
+          )}
+          {fl && fl.lows.some((p) => p.i === i) && (
+            <p className="text-muted-foreground">
+              RSI low {fl.lows.findIndex((p) => p.i === i) + 1} of the last {fl.lows.length} (numbered dots).{" "}
+              {fl.lows.length > 1 && (fl.higher ? "Each low is higher than the one before: buyers step in earlier each time." : "The lows are not each higher than the last.")}
+            </p>
+          )}
+          {fl && i > fl.i && !fl.lows.some((p) => p.i === i) && (
+            <p className="text-muted-foreground">
+              {sgn(r - fl.low, 1)} points above the last low of {fl.low.toFixed(1)} ({i - fl.i} bars earlier).
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
