@@ -12,6 +12,7 @@ GET  /rsidiv        RSI-Divergence board (double bottom + bullish RSI divergence
 GET  /gfs15         GFS 15m: GFS setup (monthly + weekly RSI > 60, daily 35–45) + 15-minute RSI crossing its smoothed MA
 GET  /api/index/intraday, /api/index/chart?name=   NIFTY / BANK NIFTY / FIN NIFTY: ORB plan, GFS 15m state, 15m chart
 GET  /api/analyze/rules?sym=   one stock under the ORB candidate rules and GFS 15m, with its own records
+POST /api/holdings            {holdings: [{sym, qty, avg, buy_date?}]} → a verdict per holding + portfolio checks (aitrader/holdings.py)
 GET  /api/picks[?day=YYYY-MM-DD]   the daily picks (aitrader/picks.py) and their track record; POST /api/picks/run rebuilds
 GET  /api/gfs15/live, /api/gfs15/results   that board's live states and its backtest (runs/gfs15_results.py)
 GET  /rsimtf        RSI MTF 15m: 4h + 1h RSI > 60, 15m RSI 35–45 crossing its smoothed MA, SL 5% trailing, exit 15m RSI > 60
@@ -46,7 +47,7 @@ import numpy as np
 import pandas as pd
 
 from .config import IST
-from .scanner import (EMA_FILTERS, EMA_TFS, SIDES, SOURCES, STATES, ScanConfig, fetch_daily, load_intraday, refresh_intraday,
+from .scanner import (EMA_FILTERS, EMA_TFS, RANGE_COLORS, SIDES, SOURCES, STATES, ScanConfig, fetch_daily, load_intraday, refresh_intraday,
                       refresh_lists, resolve_source, save_scan, scan, universe)
 from .signal_board import STOCKS, Board, board_page, sim_page
 from .web import render
@@ -85,6 +86,7 @@ def config_from(payload: dict) -> ScanConfig:
     cfg.target_r = max(0.5, min(cfg.target_r, 10.0))   # the live plan always has a target (0.5R–10R)
     cfg.ema_tf = cfg.ema_tf if cfg.ema_tf in EMA_TFS else "15m"
     cfg.ema_filter = cfg.ema_filter if cfg.ema_filter in EMA_FILTERS else "off"
+    cfg.range_color = cfg.range_color if cfg.range_color in RANGE_COLORS else "off"
     cfg.ema_fresh = max(0, min(cfg.ema_fresh, 500))
     cfg.source = cfg.source if cfg.source in SOURCES else "auto"
     cfg.sides = cfg.sides if cfg.sides in SIDES else "mixed"
@@ -305,8 +307,17 @@ def make_handler(market: Market, board: Board | None = None):
         out = market.gfs15.out or {}
         return out.get("rows") if out.get("ok") else None
     # daily picks (runs/picks/): reads the board and caches the server already holds; never trades
+    from .intraday5 import BOOKS as INTRA_BOOKS
+
+    def _book_scan(payload):
+        return lambda cached: run_scan(market, {**payload, "cached": cached})
+
+    def _g15_live():
+        out = market.gfs15.get()                                   # starts a background rebuild when stale
+        return out.get("rows") if out.get("ok") else None
     market.picker = Picker(board=lambda: board.get() or board.data, scan=lambda cached: run_scan(market, {**ORB_PAYLOAD, "cached": cached}),
-                           gfs15=_g15_rows, nifty=_nifty)
+                           gfs15=_g15_rows, nifty=_nifty, books={k: _book_scan(b["payload"]) for k, b in INTRA_BOOKS.items()},
+                           gfs15_live=_g15_live)
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
             self.send_response(code)
@@ -552,6 +563,18 @@ def make_handler(market: Market, board: Board | None = None):
                 return self._send(200, b'{"started": true}')
             if urlparse(self.path).path == "/api/signals/refresh":
                 return self._send(200, json.dumps({"started": board.refresh()}).encode())
+            if urlparse(self.path).path == "/api/holdings":            # judge a portfolio (aitrader/holdings.py)
+                try:
+                    from .holdings import analyse_portfolio
+                    n = int(self.headers.get("Content-Length") or 0)
+                    payload = json.loads(self.rfile.read(n) or b"{}")
+                    rows = payload.get("holdings") or []
+                    if not isinstance(rows, list) or len(rows) > 200:
+                        return self._send(400, b'{"error": "send up to 200 holdings"}')
+                    return self._send(200, json.dumps(analyse_portfolio(rows), default=str).encode())
+                except Exception as exc:
+                    log.exception("holdings failed")
+                    return self._send(500, json.dumps({"error": f"{type(exc).__name__}: {exc}"}).encode())
             if urlparse(self.path).path != "/api/scan":
                 return self._send(404, b'{"error": "not found"}')
             try:

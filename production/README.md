@@ -21,7 +21,6 @@ Pages:
 | `/emascan` | EMA 5/15 + RSI scanner: signals, chart on click, session log, 1-hour backtest | `/api/emascan`, `/api/emascan/chart`, `/api/emascan/backtest` |
 | `/gfs15` | GFS 15m: monthly / weekly / daily RSI setup timed by a 15-minute RSI cross; live board, 15m chart on click, backtest by group | `/api/gfs15/live` (served from the server's memory cache; refreshed in the background, no re-download after the close), `/api/gfs15/results`, `/api/emascan/chart` |
 | `/rsidiv` | RSI-Divergence board: buy now / armed / holding / closed per variant, chart on click, backtest | the daily board, `/api/rsidiv/detail`, `/api/rsidiv/backtest` |
-| `/rsi` | RSI board: RSI in a zone on one timeframe and above a level on another (default weekly 35–45 + daily > 60) | the daily board |
 | `/analysis?sym=…` | One stock: verdict, every strategy's state, detail points, Monte Carlo range, seasonality | `/api/analyze`, `/api/symbols` |
 
 NIFTY 50, BANK NIFTY and FIN NIFTY appear on the ORB page (opening-range plan, for reference: no volume, so not the tested rule) and pinned on the GFS 15m page (`/api/index/intraday`, `/api/index/chart`, server/aitrader/index_intraday.py); search understands BANKNIFTY / FINNIFTY / index.

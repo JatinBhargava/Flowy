@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react"
+import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
   AlarmClockOff,
@@ -14,18 +14,25 @@ import {
   TriangleAlert,
   Trophy,
   type LucideIcon,
-} from "lucide-react"
-import { useState } from "react"
+} from "lucide-react";
+import { useState } from "react";
 
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Signed } from "@/components/dash/motion"
-import { pct, price } from "@/lib/format"
-import { planMoney, type Plan, type PlanState } from "@/lib/scanner"
-import { cn } from "@/lib/utils"
-import { Candles } from "./candles"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { Signed } from "@/components/dash/motion";
+import { pct, price } from "@/lib/format";
+import { planMoney, type Plan, type PlanState } from "@/lib/scanner";
+import { cn } from "@/lib/utils";
+import { Candles } from "./candles";
 
 // aitrader/scanner.py STATES. Icon + words always; the dot colour is ornament, never the only cue.
-export const STATE: Record<PlanState, { label: string; icon: LucideIcon; dot: string }> = {
+export const STATE: Record<
+  PlanState,
+  { label: string; icon: LucideIcon; dot: string }
+> = {
   forming: { label: "Range forming", icon: Loader, dot: "bg-tan" },
   wait: { label: "Waiting", icon: Hourglass, dot: "bg-mustard" },
   active: { label: "In trade", icon: Activity, dot: "bg-gain" },
@@ -34,15 +41,18 @@ export const STATE: Record<PlanState, { label: string; icon: LucideIcon; dot: st
   closed: { label: "Closed 15:15", icon: Clock, dot: "bg-muted-foreground" },
   late: { label: "Too late", icon: AlarmClockOff, dot: "bg-muted-foreground" },
   skip: { label: "Skip", icon: Ban, dot: "bg-muted-foreground" },
-}
+};
 
 /** The plan's target as a multiple of its risk: "2R", "2.5R". */
 export function rMultiple(p: { entry: number; stop: number; target: number }) {
-  const risk = Math.abs(p.entry - p.stop)
-  return risk > 0 ? `${+(Math.abs(p.target - p.entry) / risk).toFixed(1)}R` : "—"
+  const risk = Math.abs(p.entry - p.stop);
+  return risk > 0
+    ? `${+(Math.abs(p.target - p.entry) / risk).toFixed(1)}R`
+    : "—";
 }
 
-const rs = (v: number) => `${v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`
+const rs = (v: number) =>
+  `${v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 
 /** One stock's ORB plan, compact: the ticket and the money up front, the chart on request. */
 export function PlanCard({
@@ -52,37 +62,65 @@ export function PlanCard({
   selected = false,
   onSelect,
 }: {
-  plan: Plan
-  rank: number
-  orMinutes: number
-  selected?: boolean
-  onSelect?: () => void
+  plan: Plan;
+  rank: number;
+  orMinutes: number;
+  selected?: boolean;
+  onSelect?: () => void;
 }) {
-  const [open, setOpen] = useState(false)
-  const st = STATE[plan.state] ?? STATE.skip
-  const m = planMoney(plan)
-  const long = plan.side !== "SHORT"
+  const [open, setOpen] = useState(false);
+  const st = STATE[plan.state] ?? STATE.skip;
+  const m = planMoney(plan);
+  const long = plan.side !== "SHORT";
   // ROADMAP phase 1: warn when the target barely covers the charges.
-  const thin = m.costShare >= 0.25
-  const ix = !!plan.is_index
+  const thin = m.costShare >= 0.25;
+  const ix = !!plan.is_index;
+  // the opening range's colour vs the side: red range + sell, green range + buy is the better half of the backtest
+  const colour =
+    plan.or_color === "red" || plan.or_color === "green"
+      ? {
+          word: `${plan.or_color} range`,
+          match: (plan.or_color === "red") === !long,
+          dot: plan.or_color === "red" ? "bg-loss" : "bg-gain",
+        }
+      : null;
   // index levels are points, not rupees
-  const px = (v: number | null | undefined) => (v == null ? "—" : ix ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : price(v))
+  const px = (v: number | null | undefined) =>
+    v == null
+      ? "—"
+      : ix
+        ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 })
+        : price(v);
 
   return (
     <article
-      className={cn("mc-card flex flex-col gap-2.5 p-3.5 transition-shadow", onSelect && "cursor-pointer", selected && "ring-4 ring-mustard")}
+      className={cn(
+        "mc-card flex flex-col gap-2.5 p-3.5 transition-shadow",
+        onSelect && "cursor-pointer",
+        selected && "ring-4 ring-mustard",
+      )}
       aria-current={selected || undefined}
       tabIndex={onSelect ? 0 : undefined}
       title={onSelect ? "Click to show this trade's chart below" : undefined}
       onClick={(e) => {
         // buttons, links and tooltips inside the card keep their own clicks
-        if (!onSelect || (e.target as HTMLElement).closest("button, a, [data-slot=tooltip-trigger]")) return
-        onSelect()
+        if (
+          !onSelect ||
+          (e.target as HTMLElement).closest(
+            "button, a, [data-slot=tooltip-trigger]",
+          )
+        )
+          return;
+        onSelect();
       }}
       onKeyDown={(e) => {
-        if (onSelect && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-          e.preventDefault()
-          onSelect()
+        if (
+          onSelect &&
+          (e.key === "Enter" || e.key === " ") &&
+          e.target === e.currentTarget
+        ) {
+          e.preventDefault();
+          onSelect();
         }
       }}
     >
@@ -91,21 +129,35 @@ export function PlanCard({
           <span className="font-heading grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-[0.6rem] font-semibold text-background">
             {ix ? "IX" : rank}
           </span>
-          <h3 className="font-heading truncate text-lg leading-none font-bold tracking-tight">{plan.symbol}</h3>
+          <h3 className="font-heading truncate text-lg leading-none font-bold tracking-tight">
+            {plan.symbol}
+          </h3>
           <span className="flex shrink-0 items-center gap-0.5 rounded-full border-2 border-[var(--outline)] bg-mustard px-1.5 py-px text-[0.58rem] font-semibold tracking-[0.12em] text-[#2e2419]">
-            {long ? <ArrowUp aria-hidden className="size-2.5" strokeWidth={3} /> : <ArrowDown aria-hidden className="size-2.5" strokeWidth={3} />}
+            {long ? (
+              <ArrowUp aria-hidden className="size-2.5" strokeWidth={3} />
+            ) : (
+              <ArrowDown aria-hidden className="size-2.5" strokeWidth={3} />
+            )}
             {long ? "LONG" : "SHORT"}
           </span>
         </div>
         <span className="flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-2 py-0.5 text-[0.68rem] font-medium whitespace-nowrap">
           <span className={cn("size-1.5 rounded-full", st.dot)} />
-          <st.icon aria-hidden className={cn("size-3", plan.state === "forming" && "animate-spin [animation-duration:3s]")} />
+          <st.icon
+            aria-hidden
+            className={cn(
+              "size-3",
+              plan.state === "forming" &&
+                "animate-spin [animation-duration:3s]",
+            )}
+          />
           {st.label}
         </span>
       </header>
 
       <p className="truncate text-xs text-muted-foreground" title={plan.status}>
-        <span className="text-foreground tabular-nums">{px(plan.price)}</span> <Signed value={plan.chg_pct}>{pct(plan.chg_pct, 1)}</Signed> ·{" "}
+        <span className="text-foreground tabular-nums">{px(plan.price)}</span>{" "}
+        <Signed value={plan.chg_pct}>{pct(plan.chg_pct, 1)}</Signed> ·{" "}
         {plan.status}
       </p>
 
@@ -118,31 +170,49 @@ export function PlanCard({
         ].map((x) => (
           <div key={x.k} className="bg-card px-1 py-1">
             <dt className="eyebrow !text-[0.55rem] !tracking-[0.1em]">{x.k}</dt>
-            <dd className="font-heading text-sm font-semibold tabular-nums">{x.v}</dd>
+            <dd className="font-heading text-sm font-semibold tabular-nums">
+              {x.v}
+            </dd>
           </div>
         ))}
       </dl>
 
       {ix ? (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <p tabIndex={0} className="rounded-md border border-dashed border-[var(--outline)] px-2 py-1 text-[0.7rem] leading-snug outline-none">
-              <b>Index, for reference.</b> No volume, so no RVOL: this is the scanner's plan on the index's opening range, not the tested ORB rule.
-              Trade it through futures or options. ATR {plan.atr_pct.toFixed(2)}% · OR {px(plan.or_low)} – {px(plan.or_high)}
-            </p>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-72 text-xs">
-            The tested ORB edge needs RVOL ≥ 5 and ATR 2.5–6%; an index has neither its own volume nor that much daily range, so none of the backtest
-            applies here. Levels are index points.
-          </TooltipContent>
-        </Tooltip>
+        <>
+          {plan.fut && <FutVolume fut={plan.fut} />}
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <p
+                tabIndex={0}
+                className="rounded-md border border-dashed border-[var(--outline)] px-2 py-1 text-[0.7rem] leading-snug outline-none"
+              >
+                <b>Index, for reference.</b> No volume of its own: the scanner's
+                plan on the index's first {plan.or_minutes ?? 15} minutes.
+                Backtest 2020–26: no edge after costs. Trade it through futures
+                or options. ATR {plan.atr_pct.toFixed(2)}% · OR{" "}
+                {px(plan.or_low)} – {px(plan.or_high)}
+              </p>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-72 text-xs">
+              Tested on NIFTY / BANK 2020–26 and FIN 2025–26 as futures: the
+              60-minute range was the best of 53 versions (+0.05 to +0.10R a
+              trade before costs) but −0.07 to +0.01R after costs and negative
+              every year since 2023. The stock edge needs RVOL ≥ 5, which an
+              index doesn't have. Levels are index points.
+            </TooltipContent>
+          </Tooltip>
+        </>
       ) : (
         <>
           <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
             <span className="text-muted-foreground">
-              {plan.qty.toLocaleString("en-IN")} sh · {rs(m.value)} · risk {rs(plan.max_loss)}
+              {plan.qty.toLocaleString("en-IN")} sh · {rs(m.value)} · risk{" "}
+              {rs(plan.max_loss)}
             </span>
-            <span className="flex items-center gap-1.5 font-medium" title="Net at target / net at stop, after charges">
+            <span
+              className="flex items-center gap-1.5 font-medium"
+              title="Net at target / net at stop, after charges"
+            >
               <Signed value={m.win.net}>{rs(m.win.net)}</Signed>
               <span className="text-muted-foreground">/</span>
               <Signed value={m.loss.net}>{rs(m.loss.net)}</Signed>
@@ -155,25 +225,94 @@ export function PlanCard({
                 tabIndex={0}
                 className={cn(
                   "flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.7rem] outline-none",
-                  thin ? "border border-dashed border-loss/70 bg-loss/10" : "bg-muted/50 text-muted-foreground",
+                  thin
+                    ? "border border-dashed border-loss/70 bg-loss/10"
+                    : "bg-muted/50 text-muted-foreground",
                 )}
               >
-                {thin && <TriangleAlert aria-hidden className="size-3 shrink-0 text-loss" />}
-                Charges ~{rs(m.win.cost)}, {Math.round(m.costShare * 100)}% of target gain{thin ? ": barely covered" : ""}
+                {thin && (
+                  <TriangleAlert
+                    aria-hidden
+                    className="size-3 shrink-0 text-loss"
+                  />
+                )}
+                Charges ~{rs(m.win.cost)}, {Math.round(m.costShare * 100)}% of
+                target gain{thin ? ": barely covered" : ""}
                 <span className="ml-auto whitespace-nowrap">
-                  RVOL {plan.rvol?.toFixed(1) ?? "—"}× · ATR {plan.atr_pct.toFixed(1)}%
+                  RVOL {plan.rvol?.toFixed(1) ?? "—"}× · ATR{" "}
+                  {plan.atr_pct.toFixed(1)}%
+                  {colour && (
+                    <>
+                      {" · "}
+                      <span
+                        className={cn(
+                          "font-medium",
+                          colour.match
+                            ? "text-foreground"
+                            : "text-muted-foreground line-through",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "mr-0.5 inline-block size-1.5 rounded-full align-middle",
+                            colour.dot,
+                          )}
+                        />
+                        {colour.word}
+                      </span>
+                    </>
+                  )}
                 </span>
               </p>
             </TooltipTrigger>
-            <TooltipContent className="max-w-72 text-xs">
-              <p>
-                ₹ above: net at target / net at stop, after charges (₹20 an order cap, STT 0.025% on the sell, exchange, SEBI, stamp, GST: the
-                backtest's formula).
-              </p>
-              <p className="mt-1">
-                OR {price(plan.or_low)} – {price(plan.or_high)} · gap {pct(plan.gap_pct, 1)} · EMA {plan.ema_state}
-                {plan.ema_rsi != null && `, RSI ${Math.round(plan.ema_rsi)}`}
-                {plan.lot ? ` · F&O lot ${plan.lot}` : ""}
+            <TooltipContent className="max-w-80 px-3 py-2 text-xs leading-snug">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums">
+                <dt className="opacity-70">
+                  {plan.rng && plan.rng !== "OR"
+                    ? `Range 09:15–${plan.rng.slice(0, 5)}`
+                    : "Opening range"}
+                </dt>
+                <dd>
+                  {price(plan.or_low)} – {price(plan.or_high)}
+                </dd>
+                <dt className="opacity-70">Gap</dt>
+                <dd>{pct(plan.gap_pct, 1)}</dd>
+                <dt className="opacity-70">Trend (EMA)</dt>
+                <dd>
+                  {plan.ema_state ?? "—"}
+                  {plan.ema_rsi != null && `, RSI ${Math.round(plan.ema_rsi)}`}
+                </dd>
+                {colour && (
+                  <>
+                    <dt className="opacity-70">Range colour</dt>
+                    <dd>
+                      {plan.or_color},{" "}
+                      {colour.match ? "agrees with" : "against"} this{" "}
+                      {long ? "buy" : "sell"}
+                    </dd>
+                  </>
+                )}
+                {plan.lot ? (
+                  <>
+                    <dt className="opacity-70">F&amp;O lot</dt>
+                    <dd>{plan.lot}</dd>
+                  </>
+                ) : null}
+              </dl>
+              {colour && (
+                <p className="border-t border-background/20 pt-1.5">
+                  Backtest 2020–26 (RVOL ≥ 5), colour of the first 15 minutes:
+                  sells after a red range +0.11 to +0.14R a trade, after a green
+                  one about 0; buys after a red range lose.
+                  {plan.rng &&
+                    plan.rng !== "OR" &&
+                    ` Here the colour is 09:15 open vs the price at ${plan.rng.slice(0, 5)}: not tested that way.`}
+                </p>
+              )}
+              <p className="border-t border-background/20 pt-1.5 opacity-80">
+                ₹ on the card: net at target / net at stop, after charges (₹20
+                an order cap, STT 0.025% on the sell, exchange, SEBI, stamp,
+                GST: the backtest's formula).
               </p>
             </TooltipContent>
           </Tooltip>
@@ -187,7 +326,10 @@ export function PlanCard({
       >
         <ChartCandlestick aria-hidden className="size-3.5" />
         {open ? "Hide chart" : "Show chart"}
-        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>
+        <motion.span
+          animate={{ rotate: open ? 180 : 0 }}
+          transition={{ type: "spring", stiffness: 300, damping: 20 }}
+        >
           <ChevronDown aria-hidden className="size-3.5" />
         </motion.span>
       </button>
@@ -207,5 +349,80 @@ export function PlanCard({
         )}
       </AnimatePresence>
     </article>
-  )
+  );
+}
+
+/** The index's futures volume over its range: busy / normal / quiet, with what the backtest says about each. */
+function FutVolume({ fut }: { fut: NonNullable<Plan["fut"]> }) {
+  const look = {
+    busy: {
+      dot: "bg-gain",
+      word: "Busy",
+      note: "busy days: break-even in the backtest (+0.01 to +0.04R after costs)",
+    },
+    normal: {
+      dot: "bg-mustard",
+      word: "Normal",
+      note: "a normal day: no edge after costs",
+    },
+    quiet: {
+      dot: "bg-loss",
+      word: "Quiet: skip",
+      note: "quiet days lost in every test (60-min range −0.04 to −0.09R, 15-min −0.12 to −0.15R)",
+    },
+  } as const;
+  const l = fut.label ? look[fut.label] : null;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <p
+          tabIndex={0}
+          className={cn(
+            "flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.7rem] outline-none",
+            fut.label === "quiet"
+              ? "border border-dashed border-loss/70 bg-loss/10"
+              : "bg-muted/50 text-muted-foreground",
+          )}
+        >
+          {l && (
+            <span className={cn("size-1.5 shrink-0 rounded-full", l.dot)} />
+          )}
+          {fut.forming ? (
+            "Futures volume: measured once the range ends (10:15)"
+          ) : fut.pending ? (
+            "Futures volume: fetching…"
+          ) : fut.error ? (
+            "Futures volume: not available (Groww error), will retry"
+          ) : fut.rvol == null ? (
+            "Futures volume: not enough history"
+          ) : (
+            <>
+              Futures volume{" "}
+              <b className="tabular-nums text-foreground">
+                {fut.rvol.toFixed(2)}×
+              </b>{" "}
+              usual by 10:15
+              <span
+                className={cn(
+                  "ml-auto font-semibold",
+                  fut.label === "quiet" ? "text-loss" : "text-foreground",
+                )}
+              >
+                {l?.word}
+              </span>
+            </>
+          )}
+        </p>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-72 text-xs leading-snug">
+        <p>
+          Volume of the index's futures (all monthly contracts) from 09:15 to
+          10:15, against the same window over the last 20 sessions. Fixed once
+          the range ends, so it is fetched once a day. Busy ≥ 1.3×, quiet &lt;
+          0.8×.
+        </p>
+        {l && <p>This is {l.note}.</p>}
+      </TooltipContent>
+    </Tooltip>
+  );
 }

@@ -60,6 +60,11 @@ class ScanConfig:
     ema_tf: str = "15m"              # 5m | 15m | 1d   (finished candles only; 1d counts today at the current price)
     ema_filter: str = "off"          # off (show only) | match (must agree with the ORB side) | bull | bear
     ema_fresh: int = 0               # EMA cross must be within this many candles (0 = any age)
+    # Opening-range colour (close of the range vs its open). "match" = trade only the side the colour points to:
+    # shorts after a red range, longs after a green one; if the other side breaks first the stock is skipped for the day.
+    # Backtest 2020–26, RVOL ≥ 5 (runs/stock_short_study.py): +0.097R vs +0.067R a trade, 7/7 years, 22 % fewer trades,
+    # same total in 2024–26. Red-range shorts +0.11/+0.14R, green-range shorts +0.01/+0.02R. Off by default.
+    range_color: str = "off"         # off | match
     source: str = "auto"             # 5-min candles from: groww | yahoo | auto (Groww when its login is set up)
 
 
@@ -297,8 +302,20 @@ def load_intraday(symbols: list[str], sessions: int, source: str = "yahoo") -> d
     return {**out, **full}
 
 
-def refresh_intraday(base: dict[str, pd.DataFrame], symbols: list[str], source: str = "yahoo") -> dict[str, pd.DataFrame]:
-    """Watch mode: download only today's candles and merge them into the history already held."""
+def session_today(now: datetime | None = None) -> bool:
+    """Whether today can have candles yet: a weekday at or after 09:15 IST. (An exchange holiday still looks like a
+    session; its download just comes back empty.)"""
+    now = now or datetime.now(IST)
+    return now.weekday() < 5 and now.time() >= OPEN
+
+
+def refresh_intraday(base: dict[str, pd.DataFrame], symbols: list[str], source: str = "yahoo",
+                     now: datetime | None = None) -> dict[str, pd.DataFrame]:
+    """Watch mode: download only today's candles and merge them into the history already held.
+    On a weekend or before 09:15 there are no new candles: the held history is returned without a download
+    (one Groww call per stock, ~220 of them under its rate limit, used to stall a restart by 10+ minutes)."""
+    if not session_today(now) and base:
+        return dict(base)
     fresh = fetch_intraday(symbols, 1, period="1d", source=source)
     out = dict(base)
     for s, d in fresh.items():
@@ -333,7 +350,7 @@ def plan_state(status: str) -> str:
         return "stopped"
     if "don't chase" in status:
         return "late"
-    if "failed breakout" in status or "choppy" in status or "too narrow" in status:
+    if "failed breakout" in status or "choppy" in status or "too narrow" in status or "no break" in status:
         return "skip"
     if "forming" in status:
         return "forming"
@@ -430,16 +447,64 @@ def analyse(sym: str, intra: pd.DataFrame, daily: pd.DataFrame | None, day: date
     fu = next((k for k, h in enumerate(hi_l) if h > or_hi), None)
     fd = next((k for k, l in enumerate(lo_l) if l < or_lo), None)
     gap = 100 * (open_ / prev_close - 1)
+    or_open = float(orb["open"].iloc[0]) if not orb.empty else float("nan")
+    or_close = float(orb["close"].iloc[-1]) if not orb.empty else float("nan")
+    or_color = range_color(or_open, or_close) if or_done else None
     orb_side = "LONG" if fu is not None and (fd is None or fu <= fd) else "SHORT" if fd is not None else ("LONG" if gap >= 0 else "SHORT")
     return {**ema_state(closed, daily, day, now, cfg.ema_tf), "orb_side": orb_side,
         "symbol": sym, "price": last, "chg_pct": 100 * (last / prev_close - 1), "gap_pct": 100 * (open_ / prev_close - 1),
         "rvol": rvol, "atr_pct": atr_p, "atr_rs": atr_rs, "or_low": or_lo, "or_high": or_hi, "or_done": or_done,
+        "or_open": or_open, "or_close": or_close, "or_color": or_color, "broke": fu is not None or fd is not None,
         "broke_up": broke_up, "broke_dn": broke_dn, "day_high": float(today["high"].max()), "day_low": float(today["low"].min()),
         "as_of": today.index[-1] + bar,
         "rng": f"{cfg.range_to} range" if anchor else "OR",
         "_hi": hi_l, "_lo": lo_l, "_t": [t.strftime("%H:%M") for t in after.index] if or_done else [],
         "_c": after["close"].tolist() if or_done else [],
     }
+
+
+RANGE_COLORS = ("off", "match")
+
+
+def range_color(o: float, c: float) -> str | None:
+    """'red' (the range closed below its open), 'green' (above) or 'flat'; None if unknown."""
+    if o != o or c != c:
+        return None
+    return "red" if c < o else "green" if c > o else "flat"
+
+
+def color_side(color: str | None) -> str | None:
+    return {"red": "SHORT", "green": "LONG"}.get(color or "")
+
+
+def color_ok(r: dict, cfg: ScanConfig) -> bool:
+    """With ``range_color='match'``: a flat range, or a first break against the range's colour, is skipped.
+    Before the range is done, or before any break, the stock stays in (its plan shows only the colour's side)."""
+    if cfg.range_color != "match" or not r.get("or_done"):
+        return True
+    side = color_side(r.get("or_color"))
+    if side is None:
+        return False
+    return not r.get("broke") or r.get("orb_side") == side
+
+
+# analyse() costs ~70 ms a stock (pandas time-zone work): ~15 s for the F&O list. Its result depends only on the candles,
+# the moment (to the last finished 5-minute candle) and four settings, not on the filters (RVOL, ATR, gap, price, side,
+# EMA filter, range colour, states, top N) — so a filter change re-uses it and returns in about a second.
+_ANALYSED: dict[str, tuple] = {}
+
+
+def analyse_cached(sym: str, intra: pd.DataFrame, daily: pd.DataFrame | None, day: date, now: datetime,
+                   cfg: ScanConfig) -> dict | None:
+    mark = pd.Timestamp(now).floor("5min")
+    key = (len(intra), intra.index[-1] if len(intra) else None, None if daily is None or daily.empty else daily.index[-1],
+           day, mark, cfg.or_minutes, cfg.range_to, cfg.ema_tf, cfg.lookback)
+    hit = _ANALYSED.get(sym)
+    if hit is not None and hit[0] == key:
+        return None if hit[1] is None else dict(hit[1])      # a copy: scan() adds fields to it
+    r = analyse(sym, intra, daily, day, now, cfg)
+    _ANALYSED[sym] = (key, r)
+    return None if r is None else dict(r)
 
 
 def why_not(r: dict, cfg: ScanConfig) -> str:
@@ -466,6 +531,10 @@ def why_not(r: dict, cfg: ScanConfig) -> str:
         else:
             age = r.get("ema_cross_age")
             out.append(f"EMA cross {'none' if age is None or age != age else f'{int(age)} candles ago'} (max {cfg.ema_fresh})")
+    if not color_ok(r, cfg):
+        col = r.get("or_color")
+        out.append("range closed flat, no colour" if color_side(col) is None
+                   else f"{col} range but broke {'up' if r.get('orb_side') == 'LONG' else 'down'} first")
     return "; ".join(out)
 
 
@@ -514,6 +583,9 @@ def plan(r: dict, cfg: ScanConfig, lot: int | None = None) -> dict:
         side = "SHORT"
     else:
         side = "LONG" if r["gap_pct"] >= 0 else "SHORT"
+    only = color_side(r.get("or_color")) if cfg.range_color == "match" else None
+    if only and first_up is None and first_dn is None:
+        side = only                                          # nothing broken yet: the colour's side is the only trade
     tick = 0.05
     if side == "LONG":
         entry = r["or_high"] + tick
@@ -545,6 +617,10 @@ def plan(r: dict, cfg: ScanConfig, lot: int | None = None) -> dict:
         if outcome == "waiting":
             if ended:
                 status = f"no break of the {rng}: day over"
+            elif only:
+                other = "above" if only == "SHORT" else "below"
+                status = (f"inside the {rng}, {r.get('or_color')} range, waiting for a break: only a {'short below' if only == 'SHORT' else 'buy above'} "
+                          f"₹{entry:,.2f} (stop ₹{stop:,.2f}, target ₹{target:,.2f}); if it breaks {other} first, skip the day")
             else:                                                     # nothing broken yet: give both sides
                 le, se = r["or_high"] + tick, r["or_low"] - tick
                 ls, ss = max(r["or_low"], le - cfg.stop_atr * r["atr_rs"]), min(r["or_high"], se + cfg.stop_atr * r["atr_rs"])
@@ -593,7 +669,7 @@ def scan(cfg: ScanConfig, at: datetime | None = None, data: tuple | None = None)
     rows = []
     for s in syms:
         if s in intra:
-            r = analyse(s, intra[s], daily.get(s), day, now, cfg)
+            r = analyse_cached(s, intra[s], daily.get(s), day, now, cfg)
             if r:
                 r["banned"] = s in banned
                 rows.append(r)
@@ -602,7 +678,7 @@ def scan(cfg: ScanConfig, at: datetime | None = None, data: tuple | None = None)
         return all_rows, all_rows, {"day": day, "now": now, "universe": len(syms), "with_data": 0, "banned": banned}
     ok = ((all_rows.price >= cfg.min_price) & (all_rows.rvol >= cfg.min_rvol) & all_rows.atr_pct.between(cfg.atr_min, cfg.atr_max)
           & (all_rows.gap_pct.abs() >= cfg.min_gap) & ~all_rows.banned
-          & np.array([ema_ok(r, cfg) for r in all_rows.to_dict("records")], dtype=bool))
+          & np.array([ema_ok(r, cfg) and color_ok(r, cfg) for r in all_rows.to_dict("records")], dtype=bool))
     all_rows["passed"] = ok
     all_rows["why"] = [why_not(r, cfg) for r in all_rows.to_dict("records")]
     passed = all_rows[ok].sort_values("rvol", ascending=False).reset_index(drop=True)

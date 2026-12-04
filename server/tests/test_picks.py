@@ -115,3 +115,13 @@ def test_backdrop_nudges_by_sector_and_market():
     assert [h["points"] for h in bank] == [-0.25, -0.5]
     assert all(h["evidence"] is None for h in it + bank)                         # nudges never carry an evidence badge
     assert picks._backdrop({"industry": "Textiles"}, None) == []
+
+
+def test_today_list_keeps_3_buys_and_3_sells_with_their_sides():
+    from aitrader.picks import ORB_PAYLOAD, today_list
+    assert ORB_PAYLOAD["sides"] == "split" and ORB_PAYLOAD["top"] == 3
+    picks = [{"symbol": f"L{i}", "side": "LONG", "rvol": 6, "atr_pct": 3, "price": 100, "state": "wait"} for i in range(3)] + \
+            [{"symbol": f"S{i}", "side": "SHORT", "rvol": 7, "atr_pct": 3, "price": 100, "state": "active"} for i in range(3)]
+    out = today_list({"picks": picks})
+    assert [p["plan"]["side"] for p in out] == ["LONG"] * 3 + ["SHORT"] * 3
+    assert [p["sym"] for p in out] == ["L0", "L1", "L2", "S0", "S1", "S2"]

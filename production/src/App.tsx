@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router"
+import { BrowserRouter, Navigate, Route, Routes } from "react-router"
 
 import { Layout } from "@/components/layout"
 import { Analysis } from "@/pages/analysis"
@@ -6,7 +6,6 @@ import { EmaScan } from "@/pages/emascan"
 import { Gfs15 } from "@/pages/gfs15"
 import { Overview } from "@/pages/overview"
 import { Picks } from "@/pages/picks"
-import { RsiBoard } from "@/pages/rsi-board"
 import { RsiDiv } from "@/pages/rsidiv"
 import { Scanner } from "@/pages/scanner"
 
@@ -21,8 +20,9 @@ export default function App() {
           <Route path="emascan" element={<EmaScan />} />
           <Route path="gfs15" element={<Gfs15 />} />
           <Route path="rsidiv" element={<RsiDiv />} />
-          <Route path="rsi" element={<RsiBoard />} />
           <Route path="analysis" element={<Analysis />} />
+          {/* the RSI board was removed (5 Dec 2026): old links go to the overview */}
+          <Route path="rsi" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </BrowserRouter>

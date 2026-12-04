@@ -1,12 +1,13 @@
 import { AnimatePresence, motion } from "motion/react"
-import { ChevronDown, RefreshCw, Search } from "lucide-react"
+import { ChevronDown, Flame, RefreshCw, Search } from "lucide-react"
 import { useState } from "react"
 
 import { Segmented } from "@/components/mc"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { CANDIDATE, NO_FILTERS, OLD_DEFAULTS, type Filters, type PlanState, type Settings } from "@/lib/scanner"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { CANDIDATE, NO_FILTERS, OLD_DEFAULTS, PLAN_TIMES, type Filters, type PlanState, type Settings } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
 import { STATE } from "./plan-card"
 
@@ -53,6 +54,7 @@ export function Controls({
     (preset === "candidate" ? 0 : 1) +
     (filters.states.length ? 1 : 0) +
     (filters.ema_filter !== "off" ? 1 : 0) +
+    (filters.range_color !== "off" ? 1 : 0) +
     (filters.min_gap !== NO_FILTERS.min_gap ? 1 : 0) +
     (filters.min_price !== NO_FILTERS.min_price ? 1 : 0) +
     (filters.sides === "split" ? 1 : 0)
@@ -110,6 +112,67 @@ export function Controls({
             ] as const
           }
         />
+        <div className="flex items-center gap-1.5">
+          <span className={LBL} title="Entry, stop and target come from the day's high and low from 09:15 up to this time">
+            Plan from
+          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div>
+                <Segmented
+                  id="f-plan-from"
+                  value={filters.plan_from}
+                  onChange={(v) => setF("plan_from", v)}
+                  options={PLAN_TIMES.map(
+                    (x) =>
+                      [
+                        x.t,
+                        x.recommended ? (
+                          <span className="flex items-center gap-1">
+                            {x.t}
+                            <span className="flex items-center gap-0.5 rounded-full bg-foreground px-1.5 py-px text-[0.55rem] font-bold tracking-wide text-background uppercase">
+                              <Flame aria-hidden className="size-2.5" />
+                              Best
+                            </span>
+                          </span>
+                        ) : (
+                          x.t
+                        ),
+                      ] as const,
+                  )}
+                />
+              </div>
+            </TooltipTrigger>
+            <TooltipContent className="max-w-80 px-3 py-2 text-xs leading-snug">
+              <p className="font-semibold">Range from 09:15 up to the chosen time; pick one and keep it.</p>
+              <table className="w-full tabular-nums">
+                <thead className="opacity-70">
+                  <tr>
+                    <th className="text-left font-normal">Time</th>
+                    <th className="text-right font-normal">R a trade</th>
+                    <th className="text-right font-normal">Total, 7 yrs</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {PLAN_TIMES.map((x) => (
+                    <tr key={x.t} className={x.recommended ? "font-semibold" : ""}>
+                      <td>
+                        {x.t}
+                        {x.recommended && " ★"}
+                      </td>
+                      <td className="text-right">+{x.r.toFixed(3)}R</td>
+                      <td className="text-right">{x.total}R</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="opacity-80">
+                Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6%, after slippage: every time positive 7 of 7 years, and the per-trade numbers are equal
+                within the noise. 09:30 is recommended: most tested and the most in total. After 11:00 the edge fades (12:00 +0.05R, 14:00 −0.02R).
+              </p>
+            </TooltipContent>
+          </Tooltip>
+        </div>
         <div className="ml-auto flex flex-wrap items-center gap-3">
           <button
             onClick={() => setMore(!more)}
@@ -245,6 +308,21 @@ export function Controls({
                       </SelectContent>
                     </Select>
                   </div>
+                </div>
+                <div
+                  className="space-y-1"
+                  title="Colour of the first 15 minutes (close vs open). Backtest 2020–26, RVOL ≥ 5: trades where it matches the side make +0.097R vs +0.067R overall, positive 7 of 7 years, with 22% fewer trades; total profit in 2024–26 about the same. Red-range shorts +0.11 to +0.14R, green-range shorts about 0."
+                >
+                  <span className={LBL}>Range colour</span>
+                  <Select value={filters.range_color} onValueChange={(v) => setF("range_color", v as Filters["range_color"])}>
+                    <SelectTrigger size="sm" className={cn(FIELD, "w-52")}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="off">Any colour</SelectItem>
+                      <SelectItem value="match">Must match (sell red, buy green)</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
                 <div className="w-32 space-y-1" title="how far today opened from yesterday's close, either way">
                   <label htmlFor="f-gap" className={LBL}>

@@ -28,6 +28,7 @@ export interface ScanConfig {
   ema_tf: string
   ema_filter: string
   ema_fresh: number
+  range_color?: string
   source: string
 }
 
@@ -47,6 +48,11 @@ export interface Candle {
 export interface Plan {
   symbol: string
   is_index?: boolean // NIFTY / BANK / FIN: no volume, no RVOL, no share quantity
+  rng?: string // "OR" (the opening range) or "12:30 range" (the day's range up to that check time)
+  or_color?: "red" | "green" | "flat" | null // the opening range's close vs its open (null while forming)
+  /** Index plans (NIFTY 50, NIFTY BANK): futures volume over the range vs its 20-session average, fetched once a session after 10:15. */
+  fut?: { rvol?: number | null; label?: "busy" | "normal" | "quiet" | null; forming?: boolean; pending?: boolean; error?: string } | null
+  or_minutes?: number // the index plans use their own opening range (60 min); stocks follow the scan settings
   price: number
   chg_pct: number
   gap_pct: number
@@ -127,9 +133,11 @@ export interface Filters {
   ema_tf: "5m" | "15m" | "1d"
   min_gap: number // |gap| ≥ this %
   min_price: number // ₹
+  range_color: "off" | "match" // match = shorts only after a red range, longs only after a green one
+  plan_from: PlanTime // plan from the day's high / low up to this fixed time; 09:30 = the first 15 minutes (recommended)
 }
 
-export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100 }
+export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30" }
 
 /** How many filters differ from none (the search counts as one). */
 export function activeFilters(f: Filters) {
@@ -138,6 +146,7 @@ export function activeFilters(f: Filters) {
     (f.sides !== NO_FILTERS.sides ? 1 : 0) +
     (f.states.length ? 1 : 0) +
     (f.ema_filter !== "off" ? 1 : 0) +
+    (f.range_color !== "off" ? 1 : 0) +
     (f.min_gap !== NO_FILTERS.min_gap ? 1 : 0) +
     (f.min_price !== NO_FILTERS.min_price ? 1 : 0)
   )
@@ -146,7 +155,30 @@ export function activeFilters(f: Filters) {
 /** The server's part of the filters, in ScanConfig's own field names. */
 /** The filters that change which stocks pass: these go to the server. Side, state and top N are chosen in the page. */
 export function serverFilters(f: Filters) {
-  return { ema_filter: f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price }
+  return { ema_filter: f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price, range_color: f.range_color, range_to: f.plan_from === "09:30" ? "" : f.plan_from }
+}
+
+/**
+ * Fixed times the plan can be made at: the day's high / low from 09:15 up to that time (09:30 = the first 15 minutes,
+ * the opening-range rule). Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6 % (runs/scanner_checktime2.py), R a trade after
+ * slippage / total R over 7 years: all four are positive 7 of 7 years and equal within the noise (±0.04R); 09:30 earns
+ * the most in total because more stocks break a narrower range. After 11:00 the edge fades (12:00 +0.05R, 14:00 −0.02R).
+ */
+export const PLAN_TIMES = [
+  { t: "09:30", r: 0.093, total: 333, recommended: true },
+  { t: "09:45", r: 0.114, total: 348, recommended: false },
+  { t: "10:00", r: 0.104, total: 277, recommended: false },
+  { t: "10:30", r: 0.117, total: 252, recommended: false },
+] as const
+export type PlanTime = (typeof PLAN_TIMES)[number]["t"]
+export const isPlanTime = (v: unknown): v is PlanTime => PLAN_TIMES.some((x) => x.t === v)
+
+/** Minutes from 09:15 that the plan's range covers: up to range_to, else the opening range. */
+export function rangeMinutes(c: Pick<ScanConfig, "or_minutes" | "range_to"> | undefined): number {
+  if (!c) return 15
+  if (!c.range_to) return c.or_minutes
+  const [h, m] = c.range_to.split(":").map(Number)
+  return h * 60 + m - (9 * 60 + 15)
 }
 
 /**

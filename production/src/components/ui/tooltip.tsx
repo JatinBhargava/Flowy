@@ -44,7 +44,8 @@ function TooltipContent({
         )}
         {...props}
       >
-        {children}
+        {/* one block, so several paragraphs stack and mixed text wraps normally (the content box itself is a flex row) */}
+        <div className="min-w-0 space-y-1 text-left">{children}</div>
         <TooltipPrimitive.Arrow className="z-50 size-2.5 translate-y-[calc(-50%_-_2px)] rotate-45 rounded-[2px] bg-foreground fill-foreground" />
       </TooltipPrimitive.Content>
     </TooltipPrimitive.Portal>

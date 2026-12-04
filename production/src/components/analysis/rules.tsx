@@ -114,7 +114,7 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
           ) : !r?.ok ? (
             <Stillness>{r?.why ?? "No history."}</Stillness>
           ) : !r.trades ? (
-            <Stillness>It never passed RVOL ≥ 5 and ATR 2.5–6% on an opening range in {r.days} sessions.</Stillness>
+            <Stillness>It never passed RVOL ≥ 2 and ATR 2.5–6% on an opening range in {r.days} sessions.</Stillness>
           ) : (
             <>
               <dl className="grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -173,8 +173,8 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
                 ))}
               </ul>
               <p className="text-[0.7rem] text-muted-foreground">
-                R before charges. {r.trades} trades is a small sample: this describes the stock, it does not prove an edge. The rule's own test (all
-                F&O stocks, 7 years) is +0.089R a trade.
+                R before charges. {r.trades} trades is a small sample: this describes the stock, it does not prove an edge. On all F&O stocks over 7 years,
+                RVOL ≥ 2 made about +0.005R a trade (no edge); the scanner's RVOL ≥ 5 rule made +0.089R.
               </p>
             </>
           )}
@@ -278,7 +278,7 @@ export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; daily
 export function RulesSummary({ data }: { data?: RulesResponse }) {
   if (!data) return null
   const items = [
-    { k: "ORB today", ok: !!data.orb?.in_play, text: data.orb?.ok ? (data.orb.in_play ? "passes RVOL ≥ 5, ATR 2.5–6%" : data.orb.why) : data.orb?.why },
+    { k: "ORB today", ok: !!data.orb?.in_play, text: data.orb?.ok ? (data.orb.in_play ? "passes RVOL ≥ 2, ATR 2.5–6%" : data.orb.why) : data.orb?.why },
     {
       k: "GFS 15m",
       ok: ["buy", "setup_below", "setup_above"].includes(data.gfs15?.state ?? ""),

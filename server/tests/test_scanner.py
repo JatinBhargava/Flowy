@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 
 from aitrader.config import IST
-from aitrader.scanner import ScanConfig, analyse, plan
+from aitrader.scanner import ScanConfig, analyse, color_ok, plan, why_not
 
 
 def _intra(days=22, today_mult=3.0):
@@ -51,6 +51,27 @@ def test_plan_sizing_risks_one_percent():
     assert p["side"] == "LONG" and p["entry"] > r["or_high"] and p["stop"] >= r["or_low"]
     assert p["max_loss"] <= 2000 + 1e-6                      # never more than 1% of capital
     assert abs(p["target"] - (p["entry"] + 2 * p["risk_per_share"])) < 0.02
+
+
+def test_range_colour_tag_and_match_filter():
+    intra, _ = _intra()
+    day = intra.index[-1].date()
+    r = analyse("TEST", intra, _daily(day), day, datetime.combine(day, time(10, 30), IST), ScanConfig())
+    m = ScanConfig(range_color="match")
+    assert r["or_color"] == "green" and r["orb_side"] == "LONG" and r["broke"]   # rising day: green range, broke up
+    assert color_ok(r, m) and color_ok(r, ScanConfig())
+    red = {**r, "or_color": "red"}                                               # red range that broke UP first: skipped
+    assert not color_ok(red, m) and color_ok(red, ScanConfig())
+    assert "red range but broke up first" in why_not(red, m)
+    assert not color_ok({**r, "or_color": "flat"}, m)
+
+
+def test_match_plan_waits_only_for_the_colour_side():
+    r = {"or_high": 110.0, "or_low": 100.0, "gap_pct": 1.0, "atr_rs": 30.0, "or_done": True, "rng": "OR", "price": 105.0,
+         "as_of": pd.Timestamp("2026-10-01 10:00"), "_hi": [108.0], "_lo": [102.0], "_t": ["09:30"], "_c": [105.0], "or_color": "red"}
+    p = plan(r, ScanConfig(range_color="match"))
+    assert p["side"] == "SHORT" and "only a short below" in p["status"] and p["state"] == "wait"
+    assert plan(r, ScanConfig())["side"] == "LONG"                               # off: the gap's side, both levels shown
 
 
 def test_only_finished_candles_count():
@@ -167,3 +188,33 @@ def test_range_to_uses_the_days_range_and_rvol_at_the_check_time():
     assert abs(r["rvol"] - 5.0) < 1e-9 and r["rng"] == "11:25 range"
     p = sc.plan(r, sc.ScanConfig(range_to="11:25"))
     assert p["side"] == "LONG" and "11:25 range high" in p["status"]
+
+
+def test_refresh_skips_the_download_when_there_is_no_session(monkeypatch):
+    import aitrader.scanner as sc
+    calls = []
+    monkeypatch.setattr(sc, "fetch_intraday", lambda *a, **k: calls.append(a) or {})
+    base = {"X": pd.DataFrame({"close": [1.0]})}
+    sat = datetime(2026, 12, 5, 12, 0, tzinfo=IST)
+    early = datetime(2026, 12, 7, 8, 30, tzinfo=IST)
+    assert sc.refresh_intraday(base, ["X"], now=sat) == base and sc.refresh_intraday(base, ["X"], now=early) == base
+    assert calls == []
+    sc.refresh_intraday(base, ["X"], now=datetime(2026, 12, 7, 10, 0, tzinfo=IST))
+    assert len(calls) == 1                                     # a weekday session: today's candles are fetched
+
+
+def test_analysis_cache_matches_a_fresh_analysis_and_returns_copies():
+    import aitrader.scanner as sc
+    intra, _ = _intra()
+    day = intra.index[-1].date()
+    now = datetime.combine(day, time(10, 32), IST)
+    sc._ANALYSED.clear()
+    a = sc.analyse_cached("T", intra, _daily(day), day, now, ScanConfig())
+    a["banned"] = True                                               # scan() writes into the row it gets
+    b = sc.analyse_cached("T", intra, _daily(day), day, datetime.combine(day, time(10, 34), IST), ScanConfig())   # same 5-min mark
+    fresh = analyse("T", intra, _daily(day), day, now, ScanConfig())
+    assert "banned" not in b and b["rvol"] == fresh["rvol"] and b["or_high"] == fresh["or_high"]
+    assert sc._ANALYSED["T"][0][-5] == pd.Timestamp(now).floor("5min")
+    c = sc.analyse_cached("T", intra, _daily(day), day, datetime.combine(day, time(10, 36), IST), ScanConfig())  # a new candle closed
+    assert sc._ANALYSED["T"][0][-5] == pd.Timestamp(datetime.combine(day, time(10, 35), IST))
+    assert c is not None

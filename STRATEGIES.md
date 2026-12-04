@@ -52,6 +52,8 @@ Compiled 3 Dec 2026 from the backtests in this project. Paper research only: no 
 | 10 | Second trade after an ORB stop-out (reverse / re-enter) | 2020–2026 | not simulated | — | — | No (−0.07R / 0R) | Not used |
 | 11 | Hybrid: daily signal picks the stock, intraday 5-min entry | Groww 2022–2026 | not simulated | — | — | No (−0.04 to −0.14R) | Dropped |
 | 12 | VERV: VWAP + EMA 20 + RSI + volume + CPR / PDH / OR checklist | NIFTY 50, Groww 5-min 2020–2026 | **₹125** (sim) | — | −100% | No (−0.42R, 0/7 years) | Dropped |
+| 13 | ORB on the indices (NIFTY, BANK, FIN futures), 15-min → 60-min range | Groww 5-min 2020–2026 | not simulated | — | — | No (best −0.07..+0.01R after costs, negative since 2023) | Index card uses 60 min, reference only |
+| 14 | Stock ORB sell (short) side: 37 exit / filter changes | Groww 5-min 2020–2026 | — | — | — | Shorts already +0.07 / +0.10R net; red-range filter better per trade but less total | Sell rules unchanged; opt-in 'Range colour: must match' + card tag |
 
 In one line: **only the intraday ORB scanner with very high relative volume (RVOL ≥ 5) shows an edge that holds in
 every year**, and it needs ₹2L or more because charges eat small accounts. Everything else matched or trailed simply
@@ -216,11 +218,66 @@ range, stop at the other side (≤ 0.5 ATR), 2R, 15:15.
 **Result** (2020–26, R per trade, RVOL ≥ 5): 10:00 +0.085, 10:30 +0.082 (7/7 years), 11:00 +0.059, 11:25 +0.046,
 12:00 +0.020, 13:00 +0.015, 14:00 −0.051. **Useful until about 11:30.**
 
+**Fair re-run with the live filters** (`runs/scanner_checktime2.py`, RVOL ≥ 5, ATR 2.5–6 %, 09:30 = the opening-range
+rule, R after slippage): 09:30 +0.093R (7/7 years, total 333R), 09:45 +0.114 (7/7, 348R), 10:00 +0.104 (7/7, 277R),
+10:30 +0.117 (7/7, 252R), 11:00 +0.097 (7/7, 178R), 11:25 +0.071, 12:00 +0.052, 13:00 +0.045, 14:00 −0.016 (3/7).
+09:30–11:00 are equal within the noise (±0.04R). Later times trade less, so the total falls quickly. **Use a fixed time,
+09:30–10:30, not "whenever the page is opened".**
+
 ## 10. Second trade after a stop-out
 
 **Rules**: after the ORB stop is hit, either take the opposite break (reverse) or the same break again (re-enter).
 
 **Result** (2020–26): reverse −0.069R (95% −0.098..−0.040, every year negative); re-enter −0.004R. **Not used.**
+
+## 13. ORB on the indices (`runs/index_orb_study.py`, `runs/index_orb_combos.py`)
+
+**Rules tested**: the live index card's rule (15-min range, first break, stop at the other side capped at 0.5 ATR,
+2R target, out at 15:15), traded as futures. Cost 0.04 % of price a round trip (0.07 % from Apr 2026, STT 0.05 %).
+37 one-at-a-time changes, then 16 combinations of the best. Chosen on NIFTY 2020–23, judged on NIFTY 2024–26,
+NIFTY BANK 2020–26 and NIFTY FIN SERVICE 2025–26 (Groww has FIN only from 2025).
+
+**Result**: the 15-min rule makes +0.02 to +0.05R before costs and −0.08 to −0.12R after, on every index, and nearly
+every year is negative. Only a longer range held up out of sample: a 60-min range makes +0.05 to +0.10R before costs on
+all four sets, but −0.065R (NIFTY 24–26), −0.009R (BANK) and −0.024R (FIN) after costs. Every year since 2023 is
+negative. The edge was there in 2020–21 and has faded since.
+No change helped: other targets, stops, trailing stops, break-even stops, entry on a 5-min close, earlier exits,
+long or short only, narrow or wide ranges, gap or 20-day-trend filters, NR4/NR7 days, or NIFTY futures RVOL (2023+).
+"Against the gap" + 60 min + no target was the best on training (+0.048R) and then −0.015R on test.
+**The index card now uses the 60-min range as a less-bad reference. No edge, so don't trade it.**
+Follow-up (`runs/index_orb_more.py`): the stock findings don't carry over. Requiring the range colour to match helps NIFTY
+a little (60 min: +0.030R on training, −0.047R on test) but hurts BANK NIFTY. There, trading *against* the colour
+does better, so the colour has no consistent effect. Plan times 09:45–10:30 (30–75 min ranges) after costs: NIFTY
+2024–26 −0.04 to −0.07R, BANK −0.01 to −0.02R, FIN −0.02 to −0.10R. Still no edge.
+Volume stand-ins (`runs/download_index_vol.py` → `data/groww/{nifty,banknifty}_futvol_5m.csv`, `indiavix_5m.csv`;
+test `runs/index_orb_vol.py`). Inputs: futures RVOL (all monthly contracts, 2020+), member-stock turnover RVOL, India VIX
+level and change. **Quiet days are clearly bad.** With futures RVOL < 0.8 at 09:30, the 15-min rule makes −0.12R
+(NIFTY 2020–23), −0.12R (2024–26) and −0.15R (BANK), and 0 of 14 index-years are positive. **Busy days are only
+break-even.** A 60-min range with futures RVOL ≥ 1.3 makes +0.043R / +0.008R / +0.026R after costs, about 20 trades a
+year per index, with CIs well across 0. Stock-RVOL and VIX filters flip sign between the training and test years. A
+volume stand-in helps the index ORB only a little, and still not enough to trade.
+
+## 14. Stock ORB: the sell (short) side (`runs/stock_short_study.py`, `stock_short_account*.py`)
+
+**Tested**: in-play F&O stocks (RVOL ≥ 5, ATR 2.5–6 %), 2020–26, cost 0.16 % a round trip (charges + 0.05 % slippage
+per fill). Changes to shorts only, chosen on 2020–23, judged on 2024–26.
+
+**Result**: shorts are the stronger half. They make +0.07R (2020–23) and +0.10R (2024–26) a trade after costs, against
++0.01R and +0.04R for longs. With shorts switched off the strategy is about break-even. **No exit change beat the
+current one in both periods**: other stop caps (0.25 ATR −0.11R), a mid-range stop, 1 / 1.5 / 3R or no target,
+break-even at 1R, earlier exits, entry on a 5-min close.
+The clearest pattern was the colour of the 15-min range. Red-range shorts make +0.11R / +0.14R and green-range shorts
+make +0.01R / +0.02R. Gap up, above the 20-day SMA and up over the last 5 days point the same way: shorting a failed
+rally works best. Red range + gap up gave +0.17R in both periods, and adding RVOL ≥ 8 gave +0.18R / +0.29R on fewer trades.
+**But at top 3 a day, dropping green-range shorts lowers the total** (growth ×4.3 vs ×5.8). They are still slightly
+positive, and on most days there are 3 or fewer candidates, so nothing better takes their place. Ranking them first
+changes nothing for the same reason. Requiring the range colour to agree on **both** sides (longs only after a green
+range too) gives +0.097R vs +0.067R a trade, 7/7 years and a smaller worst fall. It earns more in 2020–23 but about the
+same total in 2024–26 (+95R vs +97R) with 22 % fewer trades. **Sell rules left as they are.**
+**On the scanner (4 Dec 2026)**: every card shows its range colour ("red range" / "green range", struck through when
+it is against the trade). *More settings → Range colour → Must match* (`ScanConfig.range_color = "match"`) keeps only
+red-range sells and green-range buys. If the other side breaks first, the stock is skipped for the day, and before a
+break the plan shows only the colour's side. Off by default.
 
 ## 11. Hybrid: daily signal + intraday entry
 

@@ -38,11 +38,13 @@ export function plainWhy(why: string): string {
 export function Watchlist({
   rows,
   minRvol,
+  rangeTo,
   selected,
   onSelect,
 }: {
   rows: Row[]
   minRvol: number
+  rangeTo?: string // the plan's check time ("day so far"); empty = the first 15 minutes
   selected?: string | null
   onSelect?: (sym: string) => void
 }) {
@@ -96,7 +98,7 @@ export function Watchlist({
                       ["Opened", "the gap: how far today opened from yesterday's close"],
                       ["Volume vs usual", "RVOL: volume so far vs the usual by this time of day; the tick is the rule's minimum"],
                       ["Moves a day", "ATR: how much it usually moves in a day, as % of price"],
-                      ["First 15 min range"],
+                      [rangeTo ? `Range 09:15–${rangeTo}` : "First 15 min range"],
                       ["Broke", "which side of the range the price broke"],
                       ["Trend", "EMA 9 / 21 and RSI on 15-minute candles"],
                       ["Why not"],

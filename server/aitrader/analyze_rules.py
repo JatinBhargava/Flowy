@@ -1,6 +1,7 @@
 """One stock under the project's two intraday rule sets, for the Analysis page. Paper only.
 
-    ORB      the Phase 1 candidate rules (RVOL ≥ 5, ATR 2.5–6 %, price ≥ ₹100, not in the F&O ban): today's opening range,
+    ORB      the candidate rules with RVOL ≥ 2 (user's choice for this page, 5 Dec 2026; the scanner's tested candidate
+             is RVOL ≥ 5: +0.049R a trade 2020–26 vs +0.005R at RVOL ≥ 2), ATR 2.5–6 %, price ≥ ₹100, not in the F&O ban: today's opening range,
              plan and state from the scanner's own code, a pass / fail check per rule, and this stock's own ORB record
              on the 5-minute history on disk (2020–26 where available), every day it was in play.
     GFS 15m  monthly + weekly RSI > 60 and daily RSI 35–45, triggered by the 15-minute RSI crossing its RMA 14:
@@ -24,9 +25,12 @@ log = logging.getLogger(__name__)
 NEW, OLD = Path("data/groww/stocks5m"), Path("data/groww/stocks5m_old")
 
 
+ANALYSIS_RVOL = 2.0          # the Analysis page's in-play threshold (the scanner's tested candidate uses 5)
+
+
 def candidate_cfg():
     from .scanner import ScanConfig
-    return replace(ScanConfig(), min_rvol=5.0, atr_min=2.5, atr_max=6.0, top=3)
+    return replace(ScanConfig(), min_rvol=ANALYSIS_RVOL, atr_min=2.5, atr_max=6.0, top=3)
 
 
 def _history(sym: str) -> pd.DataFrame | None:

@@ -2,7 +2,8 @@
 
 Nothing here trades. Every day the picker writes three lists of suggestions to runs/picks/<date>.json:
 
-    today   intraday, from the ORB scanner with the Phase 1 candidate rules (RVOL ≥ 5, ATR 2.5–6 %, top 3):
+    today   intraday, from the ORB scanner with the Phase 1 candidate rules (RVOL ≥ 5, ATR 2.5–6 %), the top 3 longs and
+            the top 3 shorts separately (shorts were the stronger half: +0.10R vs +0.04R a trade, 2024–26):
             the only rule with a tested edge (+0.089R a trade, 2020–26, positive all 7 years)
     swing   days to weeks: the GFS rules (monthly + weekly RSI > 60, daily RSI 35–45; 15-minute RSI cross as the
             trigger) and the user's RSI screen (weekly RSI 35–45, daily RSI > 60, last 3 daily RSI lows rising)
@@ -50,7 +51,8 @@ EVIDENCE = {
 }
 
 # ORB candidate rules (ROADMAP.md phase 1)
-ORB_PAYLOAD = {"universe": "fno", "min_rvol": 5, "atr_min": 2.5, "atr_max": 6, "top": 3, "capital": 200_000, "risk_pct": 1}
+ORB_PAYLOAD = {"universe": "fno", "min_rvol": 5, "atr_min": 2.5, "atr_max": 6, "top": 3, "sides": "split",   # top 3 longs + top 3 shorts
+               "capital": 200_000, "risk_pct": 1}
 
 
 # --------------------------------------------------------------------------- RSI lows (same rule as the web app)
@@ -391,8 +393,10 @@ class Picker:
     Every input is a callable so the job never blocks a web request: board() → dict | None, scan(cached) → dict,
     gfs15() → list of live rows | None, nifty() → close Series | None, indices() → index views."""
 
-    def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list):
+    def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None):
         self.board, self.scan, self.gfs15, self.nifty, self.indices = board, scan, gfs15, nifty, indices
+        self.books = books or {}               # book → scan(cached): the ORB scans for the intraday paper books (aitrader/intraday5.py)
+        self.gfs15_live = gfs15_live           # () → the live GFS 15m board rows, refreshed when stale (for aitrader/gfs5.py)
         self.lock = threading.Lock()
         self.status, self.error = "idle", None
 
@@ -406,6 +410,7 @@ class Picker:
         day = self.today()
         cur = load_day(day) or {}
         if not force and cur.get("asof") == b.get("asof") and cur.get("swing") is not None and "indices" in cur:
+            self.update_portfolio()                       # idempotent: does nothing for a price date it already marked
             return cur
         rows = None
         try:
@@ -418,11 +423,49 @@ class Picker:
             log.warning("picks: indices failed: %s", exc)
             indices = []
         mk = _market(indices)
-        return save_day(day, {"asof": b.get("asof"), "board_built": b.get("built"), "built": datetime.now(IST).strftime("%d %b %Y %H:%M"),
-                              "indices": indices, "swing": swing_list(b, rows, market=mk), "long": long_list(b, market=mk)})
+        out = save_day(day, {"asof": b.get("asof"), "board_built": b.get("built"), "built": datetime.now(IST).strftime("%d %b %Y %H:%M"),
+                             "indices": indices, "swing": swing_list(b, rows, market=mk), "long": long_list(b, market=mk)})
+        self.update_portfolio()
+        return out
+
+    def update_intraday5(self, after_close: bool) -> None:
+        """The 5-a-day intraday paper portfolio: plans shown live in market hours, booked once after the close.
+        Uses the candles the ORB scan just loaded (cached), so it costs no Groww requests of its own."""
+        from . import intraday5
+        for book, scan in self.books.items():
+            try:
+                s5 = scan(True)
+                if after_close:
+                    intraday5.settle(s5, book=book)
+                else:
+                    intraday5.live(s5, book=book)
+            except Exception:
+                log.exception("intraday book %s failed", book)
+
+    def update_gfs5(self) -> None:
+        """The GFS 15m paper portfolio (aitrader/gfs5.py): every tick, on the board's latest rows."""
+        if not self.gfs15_live:
+            return
+        try:
+            rows = self.gfs15_live()
+            if rows:
+                from . import gfs5
+                gfs5.update(rows)
+        except Exception:
+            log.exception("gfs5 update failed")
+
+    def update_portfolio(self) -> None:
+        """The monthly 5-stock paper portfolio (aitrader/portfolio5.py): marked at every new daily board."""
+        try:
+            from .holdings import SNAPSHOT
+            from . import portfolio5
+            portfolio5.update(SNAPSHOT.get())
+        except Exception:
+            log.exception("portfolio5 update failed")
 
     def build_today(self, cached: bool) -> dict | None:
         scan = self.scan(cached)
+        self.update_intraday5(after_close=datetime.now(IST).time() > time(15, 30))
         info = (scan or {}).get("info") or {}
         return save_day(self.today(), {"today": today_list(scan), "today_built": datetime.now(IST).strftime("%H:%M"),
                                        "today_info": {k: info.get(k) for k in ("day", "as_of", "passed", "market_open", "source")}})
@@ -433,6 +476,7 @@ class Picker:
         try:
             self.status = "running"
             self.build_daily()
+            self.update_gfs5()
             now = datetime.now(IST)
             if now.weekday() < 5:
                 cur = load_day(self.today()) or {}
@@ -457,5 +501,8 @@ class Picker:
             n = self.nifty() if self.nifty else None
         except Exception:
             n = None
+        from . import portfolio5
+        from . import gfs5, intraday5
         return {"ok": cur is not None, "status": self.status, "error": self.error, "days": ds[-30:], "picks": cur,
-                "evidence": EVIDENCE, "record": track_record(b, n)}
+                "evidence": EVIDENCE, "record": track_record(b, n), "portfolio": portfolio5.view(portfolio5.load()),
+                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "gfs15": gfs5.view()}

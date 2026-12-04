@@ -2,126 +2,293 @@
  * The daily picks job (aitrader/picks.py) as served by GET /api/picks. Suggestions only: nothing is traded.
  */
 
-export type Horizon = "today" | "swing" | "long"
-export type Evidence = "edge" | "thin" | "nifty" | "screen"
+export type Horizon = "today" | "swing" | "long";
+export type Evidence = "edge" | "thin" | "nifty" | "screen";
 
 export interface Why {
-  points: number
-  label: string
-  evidence: Evidence | null
+  points: number;
+  label: string;
+  evidence: Evidence | null;
 }
 
 export interface Pick {
-  sym: string
-  name: string
-  industry: string
-  close: number
-  horizon: Horizon
-  score: number
-  evidence: Evidence | null
-  why: Why[]
-  actionable?: boolean
-  rsi?: { m: number | null; w: number | null; d: number | null }
-  lows?: { lows: number[]; now: number; rise: number; rising: boolean } | null
-  vs200?: number | null
-  hi52?: number | null
+  sym: string;
+  name: string;
+  industry: string;
+  close: number;
+  horizon: Horizon;
+  score: number;
+  evidence: Evidence | null;
+  why: Why[];
+  actionable?: boolean;
+  rsi?: { m: number | null; w: number | null; d: number | null };
+  lows?: { lows: number[]; now: number; rise: number; rising: boolean } | null;
+  vs200?: number | null;
+  hi52?: number | null;
   plan?: {
-    side?: string
-    entry?: number
-    stop?: number
-    target?: number
-    qty?: number
-    max_loss?: number
-    state?: string
-    status?: string
-    sell_below?: number | null
-    exit_rule?: string
-  }
+    side?: string;
+    entry?: number;
+    stop?: number;
+    target?: number;
+    qty?: number;
+    max_loss?: number;
+    state?: string;
+    status?: string;
+    sell_below?: number | null;
+    exit_rule?: string;
+  };
 }
 
 export interface IndexView {
-  name: string
-  symbol: string
-  kind: "market" | "sector"
-  asof: string
-  close: number
-  chg: number | null
-  chg_1m: number | null
-  chg_3m: number | null
-  vs200: number
-  golden: boolean
-  trend: "up" | "down" | "mixed"
-  rsi: { m: number; w: number; d: number }
-  lows: { lows: number[]; now: number; rise: number; rising: boolean } | null
-  wlows: { lows: number[]; now: number; rise: number; rising: boolean } | null
-  rsidiv: string | null
-  signals: string[]
+  name: string;
+  symbol: string;
+  kind: "market" | "sector";
+  asof: string;
+  close: number;
+  chg: number | null;
+  chg_1m: number | null;
+  chg_3m: number | null;
+  vs200: number;
+  golden: boolean;
+  trend: "up" | "down" | "mixed";
+  rsi: { m: number; w: number; d: number };
+  lows: { lows: number[]; now: number; rise: number; rising: boolean } | null;
+  wlows: { lows: number[]; now: number; rise: number; rising: boolean } | null;
+  rsidiv: string | null;
+  signals: string[];
 }
 
 export interface PickDay {
-  indices?: IndexView[]
-  date: string
-  asof?: string
-  built?: string
-  board_built?: string
-  today_built?: string
-  today_info?: { day?: string; as_of?: string; passed?: number; market_open?: boolean }
-  today?: Pick[]
-  swing?: Pick[]
-  long?: Pick[]
+  indices?: IndexView[];
+  date: string;
+  asof?: string;
+  built?: string;
+  board_built?: string;
+  today_built?: string;
+  today_info?: {
+    day?: string;
+    as_of?: string;
+    passed?: number;
+    market_open?: boolean;
+  };
+  today?: Pick[];
+  swing?: Pick[];
+  long?: Pick[];
 }
 
 export interface RecordRow {
-  day: string
-  horizon: "swing" | "long"
-  sym: string
-  score: number
-  from: number
-  now: number
-  ret: number
-  nifty: number | null
-  vs_nifty: number | null
+  day: string;
+  horizon: "swing" | "long";
+  sym: string;
+  score: number;
+  from: number;
+  now: number;
+  ret: number;
+  nifty: number | null;
+  vs_nifty: number | null;
 }
 
 export interface PicksResponse {
-  ok: boolean
-  status: string
-  error: string | null
-  days: string[]
-  picks: PickDay | null
-  evidence: Record<Evidence, string>
+  ok: boolean;
+  status: string;
+  error: string | null;
+  days: string[];
+  picks: PickDay | null;
+  evidence: Record<Evidence, string>;
   record: {
     summary: {
-      swing: { picks: number; avg: number | null; won: number | null; vs_nifty: number | null }
-      long: { picks: number; avg: number | null; won: number | null; vs_nifty: number | null }
-      today: { picks: number; targets: number; stops: number }
-    }
-    rows: RecordRow[]
-    today: { day: string; sym: string; state: string; status: string }[]
-  }
+      swing: {
+        picks: number;
+        avg: number | null;
+        won: number | null;
+        vs_nifty: number | null;
+      };
+      long: {
+        picks: number;
+        avg: number | null;
+        won: number | null;
+        vs_nifty: number | null;
+      };
+      today: { picks: number; targets: number; stops: number };
+    };
+    rows: RecordRow[];
+    today: { day: string; sym: string; state: string; status: string }[];
+  };
+  portfolio?: Portfolio | null;
+  intraday?: Intraday5;
+  intraday_rvol2?: Intraday5;
+  gfs15?: Gfs5;
 }
 
-export const HORIZON: Record<Horizon, { title: string; sub: string; empty: string }> = {
+/** The GFS 15m paper portfolio (aitrader/gfs5.py): board buy signals, 5 slots, daily RSI > 60 exit or a 20% stop. */
+export interface Gfs5 {
+  capital: number;
+  started: string | null;
+  value: number;
+  cash: number;
+  ret: number;
+  asof: string | null;
+  updated: string | null;
+  positions: {
+    sym: string;
+    qty: number;
+    entry: number;
+    since: string;
+    at: string | null;
+    price: number;
+    value: number;
+    ret: number;
+    stop: number;
+  }[];
+  closed: {
+    sym: string;
+    qty: number;
+    entry: number;
+    since: string;
+    exit: number;
+    out: string;
+    why: string;
+    ret: number;
+    pnl: number;
+  }[];
+  trades: number;
+  win: number | null;
+  realised: number;
+  skipped: number;
+  rule: string;
+}
+
+/** The 5-a-day intraday paper portfolio (aitrader/intraday5.py): ORB candidate rules on a ₹2L purse, booked after each close. */
+export interface IntradayTrade {
+  sym: string;
+  side: "LONG" | "SHORT";
+  rvol: number;
+  qty: number;
+  entry: number;
+  exit: number;
+  why: string;
+  r: number;
+  gross: number;
+  charges: number;
+  net: number;
+}
+export interface Intraday5 {
+  capital: number;
+  started: string | null;
+  equity: number;
+  ret: number;
+  days_traded: number;
+  trades: number;
+  win: number | null;
+  avg_r: number | null;
+  charges: number;
+  max_dd: number;
+  recent: {
+    day: string;
+    candidates: number;
+    picked: string[];
+    trades: IntradayTrade[];
+    net: number;
+    equity: number;
+  }[];
+  today: {
+    day: string;
+    as_of: string;
+    plans: {
+      symbol: string;
+      side: string;
+      entry: number;
+      stop: number;
+      target: number;
+      state: string;
+      status: string;
+      rvol: number;
+    }[];
+  } | null;
+  updated: string | null;
+  rule: string;
+  label?: string;
+  backtest?: string;
+}
+
+/** The monthly 5-stock paper portfolio (aitrader/portfolio5.py): ₹2L, rebalanced at the first close of each month. */
+export interface Portfolio {
+  capital: number;
+  started: string;
+  value: number;
+  cash: number;
+  ret: number;
+  nifty_ret: number | null;
+  asof: string | null;
+  updated: string | null;
+  positions: {
+    sym: string;
+    qty: number;
+    entry: number;
+    since: string;
+    price: number;
+    value: number;
+    weight: number | null;
+    ret: number;
+  }[];
+  month: {
+    month: string;
+    start_value: number;
+    ret: number;
+    nifty_ret: number | null;
+  } | null;
+  months: {
+    month: string;
+    start_value: number;
+    end_value: number;
+    ret: number;
+    nifty_ret: number | null;
+    picks: string[];
+  }[];
+  trades: {
+    asof: string;
+    sold: {
+      sym: string;
+      qty: number;
+      entry: number;
+      exit: number;
+      ret: number;
+    }[];
+    bought: { sym: string; qty: number; price: number }[];
+  }[];
+  rule: string;
+}
+
+export const HORIZON: Record<
+  Horizon,
+  { title: string; sub: string; empty: string }
+> = {
   today: {
     title: "Today",
-    sub: "Intraday · ORB candidate rules (RVOL ≥ 5, ATR 2.5–6%)",
-    empty: "No ORB plan yet. The list fills after the opening range, from 09:35 on trading days.",
+    sub: "Intraday · ORB candidate rules (RVOL ≥ 5, ATR 2.5–6%) · top 3 buys and top 3 sells",
+    empty:
+      "No ORB plan yet. The list fills after the opening range, from 09:35 on trading days.",
   },
   swing: {
     title: "Short term",
     sub: "Days to weeks · GFS rules and your RSI screen",
-    empty: "No stock meets the short-term rules today. Doing nothing is also a position.",
+    empty:
+      "No stock meets the short-term rules today. Doing nothing is also a position.",
   },
   long: {
     title: "Longer term",
     sub: "Weeks to months · RSI-Divergence weekly, long-term trend",
     empty: "No stock meets the long-term rules today.",
   },
-}
+};
 
-export const EVIDENCE_LABEL: Record<Evidence, { short: string; cls: string }> = {
-  edge: { short: "Tested edge", cls: "bg-olive/25 ring-1 ring-olive" },
-  thin: { short: "Thin edge", cls: "bg-mustard/30 ring-1 ring-mustard" },
-  nifty: { short: "Beat NIFTY", cls: "bg-tan/40 ring-1 ring-tan" },
-  screen: { short: "Untested screen", cls: "border border-dashed border-[var(--outline)] bg-card" },
-}
+export const EVIDENCE_LABEL: Record<Evidence, { short: string; cls: string }> =
+  {
+    edge: { short: "Tested edge", cls: "bg-olive/25 ring-1 ring-olive" },
+    thin: { short: "Thin edge", cls: "bg-mustard/30 ring-1 ring-mustard" },
+    nifty: { short: "Beat NIFTY", cls: "bg-tan/40 ring-1 ring-tan" },
+    screen: {
+      short: "Untested screen",
+      cls: "border border-dashed border-[var(--outline)] bg-card",
+    },
+  };

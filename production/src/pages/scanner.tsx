@@ -14,7 +14,7 @@ import { Watchlist } from "@/components/scanner/watchlist"
 import { dataOf } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { CANDIDATE, NO_FILTERS, activeFilters, matches, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
+import { CANDIDATE, NO_FILTERS, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 
 const KEY = "orb-settings"
@@ -38,7 +38,10 @@ function load<T>(key: string, fallback: T): T {
 /** The ORB intraday scanner: today's in-play stocks and a full trade plan for each. Paper only. */
 export function Scanner() {
   const [settings, setSettings] = useState<Settings>(() => load(KEY, CANDIDATE))
-  const [filters, setFilters] = useState<Filters>(() => load(KEY + ":filters", NO_FILTERS))
+  const [filters, setFilters] = useState<Filters>(() => {
+    const f = load(KEY + ":filters", NO_FILTERS)
+    return isPlanTime(f.plan_from) ? f : { ...f, plan_from: NO_FILTERS.plan_from } // older saves: "scan" / "open"
+  })
   const [auto, setAuto] = useState(() => localStorage.getItem(KEY + ":auto") !== "off")
   // the search is applied in the page; every other filter goes to the server with the rules
   // one request for every passing plan (no side, state or top N cut): those are chosen in the page, instantly
@@ -150,12 +153,12 @@ export function Scanner() {
           )
         }
       >
-        Catch the stocks that wake up early: unusual volume, then a break out of the first {result?.config.or_minutes ?? 15} minutes' range. Paper
+        Catch the stocks that wake up early: unusual volume, then a break out of {result?.config.range_to ? `the day's range up to ${result.config.range_to}` : `the first ${result?.config.or_minutes ?? 15} minutes' range`}. Paper
         trades only, nothing is ordered.
       </Hero>
 
       <div className="flex flex-col gap-4">
-        <HowItWorks minutes={result?.config.or_minutes ?? 15} s={settings} />
+        <HowItWorks minutes={result?.config.or_minutes ?? 15} upTo={result?.config.range_to} s={settings} />
         <Controls
           value={settings}
           onChange={setSettings}
@@ -288,7 +291,7 @@ export function Scanner() {
                         <PlanCard
                           plan={p}
                           rank={allPicks.indexOf(p) + 1}
-                          orMinutes={result.config.or_minutes}
+                          orMinutes={rangeMinutes(result.config)}
                           selected={selected === p.symbol}
                           onSelect={() => select(p.symbol)}
                         />
@@ -337,7 +340,7 @@ export function Scanner() {
                     key={selected}
                     plan={selPlan}
                     row={selRow}
-                    orMinutes={result.config.or_minutes}
+                    orMinutes={selPlan?.or_minutes ?? rangeMinutes(result.config)}
                     onClose={() => setSel(null)}
                     eyebrow={selPlan && !selTraded ? "Passes the rules · below the day's top by volume: not traded" : undefined}
                   />
@@ -347,7 +350,7 @@ export function Scanner() {
 
             {
               <Fold
-                eyebrow="For reference · not the tested rule"
+                eyebrow="For reference · 60-min range · backtest: no edge after costs"
                 title="NIFTY, BANK NIFTY, FIN NIFTY"
                 open={ixOpen}
                 onOpen={setShowIx}
@@ -364,7 +367,7 @@ export function Scanner() {
                         key={p.symbol}
                         plan={p}
                         rank={i + 1}
-                        orMinutes={result.config.or_minutes}
+                        orMinutes={p.or_minutes ?? rangeMinutes(result.config)}
                         selected={selected === p.symbol}
                         onSelect={() => select(p.symbol)}
                       />
@@ -377,6 +380,7 @@ export function Scanner() {
             <Watchlist
               rows={result.all.filter((r) => matches(filters.q, r.symbol))}
               minRvol={settings.min_rvol}
+              rangeTo={result.config.range_to}
               selected={selected}
               onSelect={select}
             />
@@ -388,10 +392,15 @@ export function Scanner() {
 }
 
 /** The plan in four short steps, at the top of the page. */
-function HowItWorks({ minutes, s }: { minutes: number; s: Settings }) {
+function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: Settings }) {
   const steps = [
-    ["Find", `Stocks trading at ${s.min_rvol}× their usual volume that usually move ${s.atr_min}–${s.atr_max}% a day.`],
-    ["Wait", `Let the first ${minutes} minutes set a high and a low (the opening range).`],
+    ["Find", `Stocks trading at ${s.min_rvol}× their usual volume (so far today, against the same time of day) that usually move ${s.atr_min}–${s.atr_max}% a day.`],
+    [
+      "Wait",
+      upTo
+        ? `Let the market run from 09:15 to ${upTo}; that stretch's high and low set the range.`
+        : `Let the first ${minutes} minutes set a high and a low (the opening range).`,
+    ],
     ["Enter", "Buy if the price breaks above the high, sell if it breaks below the low."],
     ["Exit", `Stop at the other side of the range; target ${s.target_r ?? 2}× the risk; out by 15:15 at the latest.`],
   ]
