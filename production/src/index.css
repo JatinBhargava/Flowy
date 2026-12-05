@@ -191,3 +191,11 @@
     @apply font-heading text-[0.62rem] font-semibold tracking-[0.16em] uppercase text-muted-foreground;
   }
 }
+
+/* home cover clouds: a slow sideways drift (components/cover.tsx) */
+@keyframes cloud-drift {
+  0%, 100% { transform: translateX(0) }
+  50% { transform: translateX(3%) }
+}
+.cloud { animation: cloud-drift 22s ease-in-out infinite }
+@media (prefers-reduced-motion: reduce) { .cloud { animation: none } }

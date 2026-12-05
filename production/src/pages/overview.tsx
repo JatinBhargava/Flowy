@@ -1,10 +1,8 @@
-import { BookOpen } from "lucide-react"
 import { useState } from "react"
-import { Link } from "react-router"
 
 import { Stagger } from "@/components/dash/motion"
 import { Scorecard } from "@/components/dash/scorecard"
-import { Hero } from "@/components/layout"
+import { Cover } from "@/components/cover"
 import { PicksBlock } from "@/components/picks/picks"
 import { dataOf, usePoll } from "@/lib/api"
 import type { PicksResponse } from "@/lib/picks"
@@ -22,22 +20,9 @@ export function Overview() {
 
   return (
     <>
-      <Hero
-        bold={tt("Patience,")}
-        light={tt("measured.")}
-        aside={
-          <Link
-            to="/guide"
-            className="font-heading flex items-center gap-2 rounded-full border-2 border-[var(--outline)] bg-card px-4 py-2 text-sm font-semibold shadow-[3px_3px_0_0_var(--outline)] transition-transform hover:-translate-y-0.5"
-          >
-            <BookOpen aria-hidden className="size-4" />
-            {tt("How it works")}
-            <span className="text-xs font-normal text-muted-foreground">{tt("strategies, results, schedule")}</span>
-          </Link>
-        }
-      >
-        {today}{tt(". Paper only: nothing here places an order.")}
-      </Hero>
+      <Cover title={tt("Patience,")} accent={tt("measured.")}>
+        {today}
+      </Cover>
 
       <Stagger className="flex flex-col gap-10">
         <PicksBlock data={dataOf(picksR)} onReload={() => setNonce((n) => n + 1)} />
