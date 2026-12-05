@@ -1,21 +1,35 @@
-import { ChevronDown, RefreshCw, Search } from "lucide-react"
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { ChevronDown, RefreshCw, Search } from "lucide-react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
-import { SrsiChart, type SrsiChartData } from "@/components/charts/srsi-chart"
+import { SrsiChart, type SrsiChartData } from "@/components/charts/srsi-chart";
 
-import { Signed, Stagger } from "@/components/dash/motion"
-import { Panel } from "@/components/dash/panel"
-import { Hero } from "@/components/layout"
-import { Pager, Segmented, StockLink } from "@/components/mc"
-import { Input } from "@/components/ui/input"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { fetchJson } from "@/lib/api"
-import { CLOUD } from "@/lib/cloud"
-import { pct, price } from "@/lib/format"
-import { FRESH_MS, age, fetchCached, load, save } from "@/lib/store"
-import { cn } from "@/lib/utils"
+import { Signed, Stagger } from "@/components/dash/motion";
+import { Panel } from "@/components/dash/panel";
+import { Hero } from "@/components/layout";
+import { Pager, Segmented, StockLink } from "@/components/mc";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { fetchJson } from "@/lib/api";
+import { CLOUD } from "@/lib/cloud";
+import { pct, price } from "@/lib/format";
+import { FRESH_MS, age, fetchCached, load, save } from "@/lib/store";
+import { cn } from "@/lib/utils";
 
-import { tt } from "@/lib/i18n"
+import { tt } from "@/lib/i18n";
 /*
  * Smoothed RSI board (server: aitrader/srsi.py, /api/srsi/live). The user's rules: RSI 14 crossing its smoothed MA
  * (RMA 14), first on 5-minute then on 15-minute candles, in 30–40 to buy and 60–70 to sell. Watch only: backtested on
@@ -23,196 +37,264 @@ import { tt } from "@/lib/i18n"
  * switching is instant; the data itself is re-downloaded at most every 15 minutes.
  */
 
-type Side = "buy" | "sell"
+type Side = "buy" | "sell";
 interface Sig {
-  side: Side
-  w: 15 | 60 // 15 = the 5-minute cross inside the same 15-minute candle; 60 = up to an hour before
-  at: string
-  at5: string
-  rsi5: number | null
-  rsi15: number | null
-  entry: number
-  ret: number
+  side: Side;
+  w: 15 | 60; // 15 = the 5-minute cross inside the same 15-minute candle; 60 = up to an hour before
+  at: string;
+  at5: string;
+  rsi5: number | null;
+  rsi15: number | null;
+  entry: number;
+  ret: number;
+  stop: number | null; // 0.05 beyond the signal 15-minute candle's low (buy) / high (sell)
+  target: number | null; // 2 × the risk
+  risk_pct: number | null;
+  hit: "stop" | "target" | "15:15" | null; // the first level touched today since the entry
+  hit_at: string | null;
 }
 interface Row {
-  sym: string
-  name: string
-  time: string
-  day: string
-  price: number
-  chg: number | null
-  rsi5: number | null
-  ma5: number | null
-  rsi15: number | null
-  ma15: number | null
-  signals: Sig[]
-  pending: { side: Side; at5: string; rsi5: number | null; mins: number }[]
-  zone: Side | null
+  sym: string;
+  name: string;
+  time: string;
+  day: string;
+  price: number;
+  chg: number | null;
+  rsi5: number | null;
+  ma5: number | null;
+  rsi15: number | null;
+  ma15: number | null;
+  signals: Sig[];
+  pending: { side: Side; at5: string; rsi5: number | null; mins: number }[];
+  zone: Side | null;
 }
 interface Live {
-  ok?: boolean
-  loading?: boolean
-  error?: string
-  as_of?: string
-  computed?: string
-  source?: string
-  rows?: Row[]
-  missing?: string[]
+  ok?: boolean;
+  loading?: boolean;
+  error?: string;
+  as_of?: string;
+  computed?: string;
+  source?: string;
+  rows?: Row[];
+  missing?: string[];
 }
 
-const KEY = "srsi:live"
-const URL = "/api/srsi/live"
-const good = (d: Live) => !!d?.ok && Array.isArray(d.rows)
+const KEY = "srsi:live";
+const URL = "/api/srsi/live";
+const good = (d: Live) => !!d?.ok && Array.isArray(d.rows);
 
 /** The board from the browser's store at once, refreshed when older than 15 minutes; "still building" answers are retried. */
 function useLive() {
-  const [data, setData] = useState<Live>()
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
-  const timer = useRef<number>(undefined)
+  const [data, setData] = useState<Live>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const timer = useRef<number>(undefined);
 
   const fetchNow = useCallback(async (force = false, tries = 0) => {
-    setBusy(true)
+    setBusy(true);
     try {
-      const d = await fetchJson<Live>(force && !CLOUD ? `${URL}?force=1` : URL, {}, 60_000)
+      const d = await fetchJson<Live>(
+        force && !CLOUD ? `${URL}?force=1` : URL,
+        {},
+        60_000,
+      );
       if (good(d)) {
-        setData(d)
-        setError(undefined)
-        void save(KEY, d)
+        setData(d);
+        setError(undefined);
+        void save(KEY, d);
       } else if (d?.loading && tries < 30) {
-        timer.current = window.setTimeout(() => void fetchNow(false, tries + 1), 10_000) // the server is downloading candles
-        return
-      } else setError(d?.error ?? "No data yet")
+        timer.current = window.setTimeout(
+          () => void fetchNow(false, tries + 1),
+          10_000,
+        ); // the server is downloading candles
+        return;
+      } else setError(d?.error ?? "No data yet");
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
+      setError(e instanceof Error ? e.message : String(e));
     }
-    setBusy(false)
-  }, [])
+    setBusy(false);
+  }, []);
 
   useEffect(() => {
-    let alive = true
-    let id: number | undefined
+    let alive = true;
+    let id: number | undefined;
     void (async () => {
-      const s = await load<Live>(KEY)
-      if (!alive) return
-      if (s && good(s.value)) setData(s.value)
-      if (!s || age(s) >= FRESH_MS) void fetchNow()
-      id = window.setInterval(() => void fetchNow(), FRESH_MS)
-    })()
+      const s = await load<Live>(KEY);
+      if (!alive) return;
+      if (s && good(s.value)) setData(s.value);
+      if (!s || age(s) >= FRESH_MS) void fetchNow();
+      id = window.setInterval(() => void fetchNow(), FRESH_MS);
+    })();
     return () => {
-      alive = false
-      window.clearInterval(id)
-      window.clearTimeout(timer.current)
-    }
-  }, [fetchNow])
+      alive = false;
+      window.clearInterval(id);
+      window.clearTimeout(timer.current);
+    };
+  }, [fetchNow]);
 
-  return { data, busy, error, refresh: () => void fetchNow(true) }
+  return { data, busy, error, refresh: () => void fetchNow(true) };
 }
 
 interface Charts {
-  ok?: boolean
-  error?: string
-  loading?: boolean
-  charts?: Record<string, SrsiChartData>
+  ok?: boolean;
+  error?: string;
+  loading?: boolean;
+  charts?: Record<string, SrsiChartData>;
 }
 
 /** One stock's chart, from the board's chart bundle (downloaded once, the first time a chart opens; kept 15 minutes). */
 function StockChart({ r }: { r: Row }) {
-  const [d, setD] = useState<SrsiChartData | null>()
-  const [err, setErr] = useState<string>()
+  const [d, setD] = useState<SrsiChartData | null>();
+  const [err, setErr] = useState<string>();
   useEffect(() => {
-    let alive = true
-    fetchCached<Charts>("/api/srsi/charts", FRESH_MS, 120_000, (v) => !!v?.ok && !!v.charts)
+    let alive = true;
+    fetchCached<Charts>(
+      "/api/srsi/charts",
+      FRESH_MS,
+      120_000,
+      (v) => !!v?.ok && !!v.charts,
+    )
       .then(
         (v) =>
           alive &&
           (v.charts
             ? setD(v.charts[r.sym] ?? null)
-            : setErr(v.error ?? (v.loading ? "The charts are still being built; try again in a minute." : "No chart data"))),
+            : setErr(
+                v.error ??
+                  (v.loading
+                    ? "The charts are still being built; try again in a minute."
+                    : "No chart data"),
+              )),
       )
-      .catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)))
+      .catch(
+        (e) => alive && setErr(e instanceof Error ? e.message : String(e)),
+      );
     return () => {
-      alive = false
-    }
-  }, [r.sym])
-  if (err) return <p className="py-6 text-center text-xs text-muted-foreground">{err}</p>
-  if (d === undefined) return <p className="py-10 text-center text-xs text-muted-foreground">Loading the chart…</p>
-  if (d === null) return <p className="py-6 text-center text-xs text-muted-foreground">No chart for {r.sym}.</p>
-  return <SrsiChart d={d} signals={r.signals} />
+      alive = false;
+    };
+  }, [r.sym]);
+  if (err)
+    return (
+      <p className="py-6 text-center text-xs text-muted-foreground">{err}</p>
+    );
+  if (d === undefined)
+    return (
+      <p className="py-10 text-center text-xs text-muted-foreground">
+        Loading the chart…
+      </p>
+    );
+  if (d === null)
+    return (
+      <p className="py-6 text-center text-xs text-muted-foreground">
+        No chart for {r.sym}.
+      </p>
+    );
+  return <SrsiChart d={d} signals={r.signals} />;
 }
 
-type Show = "signals" | "waiting" | "zone" | "all"
-type Win = "strict" | "hour"
-type SideF = "both" | Side
+type Show = "signals" | "waiting" | "zone" | "all";
+type Win = "strict" | "hour";
+type SideF = "both" | Side;
 
-const sideOk = (f: SideF, s: Side) => f === "both" || f === s
+const sideOk = (f: SideF, s: Side) => f === "both" || f === s;
 
 /** What the row shows under the filters: its latest signal, else a waiting 5-minute cross, else the zone. */
 function view(r: Row, win: Win, side: SideF) {
-  const sigs = r.signals.filter((s) => sideOk(side, s.side) && (win === "hour" || s.w === 15))
-  const sig = sigs.length ? sigs[sigs.length - 1] : undefined
-  const wait = r.pending.filter((p) => sideOk(side, p.side)).sort((a, b) => a.mins - b.mins)[0]
-  const zone = r.zone && sideOk(side, r.zone) ? r.zone : null
-  return { sig, sigs, wait, zone }
+  const sigs = r.signals.filter(
+    (s) => sideOk(side, s.side) && (win === "hour" || s.w === 15),
+  );
+  const sig = sigs.length ? sigs[sigs.length - 1] : undefined;
+  const wait = r.pending
+    .filter((p) => sideOk(side, p.side))
+    .sort((a, b) => a.mins - b.mins)[0];
+  const zone = r.zone && sideOk(side, r.zone) ? r.zone : null;
+  return { sig, sigs, wait, zone };
 }
 
 function RsiCell({ rsi, ma }: { rsi: number | null; ma: number | null }) {
-  if (rsi == null) return <span className="text-muted-foreground">—</span>
-  const above = ma != null && rsi > ma
+  if (rsi == null) return <span className="text-muted-foreground">—</span>;
+  const above = ma != null && rsi > ma;
   return (
-    <span className="tabular-nums" title={ma != null ? tt("RSI {0} vs its smoothed MA {1}", { 0: rsi, 1: ma }) : undefined}>
-      <b className={cn(rsi <= 40 ? "text-gain" : rsi >= 60 ? "text-loss" : "")}>{rsi.toFixed(1)}</b>
+    <span
+      className="tabular-nums"
+      title={
+        ma != null
+          ? tt("RSI {0} vs its smoothed MA {1}", { 0: rsi, 1: ma })
+          : undefined
+      }
+    >
+      <b className={cn(rsi <= 40 ? "text-gain" : rsi >= 60 ? "text-loss" : "")}>
+        {rsi.toFixed(1)}
+      </b>
       <span className="text-muted-foreground">
         {" "}
         {above ? "▲" : "▼"} {tt("MA")} {ma?.toFixed(1) ?? "—"}
       </span>
     </span>
-  )
+  );
 }
 
 function StateBadge({ v }: { v: ReturnType<typeof view> }) {
-  const base = "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold whitespace-nowrap"
+  const base =
+    "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.7rem] font-semibold whitespace-nowrap";
   if (v.sig)
     return (
       <span
-        className={cn(base, v.sig.side === "buy" ? "bg-gain/15 text-gain" : "bg-loss/15 text-loss")}
-        title={tt("5-min cross {0} (RSI {1}), 15-min cross completed {2} (RSI {3})", { 0: v.sig.at5, 1: v.sig.rsi5, 2: v.sig.at, 3: v.sig.rsi15 })}
+        className={cn(
+          base,
+          v.sig.side === "buy"
+            ? "bg-gain/15 text-gain"
+            : "bg-loss/15 text-loss",
+        )}
+        title={tt(
+          "5-min cross {0} (RSI {1}), 15-min cross completed {2} (RSI {3})",
+          { 0: v.sig.at5, 1: v.sig.rsi5, 2: v.sig.at, 3: v.sig.rsi15 },
+        )}
       >
-        {v.sig.side === "buy" ? tt("Buy signal") : tt("Sell signal")} · {v.sig.at}
-        {v.sigs.length > 1 && <span className="font-normal opacity-80">+{v.sigs.length - 1}</span>}
+        {v.sig.side === "buy" ? tt("Buy signal") : tt("Sell signal")} ·{" "}
+        {v.sig.at}
+        {v.sigs.length > 1 && (
+          <span className="font-normal opacity-80">+{v.sigs.length - 1}</span>
+        )}
       </span>
-    )
+    );
   if (v.wait)
     return (
       <span
         className={cn(base, "bg-mustard/25 text-foreground")}
-        title={tt("The 5-minute RSI crossed in the band; the 15-minute cross has not followed yet")}
+        title={tt(
+          "The 5-minute RSI crossed in the band; the 15-minute cross has not followed yet",
+        )}
       >
         {v.wait.side === "buy" ? tt("Buy") : tt("Sell")}
         {tt(": 5-min crossed")} {v.wait.at5} {tt("· waiting")}
       </span>
-    )
+    );
   if (v.zone)
     return (
       <span className={cn(base, "bg-muted text-foreground")}>
-        {tt("In the")} {v.zone === "buy" ? tt("buy (30–40)") : tt("sell (60–70)")} {tt("zone")}
+        {tt("In the")}{" "}
+        {v.zone === "buy" ? tt("buy (30–40)") : tt("sell (60–70)")} {tt("zone")}
       </span>
-    )
-  return <span className="text-xs text-muted-foreground">—</span>
+    );
+  return <span className="text-xs text-muted-foreground">—</span>;
 }
 
 export function Srsi() {
-  const { data, busy, error, refresh } = useLive()
-  const [q, setQ] = useState("")
-  const [side, setSide] = useState<SideF>("both")
-  const [win, setWin] = useState<Win>("strict")
-  const [show, setShow] = useState<Show>("signals")
-  const [page, setPage] = useState(1)
-  const [open, setOpen] = useState<string | null>(null)
-  const SIZE = 25
+  const { data, busy, error, refresh } = useLive();
+  const [q, setQ] = useState("");
+  const [side, setSide] = useState<SideF>("both");
+  const [win, setWin] = useState<Win>("strict");
+  const [show, setShow] = useState<Show>("signals");
+  const [page, setPage] = useState(1);
+  const [open, setOpen] = useState<string | null>(null);
+  const SIZE = 25;
 
-  const rows = useMemo(() => data?.rows ?? [], [data])
-  const views = useMemo(() => rows.map((r) => ({ r, v: view(r, win, side) })), [rows, win, side])
+  const rows = useMemo(() => data?.rows ?? [], [data]);
+  const views = useMemo(
+    () => rows.map((r) => ({ r, v: view(r, win, side) })),
+    [rows, win, side],
+  );
   const counts = useMemo(
     () => ({
       signals: views.filter((x) => x.v.sig).length,
@@ -221,20 +303,37 @@ export function Srsi() {
       all: views.length,
     }),
     [views],
-  )
+  );
   const list = useMemo(() => {
-    const needle = q.trim().toUpperCase()
-    const rank = (x: (typeof views)[number]) => (x.v.sig ? 0 : x.v.wait ? 1 : x.v.zone ? 2 : 3)
+    const needle = q.trim().toUpperCase();
+    const rank = (x: (typeof views)[number]) =>
+      x.v.sig ? 0 : x.v.wait ? 1 : x.v.zone ? 2 : 3;
     return views
-      .filter(({ r }) => !needle || r.sym.includes(needle) || r.name.toUpperCase().includes(needle))
-      .filter(({ v }) =>
-        show === "signals" ? !!v.sig : show === "waiting" ? !v.sig && !!v.wait : show === "zone" ? !v.sig && !v.wait && !!v.zone : true,
+      .filter(
+        ({ r }) =>
+          !needle ||
+          r.sym.includes(needle) ||
+          r.name.toUpperCase().includes(needle),
       )
-      .sort((a, b) => rank(a) - rank(b) || (b.v.sig?.at ?? "").localeCompare(a.v.sig?.at ?? "") || a.r.sym.localeCompare(b.r.sym))
-  }, [views, q, show])
-  useEffect(() => setPage(1), [q, side, win, show])
-  const shown = list.slice((page - 1) * SIZE, page * SIZE)
-  const day = rows[0]?.day
+      .filter(({ v }) =>
+        show === "signals"
+          ? !!v.sig
+          : show === "waiting"
+            ? !v.sig && !!v.wait
+            : show === "zone"
+              ? !v.sig && !v.wait && !!v.zone
+              : true,
+      )
+      .sort(
+        (a, b) =>
+          rank(a) - rank(b) ||
+          (b.v.sig?.at ?? "").localeCompare(a.v.sig?.at ?? "") ||
+          a.r.sym.localeCompare(b.r.sym),
+      );
+  }, [views, q, show]);
+  useEffect(() => setPage(1), [q, side, win, show]);
+  const shown = list.slice((page - 1) * SIZE, page * SIZE);
+  const day = rows[0]?.day;
 
   return (
     <>
@@ -245,40 +344,78 @@ export function Srsi() {
           <button
             onClick={refresh}
             disabled={busy}
-            className="font-heading flex items-center gap-2 rounded-full border-2 border-[var(--outline)] bg-card px-4 py-2 text-sm font-semibold shadow-[3px_3px_0_0_var(--outline)] disabled:opacity-60"
+            className="font-heading flex items-center gap-2 rounded-full border border-[var(--outline)] bg-card px-4 py-2 text-sm font-semibold shadow-sm disabled:opacity-60"
           >
-            <RefreshCw aria-hidden className={cn("size-4", busy && "animate-spin")} /> {tt("Refresh")}
+            <RefreshCw
+              aria-hidden
+              className={cn("size-4", busy && "animate-spin")}
+            />{" "}
+            {tt("Refresh")}
           </button>
         }
       >
-        {tt("RSI crossing its smoothed average, first on 5-minute then on 15-minute candles. Watch only: in testing it had no edge after charges.")}
+        {tt(
+          "RSI crossing its smoothed average, first on 5-minute then on 15-minute candles. Watch only: in testing it had no edge after charges.",
+        )}
       </Hero>
 
       <Stagger className="flex flex-col gap-6">
         <div className="grid gap-4 md:grid-cols-3">
-          <Panel eyebrow={tt("Buy signal")} title={tt("Dip turning up")} dot="olive">
+          <Panel
+            eyebrow={tt("Buy signal")}
+            title={tt("Dip turning up")}
+            dot="olive"
+          >
             <ol className="flex list-decimal flex-col gap-1 pl-4 text-sm leading-relaxed">
-              <li>{tt("5-minute RSI is between 30 and 40 and crosses above its smoothed average (RMA 14). The candle closes.")}</li>
-              <li>{tt("Then the 15-minute RSI, also 30–40, crosses above its smoothed average.")}</li>
+              <li>
+                {tt(
+                  "5-minute RSI is between 30 and 40 and crosses above its smoothed average (RMA 14). The candle closes.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Then the 15-minute RSI, also 30–40, crosses above its smoothed average.",
+                )}
+              </li>
               <li>{tt("The signal is when that 15-minute candle closes.")}</li>
             </ol>
           </Panel>
-          <Panel eyebrow={tt("Sell signal")} title={tt("Rise turning down")} dot="tan">
+          <Panel
+            eyebrow={tt("Sell signal")}
+            title={tt("Rise turning down")}
+            dot="tan"
+          >
             <ol className="flex list-decimal flex-col gap-1 pl-4 text-sm leading-relaxed">
-              <li>{tt("5-minute RSI is between 60 and 70 and crosses below its smoothed average. The candle closes.")}</li>
-              <li>{tt("Then the 15-minute RSI, also 60–70, crosses below its smoothed average.")}</li>
+              <li>
+                {tt(
+                  "5-minute RSI is between 60 and 70 and crosses below its smoothed average. The candle closes.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Then the 15-minute RSI, also 60–70, crosses below its smoothed average.",
+                )}
+              </li>
               <li>{tt("The signal is when that 15-minute candle closes.")}</li>
             </ol>
           </Panel>
-          <Panel eyebrow={tt("Tested 2020–26 · 222 F&O stocks")} title={tt("What it did")} dot="mustard">
+          <Panel
+            eyebrow={tt("Tested 2020–26 · 222 F&O stocks")}
+            title={tt("What it did")}
+            dot="mustard"
+          >
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
               <li>
                 <b>{tt("Intraday buy")}</b>
-                {tt(": beat a random entry by 0.12% a trade, but charges (0.10%) took it all. ₹2L → ₹1.26L.")}
+                {tt(
+                  ": beat a random entry by 0.12% a trade, but charges (0.10%) took it all. ₹2L → ₹1.26L.",
+                )}
               </li>
               <li>
                 <b>{tt("Hold to the sell signal")}</b>
-                {tt(": ₹2L → ₹5.11L, but random buys held as long did better (−0.46% a trade).")}
+                {tt(
+                  ": ₹2L → ₹5.11L, but random buys held as long did better (−0.46% a trade).",
+                )}
               </li>
               <li>
                 <b>{tt("Short on the sell signal")}</b>
@@ -291,8 +428,16 @@ export function Srsi() {
         <section className="mc-card flex flex-col gap-4 p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-52 flex-1">
-              <Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tt("Search a stock")} className="pl-9" />
+              <Search
+                aria-hidden
+                className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+              />
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={tt("Search a stock")}
+                className="pl-9"
+              />
             </div>
             <Segmented
               label={tt("Side")}
@@ -321,7 +466,10 @@ export function Srsi() {
               onChange={setShow}
               options={[
                 ["signals", tt("Signals today ({0})", { 0: counts.signals })],
-                ["waiting", tt("Waiting for 15-min ({0})", { 0: counts.waiting })],
+                [
+                  "waiting",
+                  tt("Waiting for 15-min ({0})", { 0: counts.waiting }),
+                ],
                 ["zone", tt("In the zone ({0})", { 0: counts.zone })],
                 ["all", tt("All ({0})", { 0: counts.all })],
               ]}
@@ -332,10 +480,14 @@ export function Srsi() {
                     0: day ?? "",
                     1: rows[0]?.time ?? "—",
                     2: data.computed ? `built ${data.computed}` : "",
-                    3: data.missing?.length ? ` · ${data.missing.length} without data` : "",
+                    3: data.missing?.length
+                      ? ` · ${data.missing.length} without data`
+                      : "",
                   })
                 : busy
-                  ? tt("Loading… the first load downloads today's candles (1–3 minutes)")
+                  ? tt(
+                      "Loading… the first load downloads today's candles (1–3 minutes)",
+                    )
                   : (error ?? "")}
             </p>
           </div>
@@ -363,7 +515,10 @@ export function Srsi() {
                     <TableHead>{tt("RSI 5-min")}</TableHead>
                     <TableHead>{tt("RSI 15-min")}</TableHead>
                     <TableHead>{tt("State")}</TableHead>
-                    <TableHead className="text-right">{tt("Since signal")}</TableHead>
+                    <TableHead>{tt("Entry · SL · target")}</TableHead>
+                    <TableHead className="text-right">
+                      {tt("Since signal")}
+                    </TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -372,19 +527,29 @@ export function Srsi() {
                       <TableRow
                         onClick={() => setOpen(open === r.sym ? null : r.sym)}
                         aria-expanded={open === r.sym}
-                        className={cn("cursor-pointer", open === r.sym && "bg-accent/40")}
+                        className={cn(
+                          "cursor-pointer",
+                          open === r.sym && "bg-accent/40",
+                        )}
                       >
                         <TableCell>
                           <span className="flex items-center gap-1.5">
                             <ChevronDown
                               aria-hidden
-                              className={cn("size-3.5 text-muted-foreground transition-transform", open === r.sym && "rotate-180")}
+                              className={cn(
+                                "size-3.5 text-muted-foreground transition-transform",
+                                open === r.sym && "rotate-180",
+                              )}
                             />
                             <StockLink sym={r.sym} />
                           </span>
-                          <span className="block max-w-56 truncate pl-5 text-[0.7rem] text-muted-foreground">{r.name}</span>
+                          <span className="block max-w-56 truncate pl-5 text-[0.7rem] text-muted-foreground">
+                            {r.name}
+                          </span>
                         </TableCell>
-                        <TableCell className="text-right tabular-nums">{price(r.price)}</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          {price(r.price)}
+                        </TableCell>
                         <TableCell className="text-right">
                           <Signed value={r.chg}>{pct(r.chg, 2)}</Signed>
                         </TableCell>
@@ -397,10 +562,19 @@ export function Srsi() {
                         <TableCell>
                           <StateBadge v={v} />
                         </TableCell>
+                        <TableCell>
+                          <Levels s={v.sig} />
+                        </TableCell>
                         <TableCell className="text-right">
                           {v.sig ? (
-                            <span title={tt("From {0}, the open after the signal", { 0: price(v.sig.entry) })}>
-                              <Signed value={v.sig.ret}>{pct(v.sig.ret, 2)}</Signed>
+                            <span
+                              title={tt("From {0}, the open after the signal", {
+                                0: price(v.sig.entry),
+                              })}
+                            >
+                              <Signed value={v.sig.ret}>
+                                {pct(v.sig.ret, 2)}
+                              </Signed>
                             </span>
                           ) : (
                             <span className="text-muted-foreground">—</span>
@@ -409,7 +583,10 @@ export function Srsi() {
                       </TableRow>
                       {open === r.sym && (
                         <TableRow className="hover:bg-transparent">
-                          <TableCell colSpan={7} className="bg-card p-3 whitespace-normal">
+                          <TableCell
+                            colSpan={8}
+                            className="bg-card p-3 whitespace-normal"
+                          >
                             <StockChart r={r} />
                           </TableCell>
                         </TableRow>
@@ -418,7 +595,13 @@ export function Srsi() {
                   ))}
                 </TableBody>
               </Table>
-              <Pager page={page} size={SIZE} total={list.length} onPage={setPage} what="stocks" />
+              <Pager
+                page={page}
+                size={SIZE}
+                total={list.length}
+                onPage={setPage}
+                what="stocks"
+              />
             </>
           )}
         </section>
@@ -430,5 +613,54 @@ export function Srsi() {
         </p>
       </Stagger>
     </>
-  )
+  );
+}
+
+/** Entry · stop · target of a signal, and the first level touched since (the trade also ends on the opposite signal or at 15:15). */
+function Levels({ s }: { s?: Sig | null }) {
+  if (!s) return <span className="text-muted-foreground">—</span>;
+  const out =
+    s.hit === "target"
+      ? {
+          cls: "bg-gain/15 text-gain",
+          txt: tt("Target hit {0}", { 0: s.hit_at ?? "" }),
+        }
+      : s.hit === "stop"
+        ? {
+            cls: "bg-loss/15 text-loss",
+            txt: tt("Stopped {0}", { 0: s.hit_at ?? "" }),
+          }
+        : s.hit === "15:15"
+          ? { cls: "bg-muted text-muted-foreground", txt: tt("Closed 15:15") }
+          : { cls: "bg-mustard/25 text-foreground", txt: tt("Open") };
+  return (
+    <div
+      className="flex flex-col gap-0.5 text-[0.7rem] leading-tight tabular-nums"
+      title={tt(
+        "Stop just beyond the signal 15-minute candle's low (buy) or high (sell), target 2 × that risk; the trade also ends on the opposite signal or at 15:15. Backtest 2020–26: no stop / target choice made money after charges; this one lost least.",
+      )}
+    >
+      <span>
+        <span className="opacity-70">
+          {s.side === "sell" ? tt("Sell") : tt("Buy")}
+        </span>{" "}
+        <b>{price(s.entry)}</b>
+      </span>
+      <span>
+        <span className="opacity-70">{tt("SL")}</span>{" "}
+        <span className="text-loss">
+          {s.stop == null ? "—" : price(s.stop)}
+        </span>
+        <span className="opacity-70"> · {tt("T")}</span>{" "}
+        <span className="text-gain">
+          {s.target == null ? "—" : price(s.target)}
+        </span>
+      </span>
+      {s.stop != null && (
+        <span className={cn("w-fit rounded px-1 py-px font-semibold", out.cls)}>
+          {out.txt}
+        </span>
+      )}
+    </div>
+  );
 }

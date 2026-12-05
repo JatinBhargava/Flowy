@@ -43,3 +43,30 @@ def test_signal_needs_5m_then_15m_in_band(monkeypatch):
     now = df.index[-1] + pd.Timedelta(minutes=5)
     sig = srsi.status(df, now=now)["signals"]
     assert len(sig) == 1 and sig[0]["side"] == "buy" and sig[0]["w"] == 60      # 5m cross before the 15m candle: 1-hour reading
+
+
+def test_signal_levels_stop_behind_the_15m_candle_target_2r_and_first_hit(monkeypatch):
+    df = _frame(600)                                   # 8 full sessions: the last 15-min candle closes 15:30
+    df.iloc[-15:, :4] = 100.0                          # the signal 15-min candle (14:15–14:30) sits at 100, low 99.8
+    df.iloc[-15:-12, df.columns.get_loc("low")] = 99.8
+    df.iloc[-12, :4] = [100.0, 100.2, 99.9, 100.1]     # entry candle 14:30: opens at 100
+    df.iloc[-11, :4] = [100.1, 100.6, 100.0, 100.5]    # 14:35 reaches the target (100 + 2 × 0.25 = 100.5)
+    real = srsi._lines
+
+    def fake(close):
+        r, m, up, dn = real(close)
+        n = len(close)
+        r, up, dn = np.full(n, 50.0), np.zeros(n, bool), np.zeros(n, bool)
+        if n == len(df):
+            r[-13], up[-13] = 35.0, True               # 5-min cross on the 14:25 candle (ends 14:30)
+        else:
+            r[-5], up[-5] = 36.0, True                 # 15-min cross on the 14:15 candle (ends 14:30; -1 is 15:15)
+        return r, np.full(n, 40.0), up, dn
+
+    monkeypatch.setattr(srsi, "_lines", fake)
+    sig = srsi.status(df, now=df.index[-1] + pd.Timedelta(minutes=5))["signals"]
+    assert len(sig) == 1
+    s = sig[0]
+    assert s["at"] == "14:30" and s["entry"] == 100.0
+    assert s["stop"] == 99.75 and s["target"] == 100.5 and s["risk_pct"] == 0.25
+    assert s["hit"] == "target" and s["hit_at"] == "14:40"

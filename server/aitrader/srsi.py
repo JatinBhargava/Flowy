@@ -7,6 +7,12 @@
 "Strict": the 5-minute cross is inside the 15-minute candle that crosses. "Within 1 hour": the 5-minute cross may come up
 to an hour earlier. Backtest (runs/srsi_study.py, 222 F&O stocks 2020–26): strict intraday buy beats a random entry by
 +0.12% a trade but nets ≈ 0 after 0.10% charges; held to the sell signal it trails a random entry (−0.46%); shorts lose.
+
+Levels on each signal (the user asked for entry / SL / target, 5 Dec 2026): entry = the 5-minute open as the confirming
+15-minute candle completes; stop 0.05 beyond that 15-minute candle's low (buy) / high (sell); target 2R; the trade also
+ends on the opposite signal or at 15:15. runs/srsi_sltp.py tested stops (that candle, 0.5 ATR, 1 %) × targets (none,
+1.5R, 2R): none made money after 0.10% costs; this one lost least across both sides (buys about as before, sells
+−0.04 vs −0.09% a trade), with a small risk (≈ 0.57 % of the price).
 """
 from __future__ import annotations
 
@@ -19,6 +25,7 @@ from . import rsi_ma
 
 RCFG = rsi_ma.RsiMaConfig(rsi_period=14, ma_len=14, ma_type="smma")
 BANDS = {"buy": (30.0, 40.0), "sell": (60.0, 70.0)}
+STOP_BUFFER, TARGET_R = 0.05, 2.0      # stop just beyond the signal 15-minute candle; target 2 × the risk
 CHART_BARS = 100                       # 5-minute candles in a stock's chart: today plus the end of the day before
 M5, M15 = pd.Timedelta(minutes=5), pd.Timedelta(minutes=15)
 
@@ -71,6 +78,9 @@ def status(df5: pd.DataFrame, now=None) -> dict | None:
     end5 = d.index + M5
     end15 = b.index + M15
     o5, c5 = d.open.to_numpy(float), d.close.to_numpy(float)
+    h5, l5 = d.high.to_numpy(float), d.low.to_numpy(float)
+    bh, bl = b.high.to_numpy(float), b.low.to_numpy(float)
+    late = (d.index[-1] + M5).time() >= time(15, 15)
     last = float(c5[-1])
     prev = d.close[d.index < today]
     chg = (last / float(prev.iloc[-1]) - 1) * 100 if len(prev) else None
@@ -91,9 +101,29 @@ def status(df5: pd.DataFrame, now=None) -> dict | None:
             nxt = np.searchsorted(d.index, e)                     # the 5-minute candle opening as the 15m one completes
             entry = float(o5[nxt]) if nxt < len(d) else last
             sgn = 1 if side == "buy" else -1
+            stop = (bl[j] - STOP_BUFFER) if sgn > 0 else (bh[j] + STOP_BUFFER)
+            risk = sgn * (entry - stop)
+            target, hit, hit_at = None, None, None
+            if risk > 0:
+                target = entry + sgn * TARGET_R * risk
+                for m in range(nxt, len(d)):                  # today's candles from the entry to the 15:15 square-off
+                    if d.index[m].time() > time(15, 10):
+                        break
+                    if (l5[m] <= stop) if sgn > 0 else (h5[m] >= stop):
+                        hit, hit_at = "stop", (d.index[m] + M5).strftime("%H:%M")
+                        break
+                    if (h5[m] >= target) if sgn > 0 else (l5[m] <= target):
+                        hit, hit_at = "target", (d.index[m] + M5).strftime("%H:%M")
+                        break
+                if hit is None and late:
+                    hit = "15:15"
+            else:
+                stop = None                                   # the 15-minute candle doesn't sit behind the entry: no level
             signals.append({"side": side, "w": w, "at": e.strftime("%H:%M"), "at5": t5[k].strftime("%H:%M"),
                             "rsi5": _f(r5[np.searchsorted(end5, t5[k])]), "rsi15": _f(r15[j]),
-                            "entry": round(entry, 2), "ret": round(sgn * (last / entry - 1) * 100, 2)})
+                            "entry": round(entry, 2), "ret": round(sgn * (last / entry - 1) * 100, 2),
+                            "stop": None if stop is None else round(stop, 2), "target": None if target is None else round(target, 2),
+                            "risk_pct": round(100 * risk / entry, 2) if risk > 0 else None, "hit": hit, "hit_at": hit_at})
         # the latest band cross on 5 minutes today with no 15-minute confirmation yet, still inside the hour
         today5 = t5[t5 > today]
         if len(today5):
