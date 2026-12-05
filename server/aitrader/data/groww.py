@@ -1,6 +1,7 @@
 """Groww Trade API: login + historical candles (index, futures, options incl. past expiries).
 
-Needs `uv sync --extra groww` and GROWW_API_KEY + GROWW_TOTP_SECRET (or GROWW_API_SECRET) in .env.
+Needs `uv sync --extra groww` and, in .env, GROWW_TOTP_API_KEY + GROWW_TOTP_SECRET (TOTP, no daily approval)
+and/or GROWW_API_KEY + GROWW_API_SECRET (approved on Groww Cloud each day); TOTP is tried first.
 """
 from __future__ import annotations
 
@@ -25,12 +26,21 @@ def connect():
         print("! GROWW_TOTP_SECRET in .env is not a TOTP secret (it should be the short A–Z/2–7 code shown "
               "with the QR on Groww Cloud, not the API key). Ignoring it.")
         totp_secret = ""
-    if totp_secret:
+    secret = os.environ.get("GROWW_API_SECRET", "")
+    token, why = None, ""
+    if totp_secret:                         # TOTP: its own API key (GROWW_TOTP_API_KEY), no daily approval
         import pyotp
-        token = GrowwAPI.get_access_token(api_key=key, totp=pyotp.TOTP(totp_secret).now())
-    elif os.environ.get("GROWW_API_SECRET"):
-        token = GrowwAPI.get_access_token(api_key=key, secret=os.environ["GROWW_API_SECRET"])
-    else:
+        try:
+            token = GrowwAPI.get_access_token(api_key=os.environ.get("GROWW_TOTP_API_KEY") or key,
+                                              totp=pyotp.TOTP(totp_secret).now())
+        except Exception as exc:            # noqa: BLE001
+            why = f"{type(exc).__name__}: {exc}"
+            if not secret:
+                raise
+            print(f"! Groww TOTP login failed ({why}); using the API key + secret instead (needs today's approval).")
+    if token is None and secret:
+        token = GrowwAPI.get_access_token(api_key=key, secret=secret)
+    if token is None:
         raise SystemExit("Add GROWW_TOTP_SECRET (recommended) or GROWW_API_SECRET to .env")
     return GrowwAPI(token)
 

@@ -31,6 +31,7 @@ jobs:
       TZ: Asia/Kolkata
       AITRADER_WORKERS: "4"
       GROWW_API_KEY: ${{ secrets.GROWW_API_KEY }}
+      GROWW_TOTP_API_KEY: ${{ secrets.GROWW_TOTP_API_KEY }}
       GROWW_TOTP_SECRET: ${{ secrets.GROWW_TOTP_SECRET }}
       GROWW_API_SECRET: ${{ secrets.GROWW_API_SECRET }}
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
