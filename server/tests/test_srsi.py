@@ -70,3 +70,18 @@ def test_signal_levels_stop_behind_the_15m_candle_target_2r_and_first_hit(monkey
     assert s["at"] == "14:30" and s["entry"] == 100.0
     assert s["stop"] == 99.75 and s["target"] == 100.5 and s["risk_pct"] == 0.25
     assert s["hit"] == "target" and s["hit_at"] == "14:40"
+
+
+def test_htf_rsi_reads_weekly_and_monthly_trend():
+    import numpy as np
+    import pandas as pd
+    from aitrader.srsi import htf_rsi
+    idx = pd.bdate_range("2020-01-01", periods=900)
+    wiggle = np.where(np.arange(900) % 2, 1.0, -0.6)        # a zig-zag that drifts up or down
+    up = pd.DataFrame({"close": 100 + np.cumsum(wiggle)}, index=idx)
+    down = pd.DataFrame({"close": 1000 - np.cumsum(wiggle)}, index=idx)
+    w, m = htf_rsi(up)
+    assert w > 50 and m > 50
+    w, m = htf_rsi(down)
+    assert w < 50 and m < 50
+    assert htf_rsi(None) == (None, None) and htf_rsi(up.iloc[:100]) == (None, None)

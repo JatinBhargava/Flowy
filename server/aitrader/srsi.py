@@ -153,8 +153,29 @@ def status(df5: pd.DataFrame, now=None) -> dict | None:
             "spark": [[_f(x) for x in r5[-48:]], [_f(x) for x in m5[-48:]]]}
 
 
+_HTF: dict = {}
+
+
+def htf_rsi(daily: pd.DataFrame | None) -> tuple[float | None, float | None]:
+    """Weekly and monthly RSI 14 as of the latest daily close in ``daily`` (the live value of the unfinished week and
+    month, as a chart shows it). The board reads them from yesterday's close: the same rule runs/srsi_htf.py tested."""
+    from .gfs15 import _live
+    if daily is None or len(daily) < 400:
+        return None, None
+    c = daily["close"].astype(float)
+    c.index = pd.to_datetime(c.index).normalize()
+    c = c[~c.index.duplicated()]
+    vals = []
+    for freq in ("W-FRI", "M"):
+        lab = c.index.to_period(freq).asi8
+        closes = c.groupby(lab).last()
+        live = _live(closes.index.to_numpy(), closes.to_numpy(float), lab[-1:], c.to_numpy(float)[-1:], 14)
+        vals.append(_f(live[0]))
+    return vals[0], vals[1]
+
+
 def live_board(intra: dict, syms: list[str], now) -> dict:
-    from .signal_board import universe
+    from .signal_board import load, universe
     try:
         names = universe()["name"].to_dict()
     except Exception:
@@ -173,5 +194,18 @@ def live_board(intra: dict, syms: list[str], now) -> dict:
             missing.append(s)
             continue
         charts[s] = r.pop("chart")
+        today = pd.Timestamp(now).normalize().tz_localize(None)
+        key = (s, today)
+        if key not in _HTF:                                   # daily files change once a day
+            if any(k[1] != today for k in _HTF):
+                _HTF.clear()
+            try:
+                daily = load(s)
+                if daily is not None:                         # yesterday's close: a bar for today may be in the file
+                    daily = daily[pd.to_datetime(daily.index).tz_localize(None).normalize() < today]
+                _HTF[key] = htf_rsi(daily)
+            except Exception:
+                _HTF[key] = (None, None)
+        r["rsi_w"], r["rsi_m"] = _HTF[key]
         rows.append({"sym": s, "name": names.get(s, s), **r})
     return {"rows": rows, "missing": missing, "charts": charts}

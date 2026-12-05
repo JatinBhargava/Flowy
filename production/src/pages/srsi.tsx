@@ -1,5 +1,5 @@
 import { ChevronDown, RefreshCw, Search } from "lucide-react";
-import { RuleExplainer } from "@/components/rule-diagram"
+import { RuleExplainer } from "@/components/rule-diagram";
 import {
   Fragment,
   useCallback,
@@ -68,6 +68,9 @@ interface Row {
   signals: Sig[];
   pending: { side: Side; at5: string; rsi5: number | null; mins: number }[];
   zone: Side | null;
+  /** weekly and monthly RSI 14 as of yesterday's close (null when the daily file is missing) */
+  rsi_w?: number | null;
+  rsi_m?: number | null;
 }
 interface Live {
   ok?: boolean;
@@ -199,17 +202,48 @@ type SideF = "both" | Side;
 
 const sideOk = (f: SideF, s: Side) => f === "both" || f === s;
 
+/** Weekly / monthly RSI rule (runs/srsi_htf.py). Off, or the stock's longer trend must agree with the signal. */
+type Trend = "off" | "w50" | "wm50" | "wm60";
+const TRENDS: Trend[] = ["off", "w50", "wm50", "wm60"];
+function trendOk(r: Row, t: Trend, s: Side) {
+  const w = r.rsi_w,
+    m = r.rsi_m;
+  if (t === "off" || w == null) return true; // no daily data: not filtered (the column shows —)
+  const up = s === "buy";
+  if (t === "w50") return up ? w > 50 : w < 50;
+  if (m == null) return true;
+  if (t === "wm50") return up ? w > 50 && m > 50 : w < 50 && m < 50;
+  return up ? w > 60 && m > 60 : w < 40 && m < 40;
+}
+
 /** What the row shows under the filters: its latest signal, else a waiting 5-minute cross, else the zone. */
-function view(r: Row, win: Win, side: SideF) {
+function view(r: Row, win: Win, side: SideF, trend: Trend) {
+  const ok = (s: Side) => sideOk(side, s) && trendOk(r, trend, s);
   const sigs = r.signals.filter(
-    (s) => sideOk(side, s.side) && (win === "hour" || s.w === 15),
+    (s) => ok(s.side) && (win === "hour" || s.w === 15),
   );
   const sig = sigs.length ? sigs[sigs.length - 1] : undefined;
   const wait = r.pending
-    .filter((p) => sideOk(side, p.side))
+    .filter((p) => ok(p.side))
     .sort((a, b) => a.mins - b.mins)[0];
-  const zone = r.zone && sideOk(side, r.zone) ? r.zone : null;
+  const zone = r.zone && ok(r.zone) ? r.zone : null;
   return { sig, sigs, wait, zone };
+}
+
+function TrendCell({ w, m }: { w?: number | null; m?: number | null }) {
+  if (w == null) return <span className="text-muted-foreground">—</span>;
+  const tone = (x?: number | null) =>
+    x == null ? "text-muted-foreground" : x > 50 ? "text-gain" : "text-loss";
+  return (
+    <span
+      className="tabular-nums"
+      title={tt("Weekly and monthly RSI 14 at yesterday's close")}
+    >
+      <span className={tone(w)}>{w.toFixed(0)}</span>
+      <span className="text-muted-foreground"> · </span>
+      <span className={tone(m)}>{m == null ? "—" : m.toFixed(0)}</span>
+    </span>
+  );
 }
 
 function RsiCell({ rsi, ma }: { rsi: number | null; ma: number | null }) {
@@ -286,6 +320,14 @@ export function Srsi() {
   const [q, setQ] = useState("");
   const [side, setSide] = useState<SideF>("both");
   const [win, setWin] = useState<Win>("strict");
+  const [trend, setTrendState] = useState<Trend>(() => {
+    const t = localStorage.getItem("srsi-trend") as Trend | null;
+    return t && TRENDS.includes(t) ? t : "wm50";
+  });
+  const setTrend = (t: Trend) => {
+    setTrendState(t);
+    localStorage.setItem("srsi-trend", t);
+  };
   const [show, setShow] = useState<Show>("signals");
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
@@ -293,8 +335,8 @@ export function Srsi() {
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
   const views = useMemo(
-    () => rows.map((r) => ({ r, v: view(r, win, side) })),
-    [rows, win, side],
+    () => rows.map((r) => ({ r, v: view(r, win, side, trend) })),
+    [rows, win, side, trend],
   );
   const counts = useMemo(
     () => ({
@@ -394,6 +436,17 @@ export function Srsi() {
                 ["hour", tt("Within 1 hour")],
               ]}
             />
+            <Segmented
+              label={tt("Weekly · monthly RSI")}
+              value={trend}
+              onChange={setTrend}
+              options={[
+                ["off", tt("Off")],
+                ["w50", tt("Weekly > 50")],
+                ["wm50", tt("Both > 50")],
+                ["wm60", tt("Both > 60")],
+              ]}
+            />
           </div>
           <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3 border-t border-border pt-4">
             <Segmented
@@ -450,6 +503,13 @@ export function Srsi() {
                     <TableHead className="text-right">{tt("Today")}</TableHead>
                     <TableHead>{tt("RSI 5-min")}</TableHead>
                     <TableHead>{tt("RSI 15-min")}</TableHead>
+                    <TableHead
+                      title={tt(
+                        "Weekly and monthly RSI 14 at yesterday's close",
+                      )}
+                    >
+                      {tt("Week · month")}
+                    </TableHead>
                     <TableHead>{tt("State")}</TableHead>
                     <TableHead>{tt("Entry · SL · target")}</TableHead>
                     <TableHead className="text-right">
@@ -496,6 +556,9 @@ export function Srsi() {
                           <RsiCell rsi={r.rsi15} ma={r.ma15} />
                         </TableCell>
                         <TableCell>
+                          <TrendCell w={r.rsi_w} m={r.rsi_m} />
+                        </TableCell>
+                        <TableCell>
                           <StateBadge v={v} />
                         </TableCell>
                         <TableCell>
@@ -520,7 +583,7 @@ export function Srsi() {
                       {open === r.sym && (
                         <TableRow className="hover:bg-transparent">
                           <TableCell
-                            colSpan={8}
+                            colSpan={9}
                             className="bg-card p-3 whitespace-normal"
                           >
                             <StockChart r={r} />
@@ -604,12 +667,26 @@ export function Srsi() {
                 <b>{tt("Short on the sell signal")}</b>
                 {tt(": lost in all 7 years.")}
               </li>
+              <li>
+                <b>{tt("Weekly and monthly RSI above 50")}</b>
+                {tt(
+                  ": safer, not an edge. Intraday buy ₹2L → ₹1.82L (₹1.29L without it), worst fall −21% instead of −40%; still below charges.",
+                )}
+              </li>
+              <li>
+                <b>{tt("Both above 60, held to the sell signal")}</b>
+                {tt(
+                  ": ₹2L → ₹6.93L, worst fall −29%, but only as good as random buys in the same strong stocks. The trend did the work, not the RSI cross.",
+                )}
+              </li>
             </ul>
           </Panel>
         </div>
 
         <RuleExplainer rule="srsi" title={tt("5-minute first, then 15-minute")}>
-          {tt("RSI dips into 30–40 and turns up through its smoothed average on the 5-minute chart; the signal counts only when the 15-minute RSI does the same. The sell signal is the mirror image in 60–70. Each signal gets a stop just beyond that 15-minute candle and a 2R target.")}
+          {tt(
+            "RSI dips into 30–40 and turns up through its smoothed average on the 5-minute chart; the signal counts only when the 15-minute RSI does the same. The sell signal is the mirror image in 60–70. Each signal gets a stop just beyond that 15-minute candle and a 2R target.",
+          )}
         </RuleExplainer>
 
         <p className="text-xs leading-relaxed text-muted-foreground">

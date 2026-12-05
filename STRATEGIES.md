@@ -54,6 +54,10 @@ Compiled 3 Dec 2026 from the backtests in this project. Paper research only: no 
 | 12 | VERV: VWAP + EMA 20 + RSI + volume + CPR / PDH / OR checklist | NIFTY 50, Groww 5-min 2020–2026 | **₹125** (sim) | — | −100% | No (−0.42R, 0/7 years) | Dropped |
 | 13 | ORB on the indices (NIFTY, BANK, FIN futures), 15-min → 60-min range | Groww 5-min 2020–2026 | not simulated | — | — | No (best −0.07..+0.01R after costs, negative since 2023) | Index card uses 60 min, reference only |
 | 14 | Stock ORB sell (short) side: 37 exit / filter changes | Groww 5-min 2020–2026 | — | — | — | Shorts already +0.07 / +0.10R net; red-range filter better per trade but less total | Sell rules unchanged; opt-in 'Range colour: must match' + card tag |
+| 15 | Smoothed RSI: 5-min then 15-min RSI crosses its RMA 14 inside 30–40 (buy) / 60–70 (sell), intraday buy | 222 F&O stocks, Groww 5-min 2020–2026 | ₹1,29,106 (sim) | — | −40% | Timing yes (+0.11% vs random), not after charges | Board |
+| 15 | same, held to the sell signal | same | ₹5,32,077 (sim) | — | −36% | No (−0.59% vs random) | Board |
+| 16 | Smoothed RSI + weekly and monthly RSI > 50 (sell: < 50), intraday buy | same (`runs/srsi_htf.py`) | ₹1,82,036 (sim) | — | −21% | No: safer, still below charges | **Board default filter** |
+| 16 | Smoothed RSI + weekly and monthly RSI > 60, held to the sell signal | same | ₹6,92,743 (sim) | — | −29% | No (+0.01% vs random: the trend does the work) | Board setting |
 
 In one line: **only the intraday ORB scanner with very high relative volume (RVOL ≥ 5) shows an edge that holds in
 every year**, and it needs ₹2L or more because charges eat small accounts. Everything else matched or trailed simply
