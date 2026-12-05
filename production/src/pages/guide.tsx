@@ -12,13 +12,14 @@ import { cn } from "@/lib/utils"
  * account was simulated). Keep them in step when a backtest is re-run.
  */
 
-type Verdict = "paper" | "thin" | "track" | "journal" | "filter"
+type Verdict = "paper" | "thin" | "track" | "journal" | "filter" | "watch"
 const VERDICT: Record<Verdict, { label: string; icon: typeof Sprout; cls: string }> = {
   paper: { label: "The one real edge · paper-trading it", icon: Sprout, cls: "bg-gain/15 text-gain" },
   thin: { label: "Small edge, with caveats", icon: Sprout, cls: "bg-mustard/25 text-foreground" },
   track: { label: "Track only · no edge per trade", icon: Eye, cls: "bg-muted text-foreground" },
   journal: { label: "Being paper-tested now", icon: NotebookPen, cls: "bg-muted text-foreground" },
   filter: { label: "Used as a warning light only", icon: CircleDot, cls: "bg-muted text-foreground" },
+  watch: { label: "Watch only · no edge after charges", icon: Eye, cls: "bg-loss/10 text-foreground" },
 }
 
 interface Strategy {
@@ -107,6 +108,23 @@ const STRATEGIES: Strategy[] = [
     result: { became: "₹5,89,000", period: "2020 – 2026, F&O stocks, 5 at a time", perYear: "+17% a year", worst: "−25%", nifty: "₹4,23,000" },
     honest:
       "The edge is fading: from 2025 it made ₹2.27L from ₹2L against ₹2.18L for NIFTY. The same idea on 5- or 15-minute candles lost money after charges in every year, so those are only shown as a forward test. A paper journal has tracked every signal since 3 Dec 2026.",
+  },
+  {
+    id: "srsi",
+    name: "Smoothed RSI (5-minute, then 15-minute)",
+    page: { to: "/srsi", label: "Smoothed RSI page" },
+    verdict: "watch",
+    idea: "A dip that starts turning up on the 5-minute chart, and then on the 15-minute chart too, may be the start of a bounce. The mirror image may be the end of a rise.",
+    steps: [
+      "Buy side: the 5-minute RSI is between 30 and 40 and crosses above its smoothed average (RMA 14). Wait for that candle to close.",
+      "Then the 15-minute RSI, also between 30 and 40, crosses above its own smoothed average.",
+      "The buy signal is when that 15-minute candle closes (the board can also allow the 5-minute cross up to an hour earlier).",
+      "Sell side, the mirror: RSI between 60 and 70 crossing below its smoothed average, first on 5 minutes, then on 15 minutes.",
+      "No exit was set, so three were tested: hold until the sell signal, close the same day by 15:15, or short on the sell signal.",
+    ],
+    result: { became: "₹5,10,746", period: "2020 – 2026, 222 F&O stocks (hold to the sell signal)", worst: "−36%", nifty: "₹4,25,021" },
+    honest:
+      "The money came from a rising market: buying the same stocks at random times and holding as long did better (−0.46% a trade). Same-day buys do have real timing (+0.12% a trade better than random), but charges of about 0.10% take it all, so ₹2L became ₹1.26L. The short side lost in every year.",
   },
   {
     id: "golden",
@@ -296,7 +314,7 @@ export function Guide() {
             ))}
           </div>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed">
-            Fourteen ideas were tested on up to 18 years of real prices, always after charges and always against two fair yardsticks: simply holding
+            Fifteen ideas were tested on up to 18 years of real prices, always after charges and always against two fair yardsticks: simply holding
             NIFTY, and buying the same stock at a random time. <b>Only one idea, the ORB breakout, beat both in every year.</b> The rest are shown
             honestly below.
           </p>

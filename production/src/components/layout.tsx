@@ -29,6 +29,7 @@ const NAV = [
   { to: "/scanner", label: "ORB" },
   { to: "/emascan", label: "EMA scan" },
   { to: "/gfs15", label: "GFS 15m" },
+  { to: "/srsi", label: "Smoothed RSI" },
   { to: "/rsidiv", label: "RSI-Div" },
   { to: "/analysis", label: "Analysis" },
 ]

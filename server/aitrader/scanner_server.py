@@ -15,6 +15,7 @@ GET  /api/analyze/rules?sym=   one stock under the ORB candidate rules and GFS 1
 POST /api/holdings            {holdings: [{sym, qty, avg, buy_date?}]} → a verdict per holding + portfolio checks (aitrader/holdings.py)
 GET  /api/picks[?day=YYYY-MM-DD]   the daily picks (aitrader/picks.py) and their track record; POST /api/picks/run rebuilds
 GET  /api/gfs15/live, /api/gfs15/results   that board's live states and its backtest (runs/gfs15_results.py)
+GET  /api/srsi/live  Smoothed RSI board: 5m then 15m RSI 14 crossing its RMA 14 in 30–40 (buy) / 60–70 (sell), watch only
 GET  /rsimtf        RSI MTF 15m: 4h + 1h RSI > 60, 15m RSI 35–45 crossing its smoothed MA, SL 5% trailing, exit 15m RSI > 60
 GET  /api/rsimtf/live, /api/rsimtf/results  that board's live states and its backtest (runs/rsimtf_results.py)
 GET  /emarsi        EMA 5/15 + RSI: 5 EMA crossing 15 EMA confirmed by RSI crossing its 9-SMA (strategies A / B / C), 5m / 15m / 1h
@@ -289,6 +290,8 @@ def make_handler(market: Market, board: Board | None = None):
     market.emarsi = LiveCache(market, er_board)
     from .gfs15 import live_board as g15_board
     market.gfs15 = LiveCache(market, g15_board, max_age=900)    # served from memory; rebuilt at most every 15 min in market hours
+    from .srsi import live_board as srsi_board
+    market.srsi = LiveCache(market, srsi_board, max_age=900)    # Smoothed RSI board (watch only), every 15 min at most
     from .index_intraday import INDEXES, IndexIntraday
     market.indices = IndexIntraday()                            # NIFTY / BANK / FIN 5-minute candles for the ORB and GFS 15m pages
     from .ema_scan import EmaScanner
@@ -379,6 +382,9 @@ def make_handler(market: Market, board: Board | None = None):
                 return self._send(200, json.dumps(market.gfs15.get(force), default=str).encode())
             if path in ("/rsimtf", "/rsimtf.html"):
                 return self._send(200, render("rsimtf.html").encode(), "text/html; charset=utf-8")
+            if path == "/api/srsi/live":               # Smoothed RSI: 5m then 15m RSI crossing its RMA 14 (aitrader/srsi.py)
+                qs = parse_qs(urlparse(self.path).query)
+                return self._send(200, json.dumps(market.srsi.get(force=qs.get("force") == ["1"]), default=str).encode())
             if path == "/api/rsimtf/results":           # the RSI MTF backtest (built by runs/rsimtf_results.py)
                 f = Path("runs/rsimtf_results.json")
                 if not f.exists():
