@@ -9,6 +9,8 @@ compatibility_date = "2026-11-01"
 [vars]
 REPO = "JatinBhargava/Flowy"
 WORKFLOW = "jobs.yml"
+SUPABASE_URL = "https://pzskkqxebcztimntnqol.supabase.co"  # read-only check of the "closed today" mark
+# secret: SUPABASE_ANON_KEY (the public read-only key; set with wrangler secret put)
 
 [triggers]
 crons = ["*/15 3-11 * * 1-5"]  # UTC; IST = UTC + 5:30

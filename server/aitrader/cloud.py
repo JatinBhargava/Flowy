@@ -65,6 +65,22 @@ def snapshot_key(method: str, url: str) -> str:
     return f"POST {url}" if method == "POST" else url
 
 
+CLOSED_KEY = "clock:closed"              # {"day": "YYYY-MM-DD"}: the clock (cloudflare/) starts nothing more that day
+
+
+def session_closed(answers: dict, now: datetime) -> bool:
+    """True when, by 09:45 IST on a weekday, neither the stock scan nor NIFTY has a candle from today: an NSE holiday
+    (or a closed market) that the clock's fixed list missed. Both must agree, so one stale source can't stop a trading day."""
+    if now.weekday() >= 5 or (now.hour, now.minute) < (9, 45):
+        return False
+    today = now.date().isoformat()
+    scan_day = ((answers.get("POST /api/scan") or {}).get("info") or {}).get("day")
+    orb = (answers.get("/api/index/intraday") or {}).get("orb")
+    first = orb[0] if isinstance(orb, list) and orb else orb if isinstance(orb, dict) else {}
+    index_day = str(first.get("as_of") or "")[:10]
+    return bool(scan_day and index_day) and scan_day < today and index_day < today
+
+
 def still_building(v) -> bool:
     """An answer that says "ask again shortly" (a board still loading in the background)."""
     if not isinstance(v, dict):
@@ -177,6 +193,7 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     failed = 0
+    answers: dict = {}
     try:
         for method, url, body in JOBS[job]:
             t0 = time.time()
@@ -206,8 +223,14 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
                 log.warning("%s %s → %s %s (%ss): not saved, the site keeps the last good one", method, url, code, err or "", secs)
                 continue
             key = snapshot_key(method, url)
+            answers[key] = v
             size = 0 if sb is None else sb.put(key, v)
             log.info("%s → saved (%s KB, %ss)", key, round(size / 1024), secs)
+        now = datetime.now(IST)
+        if job == "live" and session_closed(answers, now):
+            log.info("no candles from today by %s: market closed today, the clock stops for the day", now.strftime("%H:%M"))
+            if sb is not None:
+                sb.put(CLOSED_KEY, {"day": now.date().isoformat()})
     finally:
         srv.shutdown()
         if sb is not None:

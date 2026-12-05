@@ -35,3 +35,16 @@ def test_put_small_row_and_big_file(monkeypatch):
     sb.put("/api/board", {"rows": ["x" * 100] * 20_000})
     assert sent[-2][1] == "/storage/v1/object/flowy/api_board.json"
     assert json.loads(sent[-1][2])["data"] == {"$file": "api_board.json"}
+
+
+def test_session_closed_needs_both_sources_and_0945():
+    from datetime import datetime
+    from aitrader.config import IST
+    stale = {"POST /api/scan": {"info": {"day": "2027-01-25"}},
+             "/api/index/intraday": {"orb": [{"as_of": "2027-01-25T15:30:00"}]}}
+    holiday = datetime(2027, 1, 26, 10, 0, tzinfo=IST)               # Republic Day, a Tuesday
+    assert cloud.session_closed(stale, holiday)
+    assert not cloud.session_closed(stale, holiday.replace(hour=9, minute=30))      # too early to tell
+    fresh_index = {**stale, "/api/index/intraday": {"orb": [{"as_of": "2027-01-26T09:55:00"}]}}
+    assert not cloud.session_closed(fresh_index, holiday)            # one source has today: trading
+    assert not cloud.session_closed({}, holiday)                     # nothing known: keep running

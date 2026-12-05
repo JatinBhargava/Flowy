@@ -2,11 +2,24 @@
 //   live   09:15–11:30 every 15 min (new ORB ideas), then every 30 min to 15:15 (tracking open paper trades)
 //   daily  16:30 (the daily board, after the close)
 // It only asks GitHub to run .github/workflows/jobs.yml; the work happens there.
+// Nothing runs on weekends, on the NSE holidays below, or after a job marked today closed (no candles by 09:45:
+// a holiday this list missed; server/aitrader/cloud.py session_closed).
+
+// NSE equity trading holidays on weekdays (IST dates). 2027: only the dates every published list agrees on; add the
+// rest from NSE's official circular (nseindia.com → Holidays) when it is out, usually in December.
+export const HOLIDAYS = new Set([
+  "2026-12-25", // Christmas
+  "2027-01-26", // Republic Day
+  "2027-03-26", // Good Friday
+  "2027-10-29", // Diwali (Laxmi Pujan)
+])
+
+export const istDay = (date) => new Date(date.getTime() + 330 * 60_000).toISOString().slice(0, 10)
 
 export function jobFor(date) {
   const ist = new Date(date.getTime() + 330 * 60_000) // UTC → IST
   const day = ist.getUTCDay()
-  if (day === 0 || day === 6) return null
+  if (day === 0 || day === 6 || HOLIDAYS.has(istDay(date))) return null
   const m = ist.getUTCHours() * 60 + ist.getUTCMinutes()
   const at = (h, min) => h * 60 + min
   if (m >= at(9, 15) && m <= at(11, 30)) return "live"
@@ -30,10 +43,31 @@ async function dispatch(env, job) {
   if (r.status !== 204) throw new Error(`GitHub ${r.status}: ${(await r.text()).slice(0, 300)}`)
 }
 
+/** True when a job marked today closed in Supabase. Any failure → false (better one run too many than a lost day). */
+async function closedToday(env, date) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return false
+  try {
+    const r = await fetch(`${env.SUPABASE_URL}/rest/v1/snapshots?select=data&key=eq.clock:closed`, {
+      headers: { apikey: env.SUPABASE_ANON_KEY },
+    })
+    const rows = r.ok ? await r.json() : []
+    return rows[0]?.data?.day === istDay(date)
+  } catch {
+    return false
+  }
+}
+
 export default {
   async scheduled(event, env, ctx) {
-    const job = env.FORCE_JOB || jobFor(new Date(event.scheduledTime)) // FORCE_JOB: only for a one-off test deploy
-    if (job) ctx.waitUntil(dispatch(env, job))
+    const when = new Date(event.scheduledTime)
+    const job = env.FORCE_JOB || jobFor(when) // FORCE_JOB: only for a one-off test deploy
+    if (!job) return
+    ctx.waitUntil(
+      (async () => {
+        if (!env.FORCE_JOB && (await closedToday(env, when))) return
+        await dispatch(env, job)
+      })(),
+    )
   },
   // GET / shows what the clock would do now; nothing is started from the web
   async fetch() {
