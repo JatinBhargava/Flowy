@@ -132,8 +132,8 @@ export function NoirHero({ data, idx, today }: { data?: PicksResponse; idx?: Ind
       </div>
 
       {/* the terrain with live cards over it */}
-      <div className="relative mx-auto mt-10 h-[300px] max-w-5xl sm:h-[340px]">
-        <div className="absolute inset-x-0 bottom-0 h-[260px] [perspective:900px]">
+      <div className="relative mx-auto mt-8 h-[200px] max-w-5xl sm:mt-10 sm:h-[340px]">
+        <div className="absolute inset-x-0 bottom-0 h-[170px] [perspective:900px] sm:h-[260px]">
           <div className="h-full w-full origin-bottom [transform:rotateX(38deg)]">
             <Terrain closes={closes} />
           </div>

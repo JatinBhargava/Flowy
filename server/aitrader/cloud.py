@@ -52,7 +52,8 @@ EMA_PRESETS = [
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     "live": [("POST", "/api/scan", ORB_DEFAULT), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
-             ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None)]
+             ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
+             ("GET", "/api/movers", None)]
     + [("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS]
     + [("GET", "/api/emascan/journal", None), ("RUN", "picks", None), ("GET", "/api/picks", None)],
     "daily": [("GET", "/api/board", None), ("GET", "/api/top", None), ("GET", "/api/signals/status", None),

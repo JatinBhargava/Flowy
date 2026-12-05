@@ -15,7 +15,7 @@ GET  /api/analyze/rules?sym=   one stock under the ORB candidate rules and GFS 1
 POST /api/holdings            {holdings: [{sym, qty, avg, buy_date?}]} → a verdict per holding + portfolio checks (aitrader/holdings.py)
 GET  /api/picks[?day=YYYY-MM-DD]   the daily picks (aitrader/picks.py) and their track record; POST /api/picks/run rebuilds
 GET  /api/gfs15/live, /api/gfs15/results   that board's live states and its backtest (runs/gfs15_results.py)
-GET  /api/srsi/live, /api/srsi/charts  Smoothed RSI board (and every stock's chart): 5m then 15m RSI 14 crossing its RMA 14 in 30–40 (buy) / 60–70 (sell), watch only
+GET  /api/srsi/live, /api/srsi/charts  Smoothed RSI board (and every stock's chart); /api/movers: top gainers / losers: 5m then 15m RSI 14 crossing its RMA 14 in 30–40 (buy) / 60–70 (sell), watch only
 GET  /rsimtf        RSI MTF 15m: 4h + 1h RSI > 60, 15m RSI 35–45 crossing its smoothed MA, SL 5% trailing, exit 15m RSI > 60
 GET  /api/rsimtf/live, /api/rsimtf/results  that board's live states and its backtest (runs/rsimtf_results.py)
 GET  /emarsi        EMA 5/15 + RSI: 5 EMA crossing 15 EMA confirmed by RSI crossing its 9-SMA (strategies A / B / C), 5m / 15m / 1h
@@ -75,6 +75,16 @@ def records(df: pd.DataFrame) -> list[dict]:
 
 
 BOARD_DIV = "w5ot"     # the RSI-Divergence variant the app shows: weekly, swing 5, first low ≤ 40, trailing exit (best tested)
+
+
+def movers(out: dict, n: int = 8) -> dict:
+    """Top ``n`` gainers and losers by today's change, and how many F&O stocks rose / fell (the nav's ticker tape)."""
+    rows = [r for r in out.get("rows", []) if r.get("chg") is not None]
+    by = sorted(rows, key=lambda r: r["chg"])
+    pick = lambda r: {"sym": r["sym"], "price": r.get("price"), "chg": r["chg"]}  # noqa: E731
+    return {"ok": True, "as_of": out.get("as_of"), "computed": out.get("computed"), "day": rows[0].get("day") if rows else None,
+            "up": sum(r["chg"] > 0 for r in rows), "down": sum(r["chg"] < 0 for r in rows), "flat": sum(r["chg"] == 0 for r in rows),
+            "gainers": [pick(r) for r in reversed(by[-n:]) if r["chg"] > 0], "losers": [pick(r) for r in by[:n] if r["chg"] < 0]}
 
 
 def lean_board(data: dict) -> dict:
@@ -398,6 +408,11 @@ def make_handler(market: Market, board: Board | None = None):
                 out = market.srsi.get(force=qs.get("force") == ["1"])
                 out.pop("charts", None)                 # served on their own (/api/srsi/charts), only when a chart opens
                 return self._send(200, json.dumps(out, default=str).encode())
+            if path == "/api/movers":                  # the day's top gainers / losers and breadth, F&O stocks (from the srsi board)
+                out = market.srsi.get()
+                if not out.get("ok"):
+                    return self._send(200, json.dumps({k: out[k] for k in ("ok", "loading", "error") if k in out}).encode())
+                return self._send(200, json.dumps(movers(out), default=str).encode())
             if path == "/api/srsi/charts":             # every stock's chart for that board: candles, 5m and 15m RSI + MA
                 out = market.srsi.get()
                 keep = ("ok", "loading", "error", "as_of", "computed", "charts")
