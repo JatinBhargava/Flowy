@@ -10,6 +10,7 @@
 /data/
 server/data/
 server/runs/
+/runs/   # scan output written when the server is started from the repo root by mistake
 videos/
 STRATEGIES.pdf
 
