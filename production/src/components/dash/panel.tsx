@@ -29,7 +29,7 @@ export function Panel({
       transition={{ type: "spring", stiffness: 400, damping: 22 }}
       className={cn("mc-card flex flex-col gap-4 p-5", className)}
     >
-      <header className="flex items-start justify-between gap-3">
+      <header className="-mx-5 flex items-start justify-between gap-3 border-b border-border px-5 pb-4">
         <div className="space-y-1">
           {eyebrow && (
             <p className="eyebrow flex items-center gap-2">

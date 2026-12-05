@@ -74,7 +74,7 @@
 }
 
 :root {
-  --paper: #ffffff;
+  --paper: #f4f6f9; /* the page: cool light grey, so white cards stand out */
   --ink: #0b0b0c;
   --gain: #15803d;
   --loss: #c2410c;
@@ -97,18 +97,19 @@
   --popover-foreground: var(--ink);
   --primary: var(--ink);
   --primary-foreground: #ffffff;
-  --secondary: #f4f4f5;
+  --secondary: #eef1f5;
   --secondary-foreground: var(--ink);
-  --muted: #f4f4f5;
+  --muted: #eef1f5;
   --muted-foreground: #6b6b6b;
   --accent: #f0fdf4;
   --accent-foreground: var(--ink);
   --destructive: var(--loss);
-  --border: #ebebeb;
+  --border: #e3e7ed;
   --input: #e4e4e7;
   --ring: #16a34a;
   --radius: 0.9rem;
-  --outline: #e4e4e7;
+  --outline: #dde2e8;
+  --table-head: #f6f8fa; /* the band behind table column names */
   --grain-opacity: 0;
 }
 
@@ -146,6 +147,7 @@
   --input: #27272a;
   --ring: #4ade80;
   --outline: #2a2a2e;
+  --table-head: #1a1a1e;
   --grain-opacity: 0;
 }
 
@@ -190,7 +192,7 @@
     border-radius: 1rem;
     background: var(--card);
     border: 1px solid var(--border);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -24px rgba(0, 0, 0, 0.22);
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.06);
   }
   .mc-card-sm {
     border-radius: 0.8rem;

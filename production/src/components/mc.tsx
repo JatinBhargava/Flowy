@@ -64,7 +64,7 @@ export function Segmented<T extends string>({
       <div
         role="radiogroup"
         aria-label={label}
-        className="relative flex h-8 w-fit rounded-full bg-[#f4f4f5] p-0.5 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]"
+        className="relative flex h-8 w-fit rounded-full bg-[#eceff3] p-0.5 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]"
       >
         {box && (
           <motion.span

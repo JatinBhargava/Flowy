@@ -69,7 +69,7 @@ export function Layout() {
             </NavLink>
             <div className="order-last -mx-1 flex min-w-0 basis-full overflow-x-auto pt-0.5 pb-2.5 [scrollbar-width:none] sm:order-none sm:mx-0 sm:flex-1 sm:basis-auto sm:py-0">
               {/* a segmented control: a soft track, and a white pill that glides to the current page */}
-              <div className="inline-flex items-center gap-0.5 rounded-full bg-[#f4f4f5] p-1 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]">
+              <div className="inline-flex items-center gap-0.5 rounded-full bg-[#eceff3] p-1 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]">
                 {NAV.map((n) => (
                   <NavLink
                     key={n.to}
