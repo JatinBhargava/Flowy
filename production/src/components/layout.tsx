@@ -200,17 +200,17 @@ export function Layout() {
 /** A page's big headline: a bold word, a light italic word with a mustard underline, a boomerang. */
 export function Hero({ bold, light, children, aside }: { bold: string; light: string; children?: ReactNode; aside?: ReactNode }) {
   return (
-    <header className="mb-8 grid gap-4 border-b border-border pb-6 lg:grid-cols-[1fr_auto] lg:items-end">
+    <header className="mb-6 grid gap-4 border-b border-border pb-5 lg:grid-cols-[1fr_auto] lg:items-start">
       <div>
         <motion.h1
           initial={{ y: 16, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ ...SPRING, delay: 0.05 }}
-          className="font-display text-[clamp(2.2rem,4.4vw,3.4rem)] leading-[1.02] [text-wrap:balance]"
+          className="font-display text-[clamp(1.9rem,3.2vw,2.6rem)] leading-[1.05] [text-wrap:balance]"
         >
           {bold} <span className="italic">{light}</span>
         </motion.h1>
-        {children && <div className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">{children}</div>}
+        {children && <div className="mt-2 max-w-[68ch] text-[0.85rem] leading-relaxed text-muted-foreground">{children}</div>}
       </div>
       {aside}
     </header>

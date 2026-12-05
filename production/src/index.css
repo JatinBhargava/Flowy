@@ -12,7 +12,7 @@
 /*
  * Flowy theme (fintech): white ground, near-black ink, grey supporting text, hairline borders and soft shadows,
  * Geist for text and titles, Instrument Serif for page headlines (.font-display). Money green is the accent.
- * The old token names stay so every component follows: "mustard" = the mint highlight (dark text on it),
+ * The old token names stay so every component follows: "mustard" = the selected state (ink, --on-mustard text on it),
  * "olive" = emerald, "tan" = neutral grey (mixed / no trend). Data colours: green = gain, red-orange = loss.
  */
 
@@ -77,7 +77,8 @@
   --ink: #0b0b0c;
   --gain: #15803d;
   --loss: #c2410c;
-  --mustard: #c9f2d8; /* mint highlight: active pills, chosen tiles (dark text on it) */
+  --mustard: #0b0b0c; /* the selected state: chosen chips and tiles (ink), with --on-mustard text */
+  --on-mustard: #ffffff;
   --mustard-ink: #166534;
   --olive: #16a34a;
   --tan: #a1a1aa;
@@ -114,7 +115,8 @@
   --ink: #f4f4f5;
   --gain: #4ade80;
   --loss: #fb923c;
-  --mustard: #86efac;
+  --mustard: #f4f4f5;
+  --on-mustard: #0b0b0c;
   --mustard-ink: #86efac;
   --olive: #4ade80;
   --tan: #71717a;

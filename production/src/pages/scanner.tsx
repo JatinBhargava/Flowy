@@ -158,7 +158,6 @@ export function Scanner() {
       </Hero>
 
       <div className="flex flex-col gap-4">
-        <HowItWorks minutes={result?.config.or_minutes ?? 15} upTo={result?.config.range_to} s={settings} />
         <Controls
           value={settings}
           onChange={setSettings}
@@ -320,7 +319,7 @@ export function Scanner() {
                       aria-pressed={selected === r.symbol}
                       className={cn(
                         "flex items-center gap-1.5 rounded-full border border-[var(--outline)] px-2.5 py-1 text-xs",
-                        selected === r.symbol ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent",
+                        selected === r.symbol ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card hover:bg-accent",
                       )}
                     >
                       <b className="font-heading tracking-wide">{r.symbol}</b>
@@ -386,12 +385,14 @@ export function Scanner() {
             />
           </Stagger>
         )}
+        {/* the rule in four steps: reference, after the board you use */}
+        <HowItWorks minutes={result?.config.or_minutes ?? 15} upTo={result?.config.range_to} s={settings} />
       </div>
     </>
   )
 }
 
-/** The plan in four short steps, at the top of the page. */
+/** The plan in four short steps, below the board. */
 function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: Settings }) {
   const steps = [
     [tt("Find"), tt("Stocks trading at {0}× their usual volume (so far today, against the same time of day) that usually move {1}–{2}% a day.", { 0: s.min_rvol, 1: s.atr_min, 2: s.atr_max })],
@@ -408,7 +409,7 @@ function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: S
     <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
       {steps.map(([k, v], i) => (
         <li key={k} className="mc-card-sm flex items-start gap-2.5 px-3 py-2">
-          <span className="font-heading grid size-6 shrink-0 place-items-center rounded-full border border-[var(--outline)] bg-mustard text-[0.7rem] font-bold text-[#2e2419]">
+          <span className="font-heading grid size-6 shrink-0 place-items-center rounded-full border border-[var(--outline)] bg-mustard text-[0.7rem] font-bold text-[var(--on-mustard)]">
             {i + 1}
           </span>
           <p className="text-xs leading-snug">

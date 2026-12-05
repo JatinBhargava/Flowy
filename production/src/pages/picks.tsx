@@ -84,7 +84,7 @@ export function Picks() {
                   className={cn(
                     "font-heading rounded-full border border-[var(--outline)] px-2.5 py-0.5 font-semibold",
                     (day ?? data.picks?.date) === d
-                      ? "bg-mustard text-[#2e2419]"
+                      ? "bg-mustard text-[var(--on-mustard)]"
                       : "bg-card hover:bg-accent",
                   )}
                 >
@@ -545,7 +545,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
             className={cn(
               "mc-card-sm flex items-center justify-between gap-2 px-3 py-2 text-left transition-colors",
               book === t.k
-                ? "bg-mustard text-[#2e2419]"
+                ? "bg-mustard text-[var(--on-mustard)]"
                 : "bg-card hover:bg-accent",
             )}
           >

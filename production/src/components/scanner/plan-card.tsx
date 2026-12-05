@@ -133,7 +133,7 @@ export function PlanCard({
           <h3 className="font-heading truncate text-lg leading-none font-bold tracking-tight">
             {plan.symbol}
           </h3>
-          <span className="flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--outline)] bg-mustard px-1.5 py-px text-[0.58rem] font-semibold tracking-[0.12em] text-[#2e2419]">
+          <span className="flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--outline)] bg-mustard px-1.5 py-px text-[0.58rem] font-semibold tracking-[0.12em] text-[var(--on-mustard)]">
             {long ? (
               <ArrowUp aria-hidden className="size-2.5" strokeWidth={3} />
             ) : (

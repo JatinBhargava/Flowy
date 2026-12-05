@@ -211,7 +211,7 @@ export function EmaScan() {
                 aria-pressed={preset === p}
                 className={cn(
                   "font-heading rounded-full border border-[var(--outline)] px-3 py-1 text-xs font-semibold",
-                  preset === p ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent",
+                  preset === p ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card hover:bg-accent",
                 )}
               >
                 {p.label}

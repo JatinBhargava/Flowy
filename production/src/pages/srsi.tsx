@@ -360,71 +360,6 @@ export function Srsi() {
       </Hero>
 
       <Stagger className="flex flex-col gap-6">
-        <div className="grid gap-4 md:grid-cols-3">
-          <Panel
-            eyebrow={tt("Buy signal")}
-            title={tt("Dip turning up")}
-            dot="olive"
-          >
-            <ol className="flex list-decimal flex-col gap-1 pl-4 text-sm leading-relaxed">
-              <li>
-                {tt(
-                  "5-minute RSI is between 30 and 40 and crosses above its smoothed average (RMA 14). The candle closes.",
-                )}
-              </li>
-              <li>
-                {tt(
-                  "Then the 15-minute RSI, also 30–40, crosses above its smoothed average.",
-                )}
-              </li>
-              <li>{tt("The signal is when that 15-minute candle closes.")}</li>
-            </ol>
-          </Panel>
-          <Panel
-            eyebrow={tt("Sell signal")}
-            title={tt("Rise turning down")}
-            dot="tan"
-          >
-            <ol className="flex list-decimal flex-col gap-1 pl-4 text-sm leading-relaxed">
-              <li>
-                {tt(
-                  "5-minute RSI is between 60 and 70 and crosses below its smoothed average. The candle closes.",
-                )}
-              </li>
-              <li>
-                {tt(
-                  "Then the 15-minute RSI, also 60–70, crosses below its smoothed average.",
-                )}
-              </li>
-              <li>{tt("The signal is when that 15-minute candle closes.")}</li>
-            </ol>
-          </Panel>
-          <Panel
-            eyebrow={tt("Tested 2020–26 · 222 F&O stocks")}
-            title={tt("What it did")}
-            dot="mustard"
-          >
-            <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
-              <li>
-                <b>{tt("Intraday buy")}</b>
-                {tt(
-                  ": beat a random entry by 0.12% a trade, but charges (0.10%) took it all. ₹2L → ₹1.26L.",
-                )}
-              </li>
-              <li>
-                <b>{tt("Hold to the sell signal")}</b>
-                {tt(
-                  ": ₹2L → ₹5.11L, but random buys held as long did better (−0.46% a trade).",
-                )}
-              </li>
-              <li>
-                <b>{tt("Short on the sell signal")}</b>
-                {tt(": lost in all 7 years.")}
-              </li>
-            </ul>
-          </Panel>
-        </div>
-
         <section className="mc-card flex flex-col gap-4 p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-52 flex-1">
@@ -605,6 +540,72 @@ export function Srsi() {
             </>
           )}
         </section>
+
+        {/* the rules and the backtest: reference, read once; the board above is what is used every day */}
+        <div className="grid gap-4 md:grid-cols-3">
+          <Panel
+            eyebrow={tt("Buy signal")}
+            title={tt("Dip turning up")}
+            dot="olive"
+          >
+            <ol className="flex list-decimal flex-col gap-1 pl-4 text-sm leading-relaxed">
+              <li>
+                {tt(
+                  "5-minute RSI is between 30 and 40 and crosses above its smoothed average (RMA 14). The candle closes.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Then the 15-minute RSI, also 30–40, crosses above its smoothed average.",
+                )}
+              </li>
+              <li>{tt("The signal is when that 15-minute candle closes.")}</li>
+            </ol>
+          </Panel>
+          <Panel
+            eyebrow={tt("Sell signal")}
+            title={tt("Rise turning down")}
+            dot="tan"
+          >
+            <ol className="flex list-decimal flex-col gap-1 pl-4 text-sm leading-relaxed">
+              <li>
+                {tt(
+                  "5-minute RSI is between 60 and 70 and crosses below its smoothed average. The candle closes.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Then the 15-minute RSI, also 60–70, crosses below its smoothed average.",
+                )}
+              </li>
+              <li>{tt("The signal is when that 15-minute candle closes.")}</li>
+            </ol>
+          </Panel>
+          <Panel
+            eyebrow={tt("Tested 2020–26 · 222 F&O stocks")}
+            title={tt("What it did")}
+            dot="mustard"
+          >
+            <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
+              <li>
+                <b>{tt("Intraday buy")}</b>
+                {tt(
+                  ": beat a random entry by 0.12% a trade, but charges (0.10%) took it all. ₹2L → ₹1.26L.",
+                )}
+              </li>
+              <li>
+                <b>{tt("Hold to the sell signal")}</b>
+                {tt(
+                  ": ₹2L → ₹5.11L, but random buys held as long did better (−0.46% a trade).",
+                )}
+              </li>
+              <li>
+                <b>{tt("Short on the sell signal")}</b>
+                {tt(": lost in all 7 years.")}
+              </li>
+            </ul>
+          </Panel>
+        </div>
 
         <p className="text-xs leading-relaxed text-muted-foreground">
           {tt(

@@ -181,7 +181,7 @@ export function Controls({
           >
             {more ? tt("Fewer settings") : tt("More settings")}
             {hidden > 0 && !more && (
-              <span className="grid size-4.5 place-items-center rounded-full bg-mustard text-[0.6rem] font-bold text-[#2e2419] no-underline">
+              <span className="grid size-4.5 place-items-center rounded-full bg-mustard text-[0.6rem] font-bold text-[var(--on-mustard)] no-underline">
                 {hidden}
               </span>
             )}
@@ -228,7 +228,7 @@ export function Controls({
                     title={p.sub}
                     className={cn(
                       "font-heading rounded-full border border-[var(--outline)] px-3 py-1 text-xs font-semibold",
-                      preset === p.id ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent",
+                      preset === p.id ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card hover:bg-accent",
                     )}
                   >
                     {p.label}
@@ -356,7 +356,7 @@ export function Controls({
                         onClick={() => setF("states", on ? filters.states.filter((x) => x !== s) : [...filters.states, s])}
                         className={cn(
                           "flex h-7 items-center gap-1 rounded-full border border-[var(--outline)] px-2 text-[0.68rem] font-medium whitespace-nowrap",
-                          on ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent",
+                          on ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card hover:bg-accent",
                         )}
                       >
                         <st.icon aria-hidden className="size-3" />

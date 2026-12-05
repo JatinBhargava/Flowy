@@ -425,7 +425,7 @@ function Report({
                 "font-heading rounded-full border border-[var(--outline)] px-3 py-1 text-sm font-bold tracking-wide shadow-sm",
                 action.includes("NO") || action.includes("WAIT")
                   ? "bg-card"
-                  : "bg-mustard text-[#2e2419]",
+                  : "bg-mustard text-[var(--on-mustard)]",
               )}
             >
               {action}

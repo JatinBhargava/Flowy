@@ -61,11 +61,15 @@ export function Segmented<T extends string>({
   return (
     <div className="space-y-1">
       {label && <span className={FIELD_LABEL}>{label}</span>}
-      <div role="radiogroup" aria-label={label} className="relative flex h-8 w-fit rounded-lg border border-[var(--outline)] bg-muted p-0.5">
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className="relative flex h-8 w-fit rounded-full bg-[#f4f4f5] p-0.5 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]"
+      >
         {box && (
           <motion.span
             aria-hidden
-            className="absolute top-0.5 bottom-0.5 left-0 rounded-md bg-mustard"
+            className="absolute top-0.5 bottom-0.5 left-0 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08),0_3px_10px_-4px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.05] dark:bg-white/[0.12] dark:ring-white/10"
             initial={false}
             animate={{ x: box.x, width: box.w }}
             transition={{ type: "spring", stiffness: 380, damping: 30 }}
@@ -81,8 +85,8 @@ export function Segmented<T extends string>({
             aria-checked={value === k}
             onClick={() => onChange(k)}
             className={cn(
-              "font-heading relative rounded-md px-2.5 text-xs font-semibold whitespace-nowrap",
-              value === k ? "text-[#2e2419]" : "text-muted-foreground hover:text-foreground",
+              "relative rounded-full px-3 text-xs font-medium whitespace-nowrap",
+              value === k ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {text}
@@ -112,7 +116,12 @@ export function RsiBar({ v, zone, tick, label = "RSI" }: { v: number | null; zon
     <span tabIndex={0} className="inline-flex items-center gap-1.5 tabular-nums outline-none">
       <span className="relative h-2 w-14 rounded-full bg-muted">
         {zone && <span className="absolute inset-y-0 rounded-sm bg-mustard/35" style={{ left: `${zone[0]}%`, width: `${zone[1] - zone[0]}%` }} />}
-        {v != null && <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--outline)] bg-card" style={{ left: `${Math.max(0, Math.min(100, v))}%` }} />}
+        {v != null && (
+          <span
+            className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--outline)] bg-card"
+            style={{ left: `${Math.max(0, Math.min(100, v))}%` }}
+          />
+        )}
         {tick != null && <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-foreground/70" style={{ left: `${tick}%` }} />}
       </span>
       <span className="w-7 text-right">{v != null ? v.toFixed(0) : "—"}</span>
@@ -131,7 +140,11 @@ export function RsiBar({ v, zone, tick, label = "RSI" }: { v: number | null; zon
         </p>
         {zone && (
           <p>
-            {v < zone[0] ? tt("Below the {0}–{1} zone (shaded) by {2}.", { 0: zone[0], 1: zone[1], 2: (zone[0] - v).toFixed(1) }) : v > zone[1] ? tt("Above the {0}–{1} zone (shaded) by {2}.", { 0: zone[0], 1: zone[1], 2: (v - zone[1]).toFixed(1) }) : tt("Inside the {0}–{1} zone (shaded).", { 0: zone[0], 1: zone[1] })}
+            {v < zone[0]
+              ? tt("Below the {0}–{1} zone (shaded) by {2}.", { 0: zone[0], 1: zone[1], 2: (zone[0] - v).toFixed(1) })
+              : v > zone[1]
+                ? tt("Above the {0}–{1} zone (shaded) by {2}.", { 0: zone[0], 1: zone[1], 2: (v - zone[1]).toFixed(1) })
+                : tt("Inside the {0}–{1} zone (shaded).", { 0: zone[0], 1: zone[1] })}
           </p>
         )}
         {tick != null && (
@@ -146,7 +159,19 @@ export function RsiBar({ v, zone, tick, label = "RSI" }: { v: number | null; zon
 }
 
 /** Page numbers under a long list: ‹ 1 2 3 … 9 › and "11–20 of 87". Renders nothing for a single page. */
-export function Pager({ page, size, total, onPage, what = "rows" }: { page: number; size: number; total: number; onPage: (p: number) => void; what?: string }) {
+export function Pager({
+  page,
+  size,
+  total,
+  onPage,
+  what = "rows",
+}: {
+  page: number
+  size: number
+  total: number
+  onPage: (p: number) => void
+  what?: string
+}) {
   const pages = Math.ceil(total / size)
   if (pages <= 1) return null
   // first, last, and the pages around the current one; gaps become "…"
@@ -158,7 +183,12 @@ export function Pager({ page, size, total, onPage, what = "rows" }: { page: numb
         {page * size + 1}–{Math.min(total, (page + 1) * size)} {tt("of")} {total} {what}
       </p>
       <div className="flex items-center gap-1">
-        <button onClick={() => onPage(page - 1)} disabled={page === 0} aria-label={tt("Previous page")} className={cn(btn, "bg-card hover:bg-accent disabled:opacity-40")}>
+        <button
+          onClick={() => onPage(page - 1)}
+          disabled={page === 0}
+          aria-label={tt("Previous page")}
+          className={cn(btn, "bg-card hover:bg-accent disabled:opacity-40")}
+        >
           ‹
         </button>
         {keep.map((p, i) => (
@@ -167,13 +197,18 @@ export function Pager({ page, size, total, onPage, what = "rows" }: { page: numb
             <button
               onClick={() => onPage(p)}
               aria-current={p === page ? "page" : undefined}
-              className={cn(btn, p === page ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent")}
+              className={cn(btn, p === page ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card hover:bg-accent")}
             >
               {p + 1}
             </button>
           </span>
         ))}
-        <button onClick={() => onPage(page + 1)} disabled={page >= pages - 1} aria-label={tt("Next page")} className={cn(btn, "bg-card hover:bg-accent disabled:opacity-40")}>
+        <button
+          onClick={() => onPage(page + 1)}
+          disabled={page >= pages - 1}
+          aria-label={tt("Next page")}
+          className={cn(btn, "bg-card hover:bg-accent disabled:opacity-40")}
+        >
           ›
         </button>
       </div>

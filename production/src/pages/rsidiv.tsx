@@ -62,7 +62,7 @@ export function RsiDiv() {
 
       <section className="mc-card mb-4 flex flex-wrap items-end gap-x-3 gap-y-3 px-3.5 py-3">
         <p className="self-center text-sm">
-          <span className="font-heading rounded-full bg-mustard px-3 py-1 text-xs font-semibold text-[#2e2419]">{tt("Roadmap variant")}</span>{" "}
+          <span className="font-heading rounded-full bg-mustard px-3 py-1 text-xs font-semibold text-[var(--on-mustard)]">{tt("Roadmap variant")}</span>{" "}
           <span className="text-muted-foreground">{tt("Weekly, swing 5, first low only, trailing exit")}</span>
         </p>
         <div className="w-28 space-y-1">

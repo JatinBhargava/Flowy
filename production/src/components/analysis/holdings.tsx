@@ -106,7 +106,7 @@ const VERDICT: Record<
   },
   REVIEW: {
     label: tt("Review"),
-    cls: "bg-mustard text-[#2e2419]",
+    cls: "bg-mustard text-[var(--on-mustard)]",
     dot: "bg-mustard",
     word: "trailed",
   },
@@ -288,7 +288,7 @@ export function Holdings() {
                       setPaste(null);
                     }
                   }}
-                  className="font-heading rounded-full border border-[var(--outline)] bg-mustard px-3 py-1 font-bold text-[#2e2419]"
+                  className="font-heading rounded-full border border-[var(--outline)] bg-mustard px-3 py-1 font-bold text-[var(--on-mustard)]"
                 >
                   {tt("Use these (")}{parseHoldings(paste).length} {tt("found)")}
                 </button>

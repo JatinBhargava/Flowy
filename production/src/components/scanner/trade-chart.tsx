@@ -108,7 +108,7 @@ function Toggle({ on, set, label }: { on: boolean; set: (v: boolean) => void; la
       aria-pressed={on}
       className={cn(
         "font-heading rounded-full border border-[var(--outline)] px-2.5 py-0.5 text-xs font-semibold",
-        on ? "bg-mustard text-[#2e2419]" : "bg-card text-muted-foreground hover:text-foreground",
+        on ? "bg-mustard text-[var(--on-mustard)]" : "bg-card text-muted-foreground hover:text-foreground",
       )}
     >
       {label}
@@ -132,7 +132,7 @@ function PlanView({ plan, orMinutes, onClose, eyebrow }: { plan: Plan; orMinutes
           <p className="eyebrow">{eyebrow ?? tt("Selected trade · today's 5-minute candles{0}", { 0: ix ? " · index, for reference" : "" })}</p>
           <h2 className="font-heading flex flex-wrap items-center gap-2 text-2xl leading-tight font-bold tracking-tight">
             {plan.symbol}
-            <span className="flex items-center gap-0.5 rounded-full border border-[var(--outline)] bg-mustard px-2 py-0.5 text-[0.65rem] font-semibold tracking-[0.12em] text-[#2e2419]">
+            <span className="flex items-center gap-0.5 rounded-full border border-[var(--outline)] bg-mustard px-2 py-0.5 text-[0.65rem] font-semibold tracking-[0.12em] text-[var(--on-mustard)]">
               {long ? <ArrowUp aria-hidden className="size-3" strokeWidth={3} /> : <ArrowDown aria-hidden className="size-3" strokeWidth={3} />}
               {long ? "LONG" : "SHORT"}
             </span>
