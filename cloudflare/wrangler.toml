@@ -1,0 +1,14 @@
+# Flowy's clock: a Cloudflare Worker (free plan) whose cron starts the GitHub Actions job (.github/workflows/jobs.yml).
+# One trigger, every 15 minutes 08:30–17:15 IST on weekdays; src/index.js decides which job (if any) that slot runs.
+# Secret (set once, never in this file): npx wrangler secret put GITHUB_TOKEN
+#   = a fine-grained GitHub token for the Flowy repo only, permission "Actions: Read and write".
+name = "flowy-clock"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[vars]
+REPO = "JatinBhargava/Flowy"
+WORKFLOW = "jobs.yml"
+
+[triggers]
+crons = ["*/15 3-11 * * 1-5"]  # UTC; IST = UTC + 5:30

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 
+import { CLOUD, cloudFetch } from "./cloud"
 import { FRESH_MS, age, load as loadSaved, save } from "./store"
 
 /*
@@ -84,6 +85,7 @@ export interface Board {
 let cache: Promise<Board> | null = null
 
 async function fetchBoard(): Promise<Board> {
+  if (CLOUD) return cloudFetch<Board>("/api/board", {}, 90_000)
   try {
     const r = await fetch("/api/board", { signal: AbortSignal.timeout(10_000) })
     if (r.ok && r.headers.get("content-type")?.includes("json")) {

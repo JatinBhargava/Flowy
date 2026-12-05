@@ -535,6 +535,11 @@ def make_handler(market: Market, board: Board | None = None):
                 page = ("golden.html" if path.startswith("/golden") else "gfs.html" if path.startswith("/gfs")
                         else "rsidiv.html" if path.startswith("/rsidiv") else "signals.html")
                 return self._send(200, board_page(data, page).encode(), "text/html; charset=utf-8")
+            if path == "/api/board":                   # the daily board's data (what /rsidiv embeds); status while it builds
+                data = board.get()
+                if data is None:
+                    return self._send(200, json.dumps({"status": board.status, "error": board.error}).encode())
+                return self._send(200, json.dumps(data, separators=(",", ":"), default=str).encode())
             if path == "/api/signals/status":
                 d = board.data
                 return self._send(200, json.dumps({"status": board.status, "error": board.error,

@@ -1,0 +1,166 @@
+"""Cloud mode (Flowy): run the same server code once, save its answers to Supabase, exit. Paper only.
+
+A scheduled job (GitHub Actions, started by a Cloudflare cron) runs ``aitrader cloud live`` or ``aitrader cloud daily``.
+It starts the normal scanner server on a free local port inside this process, asks it for the pages' data exactly as
+the website would, and saves every answer to Supabase:
+
+  table ``snapshots``  key = the URL the website asks for ("/api/index/intraday", "POST /api/scan", ...), data = the JSON
+  bucket ``flowy``     answers over ``BIG`` bytes (the daily board, ~14 MB); the table row then holds {"$file": name}
+
+The website (production/, with VITE_SUPABASE_URL set) reads those rows instead of calling a server. Only the service key
+(GitHub secret SUPABASE_SERVICE_KEY) can write; the website's anon key can only read. Nothing here can place an order.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+from http.server import ThreadingHTTPServer
+from urllib.parse import urlencode
+
+from .config import IST
+from .secrets import load_env
+
+log = logging.getLogger("aitrader.cloud")
+BIG = 1_500_000                         # bytes; larger answers go to storage, not a table row
+BUCKET = "flowy"
+
+# what the ORB page asks for by default (production/src/lib/scanner.ts CANDIDATE + NO_FILTERS, all picks, both sides)
+ORB_DEFAULT = {"universe": "fno", "min_rvol": 5, "atr_min": 2.5, "atr_max": 6, "top": 0, "capital": 200_000, "risk_pct": 1,
+               "target_r": 2, "ema_filter": "off", "ema_tf": "15m", "min_gap": 0, "min_price": 100, "range_color": "off",
+               "range_to": "", "sides": "mixed", "states": ""}
+# the EMA scan page's three presets (production/src/pages/emascan.tsx PRESETS, same key order as its qsOf)
+EMA_PRESETS = [
+    {"tf": "60", "side": "long", "rule": "B", "ma": "sma9", "window": 3, "age": 3, "mkt": 1, "minrisk": 1.5},
+    {"tf": "15", "side": "long", "rule": "A", "ma": "sma9", "window": 3, "age": 3, "mkt": 0, "minrisk": 0},
+    {"tf": "5", "side": "long", "rule": "A", "ma": "sma9", "window": 3, "age": 3, "mkt": 0, "minrisk": 0},
+]
+
+# Backtest results (/api/gfs15/results, /api/emascan/backtest) stay on your computer: not published.
+# (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
+JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
+    "live": [("POST", "/api/scan", ORB_DEFAULT), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None)]
+    + [("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS]
+    + [("GET", "/api/emascan/journal", None), ("RUN", "picks", None), ("GET", "/api/picks", None)],
+    "daily": [("GET", "/api/board", None), ("GET", "/api/top", None), ("GET", "/api/signals/status", None),
+              ("GET", "/api/symbols", None),
+              ("RUN", "picks", None), ("GET", "/api/picks", None)],
+}
+
+
+def snapshot_key(method: str, url: str) -> str:
+    """The row key for a request; the website computes the same (production/src/lib/cloud.ts)."""
+    return f"POST {url}" if method == "POST" else url
+
+
+def still_building(v) -> bool:
+    """An answer that says "ask again shortly" (a board still loading in the background)."""
+    if not isinstance(v, dict):
+        return False
+    return bool(v.get("loading") or v.get("refreshing") or v.get("status") in ("running", "downloading", "scanning", "starting"))
+
+
+class Supabase:
+    def __init__(self):
+        load_env()
+        self.url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+        self.key = os.environ.get("SUPABASE_SERVICE_KEY", "")
+        if not self.url or not self.key:
+            raise SystemExit("SUPABASE_URL and SUPABASE_SERVICE_KEY must be set (server/.env or the job's secrets).")
+
+    def _headers(self, extra: dict) -> dict:
+        h = {"apikey": self.key, **extra}
+        if self.key.startswith("eyJ"):                        # legacy JWT keys also go in Authorization
+            h["Authorization"] = f"Bearer {self.key}"
+        return h
+
+    def _send(self, method: str, path: str, body: bytes, headers: dict) -> None:
+        req = urllib.request.Request(self.url + path, data=body, method=method, headers=self._headers(headers))
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                r.read()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Supabase {method} {path.split('?')[0]}: {e.code} {e.read()[:300]!r}") from None
+
+    def put_file(self, name: str, body: bytes) -> None:
+        self._send("POST", f"/storage/v1/object/{BUCKET}/{name}", body,
+                   {"Content-Type": "application/json", "x-upsert": "true", "Cache-Control": "max-age=60"})
+
+    def put(self, key: str, data) -> int:
+        raw = json.dumps(data, default=str, allow_nan=False).encode()
+        if len(raw) > BIG:
+            name = re.sub(r"[^A-Za-z0-9._-]+", "_", key.strip("/")) + ".json"
+            self.put_file(name, raw)
+            raw = json.dumps({"$file": name}).encode()
+        row = b'{"key": %s, "data": %s, "built_at": %s}' % (json.dumps(key).encode(), raw,
+                                                             json.dumps(datetime.now(IST).isoformat()).encode())
+        self._send("POST", "/rest/v1/snapshots?on_conflict=key", row,
+                   {"Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"})
+        return len(raw)
+
+
+def _ask(port: int, method: str, url: str, body: dict | None, timeout: float):
+    data = json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None)
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{url}", data=data, method=method,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        try:
+            return e.code, json.loads(e.read() or b"null")
+        except ValueError:
+            return e.code, None
+
+
+def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
+    """Run one job; returns the number of answers that could not be saved."""
+    from .scanner_server import Market, make_handler
+    from .signal_board import Board
+
+    sb = None if dry else Supabase()
+    market = Market()
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(market, Board()))
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    failed = 0
+    try:
+        for method, url, body in JOBS[job]:
+            t0 = time.time()
+            if method == "RUN":                                  # rebuild today's picks from what this run loaded
+                try:
+                    with market.picker.lock:
+                        market.picker.build_daily(force=True)
+                        market.picker.build_today(cached=True)
+                    log.info("picks rebuilt (%ss)", round(time.time() - t0))
+                except Exception:                                # noqa: BLE001
+                    failed += 1
+                    log.exception("picks rebuild failed")
+                continue
+            while True:
+                try:
+                    code, v = _ask(port, method, url, body, timeout=wait_s)
+                except Exception as exc:                       # noqa: BLE001
+                    code, v = 0, {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+                if code < 500 and still_building(v) and time.time() - t0 < wait_s:
+                    time.sleep(10)                               # a background build: ask again
+                    continue
+                break
+            secs = round(time.time() - t0)
+            if code != 200 or v is None or (isinstance(v, dict) and (v.get("ok") is False or v.get("error"))):
+                failed += 1
+                err = (v or {}).get("error") if isinstance(v, dict) else None
+                log.warning("%s %s → %s %s (%ss): not saved, the site keeps the last good one", method, url, code, err or "", secs)
+                continue
+            key = snapshot_key(method, url)
+            size = 0 if sb is None else sb.put(key, v)
+            log.info("%s → saved (%s KB, %ss)", key, round(size / 1024), secs)
+    finally:
+        srv.shutdown()
+    return failed

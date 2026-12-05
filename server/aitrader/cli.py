@@ -535,10 +535,22 @@ def build_parser() -> argparse.ArgumentParser:
     su2.add_argument("--no-open", action="store_true", help="don't open the browser")
     su2.set_defaults(func=cmd_scan_ui)
 
+    cl = sub.add_parser("cloud", help="run a scheduled job once and save its answers to Supabase (Flowy cloud mode)")
+    cl.add_argument("job", choices=["live", "daily"])
+    cl.add_argument("--dry", action="store_true", help="compute but don't save (no Supabase keys needed)")
+    cl.set_defaults(func=cmd_cloud)
+
     r = sub.add_parser("report", help="metrics for a run folder")
     r.add_argument("run_dir")
     r.set_defaults(func=cmd_report)
     return p
+
+
+def cmd_cloud(args) -> None:
+    from .cloud import run
+    failed = run(args.job, dry=args.dry)
+    if failed:
+        raise SystemExit(f"{failed} answer(s) not saved")
 
 
 def main(argv: list[str] | None = None) -> None:

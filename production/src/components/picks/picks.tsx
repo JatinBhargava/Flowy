@@ -10,6 +10,7 @@ import { fetchJson } from "@/lib/api"
 import { pct, price } from "@/lib/format"
 import { rsiWords } from "@/lib/rsi"
 import { EVIDENCE_LABEL, HORIZON, type Evidence, type Horizon, type IndexView, type Pick, type PicksResponse } from "@/lib/picks"
+import { CLOUD } from "@/lib/cloud"
 import { cn } from "@/lib/utils"
 
 /** A small badge naming how well the pick's main rule tested; hover gives the evidence in words. */
@@ -19,7 +20,10 @@ export function EvidenceBadge({ e, evidence }: { e: Evidence | null; evidence?: 
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span tabIndex={0} className={cn("font-heading rounded-full px-2 py-0.5 text-[0.6rem] font-semibold tracking-wide whitespace-nowrap outline-none", b.cls)}>
+        <span
+          tabIndex={0}
+          className={cn("font-heading rounded-full px-2 py-0.5 text-[0.6rem] font-semibold tracking-wide whitespace-nowrap outline-none", b.cls)}
+        >
           {b.short}
         </span>
       </TooltipTrigger>
@@ -126,7 +130,12 @@ function Column({ h, list, evidence, i }: { h: Horizon; list: Pick[]; evidence: 
                   </button>
                   <AnimatePresence initial={false}>
                     {open === p.sym && (
-                      <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+                      <motion.div
+                        initial={{ height: 0, opacity: 0 }}
+                        animate={{ height: "auto", opacity: 1 }}
+                        exit={{ height: 0, opacity: 0 }}
+                        className="overflow-hidden"
+                      >
                         <div className="space-y-1 pb-2">
                           <WhyList p={p} />
                           <PlanLine p={p} />
@@ -174,18 +183,24 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
         </div>
         <div className="flex items-center gap-3 text-[0.7rem] text-muted-foreground">
           <span>
-            {p ? `Daily board ${p.asof} · built ${p.built}${p.today_built ? ` · intraday ${p.today_built}` : ""}` : data ? "No picks yet" : "Loading…"}
+            {p
+              ? `Daily board ${p.asof} · built ${p.built}${p.today_built ? ` · intraday ${p.today_built}` : ""}`
+              : data
+                ? "No picks yet"
+                : "Loading…"}
           </span>
           <Link to="/picks" className="font-heading font-semibold text-foreground underline decoration-mustard decoration-2 underline-offset-2">
             All picks & record
           </Link>
-          <button
-            onClick={rebuild}
-            disabled={running}
-            className="font-heading flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-[2px_2px_0_0_var(--outline)] disabled:opacity-60"
-          >
-            <RefreshCw aria-hidden className={cn("size-3", running && "animate-spin")} /> Rebuild
-          </button>
+          {!CLOUD && (
+            <button
+              onClick={rebuild}
+              disabled={running}
+              className="font-heading flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-[2px_2px_0_0_var(--outline)] disabled:opacity-60"
+            >
+              <RefreshCw aria-hidden className={cn("size-3", running && "animate-spin")} /> Rebuild
+            </button>
+          )}
         </div>
       </div>
 
@@ -217,7 +232,12 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
             )
           })}
           <span className="tabular-nums">
-            Intraday: {rec.today.picks ? `${rec.today.targets} hit target, ${rec.today.stops} stopped, of ${rec.today.picks} finished` : <span className="text-muted-foreground">none finished yet</span>}
+            Intraday:{" "}
+            {rec.today.picks ? (
+              `${rec.today.targets} hit target, ${rec.today.stops} stopped, of ${rec.today.picks} finished`
+            ) : (
+              <span className="text-muted-foreground">none finished yet</span>
+            )}
           </span>
         </div>
       )}
@@ -322,7 +342,12 @@ export function IndicesStrip({ list, full = false }: { list: IndexView[]; full?:
                   {TREND[v.trend].word} · 200d {pct(v.vs200, 0)} · D {v.rsi.d.toFixed(0)}
                   {v.signals.length ? ` · ${v.signals.length} rule${v.signals.length > 1 ? "s" : ""}` : ""}
                 </p>
-                {full && v.signals.map((x) => <p key={x} className="mt-0.5 leading-snug">· {x}</p>)}
+                {full &&
+                  v.signals.map((x) => (
+                    <p key={x} className="mt-0.5 leading-snug">
+                      · {x}
+                    </p>
+                  ))}
               </div>
             </TooltipTrigger>
             <TooltipContent className="max-w-80">

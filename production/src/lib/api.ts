@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 
+import { CLOUD, cloudFetch } from "./cloud"
 import { age, load, save } from "./store"
 
 /*
@@ -92,6 +93,7 @@ export type Remote<T> = { state: "loading" } | { state: "ready"; data: T; at: Da
  * not wait forever: after `ms` it gets an error that says why.
  */
 export async function fetchJson<T>(url: string, init: RequestInit = {}, ms = 30_000): Promise<T> {
+  if (CLOUD && url.startsWith("/api/")) return cloudFetch<T>(url, init, ms) // the website: saved answers, no server
   let res: Response
   try {
     res = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(ms) })
