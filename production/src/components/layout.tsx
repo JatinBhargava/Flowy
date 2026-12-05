@@ -1,7 +1,7 @@
 import { MotionConfig, motion } from "motion/react"
 import { Moon, Sun } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
-import { NavLink, Outlet } from "react-router"
+import { NavLink, Outlet, useLocation } from "react-router"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { Backdrop, Boomerang, Starburst } from "@/components/dash/decor"
@@ -41,12 +41,17 @@ export function Layout() {
   // live: never shown from the saved copy. The website (CLOUD) has no server: its status is the saved data, checked rarely
   const statusR = usePoll<SignalStatus>("/api/signals/status", CLOUD ? FRESH_MS : 30_000, false)
   const status = dataOf(statusR)
+  // the home page is a clean white landing page (components/home); the other pages keep the cream workroom look
+  const home = useLocation().pathname === "/"
+  useEffect(() => {
+    document.documentElement.classList.toggle("home-white", home)
+  }, [home])
 
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={150}>
-        <div className="print-grain" aria-hidden />
-        <Backdrop />
+        {!home && <div className="print-grain" aria-hidden />}
+        {!home && <Backdrop />}
         <div className="mx-auto max-w-[1600px] px-4 pt-4 pb-12 sm:px-6 lg:px-8">
           <nav className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-black/10 bg-white px-3 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.05),0_8px_24px_-14px_rgba(0,0,0,0.3)] dark:border-white/10 dark:bg-card">
             <div className="flex min-w-0 max-w-full items-center gap-4">
@@ -61,20 +66,25 @@ export function Layout() {
               <span className="font-heading hidden text-lg font-bold tracking-tight sm:inline">{tt("AITrader")}</span>
               <div className="flex max-w-full overflow-x-auto rounded-lg p-0.5 [scrollbar-width:none]">
                 {NAV.map((n) => (
-                  <NavLink key={n.to} to={n.to} end className="relative rounded-md px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-mustard">
+                  <NavLink
+                    key={n.to}
+                    to={n.to}
+                    end
+                    className="relative rounded-md px-3 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-mustard"
+                  >
                     {({ isActive }) => (
                       <>
                         {isActive && (
                           <motion.span
                             layoutId="nav-pill"
-                            className="absolute inset-0 rounded-md bg-mustard"
+                            className={cn("absolute inset-0 rounded-md", home ? "bg-[#0b0b0c] dark:bg-white" : "bg-mustard")}
                             transition={{ type: "spring", stiffness: 380, damping: 30 }}
                           />
                         )}
                         <span
                           className={cn(
                             "font-heading relative text-sm font-semibold whitespace-nowrap",
-                            isActive ? "text-[#2e2419]" : "text-muted-foreground hover:text-foreground",
+                            isActive ? (home ? "text-white dark:text-[#0b0b0c]" : "text-[#2e2419]") : "text-muted-foreground hover:text-foreground",
                           )}
                         >
                           {n.label}
@@ -98,7 +108,11 @@ export function Layout() {
                       : tt("Server offline")
                     : tt("Connecting…")}
               </span>
-              {status?.asof && <span className="hidden sm:inline">{tt("daily prices to")} {status.asof}</span>}
+              {status?.asof && (
+                <span className="hidden sm:inline">
+                  {tt("daily prices to")} {status.asof}
+                </span>
+              )}
               <div role="radiogroup" aria-label="Language / भाषा" className="flex rounded-lg border border-black/10 p-0.5 dark:border-white/10">
                 {LANGS.map((l) => (
                   <button
@@ -137,12 +151,15 @@ export function Layout() {
             <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mc-card mb-8 px-5 py-4 text-sm">
               {statusR.error.includes("did not answer") ? (
                 <>
-                  {tt("The scanner server is running but slow to answer: it is probably downloading candles. Pages that need them will wait; others still work.")}
+                  {tt(
+                    "The scanner server is running but slow to answer: it is probably downloading candles. Pages that need them will wait; others still work.",
+                  )}
                 </>
               ) : (
                 <>
                   {tt("The scanner server is not answering on :8766. Start it with")}{" "}
-                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">uv run aitrader scan rsidiv</code> {tt("in the AITrader/server folder; this page picks it up within 30 seconds.")}
+                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">uv run aitrader scan rsidiv</code>{" "}
+                  {tt("in the AITrader/server folder; this page picks it up within 30 seconds.")}
                 </>
               )}
             </motion.div>
@@ -151,13 +168,16 @@ export function Layout() {
           <Outlet />
 
           <footer className="mt-8 flex flex-col items-center gap-2 text-center text-xs text-muted-foreground">
-            <div className="flex items-center gap-3">
-              <span className="mc-stripe w-16" />
-              <Starburst size={22} color="var(--olive)" />
-              <span className="mc-stripe w-16" />
-            </div>
+            {!home && (
+              <div className="flex items-center gap-3">
+                <span className="mc-stripe w-16" />
+                <Starburst size={22} color="var(--olive)" />
+                <span className="mc-stripe w-16" />
+              </div>
+            )}
             <p>
-              {CLOUD ? tt("Data saved by scheduled jobs, every 15–30 minutes in market hours.") : tt("Data from the local scanner server.")} {tt("Nothing here is advice, and nothing here places an order.")}
+              {CLOUD ? tt("Data saved by scheduled jobs, every 15–30 minutes in market hours.") : tt("Data from the local scanner server.")}{" "}
+              {tt("Nothing here is advice, and nothing here places an order.")}
             </p>
           </footer>
         </div>
