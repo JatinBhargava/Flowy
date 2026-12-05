@@ -38,7 +38,7 @@ export const STATE: Record<PlanState, { label: string; icon: LucideIcon; dot: st
 }
 
 /** What each state asks of you, as colour: a strip on top of the card and a tinted status pill. Finished or skipped
- *  plans fade, so the live ones draw the eye. */
+ *  plans stay fully visible, marked by a grey strip and pill; live ones carry the colour. */
 const TONE: Record<PlanState, { bar: string; pill: string; dim?: boolean }> = {
   forming: {
     bar: "bg-slate-300 dark:bg-slate-600",
@@ -99,7 +99,6 @@ export function PlanCard({
     <article
       className={cn(
         "mc-card relative flex flex-col gap-2.5 overflow-hidden p-3.5 pt-4.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-16px_rgba(16,24,40,0.35)]",
-        tone.dim && !selected && "opacity-70 hover:opacity-100",
         onSelect && "cursor-pointer",
         selected && "ring-2 ring-blue-600 ring-offset-2 ring-offset-background",
       )}
@@ -225,22 +224,22 @@ export function PlanCard({
             </TooltipTrigger>
             <TooltipContent className="max-w-80 px-3 py-2 text-xs leading-snug">
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums">
-                <dt className="opacity-70">
+                <dt className="text-muted-foreground">
                   {plan.rng && plan.rng !== "OR" ? tt("Range 09:15–{0}", { 0: plan.rng.slice(0, 5) }) : tt("Opening range")}
                 </dt>
                 <dd>
                   {price(plan.or_low)} – {price(plan.or_high)}
                 </dd>
-                <dt className="opacity-70">{tt("Gap")}</dt>
+                <dt className="text-muted-foreground">{tt("Gap")}</dt>
                 <dd>{pct(plan.gap_pct, 1)}</dd>
-                <dt className="opacity-70">{tt("Trend (EMA)")}</dt>
+                <dt className="text-muted-foreground">{tt("Trend (EMA)")}</dt>
                 <dd>
                   {plan.ema_state ?? "—"}
                   {plan.ema_rsi != null && tt(", RSI {0}", { 0: Math.round(plan.ema_rsi) })}
                 </dd>
                 {colour && (
                   <>
-                    <dt className="opacity-70">{tt("Range colour")}</dt>
+                    <dt className="text-muted-foreground">{tt("Range colour")}</dt>
                     <dd>
                       {plan.or_color}, {colour.match ? tt("agrees with") : "against"} {tt("this")} {long ? "buy" : "sell"}
                     </dd>
@@ -248,7 +247,7 @@ export function PlanCard({
                 )}
                 {plan.lot ? (
                   <>
-                    <dt className="opacity-70">{tt("F&O lot")}</dt>
+                    <dt className="text-muted-foreground">{tt("F&O lot")}</dt>
                     <dd>{plan.lot}</dd>
                   </>
                 ) : null}
