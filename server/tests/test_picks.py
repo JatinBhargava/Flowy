@@ -117,11 +117,14 @@ def test_backdrop_nudges_by_sector_and_market():
     assert picks._backdrop({"industry": "Textiles"}, None) == []
 
 
-def test_today_list_keeps_3_buys_and_3_sells_with_their_sides():
-    from aitrader.picks import ORB_PAYLOAD, today_list
-    assert ORB_PAYLOAD["sides"] == "split" and ORB_PAYLOAD["top"] == 3
-    picks = [{"symbol": f"L{i}", "side": "LONG", "rvol": 6, "atr_pct": 3, "price": 100, "state": "wait"} for i in range(3)] + \
-            [{"symbol": f"S{i}", "side": "SHORT", "rvol": 7, "atr_pct": 3, "price": 100, "state": "active"} for i in range(3)]
+def test_today_list_first_3_are_the_rule_and_the_rest_are_extras():
+    from aitrader.picks import ORB_PAYLOAD, TODAY_RULE, today_list
+    assert TODAY_RULE == 3 and ORB_PAYLOAD["sides"] == "mixed" and ORB_PAYLOAD["top"] == 6
+    picks = [{"symbol": s, "side": side, "rvol": rv, "atr_pct": 3, "price": 100, "state": "wait"}
+             for s, side, rv in [("A", "SHORT", 9), ("B", "LONG", 8), ("C", "SHORT", 7), ("D", "LONG", 6), ("E", "LONG", 5.5)]]
     out = today_list({"picks": picks})
-    assert [p["plan"]["side"] for p in out] == ["LONG"] * 3 + ["SHORT"] * 3
-    assert [p["sym"] for p in out] == ["L0", "L1", "L2", "S0", "S1", "S2"]
+    assert [p["sym"] for p in out] == ["A", "B", "C", "D", "E"]              # buys and sells together, loudest first
+    assert [p["plan"]["side"] for p in out[:3]] == ["SHORT", "LONG", "SHORT"]
+    assert [p["extra"] for p in out] == [False, False, False, True, True]
+    assert out[0]["actionable"] and not out[3]["actionable"]
+    assert out[3]["score"] < out[2]["score"]

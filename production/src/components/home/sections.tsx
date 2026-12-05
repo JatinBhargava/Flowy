@@ -109,7 +109,10 @@ function PickCard({ h, list }: { h: Horizon; list: Pick[] }) {
               {best.evidence ? ` · ${EVIDENCE_LABEL[best.evidence].short}` : ""}
             </span>
             <Link to="/picks" className={cn("inline-flex items-center gap-1 font-medium hover:underline", INK)}>
-              {rest.length ? `+${rest.length} ${tt("more")}` : tt("Details")} <ArrowRight className="size-3.5" />
+              {rest.length
+                ? `+${rest.length} ${tt("more")}${rest.some((x) => x.extra) ? ` (${rest.filter((x) => x.extra).length} ${tt("extra")})` : ""}`
+                : tt("Details")}{" "}
+              <ArrowRight className="size-3.5" />
             </Link>
           </div>
         </>
@@ -139,8 +142,8 @@ export function TodaysPicks({ data }: { data?: PicksResponse }) {
           {(["swing", "long"] as const).map((k) =>
             rec[k].picks ? (
               <span key={k}>
-                <b className={cn("font-medium", INK)}>{HORIZON[k].title}</b> · {rec[k].picks} {rec[k].picks === 1 ? tt("pick") : tt("picks")} · {pct(rec[k].vs_nifty, 2)}{" "}
-                {tt("vs NIFTY")}
+                <b className={cn("font-medium", INK)}>{HORIZON[k].title}</b> · {rec[k].picks} {rec[k].picks === 1 ? tt("pick") : tt("picks")} ·{" "}
+                {pct(rec[k].vs_nifty, 2)} {tt("vs NIFTY")}
               </span>
             ) : null,
           )}

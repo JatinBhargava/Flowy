@@ -51,7 +51,8 @@ EVIDENCE = {
 }
 
 # ORB candidate rules (ROADMAP.md phase 1)
-ORB_PAYLOAD = {"universe": "fno", "min_rvol": 5, "atr_min": 2.5, "atr_max": 6, "top": 3, "sides": "split",   # top 3 longs + top 3 shorts
+TODAY_RULE = 3     # the tested rule: up to 3 ORB trades a day in all (₹2L → ₹5.18L 2020–26; 1 a day: ₹3.01L)
+ORB_PAYLOAD = {"universe": "fno", "min_rvol": 5, "atr_min": 2.5, "atr_max": 6, "top": 2 * TODAY_RULE, "sides": "mixed",   # one list by RVOL
                "capital": 200_000, "risk_pct": 1}
 
 
@@ -222,18 +223,23 @@ def _trend_up(r: dict) -> bool:
 
 
 def today_list(scan: dict | None) -> list[dict]:
-    """Intraday: the ORB scanner's plans under the candidate rules, in its own order (loudest volume first)."""
+    """Intraday: the ORB scanner's plans under the candidate rules, buys and sells in one list, loudest volume first.
+    The first TODAY_RULE are the tested rule (up to 3 trades a day in all); any after them are kept but marked
+    ``extra``: shown for information, not part of the rule, and left out of the track record."""
     if not scan or not scan.get("picks"):
         return []
     out = []
-    for p in scan["picks"]:
+    for i, p in enumerate(scan["picks"]):
         live = p.get("state") in ("forming", "wait", "active")
+        extra = i >= TODAY_RULE
         hits = [_hit(3.0, f"ORB candidate: RVOL {p.get('rvol', 0):.1f}× (≥ 5), ATR {p.get('atr_pct', 0):.1f}% (2.5–6%)", "edge")]
-        if live:
+        if live and not extra:
             hits.append(_hit(0.5, "Still actionable now (" + str(p.get("state")) + ")"))
+        if extra:
+            hits.append(_hit(-1.0, f"Extra: beyond the tested {TODAY_RULE} trades a day"))
         out.append(_item({**p, "sym": p["symbol"], "close": p.get("price")}, "today", hits, {
             "plan": {k: p.get(k) for k in ("side", "entry", "stop", "target", "qty", "max_loss", "state", "status")},
-            "actionable": live}))
+            "actionable": live and not extra, "extra": extra}))
     return out
 
 
@@ -370,7 +376,7 @@ def track_record(board: dict | None, nifty: pd.Series | None, n_days: int = 30, 
                 rows.append({"day": day, "horizon": h, "sym": p["sym"], "score": p["score"], "from": p["close"], "now": now,
                              "ret": round(ret, 2), "nifty": None if nret is None else round(nret, 2),
                              "vs_nifty": None if nret is None else round(ret - nret, 2)})
-        for p in (d.get("today") or [])[:top]:
+        for p in [p for p in (d.get("today") or []) if not p.get("extra")][:TODAY_RULE]:
             st = (p.get("plan") or {}).get("state")
             if st in ("target", "stopped", "closed"):
                 today_rows.append({"day": day, "sym": p["sym"], "state": st, "status": (p.get("plan") or {}).get("status")})

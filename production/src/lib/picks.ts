@@ -22,6 +22,8 @@ export interface Pick {
   evidence: Evidence | null;
   why: Why[];
   actionable?: boolean;
+  /** today only: beyond the tested 3 trades a day; shown for information, not part of the rule */
+  extra?: boolean;
   rsi?: { m: number | null; w: number | null; d: number | null };
   lows?: { lows: number[]; now: number; rise: number; rising: boolean } | null;
   vs200?: number | null;
@@ -266,7 +268,7 @@ export const HORIZON: Record<
 > = {
   today: {
     title: tt("Today"),
-    sub: tt("Intraday · ORB candidate rules (RVOL ≥ 5, ATR 2.5–6%) · top 3 buys and top 3 sells"),
+    sub: tt("Intraday · ORB candidate rules (RVOL ≥ 5, ATR 2.5–6%) · the best 3 a day, buys and sells together"),
     empty:
       tt("No ORB plan yet. The list fills after the opening range, from 09:35 on trading days."),
   },

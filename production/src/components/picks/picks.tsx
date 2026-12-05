@@ -160,11 +160,19 @@ export function HorizonCard({
           <span className="flex w-full items-baseline gap-2 text-sm">
             <span className="font-heading text-base font-bold">{best.sym}</span>
             <span className="tabular-nums">{price(best.close)}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">{tt("Score")} {best.score}</span>
-            {rest.length > 0 && <span className="ml-auto text-xs text-muted-foreground">+{rest.length} {tt("more")}</span>}
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {tt("Score")} {best.score}
+            </span>
+            {rest.length > 0 && (
+              <span className="ml-auto text-xs text-muted-foreground">
+                +{rest.length} {tt("more")}
+              </span>
+            )}
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground">{h === "today" ? tt("No plan yet · fills from 09:35 on trading days") : tt("Nothing today")}</span>
+          <span className="text-xs text-muted-foreground">
+            {h === "today" ? tt("No plan yet · fills from 09:35 on trading days") : tt("Nothing today")}
+          </span>
         )}
       </button>
 
@@ -213,7 +221,9 @@ export function HorizonCard({
                         {tt("Score")} {best.score}
                       </span>
                       {best.plan?.qty ? (
-                        <span className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] tabular-nums">{best.plan.qty} {tt("shares")}</span>
+                        <span className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] tabular-nums">
+                          {best.plan.qty} {tt("shares")}
+                        </span>
                       ) : null}
                       {h === "today" && best.actionable === false && (
                         <span className="rounded-full bg-muted px-2 py-0.5 text-[0.65rem]">{tt("already played out today")}</span>
@@ -248,11 +258,21 @@ export function HorizonCard({
                                       {p.plan?.side === "SHORT" ? tt("Sell") : tt("Buy")}
                                     </span>
                                   )}
+                                  {p.extra && (
+                                    <span
+                                      className="ml-1.5 rounded bg-muted px-1.5 py-px text-[0.6rem] font-medium text-muted-foreground"
+                                      title={tt("Beyond the tested 3 trades a day: shown for information, not part of the rule")}
+                                    >
+                                      {tt("Extra")}
+                                    </span>
+                                  )}
                                 </span>
                                 <span className="block truncate text-[0.7rem] text-muted-foreground">{p.name}</span>
                               </span>
                               <EvidenceBadge e={p.evidence} evidence={evidence} />
-                              <span className="w-14 text-right text-xs font-semibold tabular-nums">{tt("Score")} {p.score}</span>
+                              <span className="w-14 text-right text-xs font-semibold tabular-nums">
+                                {tt("Score")} {p.score}
+                              </span>
                               <motion.span animate={{ rotate: open === p.sym ? 180 : 0 }}>
                                 <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
                               </motion.span>
@@ -358,8 +378,8 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
                 {HORIZON[h].title}:{" "}
                 {s.picks ? (
                   <>
-                    {s.picks} {tt("picks · avg")} <Signed value={s.avg}>{pct(s.avg, 2)}</Signed> · {s.won}{tt("% up · vs NIFTY")}{" "}
-                    <Signed value={s.vs_nifty}>{pct(s.vs_nifty, 2)}</Signed>
+                    {s.picks} {tt("picks · avg")} <Signed value={s.avg}>{pct(s.avg, 2)}</Signed> · {s.won}
+                    {tt("% up · vs NIFTY")} <Signed value={s.vs_nifty}>{pct(s.vs_nifty, 2)}</Signed>
                   </>
                 ) : (
                   <span className="text-muted-foreground">{tt("starts from the next trading day")}</span>
@@ -398,14 +418,16 @@ function IndexTip({ v }: { v: IndexView }) {
         {v.name} {v.close.toLocaleString("en-IN")} · {TREND[v.trend].word}
       </p>
       <p>
-        {v.vs200 >= 0 ? tt("Above") : tt("Below")} {tt("its 200-day average by")} {Math.abs(v.vs200).toFixed(1)}{tt("%; 50-day")} {v.golden ? "above" : "below"} {tt("the 200-day.")}
+        {v.vs200 >= 0 ? tt("Above") : tt("Below")} {tt("its 200-day average by")} {Math.abs(v.vs200).toFixed(1)}
+        {tt("%; 50-day")} {v.golden ? "above" : "below"} {tt("the 200-day.")}
         {v.trend === "mixed" ? tt(" The two disagree, so the trend is mixed.") : ""}
       </p>
       <p>
         {tt("Change: day")} {pct(v.chg, 2)} {tt("· 1 month")} {pct(v.chg_1m, 1)} {tt("· 3 months")} {pct(v.chg_3m, 1)}
       </p>
       <p>
-        {tt("RSI monthly")} {v.rsi.m} ({rsiWords(v.rsi.m)}{tt(") · weekly")} {v.rsi.w} {tt("· daily")} {v.rsi.d}
+        {tt("RSI monthly")} {v.rsi.m} ({rsiWords(v.rsi.m)}
+        {tt(") · weekly")} {v.rsi.w} {tt("· daily")} {v.rsi.d}
       </p>
       {v.signals.length > 0 ? (
         <ul className="list-disc pl-4">
@@ -430,7 +452,9 @@ export function IndicesStrip({ list, full = false }: { list: IndexView[]; full?:
     <motion.section variants={rise} className="mc-card flex flex-col gap-3 p-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="eyebrow">{tt("Backdrop, not picks · the rules were never tested on indices · as of")} {list[0].asof}</p>
+          <p className="eyebrow">
+            {tt("Backdrop, not picks · the rules were never tested on indices · as of")} {list[0].asof}
+          </p>
           <h3 className="font-heading text-lg font-semibold">{tt("Market & sectors")}</h3>
         </div>
         <p className="text-[0.7rem] text-muted-foreground">
@@ -455,7 +479,8 @@ export function IndicesStrip({ list, full = false }: { list: IndexView[]; full?:
                   </Signed>
                 </p>
                 <p className="text-[0.68rem] text-muted-foreground tabular-nums">
-                  {tt("vs 200-day")} {pct(v.vs200, 1)} · 1m {pct(v.chg_1m, 1)} {tt("· RSI M")} {v.rsi.m.toFixed(0)} · W {v.rsi.w.toFixed(0)} · D {v.rsi.d.toFixed(0)}
+                  {tt("vs 200-day")} {pct(v.vs200, 1)} · 1m {pct(v.chg_1m, 1)} {tt("· RSI M")} {v.rsi.m.toFixed(0)} · W {v.rsi.w.toFixed(0)} · D{" "}
+                  {v.rsi.d.toFixed(0)}
                 </p>
               </div>
             </TooltipTrigger>
