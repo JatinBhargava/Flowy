@@ -38,7 +38,8 @@ export function Segmented<T extends string>({
 }: {
   id?: string
   value: T
-  options: readonly (readonly [T, ReactNode])[]
+  /** [value, label, optional hover card shown under the option] */
+  options: readonly (readonly [T, ReactNode, ReactNode?])[]
   onChange: (v: T) => void
   label?: string
 }) {
@@ -75,7 +76,7 @@ export function Segmented<T extends string>({
             transition={{ type: "spring", stiffness: 380, damping: 30 }}
           />
         )}
-        {options.map(([k, text], i) => (
+        {options.map(([k, text, hint], i) => (
           <button
             key={k}
             ref={(el) => {
@@ -85,11 +86,22 @@ export function Segmented<T extends string>({
             aria-checked={value === k}
             onClick={() => onChange(k)}
             className={cn(
-              "relative rounded-full px-3 text-xs font-medium whitespace-nowrap",
+              "group relative rounded-full px-3 text-xs font-medium whitespace-nowrap",
               value === k ? "text-foreground" : "text-muted-foreground hover:text-foreground",
             )}
           >
             {text}
+            {hint && (
+              <span
+                role="tooltip"
+                className={cn(
+                  "pointer-events-none invisible absolute top-full z-30 mt-2 w-max rounded-lg border border-border bg-card p-2.5 text-left font-normal text-foreground opacity-0 shadow-[0_8px_24px_-8px_rgba(0,0,0,0.2)] transition-opacity duration-100 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100",
+                  i === 0 ? "left-0" : i === options.length - 1 ? "right-0" : "left-1/2 -translate-x-1/2",
+                )}
+              >
+                {hint}
+              </span>
+            )}
           </button>
         ))}
       </div>

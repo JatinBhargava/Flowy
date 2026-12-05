@@ -230,6 +230,38 @@ function view(r: Row, win: Win, side: SideF, trend: Trend) {
   return { sig, sigs, wait, zone };
 }
 
+/** Hover card for one weekly / monthly option: the RSI range each timeframe must be in, for a buy and a sell. */
+function TrendHint({
+  buy,
+  sell,
+  note,
+}: {
+  buy?: [string, string];
+  sell?: [string, string];
+  note: string;
+}) {
+  return (
+    <span className="block">
+      {buy && sell && (
+        <span className="mb-1.5 grid grid-cols-[auto_auto_auto] gap-x-4 gap-y-0.5 text-xs tabular-nums">
+          <span />
+          <span className="text-muted-foreground">{tt("Weekly RSI")}</span>
+          <span className="text-muted-foreground">{tt("Monthly RSI")}</span>
+          <span className="font-semibold text-gain">{tt("Buy")}</span>
+          <span>{buy[0]}</span>
+          <span>{buy[1]}</span>
+          <span className="font-semibold text-loss">{tt("Sell")}</span>
+          <span>{sell[0]}</span>
+          <span>{sell[1]}</span>
+        </span>
+      )}
+      <span className="block max-w-60 text-[0.7rem] leading-snug whitespace-normal text-muted-foreground">
+        {note}
+      </span>
+    </span>
+  );
+}
+
 function TrendCell({ w, m }: { w?: number | null; m?: number | null }) {
   if (w == null) return <span className="text-muted-foreground">—</span>;
   const tone = (x?: number | null) =>
@@ -441,10 +473,46 @@ export function Srsi() {
               value={trend}
               onChange={setTrend}
               options={[
-                ["off", tt("Off")],
-                ["w50", tt("Weekly > 50")],
-                ["wm50", tt("Both > 50")],
-                ["wm60", tt("Both > 60")],
+                [
+                  "off",
+                  tt("Off"),
+                  <TrendHint
+                    note={tt("No weekly or monthly rule: every signal counts.")}
+                  />,
+                ],
+                [
+                  "w50",
+                  tt("Weekly > 50"),
+                  <TrendHint
+                    buy={["50 – 100", tt("any")]}
+                    sell={["0 – 50", tt("any")]}
+                    note={tt(
+                      "Only the weekly trend must agree with the signal.",
+                    )}
+                  />,
+                ],
+                [
+                  "wm50",
+                  tt("Both > 50"),
+                  <TrendHint
+                    buy={["50 – 100", "50 – 100"]}
+                    sell={["0 – 50", "0 – 50"]}
+                    note={tt(
+                      "Weekly and monthly trend must both agree. Tested safest: worst fall −21% instead of −40%.",
+                    )}
+                  />,
+                ],
+                [
+                  "wm60",
+                  tt("Both > 60"),
+                  <TrendHint
+                    buy={["60 – 100", "60 – 100"]}
+                    sell={["0 – 40", "0 – 40"]}
+                    note={tt(
+                      "Strong trend only, as in GFS. Few signals; sells are rare.",
+                    )}
+                  />,
+                ],
               ]}
             />
           </div>
