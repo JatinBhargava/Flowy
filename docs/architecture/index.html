@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flowy system design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: an engineer's whiteboard, calm and exact.
+   IDEA: an Excalidraw canvas: the sketch is the page, with the real file one click away.
+   PICTURE: the hand-drawn architecture, numbered read and write paths on it.
+   COLOUR and TYPE: white canvas with a dot grid, ink #1e1e1e, Excalidraw violet #6965db for actions; Kalam on the canvas, Assistant for text.
+   LAYOUT: title and actions, the canvas full width, then the two paths and the parts table. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#1e1e1e,#e3e3e8);--mute:light-dark(#5c5c66,#a4a4ad);--line:light-dark(#e6e6ec,#2b2b31);--dot:light-dark(#dcdce4,#2a2a30);--acc:#6965db;--panel:light-dark(#f7f7fb,#1b1b1f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Assistant,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1320px;margin:0 auto}
+h1{font:700 clamp(30px,4vw,44px)/1.05 Kalam,cursive;margin:0 0 6px;text-wrap:balance}
+h2{font:700 24px/1.2 Kalam,cursive;margin:0 0 10px}
+.lead{color:var(--mute);max-width:70ch;margin:0}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:18px}
+button,.btn{font:600 15px Assistant,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1.5px solid var(--acc);background:var(--acc);color:#fff;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.ghost,button.ghost{background:transparent;color:var(--acc)}
+button:focus-visible,.btn:focus-visible{outline:3px solid color-mix(in oklab,var(--acc) 45%,transparent);outline-offset:2px}
+.msg{font-size:14px;color:var(--mute)}
+.canvas{margin-top:18px;border:1px solid var(--line);border-radius:14px;background:var(--bg) radial-gradient(var(--dot) 1.2px,transparent 1.3px) 0 0/22px 22px;overflow-x:auto}
+.canvas svg{display:block;width:100%;min-width:900px;height:auto;color:var(--ink)}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+.paths{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+ol{margin:0;padding:0;list-style:none}li{margin:8px 0}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700;font-size:14px;color:var(--mute)}
+.swatch{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--ink);margin-right:8px;vertical-align:-1px}
+.warn{color:#e03131;font-weight:600}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <h1>Flowy system design</h1>
+  <p class="lead">Scheduled jobs compute every page's data once and save it; the website only reads. Paper only: the broker is used for market data, and no order is ever placed.</p>
+  <div class="bar">
+    <button id="copy-clip">Copy for Excalidraw</button>
+    <button id="copy-file" class="ghost">Copy .excalidraw file</button>
+    <a class="btn ghost" href="https://excalidraw.com">Open excalidraw.com</a>
+    <span class="msg" id="msg" role="status">Copy, then paste (Ctrl/Cmd + V) on an empty Excalidraw canvas.</span>
+  </div>
+</header>
+
+<main class="band" style="padding-top:0">
+  <figure style="margin:0">
+    <div class="canvas"><svg id="board" role="img" aria-label="Flowy architecture: a Cloudflare cron starts a GitHub Actions job that reads candles from Groww and Yahoo and saves results to Supabase; the browser loads the site from Vercel and reads the saved results through Supabase's read-only API."></svg></div>
+    <figcaption>Read path ① ② (every visit) above; write path ③ ④ ⑤ (on the schedule) below. Drawn from the same elements as the file you copy.</figcaption>
+  </figure>
+
+  <section class="paths" style="margin-top:28px">
+    <div class="card">
+      <h2>Read path: a visit</h2>
+      <ol>
+        <li><b>① Loads the app</b> from Vercel's CDN: static HTML, JS and fonts, cached until the next deploy.</li>
+        <li><b>② Reads data</b> through Supabase's REST API with the public anon key: one row per page, keyed by the page's URL. Row-level security makes it read-only. Big answers (the charts) come from public Storage.</li>
+        <li>The browser keeps each answer in IndexedDB, shows it at once on reload, re-downloads after 15 minutes and drops copies older than 7 days.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Write path: the schedule</h2>
+      <ol>
+        <li><b>③ Starts the job</b>: a Cloudflare Worker cron wakes every 15 minutes on weekdays and asks GitHub to run the workflow. It skips weekends, NSE holidays and any day a job marked closed.</li>
+        <li><b>④ Fetches candles</b>: GitHub Actions runs <code>aitrader cloud live</code> (09:15–11:30 every 15 min, then every 30 min to 15:15) or <code>daily</code> (16:30). It logs in to Groww with TOTP and only reads candles.</li>
+        <li><b>⑤ Saves results</b> with the secret service key: snapshots into Postgres, big files and the paper journals into Storage. Candles stay in the Actions cache for the next run.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section style="margin-top:28px">
+    <h2>The parts</h2>
+    <table class="stack">
+      <thead><tr><th>Part</th><th>Runs on</th><th>Job</th><th>Free limit that matters</th></tr></thead>
+      <tbody id="parts"></tbody>
+    </table>
+    <p class="warn" style="margin-top:14px">✗ No component holds a broker order permission or calls an order API.</p>
+  </section>
+</main>
+
+<script src="flowy-diagram.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
+<script>
+{
+  const F = globalThis.FLOWY
+  const PARTS = [
+    ["#a5d8ff", "Client", "Your browser", "The React app; keeps a copy of each answer", "—"],
+    ["#b2f2bb", "Vercel CDN", "Vercel (Hobby)", "Serves the static site", "100 GB bandwidth a month"],
+    ["#ffec99", "API Gateway", "Supabase REST + Storage", "Read-only access with the anon key", "5 GB egress a month"],
+    ["#d0bfff", "Postgres + Storage", "Supabase (free)", "Snapshots, big files, paper journals", "500 MB database, 1 GB files; pauses after a week unused"],
+    ["#ffc9c9", "Scheduler", "Cloudflare Workers (free)", "The cron that starts each job", "100,000 requests a day"],
+    ["#ffd8a8", "Run Scan Service", "GitHub Actions", "Computes every page's data", "Free for a public repo; 10 GB cache"],
+    ["#e9ecef", "Broker: Groww", "Groww API", "5-minute candles, read-only", "Rate limit about 1 stock a second"],
+    ["#e9ecef", "Yahoo Finance", "Yahoo", "Daily candles", "Unofficial; may change"],
+  ]
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c])
+  document.getElementById("parts").innerHTML = PARTS.map(([c, p, on, job, lim]) =>
+    `<tr><td><span class="swatch" style="background:${c}"></span><b>${esc(p)}</b></td><td>${esc(on)}</td><td>${esc(job)}</td><td>${esc(lim)}</td></tr>`).join("")
+
+  const svg = document.getElementById("board")
+  const NS = "http://www.w3.org/2000/svg"
+  const els = F.elements()
+  const pad = 40
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
+  for (const e of els) { x0 = Math.min(x0, e.x); y0 = Math.min(y0, e.y); x1 = Math.max(x1, e.x + e.width); y1 = Math.max(y1, e.y + e.height) }
+  svg.setAttribute("viewBox", `${x0 - pad} ${y0 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}`)
+  const add = (tag, attrs, parent = svg) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); parent.appendChild(n); return n }
+  const ink = (c) => (c === "#1e1e1e" ? "currentColor" : c)
+  const rc = globalThis.rough ? rough.svg(svg) : null
+  const opts = (e) => ({ seed: e.seed % 2 ** 31, roughness: 1, stroke: "currentColor", strokeWidth: e.strokeWidth, bowing: 1,
+    fill: e.backgroundColor !== "transparent" ? e.backgroundColor : undefined, fillStyle: "hachure", hachureGap: 9, fillWeight: 1.2,
+    strokeLineDash: e.strokeStyle === "dashed" ? [10, 8] : undefined })
+  const rrect = (x, y, w, h, r = 22) => `M${x + r},${y} h${w - 2 * r} q${r},0 ${r},${r} v${h - 2 * r} q0,${r} -${r},${r} h-${w - 2 * r} q-${r},0 -${r},-${r} v-${h - 2 * r} q0,-${r} ${r},-${r} z`
+  const head = (g, [ax, ay], [bx, by], o) => {
+    const ang = Math.atan2(by - ay, bx - ax), L = 22, sp = 0.45
+    for (const s of [-sp, sp]) {
+      const p = [bx - L * Math.cos(ang + s), by - L * Math.sin(ang + s)]
+      g.appendChild(rc ? rc.line(p[0], p[1], bx, by, o) : add("line", { x1: p[0], y1: p[1], x2: bx, y2: by, stroke: "currentColor", "stroke-width": 2 }))
+    }
+  }
+  const byId = Object.fromEntries(els.map((e) => [e.id, e]))
+  // shapes, then arrows, then text on top
+  for (const e of els.filter((e) => e.type === "rectangle" || e.type === "ellipse")) {
+    const o = opts(e)
+    if (rc) svg.appendChild(e.type === "ellipse" ? rc.ellipse(e.x + e.width / 2, e.y + e.height / 2, e.width, e.height, o) : rc.path(rrect(e.x, e.y, e.width, e.height), o))
+    else add(e.type === "ellipse" ? "ellipse" : "path", e.type === "ellipse"
+      ? { cx: e.x + e.width / 2, cy: e.y + e.height / 2, rx: e.width / 2, ry: e.height / 2, fill: e.backgroundColor, stroke: "currentColor", "stroke-width": 2 }
+      : { d: rrect(e.x, e.y, e.width, e.height), fill: e.backgroundColor, stroke: "currentColor", "stroke-width": 2 })
+  }
+  for (const e of els.filter((e) => e.type === "arrow")) {
+    const pts = e.points.map(([x, y]) => [e.x + x, e.y + y])
+    const o = { ...opts(e), fill: undefined }
+    const g = add("g", {})
+    g.appendChild(rc ? rc.linearPath(pts, o) : add("polyline", { points: pts.join(" "), fill: "none", stroke: "currentColor", "stroke-width": 2, "stroke-dasharray": e.strokeStyle === "dashed" ? "10 8" : "none" }))
+    head(g, pts[pts.length - 2], pts[pts.length - 1], { ...o, strokeLineDash: undefined })
+    if (e.startArrowhead) head(g, pts[1], pts[0], { ...o, strokeLineDash: undefined })
+  }
+  for (const e of els.filter((e) => e.type === "text")) {
+    const box = e.containerId ? byId[e.containerId] : null
+    const lines = e.text.split("\n")
+    const lh = e.fontSize * 1.25
+    const cx = box && box.type !== "arrow" ? box.x + box.width / 2 : e.containerId ? e.x + e.width / 2 : e.x
+    const cy = box && box.type !== "arrow" ? box.y + box.height / 2 : e.y + e.height / 2
+    const title = box && box.type !== "arrow"
+    const big = title ? 25 : e.fontSize
+    const total = (lines.length - 1) * lh + big
+    let y = cy - total / 2 + big * 0.8
+    if (box && box.type === "arrow") {
+      const w = Math.max(...lines.map((l) => l.length)) * e.fontSize * 0.52 + 14
+      add("rect", { x: cx - w / 2, y: cy - lh / 2 - 2, width: w, height: lh + 4, rx: 6, fill: "var(--bg)" })
+    }
+    const t = add("text", { "text-anchor": e.containerId ? "middle" : "start", fill: ink(e.strokeColor), "font-family": "Kalam, cursive" })
+    lines.forEach((l, i) => {
+      const s = add("tspan", { x: cx, y: e.containerId ? y : e.y + big * 0.9 + i * lh, "font-size": i === 0 && title ? 25 : e.fontSize, "font-weight": i === 0 && (title || e.fontSize > 30) ? 700 : 400 }, t)
+      s.textContent = l
+      y += i === 0 ? big * 0.45 + lh * 0.75 : lh
+    })
+  }
+
+  const msg = document.getElementById("msg")
+  const copy = async (text, what) => {
+    try { await navigator.clipboard.writeText(text); msg.textContent = `${what} copied. Paste it on an empty Excalidraw canvas (Ctrl/Cmd + V).` }
+    catch { msg.textContent = "Your browser refused the clipboard. The file is in the repo: docs/architecture/flowy-architecture.excalidraw" }
+  }
+  document.getElementById("copy-clip").addEventListener("click", () => copy(F.clipboard(), "Diagram"))
+  document.getElementById("copy-file").addEventListener("click", () => copy(F.file(), "The .excalidraw file"))
+}
+</script>
+</body>
+</html>
