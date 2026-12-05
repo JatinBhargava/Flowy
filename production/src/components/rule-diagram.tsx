@@ -69,7 +69,7 @@ function HLine({
     <g>
       <line x1={x1} x2={x2} y1={y} y2={y} stroke={color} strokeWidth={1.4} strokeDasharray={dash} />
       {label && (
-        <text x={at === "end" ? x2 : x1} y={y - 5} textAnchor={at} fontSize={11} fill={color} fontWeight={600}>
+        <text x={at === "end" ? x2 : x1} y={y - 5} textAnchor={at} fontSize={12} fill={color} fontWeight={600}>
           {label}
         </text>
       )}
@@ -83,7 +83,7 @@ function Step({ n, x, y, dx = 14, dy = -14, color = C.ink }: { n: number; x: num
     <g>
       <circle cx={x} cy={y} r={4.5} fill={color} stroke="var(--card)" strokeWidth={1.5} />
       <circle cx={x + dx} cy={y + dy} r={9} fill="var(--card)" stroke={color} strokeWidth={1.4} />
-      <text x={x + dx} y={y + dy + 3.8} textAnchor="middle" fontSize={11} fontWeight={700} fill={color}>
+      <text x={x + dx} y={y + dy + 3.8} textAnchor="middle" fontSize={12} fontWeight={700} fill={color}>
         {n}
       </text>
     </g>
@@ -91,7 +91,7 @@ function Step({ n, x, y, dx = 14, dy = -14, color = C.ink }: { n: number; x: num
 }
 
 const PaneLabel = ({ y, text }: { y: number; text: string }) => (
-  <text x={42} y={y} fontSize={10.5} fill={C.mute} fontWeight={600}>
+  <text x={42} y={y} fontSize={12} fill={C.mute} fontWeight={600}>
     {text}
   </text>
 )
@@ -104,7 +104,7 @@ function Pane({ y1, y2, guides, v, children }: { y1: number; y2: number; guides:
       {guides.map((g) => (
         <g key={g}>
           <line x1={40} x2={620} y1={v(g)} y2={v(g)} stroke={C.line} strokeDasharray={g === 50 ? "2 3" : undefined} />
-          <text x={626} y={v(g) + 3.5} fontSize={9.5} fill={C.mute}>
+          <text x={626} y={v(g) + 3.5} fontSize={10.5} fill={C.mute}>
             {g}
           </text>
         </g>
@@ -142,7 +142,7 @@ function Orb() {
   return (
     <g>
       <rect x={x0 - 14} y={128} width={step * 3 - 6} height={40} fill={C.zone} rx={3} />
-      <text x={x0 - 12} y={182} fontSize={10.5} fill={C.fast} fontWeight={600}>
+      <text x={x0 - 12} y={182} fontSize={12} fill={C.fast} fontWeight={600}>
         {tt("Opening range 09:15–09:30")}
       </text>
       <Candles bars={bars} x0={x0} step={step} />
@@ -150,7 +150,7 @@ function Orb() {
       <HLine y={168} x1={x0 + step * 4} color={C.loss} label={tt("Stop: the range low (risk = 1R)")} />
       <HLine y={42} x1={x0 + step * 4} color={C.gain} label={tt("Target: 2R")} at="start" />
       <line x1={612} x2={612} y1={30} y2={200} stroke={C.mute} strokeDasharray="3 4" />
-      <text x={608} y={214} textAnchor="end" fontSize={10.5} fill={C.mute}>
+      <text x={608} y={214} textAnchor="end" fontSize={12} fill={C.mute}>
         {tt("out by 15:15")}
       </text>
       <Step n={1} x={x0 + step} y={128} dx={-2} dy={-22} color={C.fast} />
@@ -171,10 +171,10 @@ function Orb() {
         />
       ))}
       <line x1={50} x2={610} y1={304} y2={304} stroke={C.mute} strokeDasharray="4 3" />
-      <text x={612} y={300} textAnchor="end" fontSize={10.5} fill={C.mute}>
+      <text x={612} y={300} textAnchor="end" fontSize={12} fill={C.mute}>
         {tt("usual")}
       </text>
-      <text x={x0 + step * 3 + 4} y={256} fontSize={10.5} fill={C.fast} fontWeight={600}>
+      <text x={x0 + step * 3 + 4} y={256} fontSize={12} fill={C.fast} fontWeight={600}>
         {tt("≥ 5× usual: the stock is in play")}
       </text>
     </g>
@@ -188,7 +188,7 @@ function Gfs15() {
   const rsi = [58, 61, 64, 66, 67, 63, 52, 43, 38, 41, 49, 56, 61, 65, 67]
   return (
     <g>
-      <g fontSize={10.5} fontWeight={600}>
+      <g fontSize={12} fontWeight={600}>
         <rect x={44} y={22} width={150} height={20} rx={10} fill={C.band} />
         <text x={56} y={36} fill={C.gain}>
           {tt("Monthly RSI > 60 ✓")}
@@ -199,7 +199,7 @@ function Gfs15() {
         </text>
       </g>
       <Path d={pts(xs, price)} color={C.ink} w={2.2} />
-      <text x={262} y={150} fontSize={10.5} fill={C.mute}>
+      <text x={262} y={150} fontSize={12} fill={C.mute}>
         {tt("a short dip inside a strong trend")}
       </text>
       <HLine y={196} x1={370} color={C.loss} label={tt("20% stop (a safety guide)")} />
@@ -208,15 +208,15 @@ function Gfs15() {
         <rect x={40} y={v(45)} width={580} height={v(35) - v(45)} fill={C.band} />
         <Path d={pts(xs, rsi.map(v))} color={C.rsi} w={2} />
       </Pane>
-      <text x={44} y={v(45) - 4} fontSize={10} fill={C.gain} fontWeight={600}>
+      <text x={44} y={v(45) - 4} fontSize={11.5} fill={C.gain} fontWeight={600}>
         {tt("dip zone 35–45")}
       </text>
       <Step n={1} x={370} y={v(38)} dx={0} dy={18} color={C.gain} />
-      <text x={392} y={v(38) + 22} fontSize={10.5} fill={C.gain} fontWeight={600}>
+      <text x={392} y={v(38) + 22} fontSize={12} fill={C.gain} fontWeight={600}>
         {tt("15-min RSI crosses its average: buy")}
       </text>
       <Step n={2} x={530} y={v(61)} dx={-2} dy={-18} color={C.loss} />
-      <text x={612} y={v(61) + 20} fontSize={10.5} fill={C.loss} fontWeight={600} textAnchor="end">
+      <text x={612} y={v(61) + 20} fontSize={12} fill={C.loss} fontWeight={600} textAnchor="end">
         {tt("daily RSI back above 60: sell")}
       </text>
       <line x1={370} x2={370} y1={134} y2={v(38)} stroke={C.gain} strokeDasharray="2 3" />
@@ -235,11 +235,11 @@ function RsiDiv() {
     <g>
       <Path d={pts(xs, price)} color={C.ink} w={2.2} />
       <Path d={pts(xs.slice(5), avg.slice(5))} color={C.mute} dash="4 4" w={1.6} />
-      <text x={612} y={198} fontSize={10.5} fill={C.mute} textAnchor="end">
+      <text x={612} y={198} fontSize={12} fill={C.mute} textAnchor="end">
         {tt("dashed: 10-week average, the trailing exit")}
       </text>
       <line x1={210} x2={410} y1={152} y2={166} stroke={C.loss} strokeWidth={2} />
-      <text x={206} y={192} fontSize={10.5} fill={C.loss} fontWeight={600}>
+      <text x={206} y={192} fontSize={12} fill={C.loss} fontWeight={600}>
         {tt("price: a lower low")}
       </text>
       <Step n={1} x={210} y={152} dx={-16} dy={-14} />
@@ -249,11 +249,11 @@ function RsiDiv() {
         <Path d={pts(xs, rsi.map(v))} color={C.rsi} w={2} />
         <line x1={210} x2={410} y1={v(31)} y2={v(37)} stroke={C.gain} strokeWidth={2} />
       </Pane>
-      <text x={232} y={v(31) + 14} fontSize={10.5} fill={C.gain} fontWeight={600}>
+      <text x={232} y={v(31) + 14} fontSize={12} fill={C.gain} fontWeight={600}>
         {tt("RSI: a higher low, selling is weaker")}
       </text>
       <Step n={3} x={450} y={v(47)} dx={16} dy={-12} color={C.gain} />
-      <text x={612} y={v(40) + 13} fontSize={10.5} fill={C.gain} fontWeight={600} textAnchor="end">
+      <text x={612} y={v(40) + 13} fontSize={12} fill={C.gain} fontWeight={600} textAnchor="end">
         {tt("RSI back above 40: buy next open")}
       </text>
     </g>
@@ -272,19 +272,19 @@ function Ema() {
       <Path d={pts(xs, price)} color={C.ink} w={2.2} />
       <Path d={pts(xs, fast)} color={C.fast} w={1.8} />
       <Path d={pts(xs, slow)} color={C.slow} w={1.8} dash="6 4" />
-      <text x={56} y={110} fontSize={10.5} fill={C.fast} fontWeight={600}>
+      <text x={56} y={110} fontSize={12} fill={C.fast} fontWeight={600}>
         {tt("EMA 5")}
       </text>
-      <text x={56} y={98} fontSize={10.5} fill={C.slow} fontWeight={600}>
+      <text x={56} y={98} fontSize={12} fill={C.slow} fontWeight={600}>
         {tt("EMA 15")}
       </text>
       <Step n={1} x={250} y={128} dx={0} dy={-70} color={C.fast} />
-      <text x={262} y={60} fontSize={10.5} fill={C.fast} fontWeight={600}>
+      <text x={262} y={60} fontSize={12} fill={C.fast} fontWeight={600}>
         {tt("EMA 5 crosses above EMA 15")}
       </text>
       <HLine y={150} x1={250} x2={470} color={C.loss} label={tt("stop: last 5-candle low, ≥ 1.5% away")} at="start" />
       <Step n={3} x={530} y={97} dx={6} dy={-24} color={C.loss} />
-      <text x={612} y={64} fontSize={10.5} fill={C.loss} fontWeight={600} textAnchor="end">
+      <text x={612} y={64} fontSize={12} fill={C.loss} fontWeight={600} textAnchor="end">
         {tt("cross back: sell")}
       </text>
       <PaneLabel y={222} text={tt("RSI 14 and its average")} />
@@ -293,7 +293,7 @@ function Ema() {
         <Path d={pts(xs, [46, 46, 45, 45, 47, 50, 54, 58, 60, 61, 60, 57, 53, 49, 45].map(v))} color={C.ma} w={1.6} dash="5 3" />
       </Pane>
       <Step n={2} x={250} y={v(58)} dx={8} dy={-26} color={C.rsi} />
-      <text x={274} y={237} fontSize={10.5} fill={C.rsi} fontWeight={600}>
+      <text x={274} y={237} fontSize={12} fill={C.rsi} fontWeight={600}>
         {tt("RSI above its average and over 55; NIFTY agrees")}
       </text>
     </g>
@@ -312,17 +312,17 @@ function Srsi() {
   return (
     <g>
       <PaneLabel y={28} text={tt("RSI on 5-minute candles")} />
-      <text x={612} y={28} textAnchor="end" fontSize={10.5} fill={C.loss} fontWeight={600}>
+      <text x={612} y={28} textAnchor="end" fontSize={12} fill={C.loss} fontWeight={600}>
         {tt("sell: the mirror, RSI 60–70 crossing down")}
       </text>
       {band(top)}
       <Path d={pts(xs, m5.map(top))} color={C.ma} w={1.6} dash="5 3" />
       <Path d={pts(xs, r5.map(top))} color={C.rsi} w={2} />
-      <text x={44} y={top(40) - 4} fontSize={10} fill={C.gain} fontWeight={600}>
+      <text x={44} y={top(40) - 4} fontSize={11.5} fill={C.gain} fontWeight={600}>
         {tt("buy zone 30–40")}
       </text>
       <Step n={1} x={290} y={top(41)} dx={8} dy={-46} color={C.rsi} />
-      <text x={360} y={52} fontSize={10.5} fill={C.rsi} fontWeight={600}>
+      <text x={360} y={52} fontSize={12} fill={C.rsi} fontWeight={600}>
         {tt("5-min RSI crosses its smoothed average")}
       </text>
       <PaneLabel y={196} text={tt("RSI on 15-minute candles")} />
@@ -330,12 +330,12 @@ function Srsi() {
       <Path d={pts(xs, m15.map(bot))} color={C.ma} w={1.6} dash="5 3" />
       <Path d={pts(xs, r15.map(bot))} color={C.rsi} w={2} />
       <Step n={2} x={330} y={bot(39)} dx={8} dy={-58} color={C.rsi} />
-      <text x={354} y={226} fontSize={10.5} fill={C.rsi} fontWeight={600}>
+      <text x={354} y={226} fontSize={12} fill={C.rsi} fontWeight={600}>
         {tt("then the 15-min RSI does the same")}
       </text>
       <line x1={346} x2={346} y1={40} y2={318} stroke={C.gain} strokeDasharray="3 3" />
       <Step n={3} x={346} y={318} dx={18} dy={-2} color={C.gain} />
-      <text x={372} y={322} fontSize={10.5} fill={C.gain} fontWeight={600}>
+      <text x={372} y={322} fontSize={12} fill={C.gain} fontWeight={600}>
         {tt("act when that 15-min candle closes")}
       </text>
     </g>
@@ -349,24 +349,24 @@ function Golden() {
   const s200 = [210, 208, 205, 202, 198, 193, 187, 180, 174, 168, 164, 162, 162, 164, 168]
   return (
     <g>
-      <text x={44} y={40} fontSize={10.5} fill={C.mute}>
+      <text x={44} y={40} fontSize={12} fill={C.mute}>
         {tt("Flowy uses it only as a warning light next to picks, not as a buy signal")}
       </text>
       <Path d={pts(xs, price)} color={C.ink} w={2.2} />
       <Path d={pts(xs, s50)} color={C.fast} w={1.8} />
       <Path d={pts(xs, s200)} color={C.slow} w={1.8} dash="6 4" />
-      <text x={56} y={226} fontSize={10.5} fill={C.fast} fontWeight={600}>
+      <text x={56} y={226} fontSize={12} fill={C.fast} fontWeight={600}>
         {tt("50-day average")}
       </text>
-      <text x={56} y={196} fontSize={10.5} fill={C.slow} fontWeight={600}>
+      <text x={56} y={196} fontSize={12} fill={C.slow} fontWeight={600}>
         {tt("200-day average")}
       </text>
       <Step n={1} x={300} y={183} dx={0} dy={-60} color={C.gain} />
-      <text x={306} y={112} fontSize={10.5} fill={C.gain} fontWeight={600} textAnchor="end">
+      <text x={306} y={112} fontSize={12} fill={C.gain} fontWeight={600} textAnchor="end">
         {tt("50 crosses above 200: up-trend")}
       </text>
       <Step n={2} x={600} y={169} dx={0} dy={62} color={C.loss} />
-      <text x={612} y={262} fontSize={10.5} fill={C.loss} fontWeight={600} textAnchor="end">
+      <text x={612} y={262} fontSize={12} fill={C.loss} fontWeight={600} textAnchor="end">
         {tt("50 crosses below 200: step aside")}
       </text>
     </g>
@@ -397,8 +397,8 @@ export function RuleDiagram({ rule, className }: { rule: Rule; className?: strin
 /** The diagram in a card with a title, for the bottom of a strategy page. */
 export function RuleExplainer({ rule, title, children }: { rule: Rule; title: string; children?: React.ReactNode }) {
   return (
-    <section className="mc-card grid gap-6 p-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] lg:items-center">
-      <RuleDiagram rule={rule} />
+    <section className="mc-card grid gap-8 p-6 md:grid-cols-[minmax(0,540px)_minmax(0,1fr)] md:items-center">
+      <RuleDiagram rule={rule} className="w-full max-w-[540px]" />
       <div>
         <p className="eyebrow">{tt("How the rule reads a chart")}</p>
         <h3 className="font-display mt-1 text-2xl leading-tight">{title}</h3>

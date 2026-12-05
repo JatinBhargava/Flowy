@@ -14,7 +14,7 @@ import { STATE } from "./plan-card"
 import { tt } from "@/lib/i18n"
 const same = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).every((k) => a[k] === b[k])
 
-const LBL = "font-heading block text-[0.6rem] leading-tight font-semibold tracking-[0.1em] text-muted-foreground uppercase"
+const LBL = "block text-xs leading-tight font-medium text-muted-foreground"
 const FIELD = "h-8 rounded-lg border border-[var(--outline)] bg-card text-xs shadow-none"
 
 const UNIVERSES: Record<string, string> = { fno: "F&O stocks", nifty100: "NIFTY 100", nifty200: "NIFTY 200", nifty500: "NIFTY 500" }

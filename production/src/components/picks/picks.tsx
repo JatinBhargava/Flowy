@@ -71,7 +71,7 @@ function Levels({ p, compact = false }: { p: Pick; compact?: boolean }) {
     <div className={cn("grid gap-2", tiles.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
       {tiles.map((t) => (
         <div key={t.label} className={cn("rounded-xl border border-border bg-card", compact ? "px-2 py-1.5" : "px-3 py-2")}>
-          <p className="text-[0.62rem] font-semibold tracking-wide text-muted-foreground uppercase">{t.label}</p>
+          <p className="text-xs font-medium text-muted-foreground">{t.label}</p>
           <p
             className={cn(
               "font-heading font-semibold tabular-nums",

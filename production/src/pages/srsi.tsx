@@ -361,8 +361,8 @@ export function Srsi() {
       </Hero>
 
       <Stagger className="flex flex-col gap-6">
-        <section className="mc-card flex flex-col gap-4 p-4">
-          <div className="flex flex-wrap items-center gap-3">
+        <section className="mc-card flex flex-col gap-5 p-5">
+          <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
             <div className="relative min-w-52 flex-1">
               <Search
                 aria-hidden
@@ -372,7 +372,7 @@ export function Srsi() {
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={tt("Search a stock")}
-                className="pl-9"
+                className="h-8 rounded-full pl-9 text-sm"
               />
             </div>
             <Segmented
@@ -395,7 +395,7 @@ export function Srsi() {
               ]}
             />
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3 border-t border-border pt-4">
             <Segmented
               label={tt("Show")}
               value={show}

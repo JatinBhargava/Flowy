@@ -85,7 +85,7 @@ export function RsiDiv() {
       {!board ? (
         <Stillness>{loading ? tt("Loading the daily board…") : tt("No board.")}</Stillness>
       ) : (
-        <Stagger className="flex flex-col gap-4">
+        <Stagger className="flex flex-col gap-6">
           {/* state tabs as tiles */}
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             {TABS.map((t) => (

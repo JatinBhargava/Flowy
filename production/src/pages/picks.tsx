@@ -63,7 +63,7 @@ export function Picks() {
           {r.state === "offline" ? r.error : tt("Loading the picks…")}
         </Stillness>
       ) : (
-        <Stagger className="flex flex-col gap-4">
+        <Stagger className="flex flex-col gap-6">
           <motion.div
             variants={rise}
             className="flex flex-wrap items-center gap-2 text-xs"

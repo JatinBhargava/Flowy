@@ -164,7 +164,7 @@ export function Layout() {
             </div>
           </nav>
         </header>
-        <div className="mx-auto max-w-[1600px] px-4 pt-6 pb-12 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-[1360px] px-4 pt-8 pb-16 sm:px-6">
           {statusR.state === "offline" && (
             <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mc-card mb-8 px-5 py-4 text-sm">
               {statusR.error.includes("did not answer") ? (

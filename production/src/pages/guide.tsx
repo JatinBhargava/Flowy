@@ -228,7 +228,7 @@ function StrategyCard({ s, n }: { s: Strategy; n: number }) {
       </header>
 
       <p className="text-[0.95rem] leading-relaxed">{tt(s.idea)}</p>
-      {RULE_OF[s.id] && <RuleDiagram rule={RULE_OF[s.id]} className="rounded-xl border border-border bg-card p-3 sm:p-4" />}
+      {RULE_OF[s.id] && <RuleDiagram rule={RULE_OF[s.id]} className="w-full max-w-[560px] rounded-xl border border-border bg-card p-3" />}
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <div>

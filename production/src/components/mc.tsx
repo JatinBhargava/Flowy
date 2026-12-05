@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 import { tt } from "@/lib/i18n"
 /* Small Mid-Century building blocks shared by the pages. */
 
-export const FIELD_LABEL = "font-heading text-[0.6rem] leading-none font-semibold tracking-[0.12em] whitespace-nowrap text-muted-foreground uppercase"
+export const FIELD_LABEL = "text-xs leading-none font-medium whitespace-nowrap text-muted-foreground"
 export const FIELD = "h-8 rounded-lg border border-[var(--outline)] bg-card text-xs shadow-none"
 
 /** A stock symbol that opens its analysis page. */
@@ -59,7 +59,7 @@ export function Segmented<T extends string>({
   }, [idx, options.length])
 
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       {label && <span className={FIELD_LABEL}>{label}</span>}
       <div
         role="radiogroup"
