@@ -119,7 +119,19 @@ function Reasons({ p, show = 2 }: { p: Pick; show?: number }) {
 }
 
 /** One horizon: the best pick as a clear card (name, price, levels, reasons), the next few as rows. */
-function Column({ h, list, evidence, i }: { h: Horizon; list: Pick[]; evidence: PicksResponse["evidence"]; i: number }) {
+export function HorizonCard({
+  h,
+  list,
+  evidence,
+  i,
+  more = 3,
+}: {
+  h: Horizon
+  list: Pick[]
+  evidence: PicksResponse["evidence"]
+  i: number
+  more?: number // runner-up rows shown under the best pick (the Picks page shows all)
+}) {
   const [open, setOpen] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const [best, ...rest] = list
@@ -220,7 +232,7 @@ function Column({ h, list, evidence, i }: { h: Horizon; list: Pick[]; evidence: 
                     <div className="flex flex-col">
                       <p className="eyebrow mb-1">Also on the list</p>
                       <ul className="divide-y divide-border/70">
-                        {rest.slice(0, 3).map((p) => (
+                        {rest.slice(0, more).map((p) => (
                           <li key={p.sym}>
                             <button
                               onClick={() => setOpen(open === p.sym ? null : p.sym)}
@@ -228,7 +240,14 @@ function Column({ h, list, evidence, i }: { h: Horizon; list: Pick[]; evidence: 
                               className="flex w-full items-center gap-3 py-2.5 text-left"
                             >
                               <span className="min-w-0 flex-1">
-                                <span className="font-heading block text-sm font-semibold">{p.sym}</span>
+                                <span className="font-heading block text-sm font-semibold">
+                                  {p.sym}
+                                  {h === "today" && (
+                                    <span className={cn("ml-1.5 text-[0.65rem] font-semibold", p.plan?.side === "SHORT" ? "text-loss" : "text-gain")}>
+                                      {p.plan?.side === "SHORT" ? "Sell" : "Buy"}
+                                    </span>
+                                  )}
+                                </span>
                                 <span className="block truncate text-[0.7rem] text-muted-foreground">{p.name}</span>
                               </span>
                               <EvidenceBadge e={p.evidence} evidence={evidence} />
@@ -257,9 +276,9 @@ function Column({ h, list, evidence, i }: { h: Horizon; list: Pick[]; evidence: 
                       </ul>
                     </div>
                   )}
-                  {list.length > 4 && (
+                  {list.length > more + 1 && (
                     <Link to="/picks" className="mt-auto text-xs text-muted-foreground underline underline-offset-2">
-                      {list.length - 4} more on the Picks page
+                      {list.length - more - 1} more on the Picks page
                     </Link>
                   )}
                 </>
@@ -324,7 +343,7 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
 
       <div className="grid items-start gap-4 lg:grid-cols-3">
         {(["today", "swing", "long"] as const).map((h, i) => (
-          <Column key={h} h={h} i={i} list={p?.[h] ?? []} evidence={data?.evidence ?? ({} as PicksResponse["evidence"])} />
+          <HorizonCard key={h} h={h} i={i} list={p?.[h] ?? []} evidence={data?.evidence ?? ({} as PicksResponse["evidence"])} />
         ))}
       </div>
 

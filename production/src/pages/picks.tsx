@@ -5,7 +5,7 @@ import { Signed, Stagger, rise } from "@/components/dash/motion";
 import { Panel, Stillness } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
 import { StockLink, Tile } from "@/components/mc";
-import { EvidenceBadge, IndicesStrip, WhyList } from "@/components/picks/picks";
+import { HorizonCard, IndicesStrip } from "@/components/picks/picks";
 import {
   Table,
   TableBody,
@@ -18,7 +18,6 @@ import { dataOf, fetchJson, usePoll } from "@/lib/api";
 import { pct, price } from "@/lib/format";
 import {
   HORIZON,
-  type Pick,
   type PickDay,
   type PicksResponse,
   type Portfolio,
@@ -34,9 +33,6 @@ export function Picks() {
   const data = dataOf(r);
   const [day, setDay] = useState<string | null>(null);
   const [past, setPast] = useState<PickDay | null>(null);
-  const [all, setAll] = useState<Partial<Record<"swing" | "long", boolean>>>(
-    {},
-  );
 
   useEffect(() => {
     if (!day || day === data?.picks?.date) {
@@ -100,71 +96,10 @@ export function Picks() {
               ))}
           </motion.div>
 
-          <div className="grid items-start gap-4 xl:grid-cols-3">
-            {(["today", "swing", "long"] as const).map((h) => {
-              const list = shown?.[h] ?? [];
-              return (
-                <motion.div key={h} variants={rise}>
-                  <Panel
-                    eyebrow={HORIZON[h].sub}
-                    title={
-                      h === "today"
-                        ? HORIZON[h].title
-                        : `${HORIZON[h].title} · top 3 of ${list.length}`
-                    }
-                  >
-                    {list.length === 0 ? (
-                      <Stillness>{HORIZON[h].empty}</Stillness>
-                    ) : h === "today" ? (
-                      <div className="space-y-3">
-                        {(["LONG", "SHORT"] as const).map((side) => {
-                          const part = list
-                            .filter((p) => (p.plan?.side ?? "LONG") === side)
-                            .slice(0, 3);
-                          return (
-                            <div key={side}>
-                              <p className="eyebrow mb-1.5">
-                                {side === "LONG" ? "Top 3 buys" : "Top 3 sells"}
-                              </p>
-                              {part.length ? (
-                                <PickList
-                                  list={part}
-                                  evidence={data.evidence}
-                                />
-                              ) : (
-                                <p className="text-xs text-muted-foreground">
-                                  No {side === "LONG" ? "buy" : "sell"} passes
-                                  the rules today.
-                                </p>
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <>
-                        <PickList
-                          list={all[h] ? list : list.slice(0, 3)}
-                          evidence={data.evidence}
-                        />
-                        {list.length > 3 && (
-                          <button
-                            onClick={() =>
-                              setAll((a) => ({ ...a, [h]: !a[h] }))
-                            }
-                            className="font-heading mt-2 text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
-                          >
-                            {all[h]
-                              ? "Show the top 3"
-                              : `Show all ${list.length}`}
-                          </button>
-                        )}
-                      </>
-                    )}
-                  </Panel>
-                </motion.div>
-              );
-            })}
+          <div className="grid items-start gap-4 lg:grid-cols-3">
+            {(["today", "swing", "long"] as const).map((h, i) => (
+              <HorizonCard key={h} h={h} i={i} list={shown?.[h] ?? []} evidence={data.evidence} more={Infinity} />
+            ))}
           </div>
 
           <motion.div variants={rise}>
@@ -285,47 +220,6 @@ export function Picks() {
         </Stagger>
       )}
     </>
-  );
-}
-
-function PickList({
-  list,
-  evidence,
-}: {
-  list: Pick[];
-  evidence: PicksResponse["evidence"];
-}) {
-  return (
-    <ol className="space-y-3">
-      {list.map((p, i) => (
-        <li
-          key={p.sym}
-          className="rounded-xl border border-border bg-card/60 p-2.5"
-        >
-          <p className="flex items-center gap-2">
-            <span className="font-heading grid size-5 place-items-center rounded-full bg-foreground text-[0.6rem] font-bold text-background">
-              {i + 1}
-            </span>
-            <StockLink sym={p.sym} />
-            <EvidenceBadge e={p.evidence} evidence={evidence} />
-            <span className="font-heading ml-auto text-sm font-bold tabular-nums">
-              {p.score} pts
-            </span>
-          </p>
-          <p className="mb-1 truncate pl-7 text-[0.68rem] text-muted-foreground">
-            {p.name} · {price(p.close)}
-          </p>
-          <div className="pl-7">
-            <WhyList p={p} />
-            {p.plan?.exit_rule && (
-              <p className="mt-1 text-[0.68rem] text-muted-foreground">
-                {p.plan.exit_rule}
-              </p>
-            )}
-          </div>
-        </li>
-      ))}
-    </ol>
   );
 }
 
