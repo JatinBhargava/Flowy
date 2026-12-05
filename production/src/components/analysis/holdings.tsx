@@ -19,6 +19,7 @@ import { fetchJson } from "@/lib/api";
 import { pct, price } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
+import { tt } from "@/lib/i18n"
 /*
  * "My holdings": the user's positions judged with rules tested on NIFTY 500 stocks 2010–2026 (aitrader/holdings.py,
  * runs/investor_factors.py). Kept in this browser only (localStorage).
@@ -92,25 +93,25 @@ const VERDICT: Record<
   { label: string; cls: string; dot: string; word: string }
 > = {
   ADD: {
-    label: "Add",
+    label: tt("Add"),
     cls: "bg-gain text-white",
     dot: "bg-gain",
     word: "beat",
   },
   HOLD: {
-    label: "Hold",
+    label: tt("Hold"),
     cls: "bg-olive text-white",
     dot: "bg-olive",
     word: "beat",
   },
   REVIEW: {
-    label: "Review",
+    label: tt("Review"),
     cls: "bg-mustard text-[#2e2419]",
     dot: "bg-mustard",
     word: "trailed",
   },
   REDUCE: {
-    label: "Reduce",
+    label: tt("Reduce"),
     cls: "bg-loss text-white",
     dot: "bg-loss",
     word: "trailed",
@@ -246,15 +247,14 @@ export function Holdings() {
   return (
     <div className="flex flex-col gap-4">
       <Panel
-        eyebrow="Kept in this browser only · paper research, not investment advice"
-        title="Your holdings"
+        eyebrow={tt("Kept in this browser only · paper research, not investment advice")}
+        title={tt("Your holdings")}
         aside={
           <button
             onClick={() => setPaste(paste == null ? "" : null)}
             className="font-heading flex items-center gap-1.5 text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
           >
-            <ClipboardPaste aria-hidden className="size-3.5" /> Paste from your
-            broker
+            <ClipboardPaste aria-hidden className="size-3.5" /> {tt("Paste from your broker")}
           </button>
         }
       >
@@ -267,9 +267,7 @@ export function Holdings() {
               className="mb-3 overflow-hidden"
             >
               <label htmlFor="h-paste" className={FIELD_LABEL}>
-                Paste the holdings table (Zerodha / Groww / Upstox export, or a
-                sheet): with a header row, or one stock a line as "SYMBOL
-                quantity average-price [buy date]"
+                {tt("Paste the holdings table (Zerodha / Groww / Upstox export, or a sheet): with a header row, or one stock a line as \"SYMBOL quantity average-price [buy date]\"")}
               </label>
               <textarea
                 id="h-paste"
@@ -292,10 +290,10 @@ export function Holdings() {
                   }}
                   className="font-heading rounded-full border-2 border-[var(--outline)] bg-mustard px-3 py-1 font-bold text-[#2e2419]"
                 >
-                  Use these ({parseHoldings(paste).length} found)
+                  {tt("Use these (")}{parseHoldings(paste).length} {tt("found)")}
                 </button>
                 <span className="text-muted-foreground">
-                  Replaces the table below.
+                  {tt("Replaces the table below.")}
                 </span>
               </div>
             </motion.div>
@@ -307,10 +305,10 @@ export function Holdings() {
             <thead>
               <tr className="text-left">
                 {[
-                  "Symbol or name",
-                  "Quantity",
-                  "Average buy price ₹",
-                  "Buy date (optional, for tax)",
+                  tt("Symbol or name"),
+                  tt("Quantity"),
+                  tt("Average buy price ₹"),
+                  tt("Buy date (optional, for tax)"),
                   "",
                 ].map((h) => (
                   <th key={h} className={cn(FIELD_LABEL, "pb-1 font-semibold")}>
@@ -324,18 +322,18 @@ export function Holdings() {
                 <tr key={i}>
                   <td className="py-0.5 pr-2">
                     <Input
-                      aria-label="Symbol"
+                      aria-label={tt("Symbol")}
                       value={r.sym}
                       onChange={(e) =>
                         set(i, "sym", e.target.value.toUpperCase())
                       }
-                      placeholder="RELIANCE"
+                      placeholder={tt("RELIANCE")}
                       className={cn(FIELD, "w-40")}
                     />
                   </td>
                   <td className="py-0.5 pr-2">
                     <Input
-                      aria-label="Quantity"
+                      aria-label={tt("Quantity")}
                       inputMode="decimal"
                       value={r.qty}
                       onChange={(e) => set(i, "qty", e.target.value)}
@@ -345,7 +343,7 @@ export function Holdings() {
                   </td>
                   <td className="py-0.5 pr-2">
                     <Input
-                      aria-label="Average buy price"
+                      aria-label={tt("Average buy price")}
                       inputMode="decimal"
                       value={r.avg}
                       onChange={(e) => set(i, "avg", e.target.value)}
@@ -355,7 +353,7 @@ export function Holdings() {
                   </td>
                   <td className="py-0.5 pr-2">
                     <Input
-                      aria-label="Buy date"
+                      aria-label={tt("Buy date")}
                       type="date"
                       value={r.buy_date}
                       onChange={(e) => set(i, "buy_date", e.target.value)}
@@ -364,7 +362,7 @@ export function Holdings() {
                   </td>
                   <td className="py-0.5">
                     <button
-                      aria-label={`Remove ${r.sym || "row"}`}
+                      aria-label={tt("Remove {0}", { 0: r.sym || "row" })}
                       onClick={() =>
                         setRows((rs) =>
                           rs.length > 1
@@ -387,11 +385,10 @@ export function Holdings() {
             onClick={() => setRows((rs) => [...rs, { ...EMPTY }])}
             className="font-heading flex items-center gap-1 text-xs font-semibold"
           >
-            <Plus aria-hidden className="size-3.5" /> Add a stock
+            <Plus aria-hidden className="size-3.5" /> {tt("Add a stock")}
           </button>
           <span className="text-[0.7rem] text-muted-foreground">
-            If a stock had a split or bonus since you bought, enter the adjusted
-            average price (as your broker shows it now).
+            {tt("If a stock had a split or bonus since you bought, enter the adjusted average price (as your broker shows it now).")}
           </span>
           <button
             onClick={judge}
@@ -399,8 +396,8 @@ export function Holdings() {
             className="font-heading ml-auto rounded-full border-2 border-[var(--outline)] bg-foreground px-4 py-1.5 text-xs font-bold text-background shadow-[3px_3px_0_0_var(--outline)] disabled:opacity-60"
           >
             {busy
-              ? "Judging…"
-              : `Judge ${valid.length} holding${valid.length === 1 ? "" : "s"}`}
+              ? tt("Judging…")
+              : tt("Judge {0} holding{1}", { 0: valid.length, 1: valid.length === 1 ? "" : "s" })}
           </button>
         </div>
         {err && <p className="mt-2 text-xs text-loss">{err}</p>}
@@ -408,8 +405,7 @@ export function Holdings() {
 
       {busy && !res && (
         <Stillness>
-          Reading prices and ranking against NIFTY 500… (stocks outside it are
-          fetched from Yahoo the first time)
+          {tt("Reading prices and ranking against NIFTY 500… (stocks outside it are fetched from Yahoo the first time)")}
         </Stillness>
       )}
       {res && <Report r={res} busy={busy} />}
@@ -436,8 +432,8 @@ function Report({ r, busy }: { r: Result; busy: boolean }) {
       >
         <Tile
           value={`₹${(s.value / 1e5).toFixed(2)}L`}
-          label="Value today"
-          note={`${s.stocks} stocks · prices to ${r.asof ?? "—"}`}
+          label={tt("Value today")}
+          note={tt("{0} stocks · prices to {1}", { 0: s.stocks, 1: r.asof ?? "—" })}
         />
         <Tile
           value={
@@ -445,11 +441,11 @@ function Report({ r, busy }: { r: Result; busy: boolean }) {
               {s.pnl_pct == null ? "—" : pct(s.pnl_pct, 1)}
             </Signed>
           }
-          label="Gain / loss"
+          label={tt("Gain / loss")}
           note={`${s.pnl < 0 ? "−" : "+"}₹${Math.abs(Math.round(s.pnl)).toLocaleString("en-IN")} on ₹${Math.round(s.cost).toLocaleString("en-IN")}`}
         />
         <div className="mc-card flex flex-col justify-center gap-1.5 px-3.5 py-2.5">
-          <p className="eyebrow">Money by verdict</p>
+          <p className="eyebrow">{tt("Money by verdict")}</p>
           <div className="flex h-3 overflow-hidden rounded-full border-2 border-[var(--outline)]">
             {order.map((v) =>
               s.by_value[v] > 0 ? (
@@ -481,11 +477,11 @@ function Report({ r, busy }: { r: Result; busy: boolean }) {
       {(s.warnings.length > 0 || r.errors.length > 0) && (
         <motion.div variants={rise}>
           <Panel
-            eyebrow="Portfolio checks"
+            eyebrow={tt("Portfolio checks")}
             title={
               s.warnings.length
-                ? `${s.warnings.length} thing${s.warnings.length > 1 ? "s" : ""} to fix`
-                : "Inputs to check"
+                ? tt("{0} thing{1} to fix", { 0: s.warnings.length, 1: s.warnings.length > 1 ? "s" : "" })
+                : tt("Inputs to check")
             }
             dot="tan"
           >
@@ -503,14 +499,14 @@ function Report({ r, busy }: { r: Result; busy: boolean }) {
                 <li key={e.input} className="flex gap-2 text-muted-foreground">
                   <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
                   {e.input}
-                  {e.sym !== e.input.toUpperCase() ? ` (read as ${e.sym})` : ""}
+                  {e.sym !== e.input.toUpperCase() ? tt(" (read as {0})", { 0: e.sym }) : ""}
                   : {e.error}
                 </li>
               ))}
             </ul>
             {sectors.length > 1 && (
               <div className="mt-3">
-                <p className="eyebrow mb-1">By industry</p>
+                <p className="eyebrow mb-1">{tt("By industry")}</p>
                 <div className="flex flex-col gap-1">
                   {sectors.map(([k, v]) => (
                     <div
@@ -557,7 +553,7 @@ function HoldingCard({ h, input }: { h: Row; input?: string }) {
   const f = h.factors;
   const chips = [
     {
-      k: "Momentum",
+      k: tt("Momentum"),
       v:
         f.mom_pct >= 50
           ? `top ${Math.max(1, 100 - f.mom_pct)}%`
@@ -567,23 +563,23 @@ function HoldingCard({ h, input }: { h: Row; input?: string }) {
       bad: f.mom_pct <= 30,
     },
     {
-      k: "vs 200-day",
+      k: tt("vs 200-day"),
       v: pct(f.trend200, 1),
-      sub: `avg ₹${f.sma200.toLocaleString("en-IN")}`,
+      sub: tt("avg ₹{0}", { 0: f.sma200.toLocaleString("en-IN") }),
       good: f.trend200 > 0,
       bad: f.trend200 < 0,
     },
     {
-      k: "From 52-wk high",
+      k: tt("From 52-wk high"),
       v: `−${f.from_high.toFixed(1)}%`,
-      sub: `high ₹${f.hi52.toLocaleString("en-IN")}`,
+      sub: tt("high ₹{0}", { 0: f.hi52.toLocaleString("en-IN") }),
       good: f.from_high <= 15,
       bad: f.from_high >= 30,
     },
     {
-      k: "Volatility",
+      k: tt("Volatility"),
       v: `${f.vol}%`,
-      sub: `above ${f.vol_pct}% of N500`,
+      sub: tt("above {0}% of N500", { 0: f.vol_pct }),
       good: f.vol_pct <= 30,
       bad: f.vol_pct >= 80,
     },
@@ -593,9 +589,9 @@ function HoldingCard({ h, input }: { h: Row; input?: string }) {
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="eyebrow truncate">
-            {h.industry ?? "Not in NIFTY 500"}
+            {h.industry ?? tt("Not in NIFTY 500")}
             {input
-              ? ` · you typed "${input}": check it is the right company`
+              ? tt(" · you typed \"{0}\": check it is the right company", { 0: input })
               : ""}
           </p>
           <h3 className="font-heading text-2xl leading-none font-bold tracking-tight">
@@ -603,7 +599,7 @@ function HoldingCard({ h, input }: { h: Row; input?: string }) {
           </h3>
         </div>
         <span
-          title={`Backtest: stocks rated ${v.label} ${v.word} the average NIFTY 500 stock by ${Math.abs(h.evidence.excess[0]).toFixed(1)}% (2010–18) and ${Math.abs(h.evidence.excess[1]).toFixed(1)}% (2019–26) over the next 6 months; ${h.evidence.crash[0].toFixed(0)}% and ${h.evidence.crash[1].toFixed(0)}% fell more than 25% at some point.`}
+          title={tt("Backtest: stocks rated {0} {1} the average NIFTY 500 stock by {2}% (2010–18) and {3}% (2019–26) over the next 6 months; {4}% and {5}% fell more than 25% at some point.", { 0: v.label, 1: v.word, 2: Math.abs(h.evidence.excess[0]).toFixed(1), 3: Math.abs(h.evidence.excess[1]).toFixed(1), 4: h.evidence.crash[0].toFixed(0), 5: h.evidence.crash[1].toFixed(0) })}
           className={cn(
             "font-heading shrink-0 cursor-help rounded-full border-2 border-[var(--outline)] px-3 py-1 text-sm font-bold tracking-wide",
             v.cls,
@@ -615,14 +611,14 @@ function HoldingCard({ h, input }: { h: Row; input?: string }) {
       <p className="text-sm font-medium">{h.headline}</p>
       <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-lg border-2 border-[var(--outline)] bg-[var(--outline)] text-center text-xs">
         {[
-          { k: "Price", v: price(h.close) },
-          { k: "Value", v: `₹${Math.round(h.value).toLocaleString("en-IN")}` },
+          { k: tt("Price"), v: price(h.close) },
+          { k: tt("Value"), v: `₹${Math.round(h.value).toLocaleString("en-IN")}` },
           {
-            k: "Of portfolio",
+            k: tt("Of portfolio"),
             v: h.weight == null ? "—" : `${h.weight.toFixed(1)}%`,
           },
           {
-            k: "Gain / loss",
+            k: tt("Gain / loss"),
             v:
               h.pnl_pct == null ? (
                 "—"
@@ -673,7 +669,7 @@ function HoldingCard({ h, input }: { h: Row; input?: string }) {
       )}
       <details className="text-xs">
         <summary className="cursor-pointer font-semibold text-muted-foreground">
-          Why
+          {tt("Why")}
         </summary>
         <ul className="mt-1.5 flex flex-col gap-1">
           {h.reasons.map((x) => (
@@ -701,53 +697,32 @@ function Method() {
   return (
     <details className="mc-card px-4 py-3 text-xs">
       <summary className="font-heading cursor-pointer text-sm font-bold">
-        How the verdicts are made, and what they leave out
+        {tt("How the verdicts are made, and what they leave out")}
       </summary>
       <div className="mt-2 flex flex-col gap-2 leading-relaxed">
         <p>
-          Each holding is ranked against today's NIFTY 500 on four things that
-          have long research records, then checked on NIFTY 500 stocks month by
-          month from 2010 to 2026 (6 months ahead, against the average stock):
+          {tt("Each holding is ranked against today's NIFTY 500 on four things that have long research records, then checked on NIFTY 500 stocks month by month from 2010 to 2026 (6 months ahead, against the average stock):")}
         </p>
         <ul className="ml-4 list-disc">
           <li>
-            <b>Momentum</b> (12-month return, skipping the last month): the top
-            20% beat the average by about 5%, the bottom 20% trailed by about
-            3%, in both 2010–18 and 2019–26.
+            <b>{tt("Momentum")}</b> {tt("(12-month return, skipping the last month): the top 20% beat the average by about 5%, the bottom 20% trailed by about 3%, in both 2010–18 and 2019–26.")}
           </li>
           <li>
-            <b>Trend</b> (price vs its 200-day average): the same size of
-            effect, in both periods.
+            <b>{tt("Trend")}</b> {tt("(price vs its 200-day average): the same size of effect, in both periods.")}
           </li>
           <li>
-            <b>Distance from the 52-week high</b> and <b>volatility</b>: weak at
-            predicting returns lately, but strong at predicting big falls
-            (high-volatility stocks fell more than 25% about four times as
-            often), so they decide the size warnings.
+            <b>{tt("Distance from the 52-week high")}</b> {tt("and")} <b>{tt("volatility")}</b>{tt(": weak at predicting returns lately, but strong at predicting big falls (high-volatility stocks fell more than 25% about four times as often), so they decide the size warnings.")}
           </li>
         </ul>
         <p>
-          <b>Add</b>: above the 200-day, momentum in the top 30%, within 15% of
-          the 52-week high (+4.4% vs the average, both periods). <b>Hold</b>:
-          above the 200-day and momentum not in the bottom 30% (+0.4 to +0.8%).{" "}
-          <b>Review</b>: one of the two weak (−1.6 to −2.6%). <b>Reduce</b>:
-          below the 200-day and momentum in the bottom 30% (−2.1 to −3.1%, and a
-          24–29% chance of falling more than 25%).
+          <b>{tt("Add")}</b>{tt(": above the 200-day, momentum in the top 30%, within 15% of the 52-week high (+4.4% vs the average, both periods).")} <b>{tt("Hold")}</b>{tt(": above the 200-day and momentum not in the bottom 30% (+0.4 to +0.8%).")}{" "}
+          <b>{tt("Review")}</b>{tt(": one of the two weak (−1.6 to −2.6%).")} <b>{tt("Reduce")}</b>{tt(": below the 200-day and momentum in the bottom 30% (−2.1 to −3.1%, and a 24–29% chance of falling more than 25%).")}
         </p>
         <p>
-          Then the portfolio: no stock over 20%, no industry over 35%, a
-          volatile stock kept small, at least 8–10 stocks, and India's
-          capital-gains tax (20% short-term under 12 months, 12.5% long-term
-          above ₹1.25 lakh) when a sale is suggested. Your buy price never
-          changes the verdict.
+          {tt("Then the portfolio: no stock over 20%, no industry over 35%, a volatile stock kept small, at least 8–10 stocks, and India's capital-gains tax (20% short-term under 12 months, 12.5% long-term above ₹1.25 lakh) when a sale is suggested. Your buy price never changes the verdict.")}
         </p>
         <p className="text-muted-foreground">
-          Left out: valuation, earnings, debt, management and news. A cheap,
-          improving business can look weak here before the price turns. The test
-          used today's NIFTY 500 list, so delisted losers are missing. Weak
-          stocks often still rise: "Reduce" says where money is likely to do
-          better, not that the price will fall. Research only, not investment
-          advice.
+          {tt("Left out: valuation, earnings, debt, management and news. A cheap, improving business can look weak here before the price turns. The test used today's NIFTY 500 list, so delisted losers are missing. Weak stocks often still rise: \"Reduce\" says where money is likely to do better, not that the price will fall. Research only, not investment advice.")}
         </p>
       </div>
     </details>

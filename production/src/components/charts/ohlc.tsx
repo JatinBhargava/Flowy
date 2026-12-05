@@ -2,6 +2,7 @@ import { useState } from "react"
 
 import { fromLow, rsiWords, type RiseRule } from "@/lib/rsi"
 
+import { tt } from "@/lib/i18n"
 /**
  * A plain candle chart with optional overlay lines, horizontal levels, markers and an RSI pane.
  * Up candles in gain, down candles in loss; overlay lines are told apart by dash and a legend, not by colour alone.
@@ -27,7 +28,7 @@ const PAD = { l: 6, r: 84, t: 8, b: 18 }
 export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, height = 210, width: W = 640 }: OhlcProps) {
   const [hover, setHover] = useState<number | null>(null)
   const n = c.length
-  if (!n) return <p className="py-6 text-center text-xs text-muted-foreground">No candles.</p>
+  if (!n) return <p className="py-6 text-center text-xs text-muted-foreground">{tt("No candles.")}</p>
 
   const priceH = rsi ? height * (rsi.fromLow ? 0.55 : 0.7) : height
   const fl = rsi?.fromLow ? fromLow(rsi.values, rsi.fromLow) : null
@@ -62,7 +63,7 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
         viewBox={`0 0 ${W} ${height}`}
         className="w-full touch-none select-none"
         role="img"
-        aria-label={`Candle chart, ${t[0]} to ${t[n - 1]}`}
+        aria-label={tt("Candle chart, {0} to {1}", { 0: t[0], 1: t[n - 1] })}
         onPointerMove={(e) => {
           const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect()
           const i = Math.floor((((e.clientX - r.left) / r.width) * W - PAD.l) / step)
@@ -167,7 +168,7 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
                           strokeWidth={3}
                           paintOrder="stroke"
                         >
-                          lows line {proj.toFixed(0)}
+                          {tt("lows line")} {proj.toFixed(0)}
                         </text>
                       </g>
                     )
@@ -215,14 +216,14 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
                   strokeWidth={3}
                   paintOrder="stroke"
                 >
-                  {fl.rising ? "↗ rising" : "– not rising"} · {fl.lows.length > 1 ? (fl.higher ? "higher lows" : "lows not rising") : "1 low"} ·{" "}
+                  {fl.rising ? tt("↗ rising") : tt("– not rising")} · {fl.lows.length > 1 ? (fl.higher ? tt("higher lows") : tt("lows not rising")) : tt("1 low")} ·{" "}
                   {fl.rise >= 0 ? "+" : ""}
-                  {fl.rise.toFixed(1)} from the last low
+                  {fl.rise.toFixed(1)} {tt("from the last low")}
                 </text>
               </g>
             )}
             <text x={PAD.l + 4} y={rsiTop + 10} fontSize={9} fill="var(--muted-foreground)">
-              RSI 14 (blue){rsi.ma ? " · its average (red, dashed)" : ""}
+              {tt("RSI 14 (blue)")}{rsi.ma ? tt(" · its average (red, dashed)") : ""}
             </text>
           </g>
         )}
@@ -297,17 +298,17 @@ function Explain({
     >
       <p className="font-heading text-xs font-bold">{t[i]}</p>
       <p className="mt-0.5">
-        {up ? "Up candle" : "Down candle"}: opened {f2(o[i])}, closed {f2(c[i])}
+        {up ? tt("Up candle") : tt("Down candle")}{tt(": opened")} {f2(o[i])}{tt(", closed")} {f2(c[i])}
         {chg != null && (
           <>
             {" "}
-            (<b>{sgn(chg)}%</b> vs the candle before)
+            (<b>{sgn(chg)}%</b> {tt("vs the candle before)")}
           </>
         )}
         .
       </p>
       <p className="text-muted-foreground">
-        Range: low {f2(l[i])} to high {f2(h[i])} ({(((h[i] - l[i]) / l[i]) * 100).toFixed(2)}% wide)
+        {tt("Range: low")} {f2(l[i])} {tt("to high")} {f2(h[i])} ({(((h[i] - l[i]) / l[i]) * 100).toFixed(2)}{tt("% wide)")}
       </p>
 
       {lines.map((ln) => {
@@ -315,13 +316,13 @@ function Explain({
         if (v == null) return null
         return (
           <p key={ln.label} className="mt-1">
-            <b>{ln.label}</b> {f2(v)}: price is <b>{c[i] >= v ? "above" : "below"}</b> it by {Math.abs(((c[i] - v) / v) * 100).toFixed(2)}%
+            <b>{ln.label}</b> {f2(v)}{tt(": price is")} <b>{c[i] >= v ? "above" : "below"}</b> {tt("it by")} {Math.abs(((c[i] - v) / v) * 100).toFixed(2)}%
           </p>
         )
       })}
       {lines.length >= 2 && lines[0].label.startsWith("EMA") && lines[1].label.startsWith("EMA") && lines[0].values[i] != null && lines[1].values[i] != null && (
         <p className="text-muted-foreground">
-          {lines[0].label} is {lines[0].values[i]! > lines[1].values[i]! ? "above" : "below"} {lines[1].label}: short-term trend{" "}
+          {lines[0].label} {tt("is")} {lines[0].values[i]! > lines[1].values[i]! ? "above" : "below"} {lines[1].label}{tt(": short-term trend")}{" "}
           {lines[0].values[i]! > lines[1].values[i]! ? "up" : "down"}.
         </p>
       )}
@@ -330,7 +331,7 @@ function Explain({
         <div className="mt-1">
           {levels.map((lv) => (
             <p key={lv.label}>
-              <b>{lv.label}</b> {f2(lv.value)}: {sgn(((lv.value - c[i]) / c[i]) * 100)}% from this close
+              <b>{lv.label}</b> {f2(lv.value)}: {sgn(((lv.value - c[i]) / c[i]) * 100)}{tt("% from this close")}
             </p>
           ))}
         </div>
@@ -339,24 +340,24 @@ function Explain({
       {r != null && (
         <div className="mt-1.5 border-t border-border pt-1.5">
           <p>
-            <b>RSI {r.toFixed(1)}</b>: {rsiWords(r)}
-            {rPrev != null && <span className="text-muted-foreground"> · {r >= rPrev ? "up" : "down"} {Math.abs(r - rPrev).toFixed(1)} from the candle before</span>}
+            <b>{tt("RSI")} {r.toFixed(1)}</b>: {rsiWords(r)}
+            {rPrev != null && <span className="text-muted-foreground"> · {r >= rPrev ? "up" : "down"} {Math.abs(r - rPrev).toFixed(1)} {tt("from the candle before")}</span>}
           </p>
           {ma != null && (
             <p className="text-muted-foreground">
-              Its average {ma.toFixed(1)}: RSI is <b className="text-foreground">{r >= ma ? "above" : "below"}</b> it, so momentum is{" "}
-              {r >= ma ? "picking up" : "fading"}.
+              {tt("Its average")} {ma.toFixed(1)}{tt(": RSI is")} <b className="text-foreground">{r >= ma ? "above" : "below"}</b> {tt("it, so momentum is")}{" "}
+              {r >= ma ? tt("picking up") : "fading"}.
             </p>
           )}
           {fl && fl.lows.some((p) => p.i === i) && (
             <p className="text-muted-foreground">
-              RSI low {fl.lows.findIndex((p) => p.i === i) + 1} of the last {fl.lows.length} (numbered dots).{" "}
-              {fl.lows.length > 1 && (fl.higher ? "Each low is higher than the one before: buyers step in earlier each time." : "The lows are not each higher than the last.")}
+              {tt("RSI low")} {fl.lows.findIndex((p) => p.i === i) + 1} {tt("of the last")} {fl.lows.length} {tt("(numbered dots).")}{" "}
+              {fl.lows.length > 1 && (fl.higher ? tt("Each low is higher than the one before: buyers step in earlier each time.") : tt("The lows are not each higher than the last."))}
             </p>
           )}
           {fl && i > fl.i && !fl.lows.some((p) => p.i === i) && (
             <p className="text-muted-foreground">
-              {sgn(r - fl.low, 1)} points above the last low of {fl.low.toFixed(1)} ({i - fl.i} bars earlier).
+              {sgn(r - fl.low, 1)} {tt("points above the last low of")} {fl.low.toFixed(1)} ({i - fl.i} {tt("bars earlier).")}
             </p>
           )}
         </div>

@@ -43,6 +43,7 @@ import {
   save,
 } from "@/lib/store";
 
+import { tt } from "@/lib/i18n"
 /*
  * aitrader/gfs15.py: the GFS RSI setup on monthly / weekly / daily candles, timed with a 15-minute RSI cross.
  *   BUY   monthly RSI > 60, weekly > 60, daily 35–45; 15m RSI 14 crosses above its RMA 14 → buy the next 15m open
@@ -81,7 +82,7 @@ interface Signal {
  * tighter the worse, because these pullbacks often dip further before the RSI exit comes.
  */
 const STOPS = [
-  { pct: 0, label: "None", avg: 3.99, final: 825836, hit: 0 },
+  { pct: 0, label: tt("None"), avg: 3.99, final: 825836, hit: 0 },
   { pct: 20, label: "20%", avg: 3.4, final: 703147, hit: 11 },
   { pct: 15, label: "15%", avg: 3.07, final: 493459, hit: 17 },
   { pct: 10, label: "10%", avg: 2.1, final: 367346, hit: 30 },
@@ -148,19 +149,19 @@ function PlanCell({ p, ix }: { p: GfsPlan | null; ix?: boolean }) {
       <span className="opacity-70">
         {p.kind === "wait"
           ? buy
-            ? "Buy ≈"
-            : "Sell ≈"
+            ? tt("Buy ≈")
+            : tt("Sell ≈")
           : p.kind === "open"
-            ? "Bought"
+            ? tt("Bought")
             : buy
-              ? "Buy"
-              : "Sell"}
-        {p.kind === "open" && !buy && " (short)"}
+              ? tt("Buy")
+              : tt("Sell")}
+        {p.kind === "open" && !buy && tt(" (short)")}
       </span>
       <span className="font-semibold">{f(p.entry)}</span>
-      <span className="opacity-70">SL</span>
+      <span className="opacity-70">{tt("SL")}</span>
       <span className="text-loss">{p.sl == null ? "none" : f(p.sl)}</span>
-      <span className="opacity-70">Target ≈</span>
+      <span className="opacity-70">{tt("Target ≈")}</span>
       <span className="text-gain">{f(p.target)}</span>
     </div>
   );
@@ -206,28 +207,28 @@ interface Live {
 
 // aitrader/web/gfs15.html STATE / RANK
 const STATE: Record<State, { label: string; rank: number; dot: string }> = {
-  buy: { label: "Buy now", rank: 0, dot: "bg-gain" },
-  sell: { label: "Sell now", rank: 1, dot: "bg-loss" },
+  buy: { label: tt("Buy now"), rank: 0, dot: "bg-gain" },
+  sell: { label: tt("Sell now"), rank: 1, dot: "bg-loss" },
   setup_below: {
-    label: "Buy setup · RSI under MA",
+    label: tt("Buy setup · RSI under MA"),
     rank: 2,
     dot: "bg-mustard",
   },
   ssetup_above: {
-    label: "Sell setup · RSI over MA",
+    label: tt("Sell setup · RSI over MA"),
     rank: 3,
     dot: "bg-mustard",
   },
-  setup_above: { label: "Buy setup · RSI over MA", rank: 4, dot: "bg-mustard" },
+  setup_above: { label: tt("Buy setup · RSI over MA"), rank: 4, dot: "bg-mustard" },
   ssetup_below: {
-    label: "Sell setup · RSI under MA",
+    label: tt("Sell setup · RSI under MA"),
     rank: 5,
     dot: "bg-mustard",
   },
-  near: { label: "Near buy (daily 45–52)", rank: 6, dot: "bg-tan" },
-  snear: { label: "Near sell (daily 48–55)", rank: 7, dot: "bg-tan" },
-  trend: { label: "Up-trend only", rank: 8, dot: "bg-olive" },
-  strend: { label: "Down-trend only", rank: 9, dot: "bg-olive" },
+  near: { label: tt("Near buy (daily 45–52)"), rank: 6, dot: "bg-tan" },
+  snear: { label: tt("Near sell (daily 48–55)"), rank: 7, dot: "bg-tan" },
+  trend: { label: tt("Up-trend only"), rank: 8, dot: "bg-olive" },
+  strend: { label: tt("Down-trend only"), rank: 9, dot: "bg-olive" },
   none: { label: "—", rank: 10, dot: "bg-muted-foreground/40" },
 };
 const SETUP: State[] = [
@@ -403,39 +404,35 @@ export function Gfs15() {
 
   return (
     <>
-      <Hero bold="GFS 15m," light="timed.">
-        Buy when monthly and weekly RSI are both above 60 and daily RSI has
-        pulled back to 35–45, then wait for the 15-minute RSI to cross above its
-        RMA 14 and buy the next 15-minute open; sell after a daily close with
-        RSI above 60. Selling is the mirror (below 40, daily 55–65). The
-        backtest below says how much of the result the 15-minute timing adds.
+      <Hero bold={tt("GFS 15m,")} light={tt("timed.")}>
+        {tt("Buy when monthly and weekly RSI are both above 60 and daily RSI has pulled back to 35–45, then wait for the 15-minute RSI to cross above its RMA 14 and buy the next 15-minute open; sell after a daily close with RSI above 60. Selling is the mirror (below 40, daily 55–65). The backtest below says how much of the result the 15-minute timing adds.")}
       </Hero>
 
       <section className="mc-card mb-4 flex flex-wrap items-end gap-x-3 gap-y-3 px-3.5 py-3">
         <Segmented
           id="keep"
-          label="Show"
+          label={tt("Show")}
           value={keep}
           onChange={setKeep}
           options={
             [
-              ["setup", "Setups"],
-              ["near", "+ near"],
-              ["trend", "+ trend only"],
-              ["all", "All"],
+              ["setup", tt("Setups")],
+              ["near", tt("+ near")],
+              ["trend", tt("+ trend only")],
+              ["all", tt("All")],
             ] as const
           }
         />
         <Segmented
           id="side"
-          label="Side"
+          label={tt("Side")}
           value={side}
           onChange={setSide}
           options={
             [
-              ["both", "Both"],
-              ["long", "Buy"],
-              ["short", "Sell"],
+              ["both", tt("Both")],
+              ["long", tt("Buy")],
+              ["short", tt("Sell")],
             ] as const
           }
         />
@@ -444,7 +441,7 @@ export function Gfs15() {
             <div>
               <Segmented
                 id="stop"
-                label="Stop loss"
+                label={tt("Stop loss")}
                 value={String(stop)}
                 onChange={(v) => setStop(Number(v) as StopPct)}
                 options={STOPS.map((x) => [String(x.pct), x.label] as const)}
@@ -453,16 +450,15 @@ export function Gfs15() {
           </TooltipTrigger>
           <TooltipContent className="max-w-80 px-3 py-2 text-xs leading-snug">
             <p className="font-semibold">
-              Stop below the entry, with the GFS exit (sell after a daily close
-              with RSI above 60).
+              {tt("Stop below the entry, with the GFS exit (sell after a daily close with RSI above 60).")}
             </p>
             <table className="w-full tabular-nums">
               <thead className="opacity-70">
                 <tr>
-                  <th className="text-left font-normal">Stop</th>
-                  <th className="text-right font-normal">Avg a trade</th>
-                  <th className="text-right font-normal">Stopped</th>
-                  <th className="text-right font-normal">₹2L became</th>
+                  <th className="text-left font-normal">{tt("Stop")}</th>
+                  <th className="text-right font-normal">{tt("Avg a trade")}</th>
+                  <th className="text-right font-normal">{tt("Stopped")}</th>
+                  <th className="text-right font-normal">{tt("₹2L became")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -482,41 +478,37 @@ export function Gfs15() {
               </tbody>
             </table>
             <p className="opacity-80">
-              Backtest 2020–26, buy setups, 222 F&amp;O stocks, ₹2L in 5 slots.
-              Every stop costs profit (a 5% stop with a 15% target: ₹2.36L), so
-              20% is a disaster stop, not a tight one. Target ≈ the typical
-              winning exit (+{TYPICAL_WIN}%); the real exit is the daily RSI.
-              Sell setups lost money with every exit tested.
+              {tt("Backtest 2020–26, buy setups, 222 F&O stocks, ₹2L in 5 slots. Every stop costs profit (a 5% stop with a 15% target: ₹2.36L), so 20% is a disaster stop, not a tight one. Target ≈ the typical winning exit (+")}{TYPICAL_WIN}{tt("%); the real exit is the daily RSI. Sell setups lost money with every exit tested.")}
             </p>
           </TooltipContent>
         </Tooltip>
         <div className="w-28 space-y-1">
           <label htmlFor="g15-q" className={FIELD_LABEL}>
-            Symbol
+            {tt("Symbol")}
           </label>
           <Input
             id="g15-q"
             value={q}
-            placeholder="Search"
+            placeholder={tt("Search")}
             onChange={(e) => setQ(e.target.value.toUpperCase())}
             className={FIELD}
           />
         </div>
         <div className={cn("flex items-end gap-2", !riseOn && "opacity-50")}>
           <div className="space-y-1">
-            <span className={FIELD_LABEL}>15m RSI up from lows</span>
+            <span className={FIELD_LABEL}>{tt("15m RSI up from lows")}</span>
             <Switch
               checked={riseOn}
               onCheckedChange={setRiseOn}
-              aria-label="15m RSI rising from its last low"
+              aria-label={tt("15m RSI rising from its last low")}
               className="mb-1.5 block"
             />
           </div>
           {(
             [
-              ["count", "Lows", 1, 5],
-              ["lookback", "In bars", 5, 49],
-              ["minRise", "Up ≥", 0, 50],
+              ["count", tt("Lows"), 1, 5],
+              ["lookback", tt("In bars"), 5, 49],
+              ["minRise", tt("Up ≥"), 0, 50],
             ] as const
           ).map(([k, label, min, max]) => (
             <div key={k} className="w-14 space-y-1">
@@ -549,7 +541,7 @@ export function Gfs15() {
           ))}
           <label
             className="mb-1.5 flex items-center gap-1.5 text-xs"
-            title="Each of the last lows higher than the one before"
+            title={tt("Each of the last lows higher than the one before")}
           >
             <Switch
               checked={riseRule.higherLows}
@@ -557,7 +549,7 @@ export function Gfs15() {
                 setRiseRule({ ...riseRule, higherLows: v })
               }
             />{" "}
-            Higher lows
+            {tt("Higher lows")}
           </label>
         </div>
         <p className="self-center text-[0.7rem] text-muted-foreground">
@@ -569,8 +561,7 @@ export function Gfs15() {
         </p>
         <div className="mb-0.5 ml-auto flex items-center gap-3">
           <label className="flex items-center gap-1.5 text-[0.7rem] text-muted-foreground">
-            <Switch checked={auto} onCheckedChange={setAuto} /> Every 15 min,
-            market hours
+            <Switch checked={auto} onCheckedChange={setAuto} /> {tt("Every 15 min, market hours")}
           </label>
           <button
             onClick={() => load(true)}
@@ -585,27 +576,26 @@ export function Gfs15() {
               )}
             />{" "}
             {waited != null
-              ? "Loading…"
+              ? tt("Loading…")
               : live?.refreshing
-                ? "Refreshing…"
-                : "Refresh"}
+                ? tt("Refreshing…")
+                : tt("Refresh")}
           </button>
         </div>
       </section>
 
       {waited != null && !live?.ok && (
         <Stillness>
-          The server is loading today's 15-minute candles for every F&O stock (
-          {waited} s so far; usually 1–3 minutes, longer if Groww is
-          rate-limiting). This page checks every 5 seconds.
+          {tt("The server is loading today's 15-minute candles for every F&O stock (")}
+          {waited} {tt("s so far; usually 1–3 minutes, longer if Groww is rate-limiting). This page checks every 5 seconds.")}
         </Stillness>
       )}
       {busy && waited == null && !live && (
-        <Stillness>Asking the server…</Stillness>
+        <Stillness>{tt("Asking the server…")}</Stillness>
       )}
       {live && !live.ok && (
         <div className="mc-card mb-4 border-dashed px-4 py-3 text-sm">
-          Could not load the live board: {live.error}
+          {tt("Could not load the live board:")} {live.error}
         </div>
       )}
 
@@ -615,23 +605,23 @@ export function Gfs15() {
             {[
               {
                 v: count("buy"),
-                k: "Buy now",
+                k: tt("Buy now"),
                 n: "15m cross on the latest candle",
               },
               {
                 v: count("setup_below", "setup_above"),
-                k: "Buy setups",
+                k: tt("Buy setups"),
                 n: "M & W > 60, daily 35–45",
               },
-              { v: count("sell"), k: "Sell now", n: "mirror cross, F&O" },
+              { v: count("sell"), k: tt("Sell now"), n: "mirror cross, F&O" },
               {
                 v: count("ssetup_below", "ssetup_above"),
-                k: "Sell setups",
+                k: tt("Sell setups"),
                 n: "M & W < 40, daily 55–65",
               },
               {
                 v: live.rows.filter((r) => r.trend).length,
-                k: "Up-trend",
+                k: tt("Up-trend"),
                 n: `${live.rows.filter((r) => r.strend).length} in a down-trend`,
               },
             ].map((t) => (
@@ -643,7 +633,7 @@ export function Gfs15() {
 
           {today.length > 0 && (
             <motion.div variants={rise}>
-              <Panel eyebrow="Paper only · GFS exit" title="Signals today">
+              <Panel eyebrow={tt("Paper only · GFS exit")} title={tt("Signals today")}>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {today.map((s) => (
                     <div
@@ -655,11 +645,11 @@ export function Gfs15() {
                         {s.side === "short" ? "SELL" : "BUY"}
                       </p>
                       <p className="tabular-nums">
-                        Entry {price(s.entry)} · now {price(s.now)}{" "}
+                        {tt("Entry")} {price(s.entry)} {tt("· now")} {price(s.now)}{" "}
                         <Signed value={s.ret}>{pct(s.ret, 2)}</Signed>
                       </p>
                       <p className="tabular-nums">
-                        SL{" "}
+                        {tt("SL")}{" "}
                         <span className="text-loss">
                           {stop
                             ? price(
@@ -670,7 +660,7 @@ export function Gfs15() {
                               )
                             : "none"}
                         </span>{" "}
-                        · target ≈{" "}
+                        {tt("· target ≈")}{" "}
                         <span className="text-gain">
                           {price(
                             s.entry *
@@ -681,10 +671,10 @@ export function Gfs15() {
                         </span>
                       </p>
                       <p className="text-muted-foreground">
-                        daily RSI {s.d} ·{" "}
+                        {tt("daily RSI")} {s.d} ·{" "}
                         {s.side === "short"
-                          ? "cover after a daily close with RSI below 40"
-                          : "sell after a daily close with RSI above 60"}
+                          ? tt("cover after a daily close with RSI below 40")
+                          : tt("sell after a daily close with RSI above 60")}
                       </p>
                     </div>
                   ))}
@@ -696,12 +686,12 @@ export function Gfs15() {
           {rows.ix.length > 0 && (
             <motion.div variants={rise}>
               <Panel
-                eyebrow="Indices · same rules, never backtested on indices · trade through futures or options"
-                title="NIFTY, BANK NIFTY, FIN NIFTY"
+                eyebrow={tt("Indices · same rules, never backtested on indices · trade through futures or options")}
+                title={tt("NIFTY, BANK NIFTY, FIN NIFTY")}
                 dot="tan"
                 aside={
                   <p className="text-[0.7rem] text-muted-foreground">
-                    Click a row for its 15-minute chart
+                    {tt("Click a row for its 15-minute chart")}
                   </p>
                 }
               >
@@ -719,19 +709,19 @@ export function Gfs15() {
 
           <motion.div variants={rise}>
             <Panel
-              eyebrow={`${live.rows.length} F&O stocks${live.missing.length ? ` · ${live.missing.length} without data` : ""}`}
-              title={`${rows.stocks.length} stocks shown`}
+              eyebrow={tt("{0} F&O stocks{1}", { 0: live.rows.length, 1: live.missing.length ? ` · ${live.missing.length} without data` : "" })}
+              title={tt("{0} stocks shown", { 0: rows.stocks.length })}
               aside={
                 <p className="text-[0.7rem] text-muted-foreground">
-                  Click a row for its 15-minute chart
+                  {tt("Click a row for its 15-minute chart")}
                 </p>
               }
             >
               {rows.stocks.length === 0 ? (
                 <Stillness>
                   {riseOn
-                    ? `No stock in these states has its 15m RSI moving up from its last ${riseRule.count} lows right now. Turn the rise filter off to see them all.`
-                    : "No stock in these states right now."}
+                    ? tt("No stock in these states has its 15m RSI moving up from its last {0} lows right now. Turn the rise filter off to see them all.", { 0: riseRule.count })
+                    : tt("No stock in these states right now.")}
                 </Stillness>
               ) : (
                 <RowsTable
@@ -743,12 +733,7 @@ export function Gfs15() {
                 />
               )}
               <p className="text-[0.7rem] text-muted-foreground">
-                Bars: dot = RSI now; tick = the 60 (or 40) line the monthly and
-                weekly RSI must clear; shaded = the daily RSI zone. Sparkline:
-                15m RSI (blue) and its RMA 14 (red, dashed); shaded candles were
-                in a setup; mustard dots are the last RSI lows, the dashed line
-                joins them and the solid line runs from the latest low to now
-                (teal = rising).
+                {tt("Bars: dot = RSI now; tick = the 60 (or 40) line the monthly and weekly RSI must clear; shaded = the daily RSI zone. Sparkline: 15m RSI (blue) and its RMA 14 (red, dashed); shaded candles were in a setup; mustard dots are the last RSI lows, the dashed line joins them and the solid line runs from the latest low to now (teal = rising).")}
               </p>
             </Panel>
           </motion.div>
@@ -758,7 +743,7 @@ export function Gfs15() {
           </motion.div>
         </Stagger>
       )}
-      {!live && !busy && <Stillness>No data yet.</Stillness>}
+      {!live && !busy && <Stillness>{tt("No data yet.")}</Stillness>}
     </>
   );
 }
@@ -787,15 +772,15 @@ function RowsTable({
             {[
               "",
               first,
-              "Price",
-              "Monthly RSI",
-              "Weekly RSI",
-              "Daily RSI",
-              "15m RSI · MA",
-              "Last 50 × 15m",
-              "State",
-              "Entry · SL · target",
-              "Last signal",
+              tt("Price"),
+              tt("Monthly RSI"),
+              tt("Weekly RSI"),
+              tt("Daily RSI"),
+              tt("15m RSI · MA"),
+              tt("Last 50 × 15m"),
+              tt("State"),
+              tt("Entry · SL · target"),
+              tt("Last signal"),
             ].map((h, i) => (
               <TableHead
                 key={i}
@@ -844,16 +829,16 @@ function RowsTable({
                     {r.is_index && (
                       <span
                         className="ml-1.5 rounded-full bg-mustard/30 px-1.5 py-px text-[0.58rem] font-semibold tracking-wide ring-1 ring-mustard"
-                        title="Index: same rules, never backtested on indices; trade through futures or options"
+                        title={tt("Index: same rules, never backtested on indices; trade through futures or options")}
                       >
-                        INDEX
+                        {tt("INDEX")}
                       </span>
                     )}
                     {r.is_index && (
                       <span className="ml-1 text-[0.6rem] text-muted-foreground">
                         {r.passes
-                          ? "· passes the filters"
-                          : "· fails the filters"}
+                          ? tt("· passes the filters")
+                          : tt("· fails the filters")}
                       </span>
                     )}
                     <p className="max-w-36 truncate text-[0.65rem] text-muted-foreground">
@@ -871,18 +856,18 @@ function RowsTable({
                     <RsiBar
                       v={r.m}
                       tick={r.strend ? 40 : 60}
-                      label="Monthly RSI"
+                      label={tt("Monthly RSI")}
                     />
                   </TableCell>
                   <TableCell>
                     <RsiBar
                       v={r.w}
                       tick={r.strend ? 40 : 60}
-                      label="Weekly RSI"
+                      label={tt("Weekly RSI")}
                     />
                   </TableCell>
                   <TableCell>
-                    <RsiBar v={r.d} zone={dZone} label="Daily RSI" />
+                    <RsiBar v={r.d} zone={dZone} label={tt("Daily RSI")} />
                   </TableCell>
                   <TableCell className="tabular-nums whitespace-nowrap">
                     {r.rsi.toFixed(1)}{" "}
@@ -984,8 +969,8 @@ export function Spark({ r, rule }: { r: LiveRow; rule: RiseRule }) {
           role="img"
           aria-label={
             fl
-              ? `15m RSI ${fl.rising ? "rising" : "not rising"}: ${fl.rise >= 0 ? "+" : ""}${fl.rise.toFixed(1)} from its low ${fl.bars} candles ago`
-              : "15m RSI"
+              ? tt("15m RSI {0}: {1}{2} from its low {3} candles ago", { 0: fl.rising ? "rising" : "not rising", 1: fl.rise >= 0 ? "+" : "", 2: fl.rise.toFixed(1), 3: fl.bars })
+              : tt("15m RSI")
           }
           className="cursor-crosshair rounded-sm bg-muted/40"
           onClick={(e) => e.stopPropagation()}
@@ -1101,48 +1086,47 @@ export function Spark({ r, rule }: { r: LiveRow; rule: RiseRule }) {
       <TooltipContent side="top" className="max-w-72 text-xs leading-snug">
         <p className="font-semibold">
           {ago === 0
-            ? "Latest 15-minute candle"
-            : `${ago} candle${ago > 1 ? "s" : ""} before the latest (${(ago * 15) / 60 >= 1 ? `${((ago * 15) / 60).toFixed(1)} h` : `${ago * 15} min`} of market time)`}
+            ? tt("Latest 15-minute candle")
+            : tt("{0} candle{1} before the latest ({2} of market time)", { 0: ago, 1: ago > 1 ? "s" : "", 2: (ago * 15) / 60 >= 1 ? `${((ago * 15) / 60).toFixed(1)} h` : `${ago * 15} min` })}
         </p>
         {v != null && (
           <p>
-            15m RSI <b>{v.toFixed(1)}</b>: {rsiWords(v)}.
+            {tt("15m RSI")} <b>{v.toFixed(1)}</b>: {rsiWords(v)}.
           </p>
         )}
         {v != null && m != null && (
           <p>
-            Its average (red, dashed) {m.toFixed(1)}: RSI is{" "}
-            <b>{v >= m ? "above" : "below"}</b> it.{" "}
+            {tt("Its average (red, dashed)")} {m.toFixed(1)}{tt(": RSI is")}{" "}
+            <b>{v >= m ? "above" : "below"}</b> {tt("it.")}{" "}
             {i > 0 &&
             rs[i - 1] != null &&
             ma[i - 1] != null &&
             rs[i - 1]! < ma[i - 1]! !== v < m
               ? v >= m
-                ? "It just crossed above: this is the buy trigger."
-                : "It just crossed below: this is the sell trigger."
+                ? tt("It just crossed above: this is the buy trigger.")
+                : tt("It just crossed below: this is the sell trigger.")
               : ""}
           </p>
         )}
         {r.spark_setup[i] && (
           <p>
-            Shaded: the stock was in a buy setup on this candle (M & W RSI &gt;
-            60, daily 35–45).
+            {tt("Shaded: the stock was in a buy setup on this candle (M & W RSI > 60, daily 35–45).")}
           </p>
         )}
         {r.spark_ssetup?.[i] && (
-          <p>Shaded: the stock was in a sell setup on this candle.</p>
+          <p>{tt("Shaded: the stock was in a sell setup on this candle.")}</p>
         )}
         {fl && (
           <p className="opacity-80">
-            Mustard dots: the last {fl.lows.length} RSI lows (
+            {tt("Mustard dots: the last")} {fl.lows.length} {tt("RSI lows (")}
             {fl.lows.map((p) => p.v.toFixed(1)).join(" → ")}),{" "}
             {fl.lows.length > 1
               ? fl.higher
-                ? "each higher than the one before"
-                : "not each higher"
-              : "only one in the window"}
-            ; RSI now {fl.now.toFixed(1)}:{" "}
-            {fl.rising ? "moving up" : "not moving up"}.
+                ? tt("each higher than the one before")
+                : tt("not each higher")
+              : tt("only one in the window")}
+            {tt("; RSI now")} {fl.now.toFixed(1)}:{" "}
+            {fl.rising ? tt("moving up") : tt("not moving up")}.
           </p>
         )}
       </TooltipContent>
@@ -1200,13 +1184,13 @@ export function Chart15({
           <p className="text-[0.7rem] text-muted-foreground">{row.name}</p>
         </div>
         <p className="text-[0.7rem] text-muted-foreground">
-          RSI monthly {row.m ?? "—"} · weekly {row.w ?? "—"} · daily{" "}
-          {row.d ?? "—"} (yesterday {row.d_prev ?? "—"}) · 15m {row.rsi} vs MA{" "}
+          {tt("RSI monthly")} {row.m ?? "—"} {tt("· weekly")} {row.w ?? "—"} {tt("· daily")}{" "}
+          {row.d ?? "—"} {tt("(yesterday")} {row.d_prev ?? "—"}) · 15m {row.rsi} {tt("vs MA")}{" "}
           {row.ma}
         </p>
         {sigs.length > 0 && (
           <p className="text-[0.7rem]">
-            Signals:{" "}
+            {tt("Signals:")}{" "}
             {sigs.slice(-3).map((s) => (
               <span key={s.day + s.time} className="mr-2 tabular-nums">
                 {s.day.slice(5)} {s.time.slice(-5)}{" "}
@@ -1220,20 +1204,20 @@ export function Chart15({
           <p className="text-[0.7rem] tabular-nums">
             <b>
               {plan.kind === "new"
-                ? "Signal now: "
+                ? tt("Signal now: ")
                 : plan.kind === "open"
-                  ? `In trade since ${plan.since}: `
-                  : "Setup, waiting for the 15m cross: "}
+                  ? tt("In trade since {0}: ", { 0: plan.since })
+                  : tt("Setup, waiting for the 15m cross: ")}
             </b>
             {plan.side === "short" ? "sell" : "buy"}{" "}
             {plan.kind === "wait" ? "≈ " : ""}
             {price(plan.entry)}
-            {plan.kind === "new" && " at the next 15-minute open"} · SL{" "}
-            {plan.sl == null ? "none" : price(plan.sl)} · target ≈{" "}
-            {price(plan.target)} (real exit:{" "}
+            {plan.kind === "new" && tt(" at the next 15-minute open")} {tt("· SL")}{" "}
+            {plan.sl == null ? "none" : price(plan.sl)} {tt("· target ≈")}{" "}
+            {price(plan.target)} {tt("(real exit:")}{" "}
             {plan.side === "short"
-              ? "a daily close with RSI below 40"
-              : "a daily close with RSI above 60"}
+              ? tt("a daily close with RSI below 40")
+              : tt("a daily close with RSI above 60")}
             )
           </p>
         )}
@@ -1243,17 +1227,17 @@ export function Chart15({
           }
           className="font-heading ml-auto flex items-center gap-1 text-xs font-semibold text-muted-foreground underline decoration-mustard decoration-2 underline-offset-2 hover:text-foreground"
         >
-          {row.is_index ? "Market & sectors on the home page" : "Full analysis"}{" "}
+          {row.is_index ? tt("Market & sectors on the home page") : tt("Full analysis")}{" "}
           <ExternalLink aria-hidden className="size-3" />
         </Link>
       </div>
       {!d ? (
         <p className="py-10 text-center text-xs text-muted-foreground">
-          Loading 15-minute candles…
+          {tt("Loading 15-minute candles…")}
         </p>
       ) : !d.ok ? (
         <p className="py-10 text-center text-xs text-muted-foreground">
-          {d.error ?? "No candles."}
+          {d.error ?? tt("No candles.")}
         </p>
       ) : (
         <Ohlc
@@ -1283,7 +1267,7 @@ export function Chart15({
                       ]
                     : []),
                   {
-                    label: "Target ≈",
+                    label: tt("Target ≈"),
                     value: plan.target,
                     stroke: "var(--gain)",
                     dash: "4 3",
@@ -1360,14 +1344,14 @@ function Backtest() {
       <span className="space-y-1">
         <span className="eyebrow flex items-center gap-2">
           <span className="size-2 rounded-full bg-olive" aria-hidden />
-          Backtest · F&amp;O stocks · paper only
+          {tt("Backtest · F&O stocks · paper only")}
         </span>
         <span className="font-heading block text-lg leading-tight font-bold">
-          What the backtest says
+          {tt("What the backtest says")}
         </span>
       </span>
       <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold">
-        Show <ChevronDown aria-hidden className="size-3.5" />
+        {tt("Show")} <ChevronDown aria-hidden className="size-3.5" />
       </span>
     </button>
   );
@@ -1380,7 +1364,7 @@ function Hide({ onClose }: { onClose: () => void }) {
       aria-expanded
       className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold hover:bg-accent"
     >
-      Hide <ChevronDown aria-hidden className="size-3.5 rotate-180" />
+      {tt("Hide")} <ChevronDown aria-hidden className="size-3.5 rotate-180" />
     </button>
   );
 }
@@ -1392,11 +1376,11 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
   const [g, setG] = useState(0);
   if (!b || b.status !== "ready")
     return (
-      <Panel title="Backtest" aside={<Hide onClose={onClose} />}>
+      <Panel title={tt("Backtest")} aside={<Hide onClose={onClose} />}>
         <Stillness>
           {b?.status === "missing"
-            ? "No backtest file (runs/gfs15_results.json)."
-            : "Loading the backtest…"}
+            ? tt("No backtest file (runs/gfs15_results.json).")
+            : tt("Loading the backtest…")}
         </Stillness>
       </Panel>
     );
@@ -1405,8 +1389,8 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
   const group = b.groups![g];
   return (
     <Panel
-      eyebrow={`${b.universe} · ${b.period?.[0].slice(0, 4)}–${b.period?.[1].slice(0, 4)} · built ${b.built}`}
-      title="What the backtest says"
+      eyebrow={tt("{0} · {1}–{2} · built {3}", { 0: b.universe, 1: b.period?.[0].slice(0, 4), 2: b.period?.[1].slice(0, 4), 3: b.built })}
+      title={tt("What the backtest says")}
       dot="olive"
       aside={
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1423,19 +1407,19 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
       <div className="grid gap-3 md:grid-cols-4">
         {[
           [
-            "Buy · GFS exit",
-            `${head.trades} trades`,
-            `${pct(head.avg, 2)} a trade · ${head.win}% won · ${head.pos_years} years up`,
+            tt("Buy · GFS exit"),
+            tt("{0} trades", { 0: head.trades }),
+            tt("{0} a trade · {1}% won · {2} years up", { 0: pct(head.avg, 2), 1: head.win, 2: head.pos_years }),
           ],
           [
-            "vs random entry",
+            tt("vs random entry"),
             pct(head.vs_any, 2),
-            `same stock, same exit · 95% range ${ci(head.vs_any_ci)} (${verdict(head.vs_any_ci)})`,
+            tt("same stock, same exit · 95% range {0} ({1})", { 0: ci(head.vs_any_ci), 1: verdict(head.vs_any_ci) }),
           ],
           [
-            "15m cross vs random time",
+            tt("15m cross vs random time"),
             pct(head.vs_day, 2),
-            `same setup day · ${ci(head.vs_day_ci)} (${verdict(head.vs_day_ci)})`,
+            tt("same setup day · {0} ({1})", { 0: ci(head.vs_day_ci), 1: verdict(head.vs_day_ci) }),
           ],
           acc && b.nifty
             ? [
@@ -1457,15 +1441,14 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
           ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        The setup itself beats a random entry in the same stock (
-        {verdict(head.vs_any_ci)}), but the 15-minute cross does{" "}
+        {tt("The setup itself beats a random entry in the same stock (")}
+        {verdict(head.vs_any_ci)}{tt("), but the 15-minute cross does")}{" "}
         {head.vs_day_ci[0] > 0
           ? "better"
           : head.vs_day_ci[1] < 0
             ? "worse"
-            : "no better"}{" "}
-        than buying at a random time on the same setup day: the edge, if any, is
-        in the monthly / weekly / daily RSI, not the timing.
+            : tt("no better")}{" "}
+        {tt("than buying at a random time on the same setup day: the edge, if any, is in the monthly / weekly / daily RSI, not the timing.")}
       </p>
 
       <div className="-mx-2 overflow-x-auto">
@@ -1473,16 +1456,16 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
           <TableHeader className="[&_tr]:border-b-2 [&_tr]:border-[var(--outline)]">
             <TableRow className="hover:bg-transparent">
               {[
-                "Exit",
-                "Daily RSI",
-                "Trades",
-                "Won",
-                "Avg trade",
-                "vs random entry",
-                "15m vs random time",
-                "Days held",
-                "Years up",
-                "Account",
+                tt("Exit"),
+                tt("Daily RSI"),
+                tt("Trades"),
+                tt("Won"),
+                tt("Avg trade"),
+                tt("vs random entry"),
+                tt("15m vs random time"),
+                tt("Days held"),
+                tt("Years up"),
+                tt("Account"),
               ].map((h) => (
                 <TableHead key={h} className="eyebrow h-7">
                   {h}
@@ -1508,13 +1491,13 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
                   <TableCell>
                     <Signed value={v.avg}>{pct(v.avg, 2)}</Signed>
                   </TableCell>
-                  <TableCell title={`95% range ${ci(v.vs_any_ci)}`}>
+                  <TableCell title={tt("95% range {0}", { 0: ci(v.vs_any_ci) })}>
                     <Signed value={v.vs_any}>{pct(v.vs_any, 2)}</Signed>
                     <span className="ml-1 text-[0.65rem] text-muted-foreground">
                       {verdict(v.vs_any_ci)}
                     </span>
                   </TableCell>
-                  <TableCell title={`95% range ${ci(v.vs_day_ci)}`}>
+                  <TableCell title={tt("95% range {0}", { 0: ci(v.vs_day_ci) })}>
                     <Signed value={v.vs_day}>{pct(v.vs_day, 2)}</Signed>
                     <span className="ml-1 text-[0.65rem] text-muted-foreground">
                       {verdict(v.vs_day_ci)}
@@ -1537,34 +1520,34 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
       <div className="grid gap-4 lg:grid-cols-3">
         <div>
           <p className="eyebrow mb-1">
-            By daily RSI at the signal (buy, GFS exit)
+            {tt("By daily RSI at the signal (buy, GFS exit)")}
           </p>
           <MiniBars
             rows={(b.by_daily ?? []).map((x) => ({
               k: x.bucket,
               v: x.vs_any,
               n: x.trades,
-              note: `avg ${pct(x.avg, 2)}`,
+              note: tt("avg {0}", { 0: pct(x.avg, 2) }),
               explain: `When the daily RSI was ${x.bucket} at the signal: ${x.trades} trades averaged ${pct(x.avg, 2)} each, which is ${pct(x.vs_any, 2)} compared with buying the same stock at a random time and selling by the same rule.`,
             }))}
             what="vs random entry"
           />
         </div>
         <div>
-          <p className="eyebrow mb-1">By hour of the 15m cross</p>
+          <p className="eyebrow mb-1">{tt("By hour of the 15m cross")}</p>
           <MiniBars
             rows={(b.by_hour ?? []).map((x) => ({
               k: `${x.hour}:00`,
               v: x.vs_day,
               n: x.trades,
-              note: `avg ${pct(x.avg, 2)}`,
+              note: tt("avg {0}", { 0: pct(x.avg, 2) }),
               explain: `15-minute crosses between ${x.hour}:00 and ${x.hour + 1}:00: ${x.trades} trades averaged ${pct(x.avg, 2)} each, ${pct(x.vs_day, 2)} compared with buying at a random time on the same setup day.`,
             }))}
             what="vs random time"
           />
         </div>
         <div>
-          <p className="eyebrow mb-1">Most recent backtest trades</p>
+          <p className="eyebrow mb-1">{tt("Most recent backtest trades")}</p>
           <ul className="max-h-40 space-y-0.5 overflow-auto text-[0.7rem]">
             {(b.recent ?? []).slice(0, 15).map((t) => (
               <li
@@ -1621,16 +1604,16 @@ function MiniBars({
                   />
                 </span>
                 <span className="tabular-nums text-muted-foreground">
-                  {pct(r.v, 2)} · {r.n} trades
+                  {pct(r.v, 2)} · {r.n} {tt("trades")}
                 </span>
               </div>
             </TooltipTrigger>
             <TooltipContent className="max-w-72 text-xs leading-snug">
               {r.explain ??
-                `${r.k}: ${r.n} trades, ${r.note}; ${pct(r.v, 2)} ${what}.`}
+                tt("{0}: {1} trades, {2}; {3} {4}.", { 0: r.k, 1: r.n, 2: r.note, 3: pct(r.v, 2), 4: what })}
               <p className="mt-1 opacity-75">
-                Bar right of the centre line = better than{" "}
-                {what.replace("vs ", "")}; left = worse.
+                {tt("Bar right of the centre line = better than")}{" "}
+                {what.replace("vs ", "")}{tt("; left = worse.")}
               </p>
             </TooltipContent>
           </Tooltip>

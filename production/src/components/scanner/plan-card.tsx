@@ -28,19 +28,20 @@ import { planMoney, type Plan, type PlanState } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 import { Candles } from "./candles";
 
+import { tt } from "@/lib/i18n"
 // aitrader/scanner.py STATES. Icon + words always; the dot colour is ornament, never the only cue.
 export const STATE: Record<
   PlanState,
   { label: string; icon: LucideIcon; dot: string }
 > = {
-  forming: { label: "Range forming", icon: Loader, dot: "bg-tan" },
-  wait: { label: "Waiting", icon: Hourglass, dot: "bg-mustard" },
-  active: { label: "In trade", icon: Activity, dot: "bg-gain" },
-  target: { label: "Target hit", icon: Trophy, dot: "bg-gain" },
-  stopped: { label: "Stopped out", icon: OctagonX, dot: "bg-loss" },
-  closed: { label: "Closed 15:15", icon: Clock, dot: "bg-muted-foreground" },
-  late: { label: "Too late", icon: AlarmClockOff, dot: "bg-muted-foreground" },
-  skip: { label: "Skip", icon: Ban, dot: "bg-muted-foreground" },
+  forming: { label: tt("Range forming"), icon: Loader, dot: "bg-tan" },
+  wait: { label: tt("Waiting"), icon: Hourglass, dot: "bg-mustard" },
+  active: { label: tt("In trade"), icon: Activity, dot: "bg-gain" },
+  target: { label: tt("Target hit"), icon: Trophy, dot: "bg-gain" },
+  stopped: { label: tt("Stopped out"), icon: OctagonX, dot: "bg-loss" },
+  closed: { label: tt("Closed 15:15"), icon: Clock, dot: "bg-muted-foreground" },
+  late: { label: tt("Too late"), icon: AlarmClockOff, dot: "bg-muted-foreground" },
+  skip: { label: tt("Skip"), icon: Ban, dot: "bg-muted-foreground" },
 };
 
 /** The plan's target as a multiple of its risk: "2R", "2.5R". */
@@ -79,7 +80,7 @@ export function PlanCard({
   const colour =
     plan.or_color === "red" || plan.or_color === "green"
       ? {
-          word: `${plan.or_color} range`,
+          word: tt("{0} range", { 0: plan.or_color }),
           match: (plan.or_color === "red") === !long,
           dot: plan.or_color === "red" ? "bg-loss" : "bg-gain",
         }
@@ -101,7 +102,7 @@ export function PlanCard({
       )}
       aria-current={selected || undefined}
       tabIndex={onSelect ? 0 : undefined}
-      title={onSelect ? "Click to show this trade's chart below" : undefined}
+      title={onSelect ? tt("Click to show this trade's chart below") : undefined}
       onClick={(e) => {
         // buttons, links and tooltips inside the card keep their own clicks
         if (
@@ -165,7 +166,7 @@ export function PlanCard({
       <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border-2 border-[var(--outline)] bg-[var(--outline)] text-center">
         {[
           { k: long ? "Buy above" : "Sell below", v: px(plan.entry) },
-          { k: "Stop", v: px(plan.stop) },
+          { k: tt("Stop"), v: px(plan.stop) },
           { k: `Target ${rMultiple(plan)}`, v: px(plan.target) },
         ].map((x) => (
           <div key={x.k} className="bg-card px-1 py-1">
@@ -186,19 +187,12 @@ export function PlanCard({
                 tabIndex={0}
                 className="rounded-md border border-dashed border-[var(--outline)] px-2 py-1 text-[0.7rem] leading-snug outline-none"
               >
-                <b>Index, for reference.</b> No volume of its own: the scanner's
-                plan on the index's first {plan.or_minutes ?? 15} minutes.
-                Backtest 2020–26: no edge after costs. Trade it through futures
-                or options. ATR {plan.atr_pct.toFixed(2)}% · OR{" "}
+                <b>{tt("Index, for reference.")}</b> {tt("No volume of its own: the scanner's plan on the index's first")} {plan.or_minutes ?? 15} {tt("minutes. Backtest 2020–26: no edge after costs. Trade it through futures or options. ATR")} {plan.atr_pct.toFixed(2)}{tt("% · OR")}{" "}
                 {px(plan.or_low)} – {px(plan.or_high)}
               </p>
             </TooltipTrigger>
             <TooltipContent className="max-w-72 text-xs">
-              Tested on NIFTY / BANK 2020–26 and FIN 2025–26 as futures: the
-              60-minute range was the best of 53 versions (+0.05 to +0.10R a
-              trade before costs) but −0.07 to +0.01R after costs and negative
-              every year since 2023. The stock edge needs RVOL ≥ 5, which an
-              index doesn't have. Levels are index points.
+              {tt("Tested on NIFTY / BANK 2020–26 and FIN 2025–26 as futures: the 60-minute range was the best of 53 versions (+0.05 to +0.10R a trade before costs) but −0.07 to +0.01R after costs and negative every year since 2023. The stock edge needs RVOL ≥ 5, which an index doesn't have. Levels are index points.")}
             </TooltipContent>
           </Tooltip>
         </>
@@ -206,12 +200,12 @@ export function PlanCard({
         <>
           <div className="flex items-center justify-between gap-2 text-xs tabular-nums">
             <span className="text-muted-foreground">
-              {plan.qty.toLocaleString("en-IN")} sh · {rs(m.value)} · risk{" "}
+              {plan.qty.toLocaleString("en-IN")} {tt("sh ·")} {rs(m.value)} {tt("· risk")}{" "}
               {rs(plan.max_loss)}
             </span>
             <span
               className="flex items-center gap-1.5 font-medium"
-              title="Net at target / net at stop, after charges"
+              title={tt("Net at target / net at stop, after charges")}
             >
               <Signed value={m.win.net}>{rs(m.win.net)}</Signed>
               <span className="text-muted-foreground">/</span>
@@ -236,10 +230,9 @@ export function PlanCard({
                     className="size-3 shrink-0 text-loss"
                   />
                 )}
-                Charges ~{rs(m.win.cost)}, {Math.round(m.costShare * 100)}% of
-                target gain{thin ? ": barely covered" : ""}
+                {tt("Charges ~")}{rs(m.win.cost)}, {Math.round(m.costShare * 100)}{tt("% of target gain")}{thin ? tt(": barely covered") : ""}
                 <span className="ml-auto whitespace-nowrap">
-                  RVOL {plan.rvol?.toFixed(1) ?? "—"}× · ATR{" "}
+                  {tt("RVOL")} {plan.rvol?.toFixed(1) ?? "—"}{tt("× · ATR")}{" "}
                   {plan.atr_pct.toFixed(1)}%
                   {colour && (
                     <>
@@ -269,50 +262,46 @@ export function PlanCard({
               <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 tabular-nums">
                 <dt className="opacity-70">
                   {plan.rng && plan.rng !== "OR"
-                    ? `Range 09:15–${plan.rng.slice(0, 5)}`
-                    : "Opening range"}
+                    ? tt("Range 09:15–{0}", { 0: plan.rng.slice(0, 5) })
+                    : tt("Opening range")}
                 </dt>
                 <dd>
                   {price(plan.or_low)} – {price(plan.or_high)}
                 </dd>
-                <dt className="opacity-70">Gap</dt>
+                <dt className="opacity-70">{tt("Gap")}</dt>
                 <dd>{pct(plan.gap_pct, 1)}</dd>
-                <dt className="opacity-70">Trend (EMA)</dt>
+                <dt className="opacity-70">{tt("Trend (EMA)")}</dt>
                 <dd>
                   {plan.ema_state ?? "—"}
-                  {plan.ema_rsi != null && `, RSI ${Math.round(plan.ema_rsi)}`}
+                  {plan.ema_rsi != null && tt(", RSI {0}", { 0: Math.round(plan.ema_rsi) })}
                 </dd>
                 {colour && (
                   <>
-                    <dt className="opacity-70">Range colour</dt>
+                    <dt className="opacity-70">{tt("Range colour")}</dt>
                     <dd>
                       {plan.or_color},{" "}
-                      {colour.match ? "agrees with" : "against"} this{" "}
+                      {colour.match ? tt("agrees with") : "against"} {tt("this")}{" "}
                       {long ? "buy" : "sell"}
                     </dd>
                   </>
                 )}
                 {plan.lot ? (
                   <>
-                    <dt className="opacity-70">F&amp;O lot</dt>
+                    <dt className="opacity-70">{tt("F&O lot")}</dt>
                     <dd>{plan.lot}</dd>
                   </>
                 ) : null}
               </dl>
               {colour && (
                 <p className="border-t border-background/20 pt-1.5">
-                  Backtest 2020–26 (RVOL ≥ 5), colour of the first 15 minutes:
-                  sells after a red range +0.11 to +0.14R a trade, after a green
-                  one about 0; buys after a red range lose.
+                  {tt("Backtest 2020–26 (RVOL ≥ 5), colour of the first 15 minutes: sells after a red range +0.11 to +0.14R a trade, after a green one about 0; buys after a red range lose.")}
                   {plan.rng &&
                     plan.rng !== "OR" &&
-                    ` Here the colour is 09:15 open vs the price at ${plan.rng.slice(0, 5)}: not tested that way.`}
+                    tt(" Here the colour is 09:15 open vs the price at {0}: not tested that way.", { 0: plan.rng.slice(0, 5) })}
                 </p>
               )}
               <p className="border-t border-background/20 pt-1.5 opacity-80">
-                ₹ on the card: net at target / net at stop, after charges (₹20
-                an order cap, STT 0.025% on the sell, exchange, SEBI, stamp,
-                GST: the backtest's formula).
+                {tt("₹ on the card: net at target / net at stop, after charges (₹20 an order cap, STT 0.025% on the sell, exchange, SEBI, stamp, GST: the backtest's formula).")}
               </p>
             </TooltipContent>
           </Tooltip>
@@ -325,7 +314,7 @@ export function PlanCard({
         className="font-heading -mx-1 flex items-center justify-center gap-1.5 rounded-md py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
       >
         <ChartCandlestick aria-hidden className="size-3.5" />
-        {open ? "Hide chart" : "Show chart"}
+        {open ? tt("Hide chart") : tt("Show chart")}
         <motion.span
           animate={{ rotate: open ? 180 : 0 }}
           transition={{ type: "spring", stiffness: 300, damping: 20 }}
@@ -357,18 +346,18 @@ function FutVolume({ fut }: { fut: NonNullable<Plan["fut"]> }) {
   const look = {
     busy: {
       dot: "bg-gain",
-      word: "Busy",
-      note: "busy days: break-even in the backtest (+0.01 to +0.04R after costs)",
+      word: tt("Busy"),
+      note: tt("busy days: break-even in the backtest (+0.01 to +0.04R after costs)"),
     },
     normal: {
       dot: "bg-mustard",
-      word: "Normal",
-      note: "a normal day: no edge after costs",
+      word: tt("Normal"),
+      note: tt("a normal day: no edge after costs"),
     },
     quiet: {
       dot: "bg-loss",
-      word: "Quiet: skip",
-      note: "quiet days lost in every test (60-min range −0.04 to −0.09R, 15-min −0.12 to −0.15R)",
+      word: tt("Quiet: skip"),
+      note: tt("quiet days lost in every test (60-min range −0.04 to −0.09R, 15-min −0.12 to −0.15R)"),
     },
   } as const;
   const l = fut.label ? look[fut.label] : null;
@@ -388,20 +377,20 @@ function FutVolume({ fut }: { fut: NonNullable<Plan["fut"]> }) {
             <span className={cn("size-1.5 shrink-0 rounded-full", l.dot)} />
           )}
           {fut.forming ? (
-            "Futures volume: measured once the range ends (10:15)"
+            tt("Futures volume: measured once the range ends (10:15)")
           ) : fut.pending ? (
-            "Futures volume: fetching…"
+            tt("Futures volume: fetching…")
           ) : fut.error ? (
-            "Futures volume: not available (Groww error), will retry"
+            tt("Futures volume: not available (Groww error), will retry")
           ) : fut.rvol == null ? (
-            "Futures volume: not enough history"
+            tt("Futures volume: not enough history")
           ) : (
             <>
-              Futures volume{" "}
+              {tt("Futures volume")}{" "}
               <b className="tabular-nums text-foreground">
                 {fut.rvol.toFixed(2)}×
               </b>{" "}
-              usual by 10:15
+              {tt("usual by 10:15")}
               <span
                 className={cn(
                   "ml-auto font-semibold",
@@ -416,12 +405,9 @@ function FutVolume({ fut }: { fut: NonNullable<Plan["fut"]> }) {
       </TooltipTrigger>
       <TooltipContent className="max-w-72 text-xs leading-snug">
         <p>
-          Volume of the index's futures (all monthly contracts) from 09:15 to
-          10:15, against the same window over the last 20 sessions. Fixed once
-          the range ends, so it is fetched once a day. Busy ≥ 1.3×, quiet &lt;
-          0.8×.
+          {tt("Volume of the index's futures (all monthly contracts) from 09:15 to 10:15, against the same window over the last 20 sessions. Fixed once the range ends, so it is fetched once a day. Busy ≥ 1.3×, quiet < 0.8×.")}
         </p>
-        {l && <p>This is {l.note}.</p>}
+        {l && <p>{tt("This is")} {l.note}.</p>}
       </TooltipContent>
     </Tooltip>
   );

@@ -9,6 +9,7 @@ import { pct, price } from "@/lib/format"
 import type { Row } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
 
+import { tt } from "@/lib/i18n"
 type Filter = "passed" | "near" | "all"
 
 /** The scanner's reasons ("RVOL 3.1 < 5; ATR 1.2% too quiet") in plain words. */
@@ -64,8 +65,8 @@ export function Watchlist({
 
   return (
     <Panel
-      eyebrow="Every stock checked, loudest volume first · click a row for its chart"
-      title="Who is close"
+      eyebrow={tt("Every stock checked, loudest volume first · click a row for its chart")}
+      title={tt("Who is close")}
       dot="olive"
       aside={
         <Segmented
@@ -74,16 +75,16 @@ export function Watchlist({
           onChange={setFilter}
           options={
             [
-              ["passed", `Pass ${counts.passed}`],
-              ["near", `Nearly ${counts.near}`],
-              ["all", `All ${counts.all}`],
+              ["passed", tt("Pass {0}", { 0: counts.passed })],
+              ["near", tt("Nearly {0}", { 0: counts.near })],
+              ["all", tt("All {0}", { 0: counts.all })],
             ] as const
           }
         />
       }
     >
       {shown.length === 0 ? (
-        <Stillness>Nothing here yet. Run a scan.</Stillness>
+        <Stillness>{tt("Nothing here yet. Run a scan.")}</Stillness>
       ) : (
         <>
           <div className="-mx-2 overflow-x-auto">
@@ -92,16 +93,16 @@ export function Watchlist({
                 <TableRow className="hover:bg-transparent">
                   {(
                     [
-                      ["Stock"],
-                      ["Price"],
-                      ["Today"],
-                      ["Opened", "the gap: how far today opened from yesterday's close"],
-                      ["Volume vs usual", "RVOL: volume so far vs the usual by this time of day; the tick is the rule's minimum"],
-                      ["Moves a day", "ATR: how much it usually moves in a day, as % of price"],
-                      [rangeTo ? `Range 09:15–${rangeTo}` : "First 15 min range"],
-                      ["Broke", "which side of the range the price broke"],
-                      ["Trend", "EMA 9 / 21 and RSI on 15-minute candles"],
-                      ["Why not"],
+                      [tt("Stock")],
+                      [tt("Price")],
+                      [tt("Today")],
+                      [tt("Opened"), tt("the gap: how far today opened from yesterday's close")],
+                      [tt("Volume vs usual"), tt("RVOL: volume so far vs the usual by this time of day; the tick is the rule's minimum")],
+                      [tt("Moves a day"), tt("ATR: how much it usually moves in a day, as % of price")],
+                      [rangeTo ? tt("Range 09:15–{0}", { 0: rangeTo }) : "First 15 min range"],
+                      [tt("Broke"), tt("which side of the range the price broke")],
+                      [tt("Trend"), tt("EMA 9 / 21 and RSI on 15-minute candles")],
+                      [tt("Why not")],
                     ] as const
                   ).map(([h, tip], i) => (
                     <TableHead key={h} title={tip} className={cn("eyebrow h-7", i >= 1 && i <= 5 && "text-right")}>
@@ -115,7 +116,7 @@ export function Watchlist({
                   <TableRow
                     key={r.symbol}
                     onClick={() => onSelect?.(r.symbol)}
-                    title={onSelect ? "Click to show its chart" : undefined}
+                    title={onSelect ? tt("Click to show its chart") : undefined}
                     className={cn(
                       "text-xs hover:bg-accent/40 [&>td]:py-1",
                       onSelect && "cursor-pointer",
@@ -145,12 +146,12 @@ export function Watchlist({
                     <TableCell className="max-w-56 text-xs whitespace-normal">
                       {r.passed ? (
                         <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                          <Check aria-hidden className="size-3.5 text-olive" strokeWidth={3} /> passes
+                          <Check aria-hidden className="size-3.5 text-olive" strokeWidth={3} /> {tt("passes")}
                         </span>
                       ) : (
                         <span className="inline-flex items-start gap-1">
                           <X aria-hidden className="mt-0.5 size-3 shrink-0" />
-                          {r.banned ? "in the F&O ban today" : plainWhy(r.why || "") || "filtered"}
+                          {r.banned ? tt("in the F&O ban today") : plainWhy(r.why || "") || "filtered"}
                         </span>
                       )}
                     </TableCell>

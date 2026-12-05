@@ -51,3 +51,13 @@ Chart colours (validated for colour-blind separation and contrast on both surfac
 gain = peacock teal `#00869E` / `#1FA8B3`, loss = burnt orange `#C14A12` / `#E57A3C` (light / dark).
 Mustard, olive and tan are ornament only and never carry data. Numbers stay in ink;
 a small coloured arrow carries the direction. Motion respects the OS "reduce motion" setting.
+
+## Languages (English · हिंदी · Hinglish)
+
+The switch in the header (EN | हिं | Hinglish) saves the choice in the browser and reloads the page.
+Every fixed text goes through `tt("English text")` from `src/lib/i18n.ts`; the English text is the key, and
+`src/lib/i18n-hi.ts` / `src/lib/i18n-hinglish.ts` hold the translations (a missing key shows in English).
+Text with numbers uses placeholders: `tt("{0} stocks shown", { 0: n })`, so a translation can move them.
+Trading words (RSI, EMA, ORB, RVOL, ATR, F&O, stop-loss, target) stay in English in both.
+Text made by the server (plan statuses, reasons, warnings, rule descriptions) is still English.
+New UI text: wrap it in `tt()` and add the translation to both files.

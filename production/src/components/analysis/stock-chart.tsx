@@ -10,6 +10,7 @@ import { fromLow, rsiWords, type FromLow } from "@/lib/rsi"
 import { cn } from "@/lib/utils"
 import { fetchCached } from "@/lib/store"
 
+import { tt } from "@/lib/i18n"
 interface Candles {
   ok: boolean
   error?: string
@@ -98,26 +99,26 @@ export function StockChart({ sym }: { sym: string }) {
   return (
     <motion.div variants={rise}>
       <Panel
-        eyebrow={`${sym} · ${tf === "d" ? "daily" : "weekly"} candles · RSI 14 with its last 3 lows`}
-        title="Chart, RSI lows and where RSI is moving"
+        eyebrow={tt("{0} · {1} candles · RSI 14 with its last 3 lows", { 0: sym, 1: tf === "d" ? "daily" : "weekly" })}
+        title={tt("Chart, RSI lows and where RSI is moving")}
         dot="mustard"
         aside={
           <div className="flex flex-wrap items-end gap-2">
             <Segmented
               id={`sc-tf-${sym}`}
-              label="Candles"
+              label={tt("Candles")}
               value={tf}
               onChange={setTf}
               options={
                 [
-                  ["d", "Daily"],
-                  ["w", "Weekly"],
+                  ["d", tt("Daily")],
+                  ["w", tt("Weekly")],
                 ] as const
               }
             />
             <Segmented
               id={`sc-n-${sym}`}
-              label="Bars"
+              label={tt("Bars")}
               value={bars}
               onChange={setBars}
               options={
@@ -134,7 +135,7 @@ export function StockChart({ sym }: { sym: string }) {
         {mv && view && (
           <div className="grid gap-2 sm:grid-cols-3">
             <div className={cn("rounded-xl px-3 py-2", view.fl?.rising ? "bg-gain/15 ring-1 ring-gain" : "bg-muted/60")}>
-              <p className="eyebrow !text-[0.55rem]">RSI now</p>
+              <p className="eyebrow !text-[0.55rem]">{tt("RSI now")}</p>
               <p className="font-heading flex items-center gap-1.5 text-xl font-bold tabular-nums">
                 {mv.now.toFixed(1)}
                 <Arrow
@@ -145,35 +146,35 @@ export function StockChart({ sym }: { sym: string }) {
               <p className="text-[0.7rem] text-muted-foreground">{rsiWords(mv.now)}</p>
             </div>
             <div className="rounded-xl bg-muted/60 px-3 py-2">
-              <p className="eyebrow !text-[0.55rem]">Last 5 {unit}s</p>
+              <p className="eyebrow !text-[0.55rem]">{tt("Last 5")} {unit}s</p>
               <p className="font-heading text-xl font-bold tabular-nums">
                 {mv.change >= 0 ? "+" : ""}
-                {mv.change.toFixed(1)} points
+                {mv.change.toFixed(1)} {tt("points")}
               </p>
               <p className="text-[0.7rem] text-muted-foreground">
-                {mv.dir === "up" ? "moving up" : mv.dir === "down" ? "moving down" : "moving sideways"}
+                {mv.dir === "up" ? tt("moving up") : mv.dir === "down" ? tt("moving down") : tt("moving sideways")}
               </p>
             </div>
             <div className="rounded-xl bg-muted/60 px-3 py-2">
-              <p className="eyebrow !text-[0.55rem]">From its lows</p>
+              <p className="eyebrow !text-[0.55rem]">{tt("From its lows")}</p>
               <p className="font-heading text-base leading-tight font-bold">
                 {view.fl?.rising
-                  ? "↗ Rising from its lows"
+                  ? tt("↗ Rising from its lows")
                   : view.fl && view.fl.rise > 0
-                    ? "Above its last low, not counted as rising"
-                    : "At or near its last low"}
+                    ? tt("Above its last low, not counted as rising")
+                    : tt("At or near its last low")}
               </p>
               <p className="text-[0.7rem] text-muted-foreground">
-                {view.fl ? `+${view.fl.rise.toFixed(1)} above the last low (${view.fl.bars} ${unit}s ago)` : "no low in the window"}
+                {view.fl ? tt("+{0} above the last low ({1} {2}s ago)", { 0: view.fl.rise.toFixed(1), 1: view.fl.bars, 2: unit }) : tt("no low in the window")}
               </p>
             </div>
           </div>
         )}
 
         {!data ? (
-          <p className="py-16 text-center text-xs text-muted-foreground">Loading {tf === "d" ? "daily" : "weekly"} candles…</p>
+          <p className="py-16 text-center text-xs text-muted-foreground">{tt("Loading")} {tf === "d" ? "daily" : "weekly"} {tt("candles…")}</p>
         ) : !data.ok || !view ? (
-          <p className="py-16 text-center text-xs text-muted-foreground">{data.error ?? "No candles."}</p>
+          <p className="py-16 text-center text-xs text-muted-foreground">{data.error ?? tt("No candles.")}</p>
         ) : (
           <Ohlc
             t={view.sl(data.dates).map((d) => d.slice(2))}
@@ -182,8 +183,8 @@ export function StockChart({ sym }: { sym: string }) {
             l={view.sl(data.l)}
             c={view.sl(data.c)}
             lines={[
-              { label: "EMA 9", values: view.lines.e9, stroke: "var(--line-red)" },
-              { label: "EMA 21", values: view.lines.e21, stroke: "var(--line-blue)", dash: "5 3" },
+              { label: tt("EMA 9"), values: view.lines.e9, stroke: "var(--line-red)" },
+              { label: tt("EMA 21"), values: view.lines.e21, stroke: "var(--line-blue)", dash: "5 3" },
               { label: tf === "d" ? "20-day average" : "20-week average", values: view.lines.m20, stroke: "var(--line-green)", dash: "8 3 2 3" },
             ]}
             rsi={{ values: view.rsi, guides: [30, 50, 70], fromLow: RULE[tf] }}
@@ -193,10 +194,8 @@ export function StockChart({ sym }: { sym: string }) {
         )}
 
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {mv?.lowsTrend ? `RSI has made ${mv.lowsTrend}. ` : ""}
-          Numbered dots: the last 3 RSI lows (each lower than the 2 bars either side). Dashed line: joins them, teal when each low is higher than the
-          one before. Dotted line: that direction carried on to today. Solid line: from the latest low to RSI now, teal when RSI is at least 3 points
-          up and did not fall on the latest bar. Hover any candle for its values in words.
+          {mv?.lowsTrend ? tt("RSI has made {0}. ", { 0: mv.lowsTrend }) : ""}
+          {tt("Numbered dots: the last 3 RSI lows (each lower than the 2 bars either side). Dashed line: joins them, teal when each low is higher than the one before. Dotted line: that direction carried on to today. Solid line: from the latest low to RSI now, teal when RSI is at least 3 points up and did not fall on the latest bar. Hover any candle for its values in words.")}
         </p>
       </Panel>
     </motion.div>

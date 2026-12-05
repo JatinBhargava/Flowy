@@ -1,5 +1,7 @@
-import { RefreshCw, Search } from "lucide-react"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { ChevronDown, RefreshCw, Search } from "lucide-react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react"
+
+import { SrsiChart, type SrsiChartData } from "@/components/charts/srsi-chart"
 
 import { Signed, Stagger } from "@/components/dash/motion"
 import { Panel } from "@/components/dash/panel"
@@ -10,9 +12,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { fetchJson } from "@/lib/api"
 import { CLOUD } from "@/lib/cloud"
 import { pct, price } from "@/lib/format"
-import { FRESH_MS, age, load, save } from "@/lib/store"
+import { FRESH_MS, age, fetchCached, load, save } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
+import { tt } from "@/lib/i18n"
 /*
  * Smoothed RSI board (server: aitrader/srsi.py, /api/srsi/live). The user's rules: RSI 14 crossing its smoothed MA
  * (RMA 14), first on 5-minute then on 15-minute candles, in 30–40 to buy and 60–70 to sell. Watch only: backtested on
@@ -106,6 +109,38 @@ function useLive() {
   return { data, busy, error, refresh: () => void fetchNow(true) }
 }
 
+interface Charts {
+  ok?: boolean
+  error?: string
+  loading?: boolean
+  charts?: Record<string, SrsiChartData>
+}
+
+/** One stock's chart, from the board's chart bundle (downloaded once, the first time a chart opens; kept 15 minutes). */
+function StockChart({ r }: { r: Row }) {
+  const [d, setD] = useState<SrsiChartData | null>()
+  const [err, setErr] = useState<string>()
+  useEffect(() => {
+    let alive = true
+    fetchCached<Charts>("/api/srsi/charts", FRESH_MS, 120_000, (v) => !!v?.ok && !!v.charts)
+      .then(
+        (v) =>
+          alive &&
+          (v.charts
+            ? setD(v.charts[r.sym] ?? null)
+            : setErr(v.error ?? (v.loading ? "The charts are still being built; try again in a minute." : "No chart data"))),
+      )
+      .catch((e) => alive && setErr(e instanceof Error ? e.message : String(e)))
+    return () => {
+      alive = false
+    }
+  }, [r.sym])
+  if (err) return <p className="py-6 text-center text-xs text-muted-foreground">{err}</p>
+  if (d === undefined) return <p className="py-10 text-center text-xs text-muted-foreground">Loading the chart…</p>
+  if (d === null) return <p className="py-6 text-center text-xs text-muted-foreground">No chart for {r.sym}.</p>
+  return <SrsiChart d={d} signals={r.signals} />
+}
+
 type Show = "signals" | "waiting" | "zone" | "all"
 type Win = "strict" | "hour"
 type SideF = "both" | Side
@@ -125,11 +160,11 @@ function RsiCell({ rsi, ma }: { rsi: number | null; ma: number | null }) {
   if (rsi == null) return <span className="text-muted-foreground">—</span>
   const above = ma != null && rsi > ma
   return (
-    <span className="tabular-nums" title={ma != null ? `RSI ${rsi} vs its smoothed MA ${ma}` : undefined}>
+    <span className="tabular-nums" title={ma != null ? tt("RSI {0} vs its smoothed MA {1}", { 0: rsi, 1: ma }) : undefined}>
       <b className={cn(rsi <= 40 ? "text-gain" : rsi >= 60 ? "text-loss" : "")}>{rsi.toFixed(1)}</b>
       <span className="text-muted-foreground">
         {" "}
-        {above ? "▲" : "▼"} MA {ma?.toFixed(1) ?? "—"}
+        {above ? "▲" : "▼"} {tt("MA")} {ma?.toFixed(1) ?? "—"}
       </span>
     </span>
   )
@@ -141,9 +176,9 @@ function StateBadge({ v }: { v: ReturnType<typeof view> }) {
     return (
       <span
         className={cn(base, v.sig.side === "buy" ? "bg-gain/15 text-gain" : "bg-loss/15 text-loss")}
-        title={`5-min cross ${v.sig.at5} (RSI ${v.sig.rsi5}), 15-min cross completed ${v.sig.at} (RSI ${v.sig.rsi15})`}
+        title={tt("5-min cross {0} (RSI {1}), 15-min cross completed {2} (RSI {3})", { 0: v.sig.at5, 1: v.sig.rsi5, 2: v.sig.at, 3: v.sig.rsi15 })}
       >
-        {v.sig.side === "buy" ? "Buy signal" : "Sell signal"} · {v.sig.at}
+        {v.sig.side === "buy" ? tt("Buy signal") : tt("Sell signal")} · {v.sig.at}
         {v.sigs.length > 1 && <span className="font-normal opacity-80">+{v.sigs.length - 1}</span>}
       </span>
     )
@@ -151,12 +186,18 @@ function StateBadge({ v }: { v: ReturnType<typeof view> }) {
     return (
       <span
         className={cn(base, "bg-mustard/25 text-foreground")}
-        title="The 5-minute RSI crossed in the band; the 15-minute cross has not followed yet"
+        title={tt("The 5-minute RSI crossed in the band; the 15-minute cross has not followed yet")}
       >
-        {v.wait.side === "buy" ? "Buy" : "Sell"}: 5-min crossed {v.wait.at5} · waiting
+        {v.wait.side === "buy" ? tt("Buy") : tt("Sell")}
+        {tt(": 5-min crossed")} {v.wait.at5} {tt("· waiting")}
       </span>
     )
-  if (v.zone) return <span className={cn(base, "bg-muted text-foreground")}>In the {v.zone === "buy" ? "buy (30–40)" : "sell (60–70)"} zone</span>
+  if (v.zone)
+    return (
+      <span className={cn(base, "bg-muted text-foreground")}>
+        {tt("In the")} {v.zone === "buy" ? tt("buy (30–40)") : tt("sell (60–70)")} {tt("zone")}
+      </span>
+    )
   return <span className="text-xs text-muted-foreground">—</span>
 }
 
@@ -167,6 +208,7 @@ export function Srsi() {
   const [win, setWin] = useState<Win>("strict")
   const [show, setShow] = useState<Show>("signals")
   const [page, setPage] = useState(1)
+  const [open, setOpen] = useState<string | null>(null)
   const SIZE = 25
 
   const rows = useMemo(() => data?.rows ?? [], [data])
@@ -197,47 +239,50 @@ export function Srsi() {
   return (
     <>
       <Hero
-        bold="Smoothed RSI,"
-        light="watched."
+        bold={tt("Smoothed RSI,")}
+        light={tt("watched.")}
         aside={
           <button
             onClick={refresh}
             disabled={busy}
             className="font-heading flex items-center gap-2 rounded-full border-2 border-[var(--outline)] bg-card px-4 py-2 text-sm font-semibold shadow-[3px_3px_0_0_var(--outline)] disabled:opacity-60"
           >
-            <RefreshCw aria-hidden className={cn("size-4", busy && "animate-spin")} /> Refresh
+            <RefreshCw aria-hidden className={cn("size-4", busy && "animate-spin")} /> {tt("Refresh")}
           </button>
         }
       >
-        RSI crossing its smoothed average, first on 5-minute then on 15-minute candles. Watch only: in testing it had no edge after charges.
+        {tt("RSI crossing its smoothed average, first on 5-minute then on 15-minute candles. Watch only: in testing it had no edge after charges.")}
       </Hero>
 
       <Stagger className="flex flex-col gap-6">
         <div className="grid gap-4 md:grid-cols-3">
-          <Panel eyebrow="Buy signal" title="Dip turning up" dot="olive">
+          <Panel eyebrow={tt("Buy signal")} title={tt("Dip turning up")} dot="olive">
             <ol className="flex list-decimal flex-col gap-1 pl-4 text-sm leading-relaxed">
-              <li>5-minute RSI is between 30 and 40 and crosses above its smoothed average (RMA 14). The candle closes.</li>
-              <li>Then the 15-minute RSI, also 30–40, crosses above its smoothed average.</li>
-              <li>The signal is when that 15-minute candle closes.</li>
+              <li>{tt("5-minute RSI is between 30 and 40 and crosses above its smoothed average (RMA 14). The candle closes.")}</li>
+              <li>{tt("Then the 15-minute RSI, also 30–40, crosses above its smoothed average.")}</li>
+              <li>{tt("The signal is when that 15-minute candle closes.")}</li>
             </ol>
           </Panel>
-          <Panel eyebrow="Sell signal" title="Rise turning down" dot="tan">
+          <Panel eyebrow={tt("Sell signal")} title={tt("Rise turning down")} dot="tan">
             <ol className="flex list-decimal flex-col gap-1 pl-4 text-sm leading-relaxed">
-              <li>5-minute RSI is between 60 and 70 and crosses below its smoothed average. The candle closes.</li>
-              <li>Then the 15-minute RSI, also 60–70, crosses below its smoothed average.</li>
-              <li>The signal is when that 15-minute candle closes.</li>
+              <li>{tt("5-minute RSI is between 60 and 70 and crosses below its smoothed average. The candle closes.")}</li>
+              <li>{tt("Then the 15-minute RSI, also 60–70, crosses below its smoothed average.")}</li>
+              <li>{tt("The signal is when that 15-minute candle closes.")}</li>
             </ol>
           </Panel>
-          <Panel eyebrow="Tested 2020–26 · 222 F&O stocks" title="What it did" dot="mustard">
+          <Panel eyebrow={tt("Tested 2020–26 · 222 F&O stocks")} title={tt("What it did")} dot="mustard">
             <ul className="flex flex-col gap-1.5 text-sm leading-relaxed">
               <li>
-                <b>Intraday buy</b>: beat a random entry by 0.12% a trade, but charges (0.10%) took it all. ₹2L → ₹1.26L.
+                <b>{tt("Intraday buy")}</b>
+                {tt(": beat a random entry by 0.12% a trade, but charges (0.10%) took it all. ₹2L → ₹1.26L.")}
               </li>
               <li>
-                <b>Hold to the sell signal</b>: ₹2L → ₹5.11L, but random buys held as long did better (−0.46% a trade).
+                <b>{tt("Hold to the sell signal")}</b>
+                {tt(": ₹2L → ₹5.11L, but random buys held as long did better (−0.46% a trade).")}
               </li>
               <li>
-                <b>Short on the sell signal</b>: lost in all 7 years.
+                <b>{tt("Short on the sell signal")}</b>
+                {tt(": lost in all 7 years.")}
               </li>
             </ul>
           </Panel>
@@ -247,45 +292,50 @@ export function Srsi() {
           <div className="flex flex-wrap items-center gap-3">
             <div className="relative min-w-52 flex-1">
               <Search aria-hidden className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search a stock" className="pl-9" />
+              <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={tt("Search a stock")} className="pl-9" />
             </div>
             <Segmented
-              label="Side"
+              label={tt("Side")}
               value={side}
               onChange={setSide}
               options={[
-                ["both", "Buy & sell"],
-                ["buy", "Buy"],
-                ["sell", "Sell"],
+                ["both", tt("Buy & sell")],
+                ["buy", tt("Buy")],
+                ["sell", tt("Sell")],
               ]}
             />
             <Segmented
-              label="5-min cross"
+              label={tt("5-min cross")}
               value={win}
               onChange={setWin}
               options={[
-                ["strict", "Same 15 min"],
-                ["hour", "Within 1 hour"],
+                ["strict", tt("Same 15 min")],
+                ["hour", tt("Within 1 hour")],
               ]}
             />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Segmented
-              label="Show"
+              label={tt("Show")}
               value={show}
               onChange={setShow}
               options={[
-                ["signals", `Signals today (${counts.signals})`],
-                ["waiting", `Waiting for 15-min (${counts.waiting})`],
-                ["zone", `In the zone (${counts.zone})`],
-                ["all", `All (${counts.all})`],
+                ["signals", tt("Signals today ({0})", { 0: counts.signals })],
+                ["waiting", tt("Waiting for 15-min ({0})", { 0: counts.waiting })],
+                ["zone", tt("In the zone ({0})", { 0: counts.zone })],
+                ["all", tt("All ({0})", { 0: counts.all })],
               ]}
             />
             <p className="text-xs text-muted-foreground">
               {data?.rows
-                ? `${day ?? ""} · candles to ${rows[0]?.time ?? "—"} · ${data.computed ? `built ${data.computed}` : ""}${data.missing?.length ? ` · ${data.missing.length} without data` : ""}`
+                ? tt("{0} · candles to {1} · {2}{3}", {
+                    0: day ?? "",
+                    1: rows[0]?.time ?? "—",
+                    2: data.computed ? `built ${data.computed}` : "",
+                    3: data.missing?.length ? ` · ${data.missing.length} without data` : "",
+                  })
                 : busy
-                  ? "Loading… the first load downloads today's candles (1–3 minutes)"
+                  ? tt("Loading… the first load downloads today's candles (1–3 minutes)")
                   : (error ?? "")}
             </p>
           </div>
@@ -294,56 +344,77 @@ export function Srsi() {
             <p className="rounded-xl border-2 border-dashed px-4 py-10 text-center text-sm text-muted-foreground">
               {!data?.rows
                 ? busy
-                  ? "Loading the board…"
-                  : (error ?? "No data")
+                  ? tt("Loading the board…")
+                  : (error ?? tt("No data"))
                 : show === "signals"
-                  ? "No signal today with these filters. Signals need both crosses inside the band, which is rare: try “Within 1 hour” or “Waiting for 15-min”."
-                  : "Nothing matches these filters."}
+                  ? tt(
+                      "No signal today with these filters. Signals need both crosses inside the band, which is rare: try “Within 1 hour” or “Waiting for 15-min”.",
+                    )
+                  : tt("Nothing matches these filters.")}
             </p>
           ) : (
             <>
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Stock</TableHead>
-                    <TableHead className="text-right">Price</TableHead>
-                    <TableHead className="text-right">Today</TableHead>
-                    <TableHead>RSI 5-min</TableHead>
-                    <TableHead>RSI 15-min</TableHead>
-                    <TableHead>State</TableHead>
-                    <TableHead className="text-right">Since signal</TableHead>
+                    <TableHead>{tt("Stock")}</TableHead>
+                    <TableHead className="text-right">{tt("Price")}</TableHead>
+                    <TableHead className="text-right">{tt("Today")}</TableHead>
+                    <TableHead>{tt("RSI 5-min")}</TableHead>
+                    <TableHead>{tt("RSI 15-min")}</TableHead>
+                    <TableHead>{tt("State")}</TableHead>
+                    <TableHead className="text-right">{tt("Since signal")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {shown.map(({ r, v }) => (
-                    <TableRow key={r.sym}>
-                      <TableCell>
-                        <StockLink sym={r.sym} />
-                        <span className="block max-w-56 truncate text-[0.7rem] text-muted-foreground">{r.name}</span>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{price(r.price)}</TableCell>
-                      <TableCell className="text-right">
-                        <Signed value={r.chg}>{pct(r.chg, 2)}</Signed>
-                      </TableCell>
-                      <TableCell>
-                        <RsiCell rsi={r.rsi5} ma={r.ma5} />
-                      </TableCell>
-                      <TableCell>
-                        <RsiCell rsi={r.rsi15} ma={r.ma15} />
-                      </TableCell>
-                      <TableCell>
-                        <StateBadge v={v} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {v.sig ? (
-                          <span title={`From ${price(v.sig.entry)}, the open after the signal`}>
-                            <Signed value={v.sig.ret}>{pct(v.sig.ret, 2)}</Signed>
+                    <Fragment key={r.sym}>
+                      <TableRow
+                        onClick={() => setOpen(open === r.sym ? null : r.sym)}
+                        aria-expanded={open === r.sym}
+                        className={cn("cursor-pointer", open === r.sym && "bg-accent/40")}
+                      >
+                        <TableCell>
+                          <span className="flex items-center gap-1.5">
+                            <ChevronDown
+                              aria-hidden
+                              className={cn("size-3.5 text-muted-foreground transition-transform", open === r.sym && "rotate-180")}
+                            />
+                            <StockLink sym={r.sym} />
                           </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
+                          <span className="block max-w-56 truncate pl-5 text-[0.7rem] text-muted-foreground">{r.name}</span>
+                        </TableCell>
+                        <TableCell className="text-right tabular-nums">{price(r.price)}</TableCell>
+                        <TableCell className="text-right">
+                          <Signed value={r.chg}>{pct(r.chg, 2)}</Signed>
+                        </TableCell>
+                        <TableCell>
+                          <RsiCell rsi={r.rsi5} ma={r.ma5} />
+                        </TableCell>
+                        <TableCell>
+                          <RsiCell rsi={r.rsi15} ma={r.ma15} />
+                        </TableCell>
+                        <TableCell>
+                          <StateBadge v={v} />
+                        </TableCell>
+                        <TableCell className="text-right">
+                          {v.sig ? (
+                            <span title={tt("From {0}, the open after the signal", { 0: price(v.sig.entry) })}>
+                              <Signed value={v.sig.ret}>{pct(v.sig.ret, 2)}</Signed>
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                      {open === r.sym && (
+                        <TableRow className="hover:bg-transparent">
+                          <TableCell colSpan={7} className="bg-card p-3 whitespace-normal">
+                            <StockChart r={r} />
+                          </TableCell>
+                        </TableRow>
+                      )}
+                    </Fragment>
                   ))}
                 </TableBody>
               </Table>
@@ -353,8 +424,9 @@ export function Srsi() {
         </section>
 
         <p className="text-xs leading-relaxed text-muted-foreground">
-          “Since signal” is the move from the open right after the signal to the last price, in the signal's direction. Updates every 15 minutes in
-          market hours. Paper research only: nothing here is advice or places an order.
+          {tt(
+            "“Since signal” is the move from the open right after the signal to the last price, in the signal's direction. Updates every 15 minutes in market hours. Paper research only: nothing here is advice or places an order.",
+          )}
         </p>
       </Stagger>
     </>

@@ -15,6 +15,7 @@ import { pct, price } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { fetchCached } from "@/lib/store"
 
+import { tt } from "@/lib/i18n"
 interface Variant {
   tf: "w" | "d"
   pivot: number
@@ -25,10 +26,10 @@ interface Variant {
 const DEFAULT: Variant = { tf: "w", pivot: 5, first: true, trail: true }
 
 const TABS: { k: Exclude<DivState, "none">; label: string; note: string }[] = [
-  { k: "signal", label: "Buy now", note: "the divergence triggered on the latest bar" },
-  { k: "armed", label: "Armed", note: "two lows found, waiting for RSI to trigger" },
-  { k: "holding", label: "Holding", note: "a trade from an earlier signal, still open" },
-  { k: "closed", label: "Just closed", note: "the trade ended on the latest bar" },
+  { k: "signal", label: tt("Buy now"), note: tt("the divergence triggered on the latest bar") },
+  { k: "armed", label: tt("Armed"), note: tt("two lows found, waiting for RSI to trigger") },
+  { k: "holding", label: tt("Holding"), note: tt("a trade from an earlier signal, still open") },
+  { k: "closed", label: tt("Just closed"), note: tt("the trade ended on the latest bar") },
 ]
 
 const KEY = "rsidiv-variant"
@@ -66,9 +67,8 @@ export function RsiDiv() {
 
   return (
     <>
-      <Hero bold="RSI divergence," light="slowly.">
-        Price makes a lower low while RSI makes a higher one: selling is fading. Buy when RSI then turns up; exit by the chosen rule. Tested per
-        trade, the roadmap's variant did about as well as a random entry in the same stock, so the roadmap says track it, don't lean on it.
+      <Hero bold={tt("RSI divergence,")} light={tt("slowly.")}>
+        {tt("Price makes a lower low while RSI makes a higher one: selling is fading. Buy when RSI then turns up; exit by the chosen rule. Tested per trade, the roadmap's variant did about as well as a random entry in the same stock, so the roadmap says track it, don't lean on it.")}
       </Hero>
 
       <section className="mc-card mb-4 flex flex-wrap items-end gap-x-3 gap-y-3 px-3.5 py-3">
@@ -79,56 +79,56 @@ export function RsiDiv() {
             "font-heading self-center rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold",
             key === "w5ot" ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent",
           )}
-          title="Weekly, swing 5, first low only, trailing exit"
+          title={tt("Weekly, swing 5, first low only, trailing exit")}
         >
-          Roadmap variant
+          {tt("Roadmap variant")}
         </button>
         <Segmented
           id="tf"
-          label="Candles"
+          label={tt("Candles")}
           value={v.tf}
           onChange={(tf) => setV({ ...v, tf })}
           options={
             [
-              ["w", "Weekly"],
-              ["d", "Daily"],
+              ["w", tt("Weekly")],
+              ["d", tt("Daily")],
             ] as const
           }
         />
         <Segmented
           id="piv"
-          label="Swing low: bars each side"
+          label={tt("Swing low: bars each side")}
           value={String(pivots.includes(v.pivot) ? v.pivot : 5)}
           onChange={(p) => setV({ ...v, pivot: Number(p) })}
           options={pivots.map((p) => [String(p), String(p)] as const)}
         />
-        <label className="mb-1.5 flex items-center gap-1.5 text-xs" title="RSI ≤ 40 at the first low only (otherwise at both lows)">
-          <Switch checked={v.first} onCheckedChange={(first) => setV({ ...v, first })} /> First low oversold only
+        <label className="mb-1.5 flex items-center gap-1.5 text-xs" title={tt("RSI ≤ 40 at the first low only (otherwise at both lows)")}>
+          <Switch checked={v.first} onCheckedChange={(first) => setV({ ...v, first })} /> {tt("First low oversold only")}
         </label>
         <label
           className="mb-1.5 flex items-center gap-1.5 text-xs"
-          title="Exit on a close below the 10-bar average (otherwise fixed stop / targets / time)"
+          title={tt("Exit on a close below the 10-bar average (otherwise fixed stop / targets / time)")}
         >
-          <Switch checked={v.trail} onCheckedChange={(trail) => setV({ ...v, trail })} /> Trailing exit
+          <Switch checked={v.trail} onCheckedChange={(trail) => setV({ ...v, trail })} /> {tt("Trailing exit")}
         </label>
         <div className="w-28 space-y-1">
           <label htmlFor="rd-q" className={FIELD_LABEL}>
-            Symbol
+            {tt("Symbol")}
           </label>
-          <Input id="rd-q" value={q} placeholder="Search" onChange={(e) => setQ(e.target.value.toUpperCase())} className={FIELD} />
+          <Input id="rd-q" value={q} placeholder={tt("Search")} onChange={(e) => setQ(e.target.value.toUpperCase())} className={FIELD} />
         </div>
         <button
           onClick={reload}
           className="font-heading mb-0.5 ml-auto flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold text-background shadow-[3px_3px_0_0_var(--outline)]"
         >
-          <RefreshCw aria-hidden className={cn("size-3.5", loading && "animate-spin")} /> Reload board
+          <RefreshCw aria-hidden className={cn("size-3.5", loading && "animate-spin")} /> {tt("Reload board")}
         </button>
       </section>
 
       {error && <div className="mc-card mb-4 border-dashed px-4 py-3 text-sm">{error}</div>}
 
       {!board ? (
-        <Stillness>{loading ? "Loading the daily board (about 14 MB, a few seconds)…" : "No board."}</Stillness>
+        <Stillness>{loading ? tt("Loading the daily board (about 14 MB, a few seconds)…") : tt("No board.")}</Stillness>
       ) : (
         <Stagger className="flex flex-col gap-4">
           {/* state tabs as tiles */}
@@ -155,7 +155,7 @@ export function RsiDiv() {
                 title={TABS.find((t) => t.k === tab)!.label}
               >
                 {list.length === 0 ? (
-                  <Stillness>Nothing in this state for this variant today.</Stillness>
+                  <Stillness>{tt("Nothing in this state for this variant today.")}</Stillness>
                 ) : (
                   <div className="-mx-2 overflow-x-auto">
                     <Table>
@@ -163,13 +163,13 @@ export function RsiDiv() {
                         <TableRow className="hover:bg-transparent">
                           {[
                             "",
-                            "Stock",
-                            "Close",
-                            "Day",
+                            tt("Stock"),
+                            tt("Close"),
+                            tt("Day"),
                             tab === "holding" || tab === "closed" ? "Trade" : "Strength",
-                            "What to do",
-                            "Sell below",
-                            "Past trades here",
+                            tt("What to do"),
+                            tt("Sell below"),
+                            tt("Past trades here"),
                           ].map((h, i) => (
                             <TableHead key={i} className={cn("eyebrow h-7", (i === 2 || i === 3) && "text-right")}>
                               {h}
@@ -214,7 +214,7 @@ export function RsiDiv() {
                                 <p className="text-[0.65rem] text-muted-foreground">{d.sell_for}</p>
                               </TableCell>
                               <TableCell className="text-muted-foreground tabular-nums">
-                                {d.hist.n ? `${d.hist.n} · ${d.hist.win}% won · avg ${pct(d.hist.avg, 1)}` : "none"}
+                                {d.hist.n ? tt("{0} · {1}% won · avg {2}", { 0: d.hist.n, 1: d.hist.win, 2: pct(d.hist.avg, 1) }) : "none"}
                               </TableCell>
                             </TableRow>
                             <AnimatePresence initial={false}>
@@ -285,7 +285,7 @@ function DivChart({ sym, v, d }: { sym: string; v: Variant; d: DivVariant }) {
       .then(setData)
       .catch((e) => setData({ ok: false, error: e instanceof Error ? e.message : String(e) } as Detail))
   }, [sym, v])
-  if (!data) return <p className="py-6 text-center text-xs text-muted-foreground">Loading {sym}…</p>
+  if (!data) return <p className="py-6 text-center text-xs text-muted-foreground">{tt("Loading")} {sym}…</p>
   if (!data.ok) return <p className="py-6 text-center text-xs text-muted-foreground">{data.error}</p>
   const N = 90
   const a = Math.max(0, data.c.length - N)
@@ -293,8 +293,8 @@ function DivChart({ sym, v, d }: { sym: string; v: Variant; d: DivVariant }) {
   const ep = data.episodes.at(-1)
   const marks = ep
     ? [
-        { i: ep.p1.i - a, label: "low 1" },
-        { i: ep.p2.i - a, label: "low 2" },
+        { i: ep.p1.i - a, label: tt("low 1") },
+        { i: ep.p2.i - a, label: tt("low 2") },
         ...(ep.sig != null ? [{ i: ep.sig - a, label: "signal", at: "high" as const }] : []),
       ].filter((m) => m.i >= 0)
     : []
@@ -310,7 +310,7 @@ function DivChart({ sym, v, d }: { sym: string; v: Variant; d: DivVariant }) {
       h={sl(data.h)}
       l={sl(data.l)}
       c={sl(data.c)}
-      lines={[{ label: "10-bar average (the trailing exit)", values: sl(data.sma10), dash: "5 3" }]}
+      lines={[{ label: tt("10-bar average (the trailing exit)"), values: sl(data.sma10), dash: "5 3" }]}
       levels={levels}
       marks={marks}
       rsi={{ values: sl(data.rsi), guides: [30, 40, 60] }}

@@ -11,6 +11,7 @@ import { CANDIDATE, NO_FILTERS, OLD_DEFAULTS, PLAN_TIMES, type Filters, type Pla
 import { cn } from "@/lib/utils"
 import { STATE } from "./plan-card"
 
+import { tt } from "@/lib/i18n"
 const same = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).every((k) => a[k] === b[k])
 
 const LBL = "font-heading block text-[0.6rem] leading-tight font-semibold tracking-[0.1em] text-muted-foreground uppercase"
@@ -90,13 +91,13 @@ export function Controls({
         <div className="relative w-44">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <label htmlFor="f-q" className="sr-only">
-            Search a stock
+            {tt("Search a stock")}
           </label>
           <Input
             id="f-q"
             value={filters.q}
             onChange={(e) => setF("q", e.target.value.toUpperCase())}
-            placeholder="Search a stock"
+            placeholder={tt("Search a stock")}
             className={cn(FIELD, "pl-7")}
           />
         </div>
@@ -106,15 +107,15 @@ export function Controls({
           onChange={(v) => setF("sides", v)}
           options={
             [
-              ["mixed", "Buy & sell"],
-              ["long", "Buy only"],
-              ["short", "Sell only"],
+              ["mixed", tt("Buy & sell")],
+              ["long", tt("Buy only")],
+              ["short", tt("Sell only")],
             ] as const
           }
         />
         <div className="flex items-center gap-1.5">
-          <span className={LBL} title="Entry, stop and target come from the day's high and low from 09:15 up to this time">
-            Plan from
+          <span className={LBL} title={tt("Entry, stop and target come from the day's high and low from 09:15 up to this time")}>
+            {tt("Plan from")}
           </span>
           <Tooltip>
             <TooltipTrigger asChild>
@@ -132,7 +133,7 @@ export function Controls({
                             {x.t}
                             <span className="flex items-center gap-0.5 rounded-full bg-foreground px-1.5 py-px text-[0.55rem] font-bold tracking-wide text-background uppercase">
                               <Flame aria-hidden className="size-2.5" />
-                              Best
+                              {tt("Best")}
                             </span>
                           </span>
                         ) : (
@@ -144,13 +145,13 @@ export function Controls({
               </div>
             </TooltipTrigger>
             <TooltipContent className="max-w-80 px-3 py-2 text-xs leading-snug">
-              <p className="font-semibold">Range from 09:15 up to the chosen time; pick one and keep it.</p>
+              <p className="font-semibold">{tt("Range from 09:15 up to the chosen time; pick one and keep it.")}</p>
               <table className="w-full tabular-nums">
                 <thead className="opacity-70">
                   <tr>
-                    <th className="text-left font-normal">Time</th>
-                    <th className="text-right font-normal">R a trade</th>
-                    <th className="text-right font-normal">Total, 7 yrs</th>
+                    <th className="text-left font-normal">{tt("Time")}</th>
+                    <th className="text-right font-normal">{tt("R a trade")}</th>
+                    <th className="text-right font-normal">{tt("Total, 7 yrs")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -167,8 +168,7 @@ export function Controls({
                 </tbody>
               </table>
               <p className="opacity-80">
-                Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6%, after slippage: every time positive 7 of 7 years, and the per-trade numbers are equal
-                within the noise. 09:30 is recommended: most tested and the most in total. After 11:00 the edge fades (12:00 +0.05R, 14:00 −0.02R).
+                {tt("Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6%, after slippage: every time positive 7 of 7 years, and the per-trade numbers are equal within the noise. 09:30 is recommended: most tested and the most in total. After 11:00 the edge fades (12:00 +0.05R, 14:00 −0.02R).")}
               </p>
             </TooltipContent>
           </Tooltip>
@@ -179,7 +179,7 @@ export function Controls({
             aria-expanded={more}
             className="font-heading flex items-center gap-1 text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
           >
-            {more ? "Fewer settings" : "More settings"}
+            {more ? tt("Fewer settings") : tt("More settings")}
             {hidden > 0 && !more && (
               <span className="grid size-4.5 place-items-center rounded-full bg-mustard text-[0.6rem] font-bold text-[#2e2419] no-underline">
                 {hidden}
@@ -189,9 +189,9 @@ export function Controls({
           </button>
           <label
             className="flex items-center gap-1.5 text-[0.7rem] text-muted-foreground"
-            title="New candles every 15 minutes while the market is open; a reload shows the last scan without downloading"
+            title={tt("New candles every 15 minutes while the market is open; a reload shows the last scan without downloading")}
           >
-            <Switch checked={auto} onCheckedChange={onAuto} /> Auto every 15 min
+            <Switch checked={auto} onCheckedChange={onAuto} /> {tt("Auto every 15 min")}
           </label>
           <motion.button
             onClick={onRun}
@@ -200,7 +200,7 @@ export function Controls({
             className="font-heading flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold tracking-wide whitespace-nowrap text-background shadow-[3px_3px_0_0_var(--outline)] disabled:opacity-70"
           >
             <RefreshCw aria-hidden className={cn("size-3.5", busy && "animate-spin")} />
-            {busy ? "Scanning…" : "Refresh"}
+            {busy ? tt("Scanning…") : tt("Refresh")}
           </motion.button>
         </div>
       </div>
@@ -216,10 +216,10 @@ export function Controls({
             <div className="flex flex-col gap-3 border-t-2 border-dashed border-border pt-3">
               {/* the rules */}
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-heading text-xs font-semibold">The rules</span>
+                <span className="font-heading text-xs font-semibold">{tt("The rules")}</span>
                 {[
-                  { id: "candidate", label: "Tested rules", sub: "volume ≥ 5× usual · daily range 2.5–6% · best 3 a day", set: CANDIDATE },
-                  { id: "old", label: "Old loose rules", sub: "volume ≥ 2× usual: no edge in the backtest", set: OLD_DEFAULTS },
+                  { id: "candidate", label: tt("Tested rules"), sub: tt("volume ≥ 5× usual · daily range 2.5–6% · best 3 a day"), set: CANDIDATE },
+                  { id: "old", label: tt("Old loose rules"), sub: tt("volume ≥ 2× usual: no edge in the backtest"), set: OLD_DEFAULTS },
                 ].map((p) => (
                   <button
                     key={p.id}
@@ -236,13 +236,13 @@ export function Controls({
                 ))}
                 {preset === "custom" && (
                   <span className="font-heading rounded-full border-2 border-dashed border-[var(--outline)] px-3 py-1 text-xs font-semibold">
-                    Custom
+                    {tt("Custom")}
                   </span>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:grid-cols-4 lg:grid-cols-8">
                 <div className="col-span-2 min-w-0 space-y-1 sm:col-span-1">
-                  <span className={LBL}>Stocks to scan</span>
+                  <span className={LBL}>{tt("Stocks to scan")}</span>
                   <Select value={value.universe} onValueChange={(v) => onChange({ ...value, universe: v })}>
                     <SelectTrigger size="sm" className={cn(FIELD, "w-full")}>
                       <SelectValue />
@@ -258,13 +258,13 @@ export function Controls({
                 </div>
                 {(
                   [
-                    ["min_rvol", "Volume (× usual) at least", 0.5, "×", "RVOL: today's volume so far vs the usual volume by this time of day"],
-                    ["atr_min", "Daily range from", 0.5, "%", "ATR: how much the stock usually moves in a day, as % of price"],
-                    ["atr_max", "Daily range to", 0.5, "%", "ATR: how much the stock usually moves in a day, as % of price"],
-                    ["target_r", "Target × risk", 0.5, "R", "the target, as a multiple of the risk (entry to stop): 2 = twice the risk"],
-                    ["top", "Trades a day", 1, undefined, "the loudest-volume stocks first; 0 = no limit"],
-                    ["capital", "Capital", 10000, "₹", "the paper account the share counts are sized for"],
-                    ["risk_pct", "Risk a trade", 0.25, "%", "a stop-out loses this share of the capital"],
+                    ["min_rvol", tt("Volume (× usual) at least"), 0.5, "×", tt("RVOL: today's volume so far vs the usual volume by this time of day")],
+                    ["atr_min", tt("Daily range from"), 0.5, "%", tt("ATR: how much the stock usually moves in a day, as % of price")],
+                    ["atr_max", tt("Daily range to"), 0.5, "%", tt("ATR: how much the stock usually moves in a day, as % of price")],
+                    ["target_r", tt("Target × risk"), 0.5, "R", tt("the target, as a multiple of the risk (entry to stop): 2 = twice the risk")],
+                    ["top", tt("Trades a day"), 1, undefined, tt("the loudest-volume stocks first; 0 = no limit")],
+                    ["capital", tt("Capital"), 10000, "₹", tt("the paper account the share counts are sized for")],
+                    ["risk_pct", tt("Risk a trade"), 0.25, "%", tt("a stop-out loses this share of the capital")],
                   ] as const
                 ).map(([k, label, step, unit, tip]) => (
                   <div key={k} className="min-w-0 space-y-1" title={tip}>
@@ -278,19 +278,19 @@ export function Controls({
 
               {/* the extra filters */}
               <div className="flex flex-wrap items-end gap-x-3 gap-y-2.5 border-t border-border/70 pt-3">
-                <span className="font-heading self-center text-xs font-semibold">Extra filters</span>
+                <span className="font-heading self-center text-xs font-semibold">{tt("Extra filters")}</span>
                 <div className="space-y-1">
-                  <span className={LBL}>Trend (EMA 9/21 + RSI)</span>
+                  <span className={LBL}>{tt("Trend (EMA 9/21 + RSI)")}</span>
                   <div className="flex gap-1">
                     <Select value={filters.ema_filter} onValueChange={(v) => setF("ema_filter", v as Filters["ema_filter"])}>
                       <SelectTrigger size="sm" className={cn(FIELD, "w-44")}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="off">Any trend</SelectItem>
-                        <SelectItem value="match">Trend agrees with the trade</SelectItem>
-                        <SelectItem value="bull">Up-trend only</SelectItem>
-                        <SelectItem value="bear">Down-trend only</SelectItem>
+                        <SelectItem value="off">{tt("Any trend")}</SelectItem>
+                        <SelectItem value="match">{tt("Trend agrees with the trade")}</SelectItem>
+                        <SelectItem value="bull">{tt("Up-trend only")}</SelectItem>
+                        <SelectItem value="bear">{tt("Down-trend only")}</SelectItem>
                       </SelectContent>
                     </Select>
                     <Select
@@ -298,7 +298,7 @@ export function Controls({
                       onValueChange={(v) => setF("ema_tf", v as Filters["ema_tf"])}
                       disabled={filters.ema_filter === "off"}
                     >
-                      <SelectTrigger size="sm" className={cn(FIELD, "w-[4.5rem]")} aria-label="Trend candles">
+                      <SelectTrigger size="sm" className={cn(FIELD, "w-[4.5rem]")} aria-label={tt("Trend candles")}>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -311,41 +311,40 @@ export function Controls({
                 </div>
                 <div
                   className="space-y-1"
-                  title="Colour of the first 15 minutes (close vs open). Backtest 2020–26, RVOL ≥ 5: trades where it matches the side make +0.097R vs +0.067R overall, positive 7 of 7 years, with 22% fewer trades; total profit in 2024–26 about the same. Red-range shorts +0.11 to +0.14R, green-range shorts about 0."
+                  title={tt("Colour of the first 15 minutes (close vs open). Backtest 2020–26, RVOL ≥ 5: trades where it matches the side make +0.097R vs +0.067R overall, positive 7 of 7 years, with 22% fewer trades; total profit in 2024–26 about the same. Red-range shorts +0.11 to +0.14R, green-range shorts about 0.")}
                 >
-                  <span className={LBL}>Range colour</span>
+                  <span className={LBL}>{tt("Range colour")}</span>
                   <Select value={filters.range_color} onValueChange={(v) => setF("range_color", v as Filters["range_color"])}>
                     <SelectTrigger size="sm" className={cn(FIELD, "w-52")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="off">Any colour</SelectItem>
-                      <SelectItem value="match">Must match (sell red, buy green)</SelectItem>
+                      <SelectItem value="off">{tt("Any colour")}</SelectItem>
+                      <SelectItem value="match">{tt("Must match (sell red, buy green)")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <div className="w-32 space-y-1" title="how far today opened from yesterday's close, either way">
+                <div className="w-32 space-y-1" title={tt("how far today opened from yesterday's close, either way")}>
                   <label htmlFor="f-gap" className={LBL}>
-                    Gap at least
+                    {tt("Gap at least")}
                   </label>
                   {num("f-gap", filters.min_gap, (n) => setF("min_gap", n), 0.5, "%")}
                 </div>
                 <div className="w-32 space-y-1">
                   <label htmlFor="f-price" className={LBL}>
-                    Price at least
+                    {tt("Price at least")}
                   </label>
                   {num("f-price", filters.min_price, (n) => setF("min_price", n), 50, "₹")}
                 </div>
                 <label
                   className="mb-1.5 flex items-center gap-1.5 text-xs"
-                  title="the best N buys and the best N sells, instead of the best N overall"
+                  title={tt("the best N buys and the best N sells, instead of the best N overall")}
                 >
-                  <Switch checked={filters.sides === "split"} onCheckedChange={(on) => setF("sides", on ? "split" : "mixed")} /> Best buys and best
-                  sells separately
+                  <Switch checked={filters.sides === "split"} onCheckedChange={(on) => setF("sides", on ? "split" : "mixed")} /> {tt("Best buys and best sells separately")}
                 </label>
               </div>
               <div className="space-y-1">
-                <span className={LBL}>Show only trades that are… {filters.states.length ? "" : "(all)"}</span>
+                <span className={LBL}>{tt("Show only trades that are…")} {filters.states.length ? "" : tt("(all)")}</span>
                 <div className="flex flex-wrap gap-1">
                   {STATE_ORDER.map((s) => {
                     const st = STATE[s]
@@ -376,7 +375,7 @@ export function Controls({
                   }}
                   className="font-heading self-start text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
                 >
-                  Back to the tested rules, no extra filters
+                  {tt("Back to the tested rules, no extra filters")}
                 </button>
               )}
             </div>

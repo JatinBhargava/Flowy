@@ -12,6 +12,7 @@ import { EVIDENCE_LABEL, HORIZON, type Evidence, type Horizon, type IndexView, t
 import { CLOUD } from "@/lib/cloud"
 import { cn } from "@/lib/utils"
 
+import { tt } from "@/lib/i18n"
 /** A small badge naming how well the pick's main rule tested; hover gives the evidence in words. */
 export function EvidenceBadge({ e, evidence }: { e: Evidence | null; evidence?: Record<Evidence, string> }) {
   if (!e) return null
@@ -58,13 +59,13 @@ function Levels({ p, compact = false }: { p: Pick; compact?: boolean }) {
     p.horizon === "today"
       ? [
           { label: short ? "Sell below" : "Buy above", value: pl.entry },
-          { label: "Stop", value: pl.stop, tone: "loss" },
-          { label: "Target", value: pl.target, tone: "gain" },
+          { label: tt("Stop"), value: pl.stop, tone: "loss" },
+          { label: tt("Target"), value: pl.target, tone: "gain" },
         ]
       : [
-          { label: "Entry (close)", value: pl.entry ?? p.close },
-          pl.sell_below ? { label: "Sell below", value: pl.sell_below, tone: "loss" } : { label: "Stop", value: pl.stop, tone: "loss" },
-          ...(pl.target ? [{ label: "Target", value: pl.target, tone: "gain" as const }] : []),
+          { label: tt("Entry (close)"), value: pl.entry ?? p.close },
+          pl.sell_below ? { label: tt("Sell below"), value: pl.sell_below, tone: "loss" } : { label: tt("Stop"), value: pl.stop, tone: "loss" },
+          ...(pl.target ? [{ label: tt("Target"), value: pl.target, tone: "gain" as const }] : []),
         ]
   return (
     <div className={cn("grid gap-2", tiles.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
@@ -111,7 +112,7 @@ function Reasons({ p, show = 2 }: { p: Pick; show?: number }) {
       </ul>
       {p.why.length > show && (
         <button onClick={() => setAll(!all)} className="self-start text-[0.72rem] font-semibold text-muted-foreground underline underline-offset-2">
-          {all ? "Fewer reasons" : `${p.why.length - show} more reason${p.why.length - show > 1 ? "s" : ""}`}
+          {all ? tt("Fewer reasons") : tt("{0} more reason{1}", { 0: p.why.length - show, 1: p.why.length - show > 1 ? "s" : "" })}
         </button>
       )}
     </div>
@@ -159,11 +160,11 @@ export function HorizonCard({
           <span className="flex w-full items-baseline gap-2 text-sm">
             <span className="font-heading text-base font-bold">{best.sym}</span>
             <span className="tabular-nums">{price(best.close)}</span>
-            <span className="text-xs text-muted-foreground tabular-nums">Score {best.score}</span>
-            {rest.length > 0 && <span className="ml-auto text-xs text-muted-foreground">+{rest.length} more</span>}
+            <span className="text-xs text-muted-foreground tabular-nums">{tt("Score")} {best.score}</span>
+            {rest.length > 0 && <span className="ml-auto text-xs text-muted-foreground">+{rest.length} {tt("more")}</span>}
           </span>
         ) : (
-          <span className="text-xs text-muted-foreground">{h === "today" ? "No plan yet · fills from 09:35 on trading days" : "Nothing today"}</span>
+          <span className="text-xs text-muted-foreground">{h === "today" ? tt("No plan yet · fills from 09:35 on trading days") : tt("Nothing today")}</span>
         )}
       </button>
 
@@ -188,7 +189,7 @@ export function HorizonCard({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="eyebrow !text-[0.58rem]">Best pick</p>
+                        <p className="eyebrow !text-[0.58rem]">{tt("Best pick")}</p>
                         <Link
                           to={`/analysis?sym=${encodeURIComponent(best.sym)}`}
                           className="font-heading block text-3xl leading-none font-bold tracking-tight hover:underline"
@@ -199,7 +200,7 @@ export function HorizonCard({
                       </div>
                       <div className="shrink-0 text-right">
                         <p className="font-heading text-lg leading-none font-semibold tabular-nums">{price(best.close)}</p>
-                        <p className="mt-1 text-[0.65rem] text-muted-foreground">last close</p>
+                        <p className="mt-1 text-[0.65rem] text-muted-foreground">{tt("last close")}</p>
                       </div>
                     </div>
 
@@ -207,15 +208,15 @@ export function HorizonCard({
                       <EvidenceBadge e={best.evidence} evidence={evidence} />
                       <span
                         className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] font-semibold tabular-nums"
-                        title="The sum of the reasons' points"
+                        title={tt("The sum of the reasons' points")}
                       >
-                        Score {best.score}
+                        {tt("Score")} {best.score}
                       </span>
                       {best.plan?.qty ? (
-                        <span className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] tabular-nums">{best.plan.qty} shares</span>
+                        <span className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] tabular-nums">{best.plan.qty} {tt("shares")}</span>
                       ) : null}
                       {h === "today" && best.actionable === false && (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[0.65rem]">already played out today</span>
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[0.65rem]">{tt("already played out today")}</span>
                       )}
                     </div>
 
@@ -230,7 +231,7 @@ export function HorizonCard({
 
                   {rest.length > 0 && (
                     <div className="flex flex-col">
-                      <p className="eyebrow mb-1">Also on the list</p>
+                      <p className="eyebrow mb-1">{tt("Also on the list")}</p>
                       <ul className="divide-y divide-border/70">
                         {rest.slice(0, more).map((p) => (
                           <li key={p.sym}>
@@ -244,14 +245,14 @@ export function HorizonCard({
                                   {p.sym}
                                   {h === "today" && (
                                     <span className={cn("ml-1.5 text-[0.65rem] font-semibold", p.plan?.side === "SHORT" ? "text-loss" : "text-gain")}>
-                                      {p.plan?.side === "SHORT" ? "Sell" : "Buy"}
+                                      {p.plan?.side === "SHORT" ? tt("Sell") : tt("Buy")}
                                     </span>
                                   )}
                                 </span>
                                 <span className="block truncate text-[0.7rem] text-muted-foreground">{p.name}</span>
                               </span>
                               <EvidenceBadge e={p.evidence} evidence={evidence} />
-                              <span className="w-14 text-right text-xs font-semibold tabular-nums">Score {p.score}</span>
+                              <span className="w-14 text-right text-xs font-semibold tabular-nums">{tt("Score")} {p.score}</span>
                               <motion.span animate={{ rotate: open === p.sym ? 180 : 0 }}>
                                 <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
                               </motion.span>
@@ -278,7 +279,7 @@ export function HorizonCard({
                   )}
                   {list.length > more + 1 && (
                     <Link to="/picks" className="mt-auto text-xs text-muted-foreground underline underline-offset-2">
-                      {list.length - more - 1} more on the Picks page
+                      {list.length - more - 1} {tt("more on the Picks page")}
                     </Link>
                   )}
                 </>
@@ -314,20 +315,20 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow flex items-center gap-1.5">
-            <Bot aria-hidden className="size-3.5" /> The picks agent · suggestions only, nothing is traded
+            <Bot aria-hidden className="size-3.5" /> {tt("The picks agent · suggestions only, nothing is traded")}
           </p>
-          <h2 className="font-heading text-2xl font-bold tracking-tight">Today's picks</h2>
+          <h2 className="font-heading text-2xl font-bold tracking-tight">{tt("Today's picks")}</h2>
         </div>
         <div className="flex items-center gap-3 text-[0.7rem] text-muted-foreground">
           <span>
             {p
-              ? `Daily board ${p.asof} · built ${p.built}${p.today_built ? ` · intraday ${p.today_built}` : ""}`
+              ? tt("Daily board {0} · built {1}{2}", { 0: p.asof, 1: p.built, 2: p.today_built ? ` · intraday ${p.today_built}` : "" })
               : data
-                ? "No picks yet"
-                : "Loading…"}
+                ? tt("No picks yet")
+                : tt("Loading…")}
           </span>
           <Link to="/picks" className="font-heading font-semibold text-foreground underline decoration-mustard decoration-2 underline-offset-2">
-            All picks & record
+            {tt("All picks & record")}
           </Link>
           {!CLOUD && (
             <button
@@ -335,7 +336,7 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
               disabled={running}
               className="font-heading flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-[2px_2px_0_0_var(--outline)] disabled:opacity-60"
             >
-              <RefreshCw aria-hidden className={cn("size-3", running && "animate-spin")} /> Rebuild
+              <RefreshCw aria-hidden className={cn("size-3", running && "animate-spin")} /> {tt("Rebuild")}
             </button>
           )}
         </div>
@@ -349,7 +350,7 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
 
       {rec && (
         <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-muted/60 px-4 py-2.5 text-xs">
-          <span className="font-heading font-semibold">Track record</span>
+          <span className="font-heading font-semibold">{tt("Track record")}</span>
           {(["swing", "long"] as const).map((h) => {
             const s = rec[h]
             return (
@@ -357,21 +358,21 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
                 {HORIZON[h].title}:{" "}
                 {s.picks ? (
                   <>
-                    {s.picks} picks · avg <Signed value={s.avg}>{pct(s.avg, 2)}</Signed> · {s.won}% up · vs NIFTY{" "}
+                    {s.picks} {tt("picks · avg")} <Signed value={s.avg}>{pct(s.avg, 2)}</Signed> · {s.won}{tt("% up · vs NIFTY")}{" "}
                     <Signed value={s.vs_nifty}>{pct(s.vs_nifty, 2)}</Signed>
                   </>
                 ) : (
-                  <span className="text-muted-foreground">starts from the next trading day</span>
+                  <span className="text-muted-foreground">{tt("starts from the next trading day")}</span>
                 )}
               </span>
             )
           })}
           <span className="tabular-nums">
-            Intraday:{" "}
+            {tt("Intraday:")}{" "}
             {rec.today.picks ? (
-              `${rec.today.targets} hit target, ${rec.today.stops} stopped, of ${rec.today.picks} finished`
+              tt("{0} hit target, {1} stopped, of {2} finished", { 0: rec.today.targets, 1: rec.today.stops, 2: rec.today.picks })
             ) : (
-              <span className="text-muted-foreground">none finished yet</span>
+              <span className="text-muted-foreground">{tt("none finished yet")}</span>
             )}
           </span>
         </div>
@@ -384,9 +385,9 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
 }
 
 const TREND: Record<IndexView["trend"], { word: string; dot: string }> = {
-  up: { word: "Up-trend", dot: "bg-gain" },
-  down: { word: "Down-trend", dot: "bg-loss" },
-  mixed: { word: "Mixed", dot: "bg-tan" },
+  up: { word: tt("Up-trend"), dot: "bg-gain" },
+  down: { word: tt("Down-trend"), dot: "bg-loss" },
+  mixed: { word: tt("Mixed"), dot: "bg-tan" },
 }
 
 /** Hover card for one index: every number in words. */
@@ -397,14 +398,14 @@ function IndexTip({ v }: { v: IndexView }) {
         {v.name} {v.close.toLocaleString("en-IN")} · {TREND[v.trend].word}
       </p>
       <p>
-        {v.vs200 >= 0 ? "Above" : "Below"} its 200-day average by {Math.abs(v.vs200).toFixed(1)}%; 50-day {v.golden ? "above" : "below"} the 200-day.
-        {v.trend === "mixed" ? " The two disagree, so the trend is mixed." : ""}
+        {v.vs200 >= 0 ? tt("Above") : tt("Below")} {tt("its 200-day average by")} {Math.abs(v.vs200).toFixed(1)}{tt("%; 50-day")} {v.golden ? "above" : "below"} {tt("the 200-day.")}
+        {v.trend === "mixed" ? tt(" The two disagree, so the trend is mixed.") : ""}
       </p>
       <p>
-        Change: day {pct(v.chg, 2)} · 1 month {pct(v.chg_1m, 1)} · 3 months {pct(v.chg_3m, 1)}
+        {tt("Change: day")} {pct(v.chg, 2)} {tt("· 1 month")} {pct(v.chg_1m, 1)} {tt("· 3 months")} {pct(v.chg_3m, 1)}
       </p>
       <p>
-        RSI monthly {v.rsi.m} ({rsiWords(v.rsi.m)}) · weekly {v.rsi.w} · daily {v.rsi.d}
+        {tt("RSI monthly")} {v.rsi.m} ({rsiWords(v.rsi.m)}{tt(") · weekly")} {v.rsi.w} {tt("· daily")} {v.rsi.d}
       </p>
       {v.signals.length > 0 ? (
         <ul className="list-disc pl-4">
@@ -413,9 +414,9 @@ function IndexTip({ v }: { v: IndexView }) {
           ))}
         </ul>
       ) : (
-        <p className="opacity-75">None of the project's rules fires on it today.</p>
+        <p className="opacity-75">{tt("None of the project's rules fires on it today.")}</p>
       )}
-      <p className="opacity-75">Backdrop only: these rules were never backtested on indices.</p>
+      <p className="opacity-75">{tt("Backdrop only: these rules were never backtested on indices.")}</p>
     </div>
   )
 }
@@ -429,11 +430,11 @@ export function IndicesStrip({ list, full = false }: { list: IndexView[]; full?:
     <motion.section variants={rise} className="mc-card flex flex-col gap-3 p-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="eyebrow">Backdrop, not picks · the rules were never tested on indices · as of {list[0].asof}</p>
-          <h3 className="font-heading text-lg font-semibold">Market & sectors</h3>
+          <p className="eyebrow">{tt("Backdrop, not picks · the rules were never tested on indices · as of")} {list[0].asof}</p>
+          <h3 className="font-heading text-lg font-semibold">{tt("Market & sectors")}</h3>
         </div>
         <p className="text-[0.7rem] text-muted-foreground">
-          A stock pick gets +0.25 when its sector index is in an up-trend, −0.25 in a down-trend, −0.5 when NIFTY 50 is in a down-trend.
+          {tt("A stock pick gets +0.25 when its sector index is in an up-trend, −0.25 in a down-trend, −0.5 when NIFTY 50 is in a down-trend.")}
         </p>
       </header>
       <div className="grid gap-3 sm:grid-cols-3">
@@ -454,7 +455,7 @@ export function IndicesStrip({ list, full = false }: { list: IndexView[]; full?:
                   </Signed>
                 </p>
                 <p className="text-[0.68rem] text-muted-foreground tabular-nums">
-                  vs 200-day {pct(v.vs200, 1)} · 1m {pct(v.chg_1m, 1)} · RSI M {v.rsi.m.toFixed(0)} · W {v.rsi.w.toFixed(0)} · D {v.rsi.d.toFixed(0)}
+                  {tt("vs 200-day")} {pct(v.vs200, 1)} · 1m {pct(v.chg_1m, 1)} {tt("· RSI M")} {v.rsi.m.toFixed(0)} · W {v.rsi.w.toFixed(0)} · D {v.rsi.d.toFixed(0)}
                 </p>
               </div>
             </TooltipTrigger>
@@ -478,7 +479,7 @@ export function IndicesStrip({ list, full = false }: { list: IndexView[]; full?:
                 </p>
                 <p className="text-muted-foreground tabular-nums">
                   {TREND[v.trend].word} · 200d {pct(v.vs200, 0)} · D {v.rsi.d.toFixed(0)}
-                  {v.signals.length ? ` · ${v.signals.length} rule${v.signals.length > 1 ? "s" : ""}` : ""}
+                  {v.signals.length ? tt(" · {0} rule{1}", { 0: v.signals.length, 1: v.signals.length > 1 ? "s" : "" }) : ""}
                 </p>
                 {full &&
                   v.signals.map((x) => (

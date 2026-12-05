@@ -27,6 +27,7 @@ import {
 import { cn } from "@/lib/utils";
 import { FRESH_MS } from "@/lib/store";
 
+import { tt } from "@/lib/i18n"
 /** Every pick of a day with all its reasons, past days, and how the picks did since. */
 export function Picks() {
   const r = usePoll<PicksResponse>("/api/picks", FRESH_MS);
@@ -53,17 +54,13 @@ export function Picks() {
 
   return (
     <>
-      <Hero bold="The picks," light="explained.">
-        Every day the server applies the project's rules to every stock and
-        ranks what passes by how well each rule tested: a tested edge (ORB)
-        outranks a thin one (GFS), which outranks a screen that was never
-        backtested. It suggests; it never trades. Each pick is kept, so the
-        record below shows what they did next against NIFTY.
+      <Hero bold={tt("The picks,")} light={tt("explained.")}>
+        {tt("Every day the server applies the project's rules to every stock and ranks what passes by how well each rule tested: a tested edge (ORB) outranks a thin one (GFS), which outranks a screen that was never backtested. It suggests; it never trades. Each pick is kept, so the record below shows what they did next against NIFTY.")}
       </Hero>
 
       {!data ? (
         <Stillness>
-          {r.state === "offline" ? r.error : "Loading the picks…"}
+          {r.state === "offline" ? r.error : tt("Loading the picks…")}
         </Stillness>
       ) : (
         <Stagger className="flex flex-col gap-4">
@@ -71,10 +68,10 @@ export function Picks() {
             variants={rise}
             className="flex flex-wrap items-center gap-2 text-xs"
           >
-            <span className="eyebrow">Day</span>
+            <span className="eyebrow">{tt("Day")}</span>
             <span className="text-[0.7rem] text-muted-foreground">
               {shown
-                ? `board ${shown.asof ?? "—"} · built ${shown.built ?? "—"}${shown.today_built ? ` · intraday ${shown.today_built}` : ""}`
+                ? tt("board {0} · built {1}{2}", { 0: shown.asof ?? "—", 1: shown.built ?? "—", 2: shown.today_built ? ` · intraday ${shown.today_built}` : "" })
                 : ""}
             </span>
             {data.days
@@ -111,8 +108,8 @@ export function Picks() {
           {rec && (
             <motion.div variants={rise}>
               <Panel
-                eyebrow="Top 3 short- and long-term picks of each saved day, close then vs the latest close"
-                title="Track record"
+                eyebrow={tt("Top 3 short- and long-term picks of each saved day, close then vs the latest close")}
+                title={tt("Track record")}
                 dot="olive"
               >
                 <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -122,29 +119,28 @@ export function Picks() {
                       value={
                         rec.summary[h].picks ? pct(rec.summary[h].avg, 1) : "—"
                       }
-                      label={`${HORIZON[h].title}, avg since pick`}
+                      label={tt("{0}, avg since pick", { 0: HORIZON[h].title })}
                       note={
                         rec.summary[h].picks
-                          ? `${rec.summary[h].picks} picks · ${rec.summary[h].won}% up · vs NIFTY ${pct(rec.summary[h].vs_nifty, 2)}`
-                          : "fills from the next trading day"
+                          ? tt("{0} picks · {1}% up · vs NIFTY {2}", { 0: rec.summary[h].picks, 1: rec.summary[h].won, 2: pct(rec.summary[h].vs_nifty, 2) })
+                          : tt("fills from the next trading day")
                       }
                     />
                   ))}
                   <Tile
                     value={rec.summary.today.targets}
-                    label="Intraday targets hit"
-                    note={`of ${rec.summary.today.picks} finished ORB picks`}
+                    label={tt("Intraday targets hit")}
+                    note={tt("of {0} finished ORB picks", { 0: rec.summary.today.picks })}
                   />
                   <Tile
                     value={rec.summary.today.stops}
-                    label="Intraday stops hit"
-                    note="paper only"
+                    label={tt("Intraday stops hit")}
+                    note={tt("paper only")}
                   />
                 </div>
                 {rec.rows.length === 0 ? (
                   <Stillness>
-                    Nothing to compare yet: a pick needs at least one more daily
-                    close.
+                    {tt("Nothing to compare yet: a pick needs at least one more daily close.")}
                   </Stillness>
                 ) : (
                   <div className="-mx-2 max-h-96 overflow-auto">
@@ -152,15 +148,15 @@ export function Picks() {
                       <TableHeader className="sticky top-0 bg-card [&_tr]:border-b-2 [&_tr]:border-[var(--outline)]">
                         <TableRow className="hover:bg-transparent">
                           {[
-                            "Picked",
-                            "Horizon",
-                            "Stock",
-                            "Score",
-                            "Close then",
-                            "Now",
-                            "Since",
+                            tt("Picked"),
+                            tt("Horizon"),
+                            tt("Stock"),
+                            tt("Score"),
+                            tt("Close then"),
+                            tt("Now"),
+                            tt("Since"),
                             "NIFTY",
-                            "vs NIFTY",
+                            tt("vs NIFTY"),
                           ].map((x) => (
                             <TableHead key={x} className="eyebrow h-7">
                               {x}
@@ -211,8 +207,7 @@ export function Picks() {
                   </div>
                 )}
                 <p className="text-[0.7rem] text-muted-foreground">
-                  A handful of days proves nothing either way. Judge the agent
-                  after months, the same way the roadmap judges a strategy.
+                  {tt("A handful of days proves nothing either way. Judge the agent after months, the same way the roadmap judges a strategy.")}
                 </p>
               </Panel>
             </motion.div>
@@ -229,8 +224,8 @@ const rupees = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
 function PortfolioPanel({ p }: { p: Portfolio }) {
   return (
     <Panel
-      eyebrow={`Paper only · started ${p.started} with ${rupees(p.capital)} · prices to ${p.asof ?? "—"}`}
-      title="Monthly portfolio of 5"
+      eyebrow={tt("Paper only · started {0} with {1} · prices to {2}", { 0: p.started, 1: rupees(p.capital), 2: p.asof ?? "—" })}
+      title={tt("Monthly portfolio of 5")}
       dot="olive"
       aside={
         <p className="max-w-md text-right text-[0.68rem] text-muted-foreground">
@@ -241,14 +236,14 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
       <div className="mb-3 grid gap-3 sm:grid-cols-3">
         <Tile
           value={rupees(p.value)}
-          label="Purse now"
-          note={`cash ${rupees(p.cash)}`}
+          label={tt("Purse now")}
+          note={tt("cash {0}", { 0: rupees(p.cash) })}
         />
         <Tile
           value={<Signed value={p.ret}>{pct(p.ret, 1)}</Signed>}
-          label="Since start"
+          label={tt("Since start")}
           note={
-            p.nifty_ret == null ? "NIFTY —" : `NIFTY ${pct(p.nifty_ret, 1)}`
+            p.nifty_ret == null ? tt("NIFTY —") : tt("NIFTY {0}", { 0: pct(p.nifty_ret, 1) })
           }
         />
         <Tile
@@ -259,11 +254,11 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
               "—"
             )
           }
-          label={p.month ? `This month (${p.month.month})` : "This month"}
+          label={p.month ? tt("This month ({0})", { 0: p.month.month }) : tt("This month")}
           note={
             p.month?.nifty_ret == null
-              ? "NIFTY —"
-              : `NIFTY ${pct(p.month.nifty_ret, 1)}`
+              ? tt("NIFTY —")
+              : tt("NIFTY {0}", { 0: pct(p.month.nifty_ret, 1) })
           }
         />
       </div>
@@ -272,14 +267,14 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               {[
-                "Stock",
-                "Qty",
-                "Bought",
-                "Since",
-                "Now",
-                "Value",
-                "Weight",
-                "Return",
+                tt("Stock"),
+                tt("Qty"),
+                tt("Bought"),
+                tt("Since"),
+                tt("Now"),
+                tt("Value"),
+                tt("Weight"),
+                tt("Return"),
               ].map((h) => (
                 <TableHead key={h} className="eyebrow h-7">
                   {h}
@@ -313,11 +308,10 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
           </TableBody>
         </Table>
         <div className="space-y-2 text-xs">
-          <p className="eyebrow">Months closed</p>
+          <p className="eyebrow">{tt("Months closed")}</p>
           {p.months.length === 0 ? (
             <p className="text-muted-foreground">
-              None yet: the first month closes at the first close of next month,
-              when the 5 are re-picked and the purse is updated.
+              {tt("None yet: the first month closes at the first close of next month, when the 5 are re-picked and the purse is updated.")}
             </p>
           ) : (
             <ul className="space-y-1 tabular-nums">
@@ -331,7 +325,7 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
                     <Signed value={m.ret}>{pct(m.ret, 1)}</Signed>
                     <span className="text-muted-foreground">
                       {" "}
-                      · NIFTY {m.nifty_ret == null ? "—" : pct(m.nifty_ret, 1)}
+                      {tt("· NIFTY")} {m.nifty_ret == null ? "—" : pct(m.nifty_ret, 1)}
                     </span>
                   </span>
                 </li>
@@ -340,19 +334,16 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
           )}
           {p.trades[0] && (
             <p className="text-muted-foreground">
-              Last rebalance {p.trades[0].asof}: bought{" "}
+              {tt("Last rebalance")} {p.trades[0].asof}{tt(": bought")}{" "}
               {p.trades[0].bought.map((b) => b.sym).join(", ") || "nothing"}
               {p.trades[0].sold.length
-                ? `; sold ${p.trades[0].sold.map((x) => `${x.sym} (${pct(x.ret, 1)})`).join(", ")}`
+                ? tt("; sold {0}", { 0: p.trades[0].sold.map((x) => `${x.sym} (${pct(x.ret, 1)})`).join(", ") })
                 : ""}
               .
             </p>
           )}
           <p className="text-[0.68rem] text-muted-foreground">
-            Backtest of this rule 2010–26: 45.8% a year vs 22.9% for the same
-            stock list held equally and 10.4% for NIFTY, worst fall −59%. The
-            list is today's NIFTY 500, so the backtest is flattered by
-            survivorship; this live record is the honest test.
+            {tt("Backtest of this rule 2010–26: 45.8% a year vs 22.9% for the same stock list held equally and 10.4% for NIFTY, worst fall −59%. The list is today's NIFTY 500, so the backtest is flattered by survivorship; this live record is the honest test.")}
           </p>
         </div>
       </div>
@@ -365,8 +356,8 @@ function IntradayPanel({ p }: { p: Intraday5 }) {
   const day = p.recent[0];
   return (
     <Panel
-      eyebrow={`Paper only · intraday, closed by 15:15 · ${p.started ? `started ${p.started}` : "starts on the next trading day"} with ${rupees(p.capital)}`}
-      title={`Intraday portfolio of 5 · ${p.label ?? "ORB"}`}
+      eyebrow={tt("Paper only · intraday, closed by 15:15 · {0} with {1}", { 0: p.started ? `started ${p.started}` : "starts on the next trading day", 1: rupees(p.capital) })}
+      title={tt("Intraday portfolio of 5 · {0}", { 0: p.label ?? "ORB" })}
       dot="mustard"
       aside={
         <p className="max-w-md text-right text-[0.68rem] text-muted-foreground">
@@ -377,39 +368,38 @@ function IntradayPanel({ p }: { p: Intraday5 }) {
       <div className="mb-3 grid gap-3 sm:grid-cols-4">
         <Tile
           value={rupees(p.equity)}
-          label="Purse now"
-          note={`${p.days_traded} days booked`}
+          label={tt("Purse now")}
+          note={tt("{0} days booked", { 0: p.days_traded })}
         />
         <Tile
           value={<Signed value={p.ret}>{pct(p.ret, 1)}</Signed>}
-          label="Since start"
-          note={`worst fall ${pct(p.max_dd, 1)}`}
+          label={tt("Since start")}
+          note={tt("worst fall {0}", { 0: pct(p.max_dd, 1) })}
         />
         <Tile
           value={p.trades}
-          label="Trades"
+          label={tt("Trades")}
           note={
-            p.win == null ? "—" : `${p.win}% won · avg ${p.avg_r?.toFixed(2)}R`
+            p.win == null ? "—" : tt("{0}% won · avg {1}R", { 0: p.win, 1: p.avg_r?.toFixed(2) })
           }
         />
         <Tile
           value={rupees(p.charges)}
-          label="Charges paid"
-          note="Groww intraday"
+          label={tt("Charges paid")}
+          note={tt("Groww intraday")}
         />
       </div>
       <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <div className="text-xs">
           <p className="eyebrow mb-1.5">
-            Today{" "}
+            {tt("Today")}{" "}
             {p.today
-              ? `· ${p.today.day} as of ${p.today.as_of} · live, booked after the close`
+              ? tt("· {0} as of {1} · live, booked after the close", { 0: p.today.day, 1: p.today.as_of })
               : ""}
           </p>
           {!p.today?.plans.length ? (
             <p className="text-muted-foreground">
-              No plan yet: the 5 are chosen after the opening range (from 09:35
-              on trading days).
+              {tt("No plan yet: the 5 are chosen after the opening range (from 09:35 on trading days).")}
             </p>
           ) : (
             <ul className="space-y-1">
@@ -428,7 +418,7 @@ function IntradayPanel({ p }: { p: Intraday5 }) {
                     {x.side === "SHORT" ? "sell" : "buy"}
                   </span>
                   <span className="tabular-nums">
-                    {price(x.entry)} · SL {price(x.stop)} · T {price(x.target)}
+                    {price(x.entry)} {tt("· SL")} {price(x.stop)} · T {price(x.target)}
                   </span>
                   <span className="truncate text-muted-foreground">
                     {x.status}
@@ -440,11 +430,11 @@ function IntradayPanel({ p }: { p: Intraday5 }) {
         </div>
         <div className="text-xs">
           <p className="eyebrow mb-1.5">
-            {day ? `Last booked day · ${day.day}` : "Booked days"}
+            {day ? tt("Last booked day · {0}", { 0: day.day }) : tt("Booked days")}
           </p>
           {!day ? (
             <p className="text-muted-foreground">
-              Nothing booked yet: the first day is settled after its close.
+              {tt("Nothing booked yet: the first day is settled after its close.")}
             </p>
           ) : (
             <>
@@ -460,17 +450,17 @@ function IntradayPanel({ p }: { p: Intraday5 }) {
                 ))}
                 {day.trades.length === 0 && (
                   <li className="text-muted-foreground">
-                    No trade triggered ({day.candidates} candidates).
+                    {tt("No trade triggered (")}{day.candidates} {tt("candidates).")}
                   </li>
                 )}
               </ul>
               <p className="mt-1.5 border-t border-border pt-1.5">
-                Day <Signed value={day.net}>{rupees(day.net)}</Signed> · purse{" "}
+                {tt("Day")} <Signed value={day.net}>{rupees(day.net)}</Signed> {tt("· purse")}{" "}
                 {rupees(day.equity)}
               </p>
               {p.recent.length > 1 && (
                 <p className="mt-1 text-muted-foreground">
-                  Before:{" "}
+                  {tt("Before:")}{" "}
                   {p.recent.slice(1, 6).map((d) => (
                     <span key={d.day} className="mr-2">
                       {d.day.slice(5)}{" "}
@@ -484,8 +474,7 @@ function IntradayPanel({ p }: { p: Intraday5 }) {
         </div>
       </div>
       <p className="mt-2 text-[0.68rem] text-muted-foreground">
-        Backtest of these rules ({p.label}), Groww 5-minute candles, charges and
-        slippage: {p.backtest}.
+        {tt("Backtest of these rules (")}{p.label}{tt("), Groww 5-minute candles, charges and slippage:")} {p.backtest}.
       </p>
     </Panel>
   );
@@ -509,15 +498,15 @@ function Portfolios({ data }: { data: PicksResponse }) {
   }[] = [
     {
       k: "monthly",
-      label: "Monthly 5",
-      kind: "held a month",
+      label: tt("Monthly 5"),
+      kind: tt("held a month"),
       value: data.portfolio?.value,
       ret: data.portfolio?.ret,
       ok: !!data.portfolio,
     },
     {
       k: "orb5",
-      label: "ORB · RVOL 5",
+      label: tt("ORB · RVOL 5"),
       kind: "intraday",
       value: data.intraday?.equity,
       ret: data.intraday?.ret,
@@ -525,7 +514,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
     },
     {
       k: "orb2",
-      label: "ORB · RVOL 2",
+      label: tt("ORB · RVOL 2"),
       kind: "intraday",
       value: data.intraday_rvol2?.equity,
       ret: data.intraday_rvol2?.ret,
@@ -533,8 +522,8 @@ function Portfolios({ data }: { data: PicksResponse }) {
     },
     {
       k: "gfs15",
-      label: "GFS 15m",
-      kind: "swing, days–weeks",
+      label: tt("GFS 15m"),
+      kind: tt("swing, days–weeks"),
       value: data.gfs15?.value,
       ret: data.gfs15?.ret,
       ok: !!data.gfs15,
@@ -544,7 +533,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
     <div className="flex flex-col gap-3">
       <div
         role="tablist"
-        aria-label="Paper portfolios"
+        aria-label={tt("Paper portfolios")}
         className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4"
       >
         {tabs.map((t) => (
@@ -565,7 +554,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
                 {t.label}
               </span>
               <span className="block text-[0.65rem] opacity-75">
-                {t.kind} · ₹2L paper
+                {t.kind} {tt("· ₹2L paper")}
               </span>
             </span>
             <span className="shrink-0 text-right tabular-nums">
@@ -589,7 +578,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
       {book === "gfs15" && data.gfs15 && <GfsPanel p={data.gfs15} />}
       {!tabs.find((t) => t.k === book)?.ok && (
         <Stillness>
-          This portfolio starts when the server's agent first runs it.
+          {tt("This portfolio starts when the server's agent first runs it.")}
         </Stillness>
       )}
     </div>
@@ -600,8 +589,8 @@ function Portfolios({ data }: { data: PicksResponse }) {
 function GfsPanel({ p }: { p: Gfs5 }) {
   return (
     <Panel
-      eyebrow={`Paper only · swing, held days to weeks · ${p.started ? `started ${p.started}` : "starts on the next trading day"} with ${rupees(p.capital)}${p.asof ? ` · board ${p.asof}` : ""}`}
-      title="GFS 15m portfolio of 5"
+      eyebrow={tt("Paper only · swing, held days to weeks · {0} with {1}{2}", { 0: p.started ? `started ${p.started}` : "starts on the next trading day", 1: rupees(p.capital), 2: p.asof ? ` · board ${p.asof}` : "" })}
+      title={tt("GFS 15m portfolio of 5")}
       dot="olive"
       aside={
         <p className="max-w-md text-right text-[0.68rem] text-muted-foreground">
@@ -612,48 +601,46 @@ function GfsPanel({ p }: { p: Gfs5 }) {
       <div className="mb-3 grid gap-3 sm:grid-cols-4">
         <Tile
           value={rupees(p.value)}
-          label="Purse now"
-          note={`cash ${rupees(p.cash)}`}
+          label={tt("Purse now")}
+          note={tt("cash {0}", { 0: rupees(p.cash) })}
         />
         <Tile
           value={<Signed value={p.ret}>{pct(p.ret, 1)}</Signed>}
-          label="Since start"
-          note={`realised ${rupees(p.realised)}`}
+          label={tt("Since start")}
+          note={tt("realised {0}", { 0: rupees(p.realised) })}
         />
         <Tile
           value={`${p.positions.length}/5`}
-          label="Slots used"
+          label={tt("Slots used")}
           note={
             p.skipped
-              ? `${p.skipped} signals skipped (full)`
-              : "no signal skipped"
+              ? tt("{0} signals skipped (full)", { 0: p.skipped })
+              : tt("no signal skipped")
           }
         />
         <Tile
           value={p.trades}
-          label="Closed trades"
-          note={p.win == null ? "—" : `${p.win}% won`}
+          label={tt("Closed trades")}
+          note={p.win == null ? "—" : tt("{0}% won", { 0: p.win })}
         />
       </div>
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
         {p.positions.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            No open position. A buy comes when a stock's monthly and weekly RSI
-            are above 60, its daily RSI is 35–45 and the 15-minute RSI crosses
-            above its average (the GFS 15m board's "Buy now").
+            {tt("No open position. A buy comes when a stock's monthly and weekly RSI are above 60, its daily RSI is 35–45 and the 15-minute RSI crosses above its average (the GFS 15m board's \"Buy now\").")}
           </p>
         ) : (
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 {[
-                  "Stock",
-                  "Qty",
-                  "Bought",
-                  "On",
-                  "Now",
-                  "Return",
-                  "Stop 20%",
+                  tt("Stock"),
+                  tt("Qty"),
+                  tt("Bought"),
+                  tt("On"),
+                  tt("Now"),
+                  tt("Return"),
+                  tt("Stop 20%"),
                 ].map((h) => (
                   <TableHead key={h} className="eyebrow h-7">
                     {h}
@@ -689,11 +676,10 @@ function GfsPanel({ p }: { p: Gfs5 }) {
           </Table>
         )}
         <div className="space-y-1.5 text-xs">
-          <p className="eyebrow">Closed</p>
+          <p className="eyebrow">{tt("Closed")}</p>
           {p.closed.length === 0 ? (
             <p className="text-muted-foreground">
-              None yet. A position is sold after a daily close with RSI above 60
-              (the next morning), or at its 20% stop.
+              {tt("None yet. A position is sold after a daily close with RSI above 60 (the next morning), or at its 20% stop.")}
             </p>
           ) : (
             <ul className="space-y-1 tabular-nums">
@@ -708,10 +694,7 @@ function GfsPanel({ p }: { p: Gfs5 }) {
             </ul>
           )}
           <p className="text-[0.68rem] text-muted-foreground">
-            Backtest, F&amp;O 2020–26, ₹2L in 5 slots: ₹7.03L with the 20% stop
-            (20% a year), ₹8.26L with no stop; today's F&amp;O list and a bull
-            market flatter it. Average hold about 6 weeks; 80% of trades won,
-            but the losers averaged −11%.
+            {tt("Backtest, F&O 2020–26, ₹2L in 5 slots: ₹7.03L with the 20% stop (20% a year), ₹8.26L with no stop; today's F&O list and a bull market flatter it. Average hold about 6 weeks; 80% of trades won, but the losers averaged −11%.")}
           </p>
         </div>
       </div>

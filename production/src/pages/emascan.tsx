@@ -15,6 +15,7 @@ import { pct, price } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { FRESH_MS, age, fetchCached, load as loadSaved, save } from "@/lib/store"
 
+import { tt } from "@/lib/i18n"
 /* aitrader/ema_scan.py: EMA 5/15 + RSI on every F&O stock, topped up with live prices every scan. */
 
 interface Setup {
@@ -30,10 +31,10 @@ interface Setup {
 
 /** What each rule checks, in words (the server keeps the short keys X / A / B). */
 const RULE: Record<Setup["rule"], { short: string; full: string }> = {
-  X: { short: "EMA cross only", full: "the 5 EMA crosses above the 15 EMA" },
-  A: { short: "EMA + RSI cross", full: "the 5 EMA crosses above the 15 EMA, and RSI 14 crosses above its average while above 50" },
+  X: { short: tt("EMA cross only"), full: "the 5 EMA crosses above the 15 EMA" },
+  A: { short: tt("EMA + RSI cross"), full: "the 5 EMA crosses above the 15 EMA, and RSI 14 crosses above its average while above 50" },
   B: {
-    short: "EMA + RSI > 55 + volume",
+    short: tt("EMA + RSI > 55 + volume"),
     full: "the 5 EMA crosses above the 15 EMA, RSI 14 crosses above its average and is above 55, the candle closes above both EMAs, and volume is above its 20-candle average",
   },
 }
@@ -43,18 +44,18 @@ const ruleWords = (name: string) => name.replace(/^A · early/, RULE.A.short).re
 
 const PRESETS: { label: string; note: string; s: Setup }[] = [
   {
-    label: "1h swing · tested",
-    note: "1-hour swing: EMA cross, RSI above 55, close above both EMAs, volume above average; NIFTY 1h trend up, stop ≥ 1.5%: the paper journal's swing setup",
+    label: tt("1h swing · tested"),
+    note: tt("1-hour swing: EMA cross, RSI above 55, close above both EMAs, volume above average; NIFTY 1h trend up, stop ≥ 1.5%: the paper journal's swing setup"),
     s: { tf: "60", side: "long", rule: "B", ma: "sma9", window: 3, age: 3, mkt: true, minrisk: 1.5 },
   },
   {
-    label: "15m intraday",
-    note: "EMA + RSI cross on 15-minute candles. Intraday: lost after costs in the backtest",
+    label: tt("15m intraday"),
+    note: tt("EMA + RSI cross on 15-minute candles. Intraday: lost after costs in the backtest"),
     s: { tf: "15", side: "long", rule: "A", ma: "sma9", window: 3, age: 3, mkt: false, minrisk: 0 },
   },
   {
-    label: "5m intraday",
-    note: "EMA + RSI cross on 5-minute candles. Intraday: lost after costs in the backtest",
+    label: tt("5m intraday"),
+    note: tt("EMA + RSI cross on 5-minute candles. Intraday: lost after costs in the backtest"),
     s: { tf: "5", side: "long", rule: "A", ma: "sma9", window: 3, age: 3, mkt: false, minrisk: 0 },
   },
 ]
@@ -177,16 +178,16 @@ export function EmaScan() {
   return (
     <>
       <Hero
-        bold="EMA 5/15,"
-        light="with RSI."
+        bold={tt("EMA 5/15,")}
+        light={tt("with RSI.")}
         aside={
           scan && (
             <div className="mc-card flex items-center gap-2.5 px-3 py-2 text-xs">
               <Breath live={marketHours()} />
               <div>
-                <p className="font-heading text-sm font-bold">NIFTY {scan.nifty.price.toLocaleString("en-IN")}</p>
+                <p className="font-heading text-sm font-bold">{tt("NIFTY")} {scan.nifty.price.toLocaleString("en-IN")}</p>
                 <p className="text-muted-foreground">
-                  trend{" "}
+                  {tt("trend")}{" "}
                   {Object.entries(scan.nifty.trend)
                     .map(([k, v]) => `${k === "60" ? "1h" : k + "m"} ${v > 0 ? "up" : v < 0 ? "down" : "flat"}`)
                     .join(" · ")}
@@ -196,9 +197,7 @@ export function EmaScan() {
           )
         }
       >
-        Buy when the 5 EMA crosses above the 15 EMA and RSI 14 crosses above its average while above 50 (EMA + RSI cross); the stricter rule also
-        wants RSI over 55, a close above both EMAs and above-average volume (EMA + RSI &gt; 55 + volume). Backtest 2020–26: the 5- and 15-minute
-        intraday versions lost after costs; the 1-hour swing buys (right) average a small gain a trade, compared there with NIFTY buy-and-hold.
+        {tt("Buy when the 5 EMA crosses above the 15 EMA and RSI 14 crosses above its average while above 50 (EMA + RSI cross); the stricter rule also wants RSI over 55, a close above both EMAs and above-average volume (EMA + RSI > 55 + volume). Backtest 2020–26: the 5- and 15-minute intraday versions lost after costs; the 1-hour swing buys (right) average a small gain a trade, compared there with NIFTY buy-and-hold.")}
       </Hero>
 
       <section className="mc-card mb-4 flex flex-col gap-3 px-3.5 py-3">
@@ -219,7 +218,7 @@ export function EmaScan() {
               </button>
             ))}
             {!preset && (
-              <span className="font-heading rounded-full border-2 border-dashed border-[var(--outline)] px-3 py-1 text-xs font-semibold">Custom</span>
+              <span className="font-heading rounded-full border-2 border-dashed border-[var(--outline)] px-3 py-1 text-xs font-semibold">{tt("Custom")}</span>
             )}
           </div>
           <Segmented
@@ -228,9 +227,9 @@ export function EmaScan() {
             onChange={(side) => setS({ ...s, side })}
             options={
               [
-                ["long", "Buy"],
-                ["short", "Sell"],
-                ["both", "Both"],
+                ["long", tt("Buy")],
+                ["short", tt("Sell")],
+                ["both", tt("Both")],
               ] as const
             }
           />
@@ -240,28 +239,28 @@ export function EmaScan() {
               aria-expanded={more}
               className="font-heading flex items-center gap-1 text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
             >
-              {more ? "Fewer settings" : "More settings"}
+              {more ? tt("Fewer settings") : tt("More settings")}
               <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", more && "rotate-180")} />
             </button>
             <label className="flex items-center gap-1.5 text-[0.7rem] text-muted-foreground">
-              <Switch checked={auto} onCheckedChange={setAuto} /> Every 15 min
+              <Switch checked={auto} onCheckedChange={setAuto} /> {tt("Every 15 min")}
             </label>
             <button
               onClick={run}
               disabled={busy}
               className="font-heading flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold text-background shadow-[3px_3px_0_0_var(--outline)] disabled:opacity-70"
             >
-              <RefreshCw aria-hidden className={cn("size-3.5", busy && "animate-spin")} /> Scan
+              <RefreshCw aria-hidden className={cn("size-3.5", busy && "animate-spin")} /> {tt("Scan")}
             </button>
           </div>
         </div>
 
         <p className="text-[0.75rem]">
-          <b>{s.tf === "60" ? "1-hour" : `${s.tf}-minute`} candles:</b> {s.side === "short" ? "sell on the mirror image of this buy: " : ""}buy when{" "}
+          <b>{s.tf === "60" ? "1-hour" : `${s.tf}-minute`} {tt("candles:")}</b> {s.side === "short" ? tt("sell on the mirror image of this buy: ") : ""}{tt("buy when")}{" "}
           {RULE[s.rule].full}
-          {s.side === "both" ? " (a sell is the mirror image)" : ""}
-          {s.mkt ? ", while NIFTY's trend agrees" : ""}
-          {s.minrisk > 0 ? `, with the stop at least ${s.minrisk}% away` : ""}.
+          {s.side === "both" ? tt(" (a sell is the mirror image)") : ""}
+          {s.mkt ? tt(", while NIFTY's trend agrees") : ""}
+          {s.minrisk > 0 ? tt(", with the stop at least {0}% away", { 0: s.minrisk }) : ""}.
         </p>
 
         <AnimatePresence initial={false}>
@@ -275,7 +274,7 @@ export function EmaScan() {
               <div className="flex flex-wrap items-end gap-x-3 gap-y-3 border-t-2 border-dashed border-border pt-3">
                 <Segmented
                   id="tf"
-                  label="Candles"
+                  label={tt("Candles")}
                   value={s.tf}
                   onChange={(tf) => setS({ ...s, tf })}
                   options={
@@ -288,7 +287,7 @@ export function EmaScan() {
                 />
                 <Segmented
                   id="rule"
-                  label="Rule"
+                  label={tt("Rule")}
                   value={s.rule}
                   onChange={(rule) => setS({ ...s, rule })}
                   options={
@@ -301,21 +300,21 @@ export function EmaScan() {
                 />
                 <Segmented
                   id="ma"
-                  label="RSI average"
+                  label={tt("RSI average")}
                   value={s.ma}
                   onChange={(ma) => setS({ ...s, ma })}
                   options={
                     [
-                      ["sma9", "SMA 9"],
-                      ["rma14", "RMA 14"],
+                      ["sma9", tt("SMA 9")],
+                      ["rma14", tt("RMA 14")],
                     ] as const
                   }
                 />
                 {(
                   [
-                    ["window", "Crosses within", 1, 5, "candles"],
-                    ["age", "Keep signals", 0, 30, "candles"],
-                    ["minrisk", "Stop at least", 0, 10, "%"],
+                    ["window", tt("Crosses within"), 1, 5, "candles"],
+                    ["age", tt("Keep signals"), 0, 30, "candles"],
+                    ["minrisk", tt("Stop at least"), 0, 10, "%"],
                   ] as const
                 ).map(([k, label, min, max, unit]) => (
                   <div key={k} className="space-y-1">
@@ -340,8 +339,8 @@ export function EmaScan() {
                     </div>
                   </div>
                 ))}
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs" title="NIFTY's EMA 5 above its EMA 15 on the same candle">
-                  <Switch checked={s.mkt} onCheckedChange={(mkt) => setS({ ...s, mkt })} /> NIFTY trend agrees
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs" title={tt("NIFTY's EMA 5 above its EMA 15 on the same candle")}>
+                  <Switch checked={s.mkt} onCheckedChange={(mkt) => setS({ ...s, mkt })} /> {tt("NIFTY trend agrees")}
                 </label>
               </div>
             </motion.div>
@@ -349,46 +348,46 @@ export function EmaScan() {
         </AnimatePresence>
       </section>
 
-      {err && <div className="mc-card mb-4 border-dashed px-4 py-3 text-sm">The scan failed: {err}</div>}
+      {err && <div className="mc-card mb-4 border-dashed px-4 py-3 text-sm">{tt("The scan failed:")} {err}</div>}
 
       {!scan ? (
-        <Stillness>{busy ? "Scanning every F&O stock…" : "No scan yet."}</Stillness>
+        <Stillness>{busy ? tt("Scanning every F&O stock…") : tt("No scan yet.")}</Stillness>
       ) : (
         <Stagger key={qsOf(s)} className="flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <motion.div variants={rise}>
               <Tile
                 value={scan.rows.length}
-                label="Signals listed"
-                note={`${confirmed} on closed candles · ${scan.rows.length - confirmed} forming`}
+                label={tt("Signals listed")}
+                note={tt("{0} on closed candles · {1} forming", { 0: confirmed, 1: scan.rows.length - confirmed })}
               />
             </motion.div>
             <motion.div variants={rise}>
-              <Tile value={scan.stocks} label="Stocks scanned" note={scan.stale.length ? `${scan.stale.length} stale` : "all current"} />
+              <Tile value={scan.stocks} label={tt("Stocks scanned")} note={scan.stale.length ? tt("{0} stale", { 0: scan.stale.length }) : tt("all current")} />
             </motion.div>
             <motion.div variants={rise}>
-              <Tile value={scan.candles_to} label="Candles to" note={`last full candle ${scan.last_candle}`} />
+              <Tile value={scan.candles_to} label={tt("Candles to")} note={tt("last full candle {0}", { 0: scan.last_candle })} />
             </motion.div>
             <motion.div variants={rise}>
               <Tile
                 value={scan.ltp_at.slice(0, 5)}
-                label="Live prices at"
-                note={`${scan.source} · scanned ${scan.now}${scan.refreshing ? " · refreshing" : ""}`}
+                label={tt("Live prices at")}
+                note={tt("{0} · scanned {1}{2}", { 0: scan.source, 1: scan.now, 2: scan.refreshing ? " · refreshing" : "" })}
               />
             </motion.div>
           </div>
 
           <div className="grid gap-4 xl:grid-cols-[1fr_24rem] [&>*]:min-w-0">
             <motion.div variants={rise}>
-              <Panel eyebrow={preset ? preset.note : "Custom settings"} title="Signals">
+              <Panel eyebrow={preset ? preset.note : tt("Custom settings")} title={tt("Signals")}>
                 {scan.rows.length === 0 ? (
-                  <Stillness>No stock meets these rules on the recent candles.</Stillness>
+                  <Stillness>{tt("No stock meets these rules on the recent candles.")}</Stillness>
                 ) : (
                   <div className="-mx-2 overflow-x-auto">
                     <Table>
                       <TableHeader className="[&_tr]:border-b-2 [&_tr]:border-[var(--outline)]">
                         <TableRow className="hover:bg-transparent">
-                          {["", "Stock", "Signal", "Price", "Entry · stop · target", "Risk", "RSI", "What to do"].map((h, i) => (
+                          {["", tt("Stock"), tt("Signal"), tt("Price"), tt("Entry · stop · target"), tt("Risk"), "RSI", tt("What to do")].map((h, i) => (
                             <TableHead key={i} className={cn("eyebrow h-7", (i === 3 || i === 4 || i === 5) && "text-right")}>
                               {h}
                             </TableHead>
@@ -416,10 +415,10 @@ export function EmaScan() {
                                 <TableCell className="whitespace-nowrap">
                                   <span className="inline-flex items-center gap-1">
                                     <span className={cn("size-1.5 rounded-full", r.state === "confirmed" ? "bg-olive" : "bg-mustard")} />
-                                    {r.state === "confirmed" ? "closed candle" : "forming"}
+                                    {r.state === "confirmed" ? tt("closed candle") : "forming"}
                                   </span>
                                   <p className="text-[0.68rem] text-muted-foreground">
-                                    {r.sig_time} · {r.age === 0 ? "latest" : `${r.age} bars ago`}
+                                    {r.sig_time} · {r.age === 0 ? "latest" : tt("{0} bars ago", { 0: r.age })}
                                   </p>
                                 </TableCell>
                                 <TableCell className="text-right tabular-nums">
@@ -474,9 +473,9 @@ export function EmaScan() {
 
             <div className="flex flex-col gap-4">
               <motion.div variants={rise}>
-                <Panel eyebrow="This session" title="Signal log" dot="tan">
+                <Panel eyebrow={tt("This session")} title={tt("Signal log")} dot="tan">
                   {scan.log.length === 0 ? (
-                    <Stillness>Nothing logged yet.</Stillness>
+                    <Stillness>{tt("Nothing logged yet.")}</Stillness>
                   ) : (
                     <ul className="max-h-56 space-y-1 overflow-auto text-xs">
                       {scan.log.slice(0, 40).map((l, i) => (
@@ -530,7 +529,7 @@ function EmaChart({ sym, s }: { sym: string; s: Setup }) {
       .then(setD)
       .catch((e) => setD({ ok: false, error: e instanceof Error ? e.message : String(e) } as Chart))
   }, [sym, s])
-  if (!d) return <p className="py-6 text-center text-xs text-muted-foreground">Loading {sym}…</p>
+  if (!d) return <p className="py-6 text-center text-xs text-muted-foreground">{tt("Loading")} {sym}…</p>
   if (!d.ok) return <p className="py-6 text-center text-xs text-muted-foreground">{d.error}</p>
   return (
     <Ohlc
@@ -540,8 +539,8 @@ function EmaChart({ sym, s }: { sym: string; s: Setup }) {
       l={d.l}
       c={d.c}
       lines={[
-        { label: "EMA 5", values: d.fast, stroke: "var(--line-red)" },
-        { label: "EMA 15", values: d.slow, dash: "5 3", stroke: "var(--line-blue)" },
+        { label: tt("EMA 5"), values: d.fast, stroke: "var(--line-red)" },
+        { label: tt("EMA 15"), values: d.slow, dash: "5 3", stroke: "var(--line-blue)" },
       ]}
       levels={
         d.plan
@@ -583,12 +582,12 @@ function SwingBacktest({ s }: { s: Setup }) {
         <span className="space-y-1">
           <span className="eyebrow flex items-center gap-2">
             <span className="size-2 rounded-full bg-olive" aria-hidden />
-            1-hour swing backtest
+            {tt("1-hour swing backtest")}
           </span>
-          <span className="font-heading block text-lg leading-tight font-bold">1-hour buys, by rule and filter</span>
+          <span className="font-heading block text-lg leading-tight font-bold">{tt("1-hour buys, by rule and filter")}</span>
         </span>
         <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold">
-          Show <ChevronDown aria-hidden className="size-3.5" />
+          {tt("Show")} <ChevronDown aria-hidden className="size-3.5" />
         </span>
       </button>
     )
@@ -612,8 +611,8 @@ function SwingBacktestBody({ s, onClose }: { s: Setup; onClose: () => void }) {
   const rows = Object.entries(b?.variants ?? {}).sort((a, z) => z[1].avg - a[1].avg)
   return (
     <Panel
-      eyebrow={b?.period ? `1-hour buys, ${b.period[0].slice(0, 4)}–${b.period[1].slice(0, 4)}, after costs` : "1-hour swing backtest"}
-      title="1-hour buys, by rule and filter"
+      eyebrow={b?.period ? tt("1-hour buys, {0}–{1}, after costs", { 0: b.period[0].slice(0, 4), 1: b.period[1].slice(0, 4) }) : tt("1-hour swing backtest")}
+      title={tt("1-hour buys, by rule and filter")}
       dot="olive"
       aside={
         <button
@@ -621,17 +620,17 @@ function SwingBacktestBody({ s, onClose }: { s: Setup; onClose: () => void }) {
           aria-expanded
           className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold hover:bg-accent"
         >
-          Hide <ChevronDown aria-hidden className="size-3.5 rotate-180" />
+          {tt("Hide")} <ChevronDown aria-hidden className="size-3.5 rotate-180" />
         </button>
       }
     >
       {!b || b.status !== "ready" ? (
         <Stillness>
           {b?.status === "missing"
-            ? "No backtest file (runs/emarsi_swing.json)."
+            ? tt("No backtest file (runs/emarsi_swing.json).")
             : b?.status === "error"
-              ? "Could not load the backtest."
-              : "Loading…"}
+              ? tt("Could not load the backtest.")
+              : tt("Loading…")}
         </Stillness>
       ) : (
         <>
@@ -647,10 +646,10 @@ function SwingBacktestBody({ s, onClose }: { s: Setup; onClose: () => void }) {
                   </p>
                   <p className="flex justify-between gap-2 text-[0.68rem] text-muted-foreground tabular-nums">
                     <span>
-                      {v.trades.toLocaleString("en-IN")} trades · CI {pct(v.ci[0], 2)}–{pct(v.ci[1], 2)} · {yearsUp}/{Object.keys(v.years).length}{" "}
-                      years up
+                      {v.trades.toLocaleString("en-IN")} {tt("trades · CI")} {pct(v.ci[0], 2)}–{pct(v.ci[1], 2)} · {yearsUp}/{Object.keys(v.years).length}{" "}
+                      {tt("years up")}
                     </span>
-                    {acc && <span>{pct(acc.cagr, 1)}/yr</span>}
+                    {acc && <span>{pct(acc.cagr, 1)}{tt("/yr")}</span>}
                   </p>
                 </li>
               )
@@ -658,7 +657,7 @@ function SwingBacktestBody({ s, onClose }: { s: Setup; onClose: () => void }) {
           </ul>
           {b.nifty && (
             <p className="text-[0.7rem] text-muted-foreground">
-              NIFTY buy-and-hold over the same years: {pct(b.nifty.cagr, 1)}/yr, worst fall {pct(b.nifty.dd, 0)}.
+              {tt("NIFTY buy-and-hold over the same years:")} {pct(b.nifty.cagr, 1)}{tt("/yr, worst fall")} {pct(b.nifty.dd, 0)}.
             </p>
           )}
         </>

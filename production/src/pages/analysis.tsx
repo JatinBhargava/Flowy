@@ -26,6 +26,7 @@ import { pct, price } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { fetchCached, FRESH_MS } from "@/lib/store";
 
+import { tt } from "@/lib/i18n"
 /* aitrader/analyze.py analyse_stock: one stock, every view the project has. */
 
 interface Point {
@@ -167,12 +168,12 @@ export function Analysis() {
   return (
     <>
       <Hero
-        bold={view === "holdings" ? "Your holdings," : "One stock,"}
-        light={view === "holdings" ? "judged." : "every angle."}
+        bold={view === "holdings" ? tt("Your holdings,") : tt("One stock,")}
+        light={view === "holdings" ? "judged." : tt("every angle.")}
       >
         {view === "holdings"
-          ? "Each stock you hold ranked against NIFTY 500 on momentum, trend, distance from its high and volatility (rules tested 2010–2026), with a verdict, what to do about size and tax, and a check of the portfolio as a whole. Information, not advice."
-          : "Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB and GFS 15m status. Information, not advice."}
+          ? tt("Each stock you hold ranked against NIFTY 500 on momentum, trend, distance from its high and volatility (rules tested 2010–2026), with a verdict, what to do about size and tax, and a check of the portfolio as a whole. Information, not advice.")
+          : tt("Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB and GFS 15m status. Information, not advice.")}
       </Hero>
 
       <div className="mb-4">
@@ -187,8 +188,8 @@ export function Analysis() {
           }}
           options={
             [
-              ["one", "One stock"],
-              ["holdings", "My holdings"],
+              ["one", tt("One stock")],
+              ["holdings", tt("My holdings")],
             ] as const
           }
         />
@@ -211,7 +212,7 @@ export function Analysis() {
           >
             <div className="relative w-72 space-y-1">
               <label htmlFor="an-q" className={FIELD_LABEL}>
-                NSE symbol or company name
+                {tt("NSE symbol or company name")}
               </label>
               <div className="relative">
                 <Search
@@ -222,7 +223,7 @@ export function Analysis() {
                   id="an-q"
                   value={q}
                   autoComplete="off"
-                  placeholder="RELIANCE, Vadilal…"
+                  placeholder={tt("RELIANCE, Vadilal…")}
                   onFocus={() => setFocus(true)}
                   onBlur={() => setTimeout(() => setFocus(false), 150)}
                   onChange={(e) => setQ(e.target.value)}
@@ -261,20 +262,20 @@ export function Analysis() {
             />
             <Segmented
               id="hs"
-              label="If you hold it"
+              label={tt("If you hold it")}
               value={hold.side}
               onChange={(side) => setHold({ ...hold, side })}
               options={
                 [
-                  ["long", "Long"],
-                  ["short", "Short"],
+                  ["long", tt("Long")],
+                  ["short", tt("Short")],
                 ] as const
               }
             />
             {(
               [
-                ["avg", "Your average ₹"],
-                ["qty", "Quantity"],
+                ["avg", tt("Your average ₹")],
+                ["qty", tt("Quantity")],
               ] as const
             ).map(([k, label]) => (
               <div key={k} className="w-24 space-y-1">
@@ -299,20 +300,19 @@ export function Analysis() {
                 aria-hidden
                 className={cn("size-3.5", busy && "animate-pulse")}
               />{" "}
-              Analyse
+              {tt("Analyse")}
             </button>
           </form>
 
           {!sym ? (
             <Stillness>
-              Type a symbol or a company name. Any stock symbol on the other
-              pages opens here too.
+              {tt("Type a symbol or a company name. Any stock symbol on the other pages opens here too.")}
             </Stillness>
           ) : busy && !data ? (
-            <Stillness>Analysing {sym}… (a few seconds)</Stillness>
+            <Stillness>{tt("Analysing")} {sym}{tt("… (a few seconds)")}</Stillness>
           ) : data && !data.ok ? (
             <Stillness>
-              {data.error ?? "Not found."}
+              {data.error ?? tt("Not found.")}
               {Array.isArray(data.alternatives) &&
                 data.alternatives.length > 0 && (
                   <span className="mt-2 flex flex-wrap justify-center gap-1.5">
@@ -385,7 +385,7 @@ function Report({
           className="mc-card flex flex-col gap-2 p-4"
         >
           <p className="eyebrow">
-            {r.industry} {r.lot ? `· F&O lot ${r.lot}` : ""}
+            {r.industry} {r.lot ? tt("· F&O lot {0}", { 0: r.lot }) : ""}
           </p>
           <h2 className="font-heading text-3xl leading-none font-bold tracking-tight">
             {d.sym}
@@ -401,18 +401,17 @@ function Report({
             {(["m", "w", "d"] as const).map((tf) => (
               <div key={tf}>
                 <p className="eyebrow !text-[0.55rem]">
-                  {tf === "m" ? "Monthly" : tf === "w" ? "Weekly" : "Daily"} RSI
+                  {tf === "m" ? tt("Monthly") : tf === "w" ? tt("Weekly") : tt("Daily")} {tt("RSI")}
                 </p>
                 <RsiBar
                   v={r.gfs?.[tf] ?? null}
-                  label={`${tf === "m" ? "Monthly" : tf === "w" ? "Weekly" : "Daily"} RSI`}
+                  label={tt("{0} RSI", { 0: tf === "m" ? "Monthly" : tf === "w" ? "Weekly" : "Daily" })}
                 />
               </div>
             ))}
           </div>
           <p className="mt-auto text-[0.68rem] text-muted-foreground">
-            Close of {r.day} · beta {r.beta ?? "—"} · {pct(r.hi52, 1)} from the
-            52-week high · built {d.built}
+            {tt("Close of")} {r.day} {tt("· beta")} {r.beta ?? "—"} · {pct(r.hi52, 1)} {tt("from the 52-week high · built")} {d.built}
           </p>
         </motion.section>
 
@@ -431,7 +430,7 @@ function Report({
             >
               {action}
             </span>
-            <span className="eyebrow">trend {d.verdict.trend}</span>
+            <span className="eyebrow">{tt("trend")} {d.verdict.trend}</span>
           </div>
           <p className="font-heading text-lg leading-snug font-semibold">
             {d.verdict.headline}
@@ -472,9 +471,9 @@ function Report({
       {/* the two intraday rule sets on this stock */}
       <motion.section variants={rise} className="flex flex-col gap-3">
         <div>
-          <p className="eyebrow">Intraday rules · paper only</p>
+          <p className="eyebrow">{tt("Intraday rules · paper only")}</p>
           <h3 className="font-heading text-xl font-bold tracking-tight">
-            ORB and GFS 15m on {d.sym}
+            {tt("ORB and GFS 15m on")} {d.sym}
           </h3>
         </div>
         <RulesSummary data={rules} />
@@ -484,8 +483,8 @@ function Report({
             className="font-heading self-start text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
           >
             {showRules
-              ? "Hide the ORB and GFS 15m details"
-              : "Show the ORB and GFS 15m details (nothing to act on today)"}
+              ? tt("Hide the ORB and GFS 15m details")
+              : tt("Show the ORB and GFS 15m details (nothing to act on today)")}
           </button>
         )}
       </motion.section>

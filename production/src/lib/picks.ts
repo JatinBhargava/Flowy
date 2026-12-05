@@ -1,4 +1,5 @@
-/*
+
+import { tt } from "@/lib/i18n"/*
  * The daily picks job (aitrader/picks.py) as served by GET /api/picks. Suggestions only: nothing is traded.
  */
 
@@ -264,31 +265,31 @@ export const HORIZON: Record<
   { title: string; sub: string; empty: string }
 > = {
   today: {
-    title: "Today",
-    sub: "Intraday · ORB candidate rules (RVOL ≥ 5, ATR 2.5–6%) · top 3 buys and top 3 sells",
+    title: tt("Today"),
+    sub: tt("Intraday · ORB candidate rules (RVOL ≥ 5, ATR 2.5–6%) · top 3 buys and top 3 sells"),
     empty:
-      "No ORB plan yet. The list fills after the opening range, from 09:35 on trading days.",
+      tt("No ORB plan yet. The list fills after the opening range, from 09:35 on trading days."),
   },
   swing: {
-    title: "Short term",
-    sub: "Days to weeks · GFS rules and your RSI screen",
+    title: tt("Short term"),
+    sub: tt("Days to weeks · GFS rules and your RSI screen"),
     empty:
-      "No stock meets the short-term rules today. Doing nothing is also a position.",
+      tt("No stock meets the short-term rules today. Doing nothing is also a position."),
   },
   long: {
-    title: "Longer term",
-    sub: "Weeks to months · RSI-Divergence weekly, long-term trend",
-    empty: "No stock meets the long-term rules today.",
+    title: tt("Longer term"),
+    sub: tt("Weeks to months · RSI-Divergence weekly, long-term trend"),
+    empty: tt("No stock meets the long-term rules today."),
   },
 };
 
 export const EVIDENCE_LABEL: Record<Evidence, { short: string; cls: string }> =
   {
-    edge: { short: "Tested edge", cls: "bg-olive/25 ring-1 ring-olive" },
-    thin: { short: "Thin edge", cls: "bg-mustard/30 ring-1 ring-mustard" },
-    nifty: { short: "Beat NIFTY", cls: "bg-tan/40 ring-1 ring-tan" },
+    edge: { short: tt("Tested edge"), cls: "bg-olive/25 ring-1 ring-olive" },
+    thin: { short: tt("Thin edge"), cls: "bg-mustard/30 ring-1 ring-mustard" },
+    nifty: { short: tt("Beat NIFTY"), cls: "bg-tan/40 ring-1 ring-tan" },
     screen: {
-      short: "Untested screen",
+      short: tt("Untested screen"),
       cls: "border border-dashed border-[var(--outline)] bg-card",
     },
   };

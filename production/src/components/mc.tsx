@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { rsiWords } from "@/lib/rsi"
 import { cn } from "@/lib/utils"
 
+import { tt } from "@/lib/i18n"
 /* Small Mid-Century building blocks shared by the pages. */
 
 export const FIELD_LABEL = "font-heading text-[0.6rem] leading-none font-semibold tracking-[0.12em] whitespace-nowrap text-muted-foreground uppercase"
@@ -18,7 +19,7 @@ export function StockLink({ sym, className }: { sym: string; className?: string 
       to={`/analysis?sym=${encodeURIComponent(sym)}`}
       onClick={(e) => e.stopPropagation()}
       className={cn("font-heading font-semibold tracking-wide decoration-mustard decoration-2 underline-offset-2 hover:underline", className)}
-      title={`Analyse ${sym}`}
+      title={tt("Analyse {0}", { 0: sym })}
     >
       {sym}
     </Link>
@@ -126,19 +127,19 @@ export function RsiBar({ v, zone, tick, label = "RSI" }: { v: number | null; zon
           <b>
             {label} {v.toFixed(1)}
           </b>{" "}
-          on a 0–100 scale: {rsiWords(v)}.
+          {tt("on a 0–100 scale:")} {rsiWords(v)}.
         </p>
         {zone && (
           <p>
-            {v < zone[0] ? `Below the ${zone[0]}–${zone[1]} zone (shaded) by ${(zone[0] - v).toFixed(1)}.` : v > zone[1] ? `Above the ${zone[0]}–${zone[1]} zone (shaded) by ${(v - zone[1]).toFixed(1)}.` : `Inside the ${zone[0]}–${zone[1]} zone (shaded).`}
+            {v < zone[0] ? tt("Below the {0}–{1} zone (shaded) by {2}.", { 0: zone[0], 1: zone[1], 2: (zone[0] - v).toFixed(1) }) : v > zone[1] ? tt("Above the {0}–{1} zone (shaded) by {2}.", { 0: zone[0], 1: zone[1], 2: (v - zone[1]).toFixed(1) }) : tt("Inside the {0}–{1} zone (shaded).", { 0: zone[0], 1: zone[1] })}
           </p>
         )}
         {tick != null && (
           <p>
-            {v >= tick ? "Above" : "Below"} the {tick} line (the tick) by {Math.abs(v - tick).toFixed(1)}.
+            {v >= tick ? tt("Above") : tt("Below")} {tt("the")} {tick} {tt("line (the tick) by")} {Math.abs(v - tick).toFixed(1)}.
           </p>
         )}
-        <p className="opacity-75">The dot is today's value; RSI 14 measures how strongly price has been rising vs falling over 14 bars.</p>
+        <p className="opacity-75">{tt("The dot is today's value; RSI 14 measures how strongly price has been rising vs falling over 14 bars.")}</p>
       </TooltipContent>
     </Tooltip>
   )
@@ -152,12 +153,12 @@ export function Pager({ page, size, total, onPage, what = "rows" }: { page: numb
   const keep = [...new Set([0, pages - 1, page - 1, page, page + 1])].filter((p) => p >= 0 && p < pages).sort((a, b) => a - b)
   const btn = "font-heading grid h-7 min-w-7 place-items-center rounded-full border-2 border-[var(--outline)] px-2 text-xs font-semibold tabular-nums"
   return (
-    <nav aria-label={`${what} pages`} className="flex flex-wrap items-center justify-between gap-2">
+    <nav aria-label={tt("{0} pages", { 0: what })} className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs text-muted-foreground tabular-nums">
-        {page * size + 1}–{Math.min(total, (page + 1) * size)} of {total} {what}
+        {page * size + 1}–{Math.min(total, (page + 1) * size)} {tt("of")} {total} {what}
       </p>
       <div className="flex items-center gap-1">
-        <button onClick={() => onPage(page - 1)} disabled={page === 0} aria-label="Previous page" className={cn(btn, "bg-card hover:bg-accent disabled:opacity-40")}>
+        <button onClick={() => onPage(page - 1)} disabled={page === 0} aria-label={tt("Previous page")} className={cn(btn, "bg-card hover:bg-accent disabled:opacity-40")}>
           ‹
         </button>
         {keep.map((p, i) => (
@@ -172,7 +173,7 @@ export function Pager({ page, size, total, onPage, what = "rows" }: { page: numb
             </button>
           </span>
         ))}
-        <button onClick={() => onPage(page + 1)} disabled={page >= pages - 1} aria-label="Next page" className={cn(btn, "bg-card hover:bg-accent disabled:opacity-40")}>
+        <button onClick={() => onPage(page + 1)} disabled={page >= pages - 1} aria-label={tt("Next page")} className={cn(btn, "bg-card hover:bg-accent disabled:opacity-40")}>
           ›
         </button>
       </div>

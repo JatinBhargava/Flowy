@@ -5,6 +5,7 @@ import type { Plan } from "@/lib/scanner"
 import { price } from "@/lib/format"
 import { rsiWords } from "@/lib/rsi"
 
+import { tt } from "@/lib/i18n"
 const PAD = { l: 6, r: 92, t: 10, b: 20 }
 
 /**
@@ -30,7 +31,7 @@ export function Candles({
 }) {
   const c = plan.candles ?? []
   const [hover, setHover] = useState<number | null>(null)
-  if (c.length === 0) return <div className="grid h-40 place-items-center text-xs text-muted-foreground">No candles yet today.</div>
+  if (c.length === 0) return <div className="grid h-40 place-items-center text-xs text-muted-foreground">{tt("No candles yet today.")}</div>
 
   const emaVals = showEma ? c.flatMap((k) => [k.e9, k.e21]).filter((v): v is number => v != null) : []
   const levels = [plan.entry, plan.stop, plan.target, plan.or_low, plan.or_high, ...emaVals]
@@ -64,13 +65,13 @@ export function Candles({
             <svg width="16" height="6" aria-hidden>
               <line x1="0" x2="16" y1="3" y2="3" stroke="var(--line-red)" strokeWidth="2" />
             </svg>
-            EMA 9
+            {tt("EMA 9")}
           </li>
           <li className="flex items-center gap-1">
             <svg width="16" height="6" aria-hidden>
               <line x1="0" x2="16" y1="3" y2="3" stroke="var(--line-blue)" strokeWidth="2" strokeDasharray="5 3" />
             </svg>
-            EMA 21 (both on 15-minute candles, as the scanner checks them)
+            {tt("EMA 21 (both on 15-minute candles, as the scanner checks them)")}
           </li>
         </ul>
       )}
@@ -78,7 +79,7 @@ export function Candles({
         viewBox={`0 0 ${W} ${H}`}
         className="w-full touch-none select-none"
         role="img"
-        aria-label={`${plan.symbol} 5-minute candles today with entry ${plan.entry}, stop ${plan.stop}, target ${plan.target}`}
+        aria-label={tt("{0} 5-minute candles today with entry {1}, stop {2}, target {3}", { 0: plan.symbol, 1: plan.entry, 2: plan.stop, 3: plan.target })}
         onPointerMove={(e) => {
           const r = (e.currentTarget as SVGSVGElement).getBoundingClientRect()
           const px = ((e.clientX - r.left) / r.width) * W
@@ -138,7 +139,7 @@ export function Candles({
             {rsi.ma && <path d={path(rsi.ma, yr)} fill="none" stroke="var(--line-red)" strokeWidth={1.25} strokeDasharray="3 2" />}
             <path d={path(rsi.values, yr)} fill="none" stroke="var(--line-blue)" strokeWidth={1.6} />
             <text x={PAD.l + 5} y={rsiTop + 11} fontSize={9.5} fill="var(--muted-foreground)">
-              RSI 14 (5-minute, blue){rsi.ma ? " · its average (red, dashed)" : ""}
+              {tt("RSI 14 (5-minute, blue)")}{rsi.ma ? tt(" · its average (red, dashed)") : ""}
             </text>
           </g>
         )}
@@ -156,34 +157,34 @@ export function Candles({
           className="mc-card-sm pointer-events-none absolute top-1 z-10 w-60 px-3 py-2 text-[0.7rem] leading-snug"
           style={x(hover) / W > 0.5 ? { right: `calc(${100 - (x(hover) / W) * 100}% + 12px)` } : { left: `calc(${(x(hover) / W) * 100}% + 12px)` }}
         >
-          <p className="font-heading text-xs font-bold">{k.t} (5-minute candle)</p>
+          <p className="font-heading text-xs font-bold">{k.t} {tt("(5-minute candle)")}</p>
           <p>
-            {k.c >= k.o ? "Up" : "Down"}: opened {fmt(k.o)}, closed {fmt(k.c)}; low {fmt(k.l)}, high {fmt(k.h)}.
+            {k.c >= k.o ? tt("Up") : tt("Down")}{tt(": opened")} {fmt(k.o)}{tt(", closed")} {fmt(k.c)}{tt("; low")} {fmt(k.l)}{tt(", high")} {fmt(k.h)}.
           </p>
           <p className="mt-1">
             {k.t < orEnd(c[0].t, orMinutes)
-              ? `Inside the opening range (first ${orMinutes} minutes, mustard block): its high and low set the breakout levels.`
+              ? tt("Inside the opening range (first {0} minutes, mustard block): its high and low set the breakout levels.", { 0: orMinutes })
               : plan.side !== "SHORT"
                 ? k.h >= plan.entry
-                  ? `The high ${fmt(k.h)} reached the buy level ${fmt(plan.entry)}.`
-                  : `Still ${(((plan.entry - k.c) / k.c) * 100).toFixed(2)}% below the buy level ${fmt(plan.entry)}.`
+                  ? tt("The high {0} reached the buy level {1}.", { 0: fmt(k.h), 1: fmt(plan.entry) })
+                  : tt("Still {0}% below the buy level {1}.", { 0: (((plan.entry - k.c) / k.c) * 100).toFixed(2), 1: fmt(plan.entry) })
                 : k.l <= plan.entry
-                  ? `The low ${fmt(k.l)} reached the sell level ${fmt(plan.entry)}.`
-                  : `Still ${(((k.c - plan.entry) / k.c) * 100).toFixed(2)}% above the sell level ${fmt(plan.entry)}.`}
+                  ? tt("The low {0} reached the sell level {1}.", { 0: fmt(k.l), 1: fmt(plan.entry) })
+                  : tt("Still {0}% above the sell level {1}.", { 0: (((k.c - plan.entry) / k.c) * 100).toFixed(2), 1: fmt(plan.entry) })}
           </p>
           <p className="text-muted-foreground">
-            Target {fmt(plan.target)} ({(((plan.target - k.c) / k.c) * 100).toFixed(2)}% away) · stop {fmt(plan.stop)} ({(((plan.stop - k.c) / k.c) * 100).toFixed(2)}% away)
+            {tt("Target")} {fmt(plan.target)} ({(((plan.target - k.c) / k.c) * 100).toFixed(2)}{tt("% away) · stop")} {fmt(plan.stop)} ({(((plan.stop - k.c) / k.c) * 100).toFixed(2)}{tt("% away)")}
           </p>
           {showEma && k.e9 != null && k.e21 != null && (
             <p className="mt-1 border-t border-border pt-1">
-              EMA 9 {fmt(k.e9)} is <b>{k.e9 > k.e21 ? "above" : "below"}</b> EMA 21 {fmt(k.e21)}: short-term trend {k.e9 > k.e21 ? "up" : "down"}; price is{" "}
-              {k.c >= k.e9 ? "above" : "below"} EMA 9.
+              {tt("EMA 9")} {fmt(k.e9)} {tt("is")} <b>{k.e9 > k.e21 ? "above" : "below"}</b> {tt("EMA 21")} {fmt(k.e21)}{tt(": short-term trend")} {k.e9 > k.e21 ? "up" : "down"}{tt("; price is")}{" "}
+              {k.c >= k.e9 ? "above" : "below"} {tt("EMA 9.")}
             </p>
           )}
           {rsi && rsi.values[hover] != null && (
             <p className={showEma && k.e9 != null ? "" : "mt-1 border-t border-border pt-1"}>
-              <b>RSI {rsi.values[hover]!.toFixed(1)}</b>: {rsiWords(rsi.values[hover]!)}
-              {rsi.ma?.[hover] != null && `; ${rsi.values[hover]! >= rsi.ma[hover]! ? "above" : "below"} its average ${rsi.ma[hover]!.toFixed(1)}`}.
+              <b>{tt("RSI")} {rsi.values[hover]!.toFixed(1)}</b>: {rsiWords(rsi.values[hover]!)}
+              {rsi.ma?.[hover] != null && tt("; {0} its average {1}", { 0: rsi.values[hover]! >= rsi.ma[hover]! ? "above" : "below", 1: rsi.ma[hover]!.toFixed(1) })}.
             </p>
           )}
         </div>

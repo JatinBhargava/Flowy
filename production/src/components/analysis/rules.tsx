@@ -11,6 +11,7 @@ import { pct } from "@/lib/format"
 import type { Plan } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
 
+import { tt } from "@/lib/i18n"
 /* GET /api/analyze/rules: one stock under the ORB candidate rules and GFS 15m (server/aitrader/analyze_rules.py). */
 
 interface Check {
@@ -62,11 +63,11 @@ function CheckRow({ c, sell }: { c: Check; sell?: boolean }) {
   return (
     <li className="grid grid-cols-[1.25rem_1fr_auto] items-center gap-2 text-xs">
       {c.ok ? (
-        <Check aria-label="passes" className="size-4 text-olive" strokeWidth={3} />
+        <Check aria-label={tt("passes")} className="size-4 text-olive" strokeWidth={3} />
       ) : sell && c.sell_ok ? (
-        <Minus aria-label="passes the sell side" className="size-4 text-mustard-ink" strokeWidth={3} />
+        <Minus aria-label={tt("passes the sell side")} className="size-4 text-mustard-ink" strokeWidth={3} />
       ) : (
-        <X aria-label="fails" className="size-4 text-loss" strokeWidth={2.5} />
+        <X aria-label={tt("fails")} className="size-4 text-loss" strokeWidth={2.5} />
       )}
       <span>{c.rule}</span>
       <span className="font-medium tabular-nums">{c.value ?? "—"}</span>
@@ -82,14 +83,14 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
     <motion.div variants={rise} className="flex flex-col gap-4">
       <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr] [&>*]:min-w-0">
         <Panel
-          eyebrow={o?.ok ? `ORB · candidate rules · ${o.day} as of ${o.as_of}` : "ORB · candidate rules"}
-          title={!o ? "ORB" : !o.ok ? "ORB: no data" : o.in_play ? "ORB: in play today" : "ORB: not in play today"}
+          eyebrow={o?.ok ? tt("ORB · candidate rules · {0} as of {1}", { 0: o.day, 1: o.as_of }) : tt("ORB · candidate rules")}
+          title={!o ? "ORB" : !o.ok ? tt("ORB: no data") : o.in_play ? tt("ORB: in play today") : tt("ORB: not in play today")}
           dot="mustard"
         >
           {!data ? (
-            <Stillness>Checking today's opening range… (a few seconds)</Stillness>
+            <Stillness>{tt("Checking today's opening range… (a few seconds)")}</Stillness>
           ) : !o?.ok ? (
-            <Stillness>{o?.why ?? "No intraday data."}</Stillness>
+            <Stillness>{o?.why ?? tt("No intraday data.")}</Stillness>
           ) : (
             <>
               <ul className="space-y-1.5">
@@ -97,34 +98,34 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
               </ul>
               <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-snug">
                 {o.in_play
-                  ? "It passes every rule: the scanner would list it today (top 3 by RVOL), with the plan below."
-                  : `Not a candidate today (${o.why}). The plan below is what the opening range implies, for reference only.`}
+                  ? tt("It passes every rule: the scanner would list it today (top 3 by RVOL), with the plan below.")
+                  : tt("Not a candidate today ({0}). The plan below is what the opening range implies, for reference only.", { 0: o.why })}
               </p>
             </>
           )}
         </Panel>
 
         <Panel
-          eyebrow={r?.ok ? `This stock's ORB record · ${r.from} to ${r.to} · ${r.days} sessions on disk` : "This stock's ORB record"}
-          title="When it was in play before"
+          eyebrow={r?.ok ? tt("This stock's ORB record · {0} to {1} · {2} sessions on disk", { 0: r.from, 1: r.to, 2: r.days }) : tt("This stock's ORB record")}
+          title={tt("When it was in play before")}
           dot="olive"
         >
           {!data ? (
-            <Stillness>Replaying its 5-minute history…</Stillness>
+            <Stillness>{tt("Replaying its 5-minute history…")}</Stillness>
           ) : !r?.ok ? (
-            <Stillness>{r?.why ?? "No history."}</Stillness>
+            <Stillness>{r?.why ?? tt("No history.")}</Stillness>
           ) : !r.trades ? (
-            <Stillness>It never passed RVOL ≥ 2 and ATR 2.5–6% on an opening range in {r.days} sessions.</Stillness>
+            <Stillness>{tt("It never passed RVOL ≥ 2 and ATR 2.5–6% on an opening range in")} {r.days} {tt("sessions.")}</Stillness>
           ) : (
             <>
               <dl className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                 {[
-                  ["In play", `${r.in_play} days`],
-                  ["Traded", r.trades],
-                  ["Target", r.targets],
-                  ["Stopped", r.stops],
-                  ["Closed 15:15", r.eod],
-                  ["Avg a trade", `${(r.avg_r ?? 0) > 0 ? "+" : ""}${r.avg_r?.toFixed(3)}R`],
+                  [tt("In play"), tt("{0} days", { 0: r.in_play })],
+                  [tt("Traded"), r.trades],
+                  [tt("Target"), r.targets],
+                  [tt("Stopped"), r.stops],
+                  [tt("Closed 15:15"), r.eod],
+                  [tt("Avg a trade"), `${(r.avg_r ?? 0) > 0 ? "+" : ""}${r.avg_r?.toFixed(3)}R`],
                 ].map(([k, v]) => (
                   <div key={k} className="rounded-lg bg-muted/60 px-2 py-1.5">
                     <dt className="eyebrow !text-[0.55rem]">{k}</dt>
@@ -151,7 +152,7 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
                           </div>
                         </TooltipTrigger>
                         <TooltipContent className="text-xs">
-                          {y.year}: {y.trades} trade{y.trades === 1 ? "" : "s"}, average {y.avg_r > 0 ? "+" : ""}
+                          {y.year}: {y.trades} {tt("trade")}{y.trades === 1 ? "" : "s"}{tt(", average")} {y.avg_r > 0 ? "+" : ""}
                           {y.avg_r.toFixed(2)}R
                         </TooltipContent>
                       </Tooltip>
@@ -163,7 +164,7 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
                 {r.last?.map((t) => (
                   <li key={t.day} className="flex justify-between gap-2">
                     <span className="text-muted-foreground">
-                      {t.day} · {t.side.toLowerCase()} · RVOL {t.rvol.toFixed(1)}× · {t.reason === "eod" ? "closed 15:15" : t.reason}
+                      {t.day} · {t.side.toLowerCase()} {tt("· RVOL")} {t.rvol.toFixed(1)}× · {t.reason === "eod" ? tt("closed 15:15") : t.reason}
                     </span>
                     <Signed value={t.r}>
                       {t.r > 0 ? "+" : ""}
@@ -173,14 +174,13 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
                 ))}
               </ul>
               <p className="text-[0.7rem] text-muted-foreground">
-                R before charges. {r.trades} trades is a small sample: this describes the stock, it does not prove an edge. On all F&O stocks over 7 years,
-                RVOL ≥ 2 made about +0.005R a trade (no edge); the scanner's RVOL ≥ 5 rule made +0.089R.
+                {tt("R before charges.")} {r.trades} {tt("trades is a small sample: this describes the stock, it does not prove an edge. On all F&O stocks over 7 years, RVOL ≥ 2 made about +0.005R a trade (no edge); the scanner's RVOL ≥ 5 rule made +0.089R.")}
               </p>
             </>
           )}
         </Panel>
       </div>
-      {o?.ok && o.plan && <TradeChart plan={o.plan} orMinutes={15} eyebrow={`Today's ORB plan · 5-minute candles · ${o.in_play ? "passes the rules" : "for reference: does not pass"}`} />}
+      {o?.ok && o.plan && <TradeChart plan={o.plan} orMinutes={15} eyebrow={tt("Today's ORB plan · 5-minute candles · {0}", { 0: o.in_play ? "passes the rules" : "for reference: does not pass" })} />}
     </motion.div>
   )
 }
@@ -193,31 +193,31 @@ export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; daily
   return (
     <motion.div variants={rise} className="flex flex-col gap-4">
       <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr] [&>*]:min-w-0">
-        <Panel eyebrow={g?.ok ? `GFS 15m · ${g.day} ${g.time}` : "GFS 15m"} title={g?.ok ? GFS_STATE[g.state ?? "none"]?.split(":")[0] ?? "GFS 15m" : "GFS 15m"} dot="mustard">
+        <Panel eyebrow={g?.ok ? tt("GFS 15m · {0} {1}", { 0: g.day, 1: g.time }) : tt("GFS 15m")} title={g?.ok ? GFS_STATE[g.state ?? "none"]?.split(":")[0] ?? tt("GFS 15m") : tt("GFS 15m")} dot="mustard">
           {!data ? (
-            <Stillness>Reading the 15-minute candles…</Stillness>
+            <Stillness>{tt("Reading the 15-minute candles…")}</Stillness>
           ) : !g?.ok ? (
-            <Stillness>{g?.why ?? "No data."}</Stillness>
+            <Stillness>{g?.why ?? tt("No data.")}</Stillness>
           ) : (
             <>
               <p className="text-sm">{GFS_STATE[g.state ?? "none"]}</p>
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    ["Monthly", g.m, undefined, g.strend ? 40 : 60],
-                    ["Weekly", g.w, undefined, g.strend ? 40 : 60],
-                    ["Daily", g.d, (g.strend ? [55, 65] : [35, 45]) as [number, number], undefined],
+                    [tt("Monthly"), g.m, undefined, g.strend ? 40 : 60],
+                    [tt("Weekly"), g.w, undefined, g.strend ? 40 : 60],
+                    [tt("Daily"), g.d, (g.strend ? [55, 65] : [35, 45]) as [number, number], undefined],
                   ] as const
                 ).map(([k, v, zone, tick]) => (
                   <div key={k}>
-                    <p className="eyebrow !text-[0.55rem]">{k} RSI</p>
-                    <RsiBar v={v ?? null} zone={zone as [number, number] | undefined} tick={tick} label={`${k} RSI`} />
+                    <p className="eyebrow !text-[0.55rem]">{k} {tt("RSI")}</p>
+                    <RsiBar v={v ?? null} zone={zone as [number, number] | undefined} tick={tick} label={tt("{0} RSI", { 0: k })} />
                   </div>
                 ))}
               </div>
               <div className="grid grid-cols-[1fr_auto] gap-x-2">
-                <span className="eyebrow">Rule</span>
-                <span className="eyebrow">Now</span>
+                <span className="eyebrow">{tt("Rule")}</span>
+                <span className="eyebrow">{tt("Now")}</span>
               </div>
               <ul className="-mt-2 space-y-1.5">
                 {g.checks?.map((c) => <CheckRow key={c.rule} c={c} sell={!!g.strend} />)}
@@ -225,14 +225,14 @@ export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; daily
               <div className="flex items-center gap-3">
                 <Spark r={row!} rule={rule} />
                 <span className="text-[0.7rem] text-muted-foreground">
-                  Last 50 × 15m: RSI (blue) and its RMA 14 (red); hover for each candle
+                  {tt("Last 50 × 15m: RSI (blue) and its RMA 14 (red); hover for each candle")}
                 </span>
               </div>
             </>
           )}
         </Panel>
 
-        <Panel eyebrow="Recent 15-minute signals (GFS exit) and the daily GFS record" title="Its GFS history" dot="olive">
+        <Panel eyebrow={tt("Recent 15-minute signals (GFS exit) and the daily GFS record")} title={tt("Its GFS history")} dot="olive">
           {!data ? (
             <Stillness>…</Stillness>
           ) : (
@@ -242,28 +242,27 @@ export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; daily
                   {(g.signals ?? []).map((s) => (
                     <li key={s.day + s.time} className="flex justify-between gap-2 rounded-md bg-muted/50 px-2 py-1">
                       <span>
-                        {s.time} · {s.side === "short" ? "sell" : "buy"} at {s.entry} · daily RSI {s.d}
+                        {s.time} · {s.side === "short" ? "sell" : "buy"} {tt("at")} {s.entry} {tt("· daily RSI")} {s.d}
                       </span>
                       <Signed value={s.ret}>{pct(s.ret, 2)}</Signed>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-muted-foreground">No GFS 15-minute signal in the last ~20 sessions of candles held.</p>
+                <p className="text-xs text-muted-foreground">{tt("No GFS 15-minute signal in the last ~20 sessions of candles held.")}</p>
               )}
               <div className="rounded-lg border border-border px-3 py-2 text-xs">
-                <p className="eyebrow mb-1">GFS daily rule on this stock, since 2008</p>
+                <p className="eyebrow mb-1">{tt("GFS daily rule on this stock, since 2008")}</p>
                 {dailyHist && dailyHist.n ? (
                   <p className="tabular-nums">
-                    {dailyHist.n} trades · {dailyHist.win}% won · average {pct(dailyHist.avg, 2)} a trade
+                    {dailyHist.n} {tt("trades ·")} {dailyHist.win}{tt("% won · average")} {pct(dailyHist.avg, 2)} {tt("a trade")}
                   </p>
                 ) : (
-                  <p className="text-muted-foreground">No GFS daily trade on this stock in its history.</p>
+                  <p className="text-muted-foreground">{tt("No GFS daily trade on this stock in its history.")}</p>
                 )}
               </div>
               <p className="text-[0.7rem] text-muted-foreground">
-                On all F&O stocks 2020–26 the GFS setup beat a random entry, but the 15-minute cross itself added nothing over buying at a random
-                time on the setup day: treat the trigger as timing, not as the edge.
+                {tt("On all F&O stocks 2020–26 the GFS setup beat a random entry, but the 15-minute cross itself added nothing over buying at a random time on the setup day: treat the trigger as timing, not as the edge.")}
               </p>
             </>
           )}

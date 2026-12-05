@@ -17,6 +17,7 @@ import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
 import { CANDIDATE, NO_FILTERS, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 
+import { tt } from "@/lib/i18n"
 const KEY = "orb-settings"
 const AUTO_MS = FRESH_MS // new candles every 15 minutes, in the background
 
@@ -125,8 +126,8 @@ export function Scanner() {
   return (
     <>
       <Hero
-        bold="Opening range,"
-        light="patiently."
+        bold={tt("Opening range,")}
+        light={tt("patiently.")}
         aside={
           info && (
             <motion.div
@@ -143,18 +144,17 @@ export function Scanner() {
               <Starburst size={26} color={info.market_open ? "var(--mustard)" : "var(--tan)"} spin={info.market_open} />
               <div>
                 <p className="font-heading text-sm leading-tight font-bold">
-                  {info.replay ? `Replay ${info.day}` : info.market_open ? "Market open" : "Market closed"}
+                  {info.replay ? tt("Replay {0}", { 0: info.day }) : info.market_open ? tt("Market open") : tt("Market closed")}
                 </p>
                 <p className="text-[0.7rem] text-muted-foreground tabular-nums">
-                  as of {info.as_of} IST · {info.source === "groww" ? "Groww" : "Yahoo"} candles {info.data_time}
+                  {tt("as of")} {info.as_of} {tt("IST ·")} {info.source === "groww" ? tt("Groww") : tt("Yahoo")} {tt("candles")} {info.data_time}
                 </p>
               </div>
             </motion.div>
           )
         }
       >
-        Catch the stocks that wake up early: unusual volume, then a break out of {result?.config.range_to ? `the day's range up to ${result.config.range_to}` : `the first ${result?.config.or_minutes ?? 15} minutes' range`}. Paper
-        trades only, nothing is ordered.
+        {tt("Catch the stocks that wake up early: unusual volume, then a break out of")} {result?.config.range_to ? tt("the day's range up to {0}", { 0: result.config.range_to }) : tt("the first {0} minutes' range", { 0: result?.config.or_minutes ?? 15 })}{tt(". Paper trades only, nothing is ordered.")}
       </Hero>
 
       <div className="flex flex-col gap-4">
@@ -190,18 +190,18 @@ export function Scanner() {
                   }}
                 />
               </div>
-              {busy === "refresh" ? "Fetching today's newest candles (Groww: about 2 minutes)…" : "Re-filtering…"}
+              {busy === "refresh" ? tt("Fetching today's newest candles (Groww: about 2 minutes)…") : tt("Re-filtering…")}
             </motion.div>
           )}
         </AnimatePresence>
 
         {error && (
           <div className="mc-card border-dashed px-5 py-4 text-sm">
-            <span className="font-heading font-semibold">The scan failed.</span> {error}
+            <span className="font-heading font-semibold">{tt("The scan failed.")}</span> {error}
             {result && (
               <span className="text-muted-foreground">
                 {" "}
-                Showing the last good scan, from{" "}
+                {tt("Showing the last good scan, from")}{" "}
                 {ranAt?.toLocaleTimeString("en-IN", {
                   hour: "2-digit",
                   minute: "2-digit",
@@ -216,9 +216,9 @@ export function Scanner() {
           <div className="mc-card grid min-h-48 place-items-center p-6 text-center">
             <div className="flex flex-col items-center gap-4">
               <Starburst size={44} />
-              <p className="font-heading text-lg font-semibold">{busy ? "Scanning the market…" : "No scan yet."}</p>
+              <p className="font-heading text-lg font-semibold">{busy ? tt("Scanning the market…") : tt("No scan yet.")}</p>
               <p className="max-w-sm text-sm text-muted-foreground">
-                The first scan of the day downloads every stock's candles and takes 1–3 minutes. After that a refresh takes seconds.
+                {tt("The first scan of the day downloads every stock's candles and takes 1–3 minutes. After that a refresh takes seconds.")}
               </p>
             </div>
           </div>
@@ -226,23 +226,23 @@ export function Scanner() {
           <Stagger key={ranAt?.getTime()} className="flex flex-col gap-4">
             {/* the scan in one sentence */}
             <motion.p variants={rise} className="mc-card px-4 py-2.5 text-sm">
-              Checked <b>{info!.with_data}</b> of {info!.universe} stocks.{" "}
+              {tt("Checked")} <b>{info!.with_data}</b> {tt("of")} {info!.universe} {tt("stocks.")}{" "}
               {info!.passed === 0 ? (
                 <>
-                  <b>None</b> passes the rules right now.
+                  <b>{tt("None")}</b> {tt("passes the rules right now.")}
                 </>
               ) : (
                 <>
-                  <b>{info!.passed}</b> pass{info!.passed === 1 ? "es" : ""} the rules ({info!.passed_long} to buy, {info!.passed_short} to sell)
+                  <b>{info!.passed}</b> {tt("pass")}{info!.passed === 1 ? "es" : ""} {tt("the rules (")}{info!.passed_long} {tt("to buy,")} {info!.passed_short} {tt("to sell)")}
                   {pool.length > allPicks.length
-                    ? `. The rules trade only the ${allPicks.length}${filters.sides === "long" ? " buys" : filters.sides === "short" ? " sells" : ""} with the loudest volume: the cards below. The other ${pool.length - allPicks.length} are listed under them.`
+                    ? tt(". The rules trade only the {0}{1} with the loudest volume: the cards below. The other {2} are listed under them.", { 0: allPicks.length, 1: filters.sides === "long" ? " buys" : filters.sides === "short" ? " sells" : "", 2: pool.length - allPicks.length })
                     : "."}
                 </>
               )}
               {info!.banned.length > 0 && (
                 <span className="text-muted-foreground" title={info!.banned.join(", ")}>
                   {" "}
-                  {info!.banned.length} skipped: in the F&amp;O ban today.
+                  {info!.banned.length} {tt("skipped: in the F&O ban today.")}
                 </span>
               )}
             </motion.p>
@@ -251,13 +251,13 @@ export function Scanner() {
 
             {nFilters > 0 && (
               <p className="-my-1.5 text-xs text-muted-foreground">
-                Showing {picks.length} of {info!.passed} stocks that pass the rules, after {nFilters} filter{nFilters > 1 ? "s" : ""}
-                {settings.top ? ` and the top ${settings.top} cut` : ""}.{" "}
+                {tt("Showing")} {picks.length} {tt("of")} {info!.passed} {tt("stocks that pass the rules, after")} {nFilters} {tt("filter")}{nFilters > 1 ? "s" : ""}
+                {settings.top ? tt(" and the top {0} cut", { 0: settings.top }) : ""}.{" "}
                 <button
                   onClick={() => setFilters(NO_FILTERS)}
                   className="font-semibold text-foreground underline decoration-mustard decoration-2 underline-offset-2"
                 >
-                  Clear filters
+                  {tt("Clear filters")}
                 </button>
               </p>
             )}
@@ -266,8 +266,8 @@ export function Scanner() {
               <motion.div variants={rise}>
                 <Stillness>
                   {nFilters > 0 && info!.passed > 0
-                    ? `${info!.passed} stock${info!.passed > 1 ? "s pass" : " passes"} the rules, but none matches the filters.`
-                    : `No trade idea right now: no stock has volume ${settings.min_rvol}× its usual with a daily range of ${settings.atr_min}–${settings.atr_max}%. Most days only a few do; a quiet list is the rule working, not a fault.`}
+                    ? tt("{0} stock{1} the rules, but none matches the filters.", { 0: info!.passed, 1: info!.passed > 1 ? "s pass" : " passes" })
+                    : tt("No trade idea right now: no stock has volume {0}× its usual with a daily range of {1}–{2}%. Most days only a few do; a quiet list is the rule working, not a fault.", { 0: settings.min_rvol, 1: settings.atr_min, 2: settings.atr_max })}
                 </Stillness>
               </motion.div>
             ) : (
@@ -307,9 +307,9 @@ export function Scanner() {
             {extra.length > 0 && (
               <motion.section variants={rise} className="mc-card flex flex-col gap-2 px-4 py-3">
                 <div>
-                  <p className="eyebrow">Also pass the rules · not traded</p>
+                  <p className="eyebrow">{tt("Also pass the rules · not traded")}</p>
                   <p className="text-xs text-muted-foreground">
-                    The tested plan takes only the {settings.top} loudest a day; these {extra.length} come next, by volume. Click one for its chart.
+                    {tt("The tested plan takes only the")} {settings.top} {tt("loudest a day; these")} {extra.length} {tt("come next, by volume. Click one for its chart.")}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -325,7 +325,7 @@ export function Scanner() {
                     >
                       <b className="font-heading tracking-wide">{r.symbol}</b>
                       <span>{r.side === "LONG" ? "buy" : "sell"}</span>
-                      <span className="tabular-nums opacity-75">{r.rvol?.toFixed(1) ?? "—"}× volume</span>
+                      <span className="tabular-nums opacity-75">{r.rvol?.toFixed(1) ?? "—"}{tt("× volume")}</span>
                     </button>
                   ))}
                 </div>
@@ -342,7 +342,7 @@ export function Scanner() {
                     row={selRow}
                     orMinutes={selPlan?.or_minutes ?? rangeMinutes(result.config)}
                     onClose={() => setSel(null)}
-                    eyebrow={selPlan && !selTraded ? "Passes the rules · below the day's top by volume: not traded" : undefined}
+                    eyebrow={selPlan && !selTraded ? tt("Passes the rules · below the day's top by volume: not traded") : undefined}
                   />
                 )}
               </AnimatePresence>
@@ -350,16 +350,16 @@ export function Scanner() {
 
             {
               <Fold
-                eyebrow="For reference · 60-min range · backtest: no edge after costs"
-                title="NIFTY, BANK NIFTY, FIN NIFTY"
+                eyebrow={tt("For reference · 60-min range · backtest: no edge after costs")}
+                title={tt("NIFTY, BANK NIFTY, FIN NIFTY")}
                 open={ixOpen}
                 onOpen={setShowIx}
-                note={ixData?.ok ? `Groww 5-minute candles · fetched ${ixData.as_of}` : (ixData?.error ?? "")}
+                note={ixData?.ok ? tt("Groww 5-minute candles · fetched {0}", { 0: ixData.as_of }) : (ixData?.error ?? "")}
               >
                 {!ixData ? (
-                  <Stillness>Downloading the index candles…</Stillness>
+                  <Stillness>{tt("Downloading the index candles…")}</Stillness>
                 ) : !ixData.ok ? (
-                  <Stillness>{ixData.error ?? "No index candles."}</Stillness>
+                  <Stillness>{ixData.error ?? tt("No index candles.")}</Stillness>
                 ) : (
                   <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                     {ixPlans.map((p, i) => (
@@ -394,15 +394,15 @@ export function Scanner() {
 /** The plan in four short steps, at the top of the page. */
 function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: Settings }) {
   const steps = [
-    ["Find", `Stocks trading at ${s.min_rvol}× their usual volume (so far today, against the same time of day) that usually move ${s.atr_min}–${s.atr_max}% a day.`],
+    [tt("Find"), tt("Stocks trading at {0}× their usual volume (so far today, against the same time of day) that usually move {1}–{2}% a day.", { 0: s.min_rvol, 1: s.atr_min, 2: s.atr_max })],
     [
-      "Wait",
+      tt("Wait"),
       upTo
-        ? `Let the market run from 09:15 to ${upTo}; that stretch's high and low set the range.`
-        : `Let the first ${minutes} minutes set a high and a low (the opening range).`,
+        ? tt("Let the market run from 09:15 to {0}; that stretch's high and low set the range.", { 0: upTo })
+        : tt("Let the first {0} minutes set a high and a low (the opening range).", { 0: minutes }),
     ],
-    ["Enter", "Buy if the price breaks above the high, sell if it breaks below the low."],
-    ["Exit", `Stop at the other side of the range; target ${s.target_r ?? 2}× the risk; out by 15:15 at the latest.`],
+    [tt("Enter"), tt("Buy if the price breaks above the high, sell if it breaks below the low.")],
+    [tt("Exit"), tt("Stop at the other side of the range; target {0}× the risk; out by 15:15 at the latest.", { 0: s.target_r ?? 2 })],
   ]
   return (
     <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
@@ -449,7 +449,7 @@ function Fold({
           {open && note && <span className="block text-[0.7rem] text-muted-foreground">{note}</span>}
         </span>
         <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold">
-          {open ? "Hide" : "Show"} <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+          {open ? tt("Hide") : tt("Show")} <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
         </span>
       </button>
       {open && children}

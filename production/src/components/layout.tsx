@@ -11,6 +11,7 @@ import { CLOUD } from "@/lib/cloud"
 import { FRESH_MS } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
+import { LANGS, lang, setLang, tt } from "@/lib/i18n"
 function useTheme() {
   const [dark, setDark] = useState(() => {
     const asked = new URLSearchParams(location.search).get("theme") // ?theme=walnut or ?theme=cream
@@ -24,14 +25,14 @@ function useTheme() {
 }
 
 const NAV = [
-  { to: "/", label: "Overview" },
-  { to: "/picks", label: "Picks" },
+  { to: "/", label: tt("Overview") },
+  { to: "/picks", label: tt("Picks") },
   { to: "/scanner", label: "ORB" },
-  { to: "/emascan", label: "EMA scan" },
-  { to: "/gfs15", label: "GFS 15m" },
-  { to: "/srsi", label: "Smoothed RSI" },
-  { to: "/rsidiv", label: "RSI-Div" },
-  { to: "/analysis", label: "Analysis" },
+  { to: "/emascan", label: tt("EMA scan") },
+  { to: "/gfs15", label: tt("GFS 15m") },
+  { to: "/srsi", label: tt("Smoothed RSI") },
+  { to: "/rsidiv", label: tt("RSI-Div") },
+  { to: "/analysis", label: tt("Analysis") },
 ]
 
 /** The frame every page shares: brand, page links, server status, theme; the page goes in the middle. */
@@ -57,7 +58,7 @@ export function Layout() {
               >
                 <Starburst size={26} />
               </motion.div>
-              <span className="font-heading hidden text-lg font-bold tracking-tight sm:inline">AITrader</span>
+              <span className="font-heading hidden text-lg font-bold tracking-tight sm:inline">{tt("AITrader")}</span>
               <div className="flex max-w-full overflow-x-auto rounded-full border-2 border-[var(--outline)] bg-card p-0.5 [scrollbar-width:none]">
                 {NAV.map((n) => (
                   <NavLink key={n.to} to={n.to} end className="relative rounded-full px-3 py-1 outline-none">
@@ -89,18 +90,35 @@ export function Layout() {
                 <Breath live={statusR.state === "ready"} />
                 {statusR.state === "ready"
                   ? CLOUD
-                    ? "Saved data"
-                    : "Scanner server"
+                    ? tt("Saved data")
+                    : tt("Scanner server")
                   : statusR.state === "offline"
                     ? CLOUD
-                      ? "Data offline"
-                      : "Server offline"
-                    : "Connecting…"}
+                      ? tt("Data offline")
+                      : tt("Server offline")
+                    : tt("Connecting…")}
               </span>
-              {status?.asof && <span className="hidden sm:inline">daily prices to {status.asof}</span>}
+              {status?.asof && <span className="hidden sm:inline">{tt("daily prices to")} {status.asof}</span>}
+              <div role="radiogroup" aria-label="Language / भाषा" className="flex rounded-full border-2 border-[var(--outline)] bg-card p-0.5">
+                {LANGS.map((l) => (
+                  <button
+                    key={l.k}
+                    role="radio"
+                    aria-checked={lang === l.k}
+                    title={l.name}
+                    onClick={() => setLang(l.k)}
+                    className={cn(
+                      "font-heading rounded-full px-2 py-0.5 text-[0.7rem] font-semibold",
+                      lang === l.k ? "bg-mustard text-[#2e2419]" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {l.label}
+                  </button>
+                ))}
+              </div>
               <button
                 onClick={toggle}
-                aria-label={dark ? "Switch to cream (light)" : "Switch to walnut (dark)"}
+                aria-label={dark ? tt("Switch to cream (light)") : tt("Switch to walnut (dark)")}
                 className="grid size-8 place-items-center rounded-full border-2 border-[var(--outline)] bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)] transition-transform hover:-translate-x-px hover:-translate-y-px active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
               >
                 <motion.span
@@ -119,14 +137,12 @@ export function Layout() {
             <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mc-card mb-8 px-5 py-4 text-sm">
               {statusR.error.includes("did not answer") ? (
                 <>
-                  The scanner server is running but slow to answer: it is probably downloading candles. Pages that need them will wait; others still
-                  work.
+                  {tt("The scanner server is running but slow to answer: it is probably downloading candles. Pages that need them will wait; others still work.")}
                 </>
               ) : (
                 <>
-                  The scanner server is not answering on :8766. Start it with{" "}
-                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">uv run aitrader scan rsidiv</code> in the AITrader/server folder; this page
-                  picks it up within 30 seconds.
+                  {tt("The scanner server is not answering on :8766. Start it with")}{" "}
+                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">uv run aitrader scan rsidiv</code> {tt("in the AITrader/server folder; this page picks it up within 30 seconds.")}
                 </>
               )}
             </motion.div>
@@ -141,8 +157,7 @@ export function Layout() {
               <span className="mc-stripe w-16" />
             </div>
             <p>
-              {CLOUD ? "Data saved by scheduled jobs, every 15–30 minutes in market hours." : "Data from the local scanner server."} Nothing here is
-              advice, and nothing here places an order.
+              {CLOUD ? tt("Data saved by scheduled jobs, every 15–30 minutes in market hours.") : tt("Data from the local scanner server.")} {tt("Nothing here is advice, and nothing here places an order.")}
             </p>
           </footer>
         </div>

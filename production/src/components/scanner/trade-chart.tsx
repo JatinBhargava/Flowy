@@ -12,6 +12,7 @@ import { Candles } from "./candles"
 import { STATE, rMultiple } from "./plan-card"
 import { fetchCached } from "@/lib/store"
 
+import { tt } from "@/lib/i18n"
 const rs = (v: number) => `${v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`
 
 /** The selected trade, large: today's candles with the plan drawn on them, the ticket and the money. */
@@ -36,7 +37,7 @@ export function TradeChart({
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 160, damping: 20 }}
       className="mc-card flex min-w-0 flex-col gap-3 p-4"
-      aria-label={`${sym} chart`}
+      aria-label={tt("{0} chart", { 0: sym })}
     >
       {plan ? (
         <PlanView plan={plan} orMinutes={orMinutes} onClose={onClose} eyebrow={eyebrow} />
@@ -51,7 +52,7 @@ function Close({ onClose }: { onClose: () => void }) {
   return (
     <button
       onClick={onClose}
-      aria-label="Close the chart"
+      aria-label={tt("Close the chart")}
       className="grid size-7 shrink-0 place-items-center rounded-full border-2 border-[var(--outline)] bg-card hover:bg-accent"
     >
       <X aria-hidden className="size-3.5" />
@@ -128,7 +129,7 @@ function PlanView({ plan, orMinutes, onClose, eyebrow }: { plan: Plan; orMinutes
     <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="eyebrow">{eyebrow ?? `Selected trade · today's 5-minute candles${ix ? " · index, for reference" : ""}`}</p>
+          <p className="eyebrow">{eyebrow ?? tt("Selected trade · today's 5-minute candles{0}", { 0: ix ? " · index, for reference" : "" })}</p>
           <h2 className="font-heading flex flex-wrap items-center gap-2 text-2xl leading-tight font-bold tracking-tight">
             {plan.symbol}
             <span className="flex items-center gap-0.5 rounded-full border-2 border-[var(--outline)] bg-mustard px-2 py-0.5 text-[0.65rem] font-semibold tracking-[0.12em] text-[#2e2419]">
@@ -143,14 +144,14 @@ function PlanView({ plan, orMinutes, onClose, eyebrow }: { plan: Plan; orMinutes
           <p className="mt-1 text-sm">{plan.status}</p>
         </div>
         <div className="flex items-center gap-3">
-          <Toggle on={ema} set={setEma} label="EMA 9/21" />
-          <Toggle on={showRsi} set={setShowRsi} label="RSI" />
+          <Toggle on={ema} set={setEma} label={tt("EMA 9/21")} />
+          <Toggle on={showRsi} set={setShowRsi} label={tt("RSI")} />
           {!ix && (
             <Link
               to={`/analysis?sym=${encodeURIComponent(plan.symbol)}`}
               className="font-heading text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
             >
-              Full analysis
+              {tt("Full analysis")}
             </Link>
           )}
           {onClose && <Close onClose={onClose} />}
@@ -169,11 +170,11 @@ function PlanView({ plan, orMinutes, onClose, eyebrow }: { plan: Plan; orMinutes
       <dl className="grid grid-cols-3 gap-2 text-sm sm:grid-cols-6">
         {[
           [long ? "Buy above" : "Sell below", px(plan.entry)],
-          ["Stop", px(plan.stop)],
-          [`Target ${rMultiple(plan)}`, px(plan.target)],
-          ["Opening range", `${px(plan.or_low)} – ${px(plan.or_high)}`],
-          ["Price now", px(plan.price)],
-          ["Day", pct(plan.chg_pct, 2)],
+          [tt("Stop"), px(plan.stop)],
+          [tt("Target {0}", { 0: rMultiple(plan) }), px(plan.target)],
+          [tt("Opening range"), `${px(plan.or_low)} – ${px(plan.or_high)}`],
+          [tt("Price now"), px(plan.price)],
+          [tt("Day"), pct(plan.chg_pct, 2)],
         ].map(([k, v]) => (
           <div key={k} className="rounded-lg bg-muted/60 px-2.5 py-1.5">
             <dt className="eyebrow !text-[0.55rem]">{k}</dt>
@@ -183,22 +184,21 @@ function PlanView({ plan, orMinutes, onClose, eyebrow }: { plan: Plan; orMinutes
       </dl>
       {ix ? (
         <p className="text-xs text-muted-foreground">
-          An index has no volume, so no RVOL: this is the scanner's plan on its opening range for reference, not the tested ORB rule. Trade it through
-          futures or options. ATR {plan.atr_pct.toFixed(2)}%.
+          {tt("An index has no volume, so no RVOL: this is the scanner's plan on its opening range for reference, not the tested ORB rule. Trade it through futures or options. ATR")} {plan.atr_pct.toFixed(2)}%.
         </p>
       ) : (
         <p className="flex flex-wrap gap-x-5 gap-y-1 text-xs tabular-nums">
           <span>
-            {plan.qty.toLocaleString("en-IN")} shares · position {rs(m.value)} · risk {rs(plan.max_loss)}
+            {plan.qty.toLocaleString("en-IN")} {tt("shares · position")} {rs(m.value)} {tt("· risk")} {rs(plan.max_loss)}
           </span>
           <span>
-            At target, after charges <Signed value={m.win.net}>{rs(m.win.net)}</Signed>
+            {tt("At target, after charges")} <Signed value={m.win.net}>{rs(m.win.net)}</Signed>
           </span>
           <span>
-            At stop, after charges <Signed value={m.loss.net}>{rs(m.loss.net)}</Signed>
+            {tt("At stop, after charges")} <Signed value={m.loss.net}>{rs(m.loss.net)}</Signed>
           </span>
           <span className="text-muted-foreground">
-            charges ~{rs(m.win.cost)} · RVOL {plan.rvol?.toFixed(1) ?? "—"}× · ATR {plan.atr_pct.toFixed(1)}% · gap {pct(plan.gap_pct, 1)}
+            {tt("charges ~")}{rs(m.win.cost)} {tt("· RVOL")} {plan.rvol?.toFixed(1) ?? "—"}{tt("× · ATR")} {plan.atr_pct.toFixed(1)}{tt("% · gap")} {pct(plan.gap_pct, 1)}
           </span>
         </p>
       )}
@@ -235,13 +235,13 @@ function RowView({ row, onClose }: { row: Row; onClose: () => void }) {
         <div>
           <p className="eyebrow">
             {row.passed
-              ? "Selected stock · passes the rules but is below the day's top by volume: no plan"
-              : "Selected stock · not a plan: it did not pass the rules"}
+              ? tt("Selected stock · passes the rules but is below the day's top by volume: no plan")
+              : tt("Selected stock · not a plan: it did not pass the rules")}
           </p>
           <h2 className="font-heading text-2xl leading-tight font-bold tracking-tight">{row.symbol}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            {row.passed ? "Passes the rules" : row.why || "Filtered out"} · RVOL {row.rvol?.toFixed(1) ?? "—"}× · ATR {row.atr_pct?.toFixed(1) ?? "—"}
-            % · day {pct(row.chg_pct, 1)}
+            {row.passed ? tt("Passes the rules") : row.why || tt("Filtered out")} {tt("· RVOL")} {row.rvol?.toFixed(1) ?? "—"}{tt("× · ATR")} {row.atr_pct?.toFixed(1) ?? "—"}
+            {tt("% · day")} {pct(row.chg_pct, 1)}
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -249,13 +249,13 @@ function RowView({ row, onClose }: { row: Row; onClose: () => void }) {
             to={`/analysis?sym=${encodeURIComponent(row.symbol)}`}
             className="font-heading text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
           >
-            Full analysis
+            {tt("Full analysis")}
           </Link>
           <Close onClose={onClose} />
         </div>
       </header>
       {!d ? (
-        <p className="py-14 text-center text-xs text-muted-foreground">Loading {row.symbol}'s candles…</p>
+        <p className="py-14 text-center text-xs text-muted-foreground">{tt("Loading")} {row.symbol}{tt("'s candles…")}</p>
       ) : !d.ok ? (
         <p className="py-14 text-center text-xs text-muted-foreground">{d.error}</p>
       ) : (
@@ -266,8 +266,8 @@ function RowView({ row, onClose }: { row: Row; onClose: () => void }) {
           l={sl(d.l)}
           c={sl(d.c)}
           levels={[
-            ...(row.or_high != null ? [{ label: "OR high", value: row.or_high, stroke: "var(--mustard-ink)", dash: "4 3" }] : []),
-            ...(row.or_low != null ? [{ label: "OR low", value: row.or_low, stroke: "var(--mustard-ink)", dash: "4 3" }] : []),
+            ...(row.or_high != null ? [{ label: tt("OR high"), value: row.or_high, stroke: "var(--mustard-ink)", dash: "4 3" }] : []),
+            ...(row.or_low != null ? [{ label: tt("OR low"), value: row.or_low, stroke: "var(--mustard-ink)", dash: "4 3" }] : []),
           ]}
           height={300}
           width={1200}

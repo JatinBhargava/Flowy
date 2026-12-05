@@ -6,6 +6,7 @@ import { Stagger } from "@/components/dash/motion"
 import { Hero } from "@/components/layout"
 import { cn } from "@/lib/utils"
 
+import { tt } from "@/lib/i18n"
 /*
  * The app explained in plain words: what it is, every strategy step by step with its best tested result, when the data
  * updates. Numbers come from STRATEGIES.md and the backtest notes (real Groww / Yahoo candles, after charges where an
@@ -14,12 +15,12 @@ import { cn } from "@/lib/utils"
 
 type Verdict = "paper" | "thin" | "track" | "journal" | "filter" | "watch"
 const VERDICT: Record<Verdict, { label: string; icon: typeof Sprout; cls: string }> = {
-  paper: { label: "The one real edge · paper-trading it", icon: Sprout, cls: "bg-gain/15 text-gain" },
-  thin: { label: "Small edge, with caveats", icon: Sprout, cls: "bg-mustard/25 text-foreground" },
-  track: { label: "Track only · no edge per trade", icon: Eye, cls: "bg-muted text-foreground" },
-  journal: { label: "Being paper-tested now", icon: NotebookPen, cls: "bg-muted text-foreground" },
-  filter: { label: "Used as a warning light only", icon: CircleDot, cls: "bg-muted text-foreground" },
-  watch: { label: "Watch only · no edge after charges", icon: Eye, cls: "bg-loss/10 text-foreground" },
+  paper: { label: tt("The one real edge · paper-trading it"), icon: Sprout, cls: "bg-gain/15 text-gain" },
+  thin: { label: tt("Small edge, with caveats"), icon: Sprout, cls: "bg-mustard/25 text-foreground" },
+  track: { label: tt("Track only · no edge per trade"), icon: Eye, cls: "bg-muted text-foreground" },
+  journal: { label: tt("Being paper-tested now"), icon: NotebookPen, cls: "bg-muted text-foreground" },
+  filter: { label: tt("Used as a warning light only"), icon: CircleDot, cls: "bg-muted text-foreground" },
+  watch: { label: tt("Watch only · no edge after charges"), icon: Eye, cls: "bg-loss/10 text-foreground" },
 }
 
 interface Strategy {
@@ -37,7 +38,7 @@ const STRATEGIES: Strategy[] = [
   {
     id: "orb",
     name: "Opening Range Breakout (ORB)",
-    page: { to: "/scanner", label: "ORB page" },
+    page: { to: "/scanner", label: tt("ORB page") },
     verdict: "paper",
     idea: "Some stocks wake up unusually busy in the morning. When such a stock breaks out of its first 15 minutes of trading, it often keeps going that way for the day.",
     steps: [
@@ -56,7 +57,7 @@ const STRATEGIES: Strategy[] = [
   {
     id: "gfs15",
     name: "GFS 15m (strong stock, short dip)",
-    page: { to: "/gfs15", label: "GFS 15m page" },
+    page: { to: "/gfs15", label: tt("GFS 15m page") },
     verdict: "thin",
     idea: "Buy a stock that is strong over months and weeks, but has just dipped for a few days, at the moment the dip starts to turn up.",
     steps: [
@@ -72,7 +73,7 @@ const STRATEGIES: Strategy[] = [
   {
     id: "rsidiv",
     name: "RSI-Divergence (weekly)",
-    page: { to: "/rsidiv", label: "RSI-Div page" },
+    page: { to: "/rsidiv", label: tt("RSI-Div page") },
     verdict: "track",
     idea: "When a stock makes a second low near its first one, but the selling behind it is clearly weaker, the fall may be ending.",
     steps: [
@@ -95,7 +96,7 @@ const STRATEGIES: Strategy[] = [
   {
     id: "emascan",
     name: "EMA scan (1-hour swing)",
-    page: { to: "/emascan", label: "EMA scan page" },
+    page: { to: "/emascan", label: tt("EMA scan page") },
     verdict: "journal",
     idea: "When a stock's short-term average price crosses above its slightly longer average, a new up-move may be starting. Hold it for a few days.",
     steps: [
@@ -112,7 +113,7 @@ const STRATEGIES: Strategy[] = [
   {
     id: "srsi",
     name: "Smoothed RSI (5-minute, then 15-minute)",
-    page: { to: "/srsi", label: "Smoothed RSI page" },
+    page: { to: "/srsi", label: tt("Smoothed RSI page") },
     verdict: "watch",
     idea: "A dip that starts turning up on the 5-minute chart, and then on the 15-minute chart too, may be the start of a bounce. The mirror image may be the end of a rise.",
     steps: [
@@ -171,20 +172,20 @@ const SCHEDULE: { when: string; what: string }[] = [
 ]
 
 const WORDS: { word: string; means: string }[] = [
-  { word: "Paper trade", means: "a pretend trade written down, with no real money. This app never places a real order." },
-  { word: "₹2L became", means: "what ₹2,00,000 would have grown to over the test period, after charges." },
+  { word: tt("Paper trade"), means: "a pretend trade written down, with no real money. This app never places a real order." },
+  { word: tt("₹2L became"), means: "what ₹2,00,000 would have grown to over the test period, after charges." },
   { word: "NIFTY", means: "India's main index of 50 big companies. Simply holding it is the bar every strategy must beat." },
   { word: "RSI", means: "a 0–100 score of recent strength. Below 30–40 is weak or oversold, above 60 is strong." },
-  { word: "EMA / average", means: "the average price over the last few candles, weighted to recent prices." },
-  { word: "Volume ×  usual (RVOL)", means: "how much a stock is trading now compared with a normal day at the same time." },
-  { word: "Daily swing (ATR)", means: "how much the price usually moves in a day, as a % of the price." },
-  { word: "Stop-loss", means: "the price where the trade is admitted wrong and closed." },
+  { word: tt("EMA / average"), means: "the average price over the last few candles, weighted to recent prices." },
+  { word: tt("Volume ×  usual (RVOL)"), means: "how much a stock is trading now compared with a normal day at the same time." },
+  { word: tt("Daily swing (ATR)"), means: "how much the price usually moves in a day, as a % of the price." },
+  { word: tt("Stop-loss"), means: "the price where the trade is admitted wrong and closed." },
   { word: "R", means: "the money at risk in one trade. +2R = won twice what was risked." },
   {
-    word: "vs random",
+    word: tt("vs random"),
     means: "the result minus buying the same stock at a random time. Near zero means no real skill, however good the win rate looks.",
   },
-  { word: "F&O stock", means: "one of about 220 stocks with futures and options; the only ones that can be sold short for the day." },
+  { word: tt("F&O stock"), means: "one of about 220 stocks with futures and options; the only ones that can be sold short for the day." },
 ]
 
 function Section({ id, eyebrow, title, intro, children }: { id: string; eyebrow: string; title: string; intro?: ReactNode; children: ReactNode }) {
@@ -204,8 +205,8 @@ function StrategyCard({ s, n }: { s: Strategy; n: number }) {
     <article id={s.id} className="mc-card flex scroll-mt-24 flex-col gap-4 p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="eyebrow">Strategy {n}</p>
-          <h3 className="font-heading text-xl font-semibold">{s.name}</h3>
+          <p className="eyebrow">{tt("Strategy")} {n}</p>
+          <h3 className="font-heading text-xl font-semibold">{tt(s.name)}</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className={cn("flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.7rem] font-semibold", v.cls)}>
@@ -214,57 +215,57 @@ function StrategyCard({ s, n }: { s: Strategy; n: number }) {
           </span>
           {s.page && (
             <Link to={s.page.to} className="font-heading text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2">
-              Open the {s.page.label}
+              {tt("Open the")} {s.page.label}
             </Link>
           )}
         </div>
       </header>
 
-      <p className="text-[0.95rem] leading-relaxed">{s.idea}</p>
+      <p className="text-[0.95rem] leading-relaxed">{tt(s.idea)}</p>
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <div>
-          <p className="eyebrow mb-2">The rules, step by step</p>
+          <p className="eyebrow mb-2">{tt("The rules, step by step")}</p>
           <ol className="flex flex-col gap-2">
             {s.steps.map((step, i) => (
               <li key={i} className="flex gap-3 text-sm leading-relaxed">
                 <span className="font-heading grid size-6 shrink-0 place-items-center rounded-full bg-foreground text-[0.7rem] font-bold text-background">
                   {i + 1}
                 </span>
-                <span>{step}</span>
+                <span>{tt(step)}</span>
               </li>
             ))}
           </ol>
         </div>
 
         <div className="flex flex-col gap-3">
-          <p className="eyebrow">Best tested result</p>
+          <p className="eyebrow">{tt("Best tested result")}</p>
           <div className="rounded-2xl border-2 border-[var(--outline)] bg-accent/50 p-4">
-            <p className="text-xs text-muted-foreground">₹2,00,000 became</p>
+            <p className="text-xs text-muted-foreground">{tt("₹2,00,000 became")}</p>
             <p className="font-heading text-3xl font-bold tabular-nums">{s.result.became}</p>
-            <p className="text-xs text-muted-foreground">{s.result.period}</p>
+            <p className="text-xs text-muted-foreground">{tt(s.result.period)}</p>
             <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
               {s.result.perYear && (
                 <div>
-                  <dt className="text-muted-foreground">Growth</dt>
-                  <dd className="font-semibold tabular-nums">{s.result.perYear}</dd>
+                  <dt className="text-muted-foreground">{tt("Growth")}</dt>
+                  <dd className="font-semibold tabular-nums">{tt(s.result.perYear)}</dd>
                 </div>
               )}
               {s.result.worst && (
                 <div>
-                  <dt className="text-muted-foreground">Worst fall</dt>
-                  <dd className="font-semibold text-loss tabular-nums">{s.result.worst}</dd>
+                  <dt className="text-muted-foreground">{tt("Worst fall")}</dt>
+                  <dd className="font-semibold text-loss tabular-nums">{tt(s.result.worst)}</dd>
                 </div>
               )}
               <div className="col-span-2">
-                <dt className="text-muted-foreground">Just holding NIFTY instead</dt>
+                <dt className="text-muted-foreground">{tt("Just holding NIFTY instead")}</dt>
                 <dd className="font-semibold tabular-nums">{s.result.nifty}</dd>
               </div>
             </dl>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            <span className="font-heading font-semibold text-foreground">Honestly: </span>
-            {s.honest}
+            <span className="font-heading font-semibold text-foreground">{tt("Honestly:")} </span>
+            {tt(s.honest)}
           </p>
         </div>
       </div>
@@ -274,20 +275,20 @@ function StrategyCard({ s, n }: { s: Strategy; n: number }) {
 
 export function Guide() {
   const toc = [
-    ["what", "What this is"],
-    ["strategies", "The strategies"],
-    ["picks", "How picks are chosen"],
-    ["dropped", "Tried and dropped"],
-    ["schedule", "When data updates"],
-    ["words", "Words used"],
+    ["what", tt("What this is")],
+    ["strategies", tt("The strategies")],
+    ["picks", tt("How picks are chosen")],
+    ["dropped", tt("Tried and dropped")],
+    ["schedule", tt("When data updates")],
+    ["words", tt("Words used")],
   ]
   return (
     <>
-      <Hero bold="How it" light="works.">
-        Every strategy in plain words: the rules, step by step, and what they really did on years of real prices.
+      <Hero bold={tt("How it")} light={tt("works.")}>
+        {tt("Every strategy in plain words: the rules, step by step, and what they really did on years of real prices.")}
       </Hero>
 
-      <nav className="mb-8 flex flex-wrap gap-2" aria-label="On this page">
+      <nav className="mb-8 flex flex-wrap gap-2" aria-label={tt("On this page")}>
         {toc.map(([id, label]) => (
           <a
             key={id}
@@ -300,12 +301,12 @@ export function Guide() {
       </nav>
 
       <Stagger className="flex flex-col gap-12">
-        <Section id="what" eyebrow="In one minute" title="What this app is">
+        <Section id="what" eyebrow={tt("In one minute")} title={tt("What this app is")}>
           <div className="grid gap-3 md:grid-cols-3">
             {[
-              ["It studies", "Indian stocks (NSE): every day it checks hundreds of them against a few tested rules."],
-              ["It suggests", "It lists the stocks that fit, with an entry, a stop-loss and a target, and ranks them by how well each rule tested."],
-              ["It never trades", "Everything is a paper trade. No real order is ever placed. Nothing here is investment advice."],
+              [tt("It studies"), tt("Indian stocks (NSE): every day it checks hundreds of them against a few tested rules.")],
+              [tt("It suggests"), tt("It lists the stocks that fit, with an entry, a stop-loss and a target, and ranks them by how well each rule tested.")],
+              [tt("It never trades"), tt("Everything is a paper trade. No real order is ever placed. Nothing here is investment advice.")],
             ].map(([t, d]) => (
               <div key={t} className="mc-card-sm p-4">
                 <p className="font-heading font-semibold">{t}</p>
@@ -314,17 +315,15 @@ export function Guide() {
             ))}
           </div>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed">
-            Fifteen ideas were tested on up to 18 years of real prices, always after charges and always against two fair yardsticks: simply holding
-            NIFTY, and buying the same stock at a random time. <b>Only one idea, the ORB breakout, beat both in every year.</b> The rest are shown
-            honestly below.
+            {tt("Fifteen ideas were tested on up to 18 years of real prices, always after charges and always against two fair yardsticks: simply holding NIFTY, and buying the same stock at a random time.")} <b>{tt("Only one idea, the ORB breakout, beat both in every year.")}</b> {tt("The rest are shown honestly below.")}
           </p>
         </Section>
 
         <Section
           id="strategies"
-          eyebrow="Used in the app"
-          title="The strategies"
-          intro="Each card says what the idea is, the exact rules in order, and the best result it achieved in testing next to simply holding NIFTY over the same years."
+          eyebrow={tt("Used in the app")}
+          title={tt("The strategies")}
+          intro={tt("Each card says what the idea is, the exact rules in order, and the best result it achieved in testing next to simply holding NIFTY over the same years.")}
         >
           <div className="flex flex-col gap-5">
             {STRATEGIES.map((s, i) => (
@@ -335,20 +334,20 @@ export function Guide() {
 
         <Section
           id="picks"
-          eyebrow="The front page"
-          title="How today's picks are chosen"
-          intro="The picks combine the strategies above. Each reason a stock passes adds points, and better-tested rules add more points."
+          eyebrow={tt("The front page")}
+          title={tt("How today's picks are chosen")}
+          intro={tt("The picks combine the strategies above. Each reason a stock passes adds points, and better-tested rules add more points.")}
         >
           <div className="grid gap-4 md:grid-cols-3">
             {[
-              ["Today · intraday", "The ORB rules above. Up to the 3 best buys and 3 best sells, ranked by how busy the stock is. Closed by 15:15."],
+              [tt("Today · intraday"), tt("The ORB rules above. Up to the 3 best buys and 3 best sells, ranked by how busy the stock is. Closed by 15:15.")],
               [
-                "Short term · days to weeks",
-                "The GFS 15m setup and the RSI screen (weekly RSI 35–45, daily RSI above 60, rising daily lows). Sold when daily RSI goes above 60.",
+                tt("Short term · days to weeks"),
+                tt("The GFS 15m setup and the RSI screen (weekly RSI 35–45, daily RSI above 60, rising daily lows). Sold when daily RSI goes above 60."),
               ],
               [
-                "Longer term · weeks to months",
-                "RSI-Divergence on weekly candles, plus a point for a long-term up-trend (price above its 200-day average). Sold on the trailing rule.",
+                tt("Longer term · weeks to months"),
+                tt("RSI-Divergence on weekly candles, plus a point for a long-term up-trend (price above its 200-day average). Sold on the trailing rule."),
               ],
             ].map(([t, d]) => (
               <div key={t} className="mc-card-sm p-4">
@@ -359,23 +358,20 @@ export function Guide() {
           </div>
           <ul className="mt-4 flex max-w-3xl flex-col gap-1.5 text-sm leading-relaxed">
             <li>
-              • The market counts too: +0.25 points when the stock's sector is in an up-trend, −0.25 in a down-trend, and −0.5 when NIFTY itself is
-              falling.
+              {tt("• The market counts too: +0.25 points when the stock's sector is in an up-trend, −0.25 in a down-trend, and −0.5 when NIFTY itself is falling.")}
             </li>
-            <li>• Every pick is saved, so the track record shows how they did afterwards against NIFTY.</li>
+            <li>{tt("• Every pick is saved, so the track record shows how they did afterwards against NIFTY.")}</li>
             <li>
-              • The Picks page also runs paper portfolios with ₹2L each. One, <b>Monthly 5</b>, holds the 5 strongest NIFTY 500 stocks (above their
-              200-day average, top 30% momentum, within 15% of their 52-week high) and swaps them once a month. Its backtest (2010–26) shows 45.8% a
-              year, but it is flattered because it uses today's winners, so the live record is the real test.
+              {tt("• The Picks page also runs paper portfolios with ₹2L each. One,")} <b>{tt("Monthly 5")}</b>{tt(", holds the 5 strongest NIFTY 500 stocks (above their 200-day average, top 30% momentum, within 15% of their 52-week high) and swaps them once a month. Its backtest (2010–26) shows 45.8% a year, but it is flattered because it uses today's winners, so the live record is the real test.")}
             </li>
           </ul>
         </Section>
 
         <Section
           id="dropped"
-          eyebrow="Honest record"
-          title="Tried and dropped"
-          intro="These were tested the same way and failed. They are not used for picks."
+          eyebrow={tt("Honest record")}
+          title={tt("Tried and dropped")}
+          intro={tt("These were tested the same way and failed. They are not used for picks.")}
         >
           <div className="mc-card overflow-hidden p-0">
             <ul className="divide-y divide-border/70">
@@ -383,24 +379,24 @@ export function Guide() {
                 <li key={d.name} className="grid gap-1 px-5 py-3 text-sm sm:grid-cols-[1.4fr_1.2fr_1.4fr] sm:items-center sm:gap-4">
                   <span className="font-heading flex items-center gap-2 font-semibold">
                     <X aria-hidden className="size-3.5 shrink-0 text-loss" />
-                    {d.name}
+                    {tt(d.name)}
                   </span>
-                  <span className="text-muted-foreground">{d.what}</span>
-                  <span className="tabular-nums">{d.result}</span>
+                  <span className="text-muted-foreground">{tt(d.what)}</span>
+                  <span className="tabular-nums">{tt(d.result)}</span>
                 </li>
               ))}
             </ul>
           </div>
           <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-            The big lesson: a high win rate is not an edge. One rule won 77% of its trades and still did no better than random buys.
+            {tt("The big lesson: a high win rate is not an edge. One rule won 77% of its trades and still did no better than random buys.")}
           </p>
         </Section>
 
         <Section
           id="schedule"
-          eyebrow="Automatic, Monday to Friday, India time"
-          title="When the data updates"
-          intro="A small clock on Cloudflare starts a job on GitHub, which fetches prices from Groww, runs the rules and saves the answers. This website then reads them. Each job takes a few minutes, so new data appears shortly after the times below."
+          eyebrow={tt("Automatic, Monday to Friday, India time")}
+          title={tt("When the data updates")}
+          intro={tt("A small clock on Cloudflare starts a job on GitHub, which fetches prices from Groww, runs the rules and saves the answers. This website then reads them. Each job takes a few minutes, so new data appears shortly after the times below.")}
         >
           <div className="mc-card overflow-hidden p-0">
             <ul className="divide-y divide-border/70">
@@ -408,24 +404,24 @@ export function Guide() {
                 <li key={r.when} className="grid gap-1 px-5 py-3.5 text-sm sm:grid-cols-[16rem_1fr] sm:gap-6">
                   <span className="font-heading flex items-center gap-2 font-semibold">
                     <CalendarClock aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-                    {r.when}
+                    {tt(r.when)}
                   </span>
-                  <span className="leading-relaxed text-muted-foreground">{r.what}</span>
+                  <span className="leading-relaxed text-muted-foreground">{tt(r.what)}</span>
                 </li>
               ))}
             </ul>
           </div>
           <p className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">
-            Your browser keeps a copy of what it has seen, so pages open instantly and only re-download after 15 minutes.
+            {tt("Your browser keeps a copy of what it has seen, so pages open instantly and only re-download after 15 minutes.")}
           </p>
         </Section>
 
-        <Section id="words" eyebrow="Glossary" title="Words used">
+        <Section id="words" eyebrow={tt("Glossary")} title={tt("Words used")}>
           <dl className="grid gap-x-8 gap-y-3 md:grid-cols-2">
             {WORDS.map((w) => (
               <div key={w.word} className="border-b border-border/60 pb-3">
-                <dt className="font-heading font-semibold">{w.word}</dt>
-                <dd className="text-sm leading-relaxed text-muted-foreground">{w.means}</dd>
+                <dt className="font-heading font-semibold">{tt(w.word)}</dt>
+                <dd className="text-sm leading-relaxed text-muted-foreground">{tt(w.means)}</dd>
               </div>
             ))}
           </dl>

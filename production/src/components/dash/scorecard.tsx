@@ -3,6 +3,7 @@ import { CircleDot, Eye, Sprout } from "lucide-react"
 
 import { Panel } from "./panel"
 
+import { tt } from "@/lib/i18n"
 type Verdict = "candidate" | "track" | "filter"
 
 // From ROADMAP.md "Strategy scorecard" (backtests on real data, 1 Dec 2026).
@@ -20,15 +21,15 @@ const DROPPED: { name: string; result: string }[] = [
 ]
 
 const VERDICT: Record<Verdict, { label: string; icon: typeof Sprout; cls: string }> = {
-  candidate: { label: "Paper-trade", icon: Sprout, cls: "text-gain" },
-  track: { label: "Track only", icon: Eye, cls: "text-mustard-ink" },
-  filter: { label: "Risk filter", icon: CircleDot, cls: "text-muted-foreground" },
+  candidate: { label: tt("Paper-trade"), icon: Sprout, cls: "text-gain" },
+  track: { label: tt("Track only"), icon: Eye, cls: "text-mustard-ink" },
+  filter: { label: tt("Risk filter"), icon: CircleDot, cls: "text-muted-foreground" },
 }
 
 /** What the backtests said: the three worth keeping, and one line for the rest. */
 export function Scorecard() {
   return (
-    <Panel eyebrow="What the data said · after charges, against a random entry" title="What to trust" dot="olive">
+    <Panel eyebrow={tt("What the data said · after charges, against a random entry")} title={tt("What to trust")} dot="olive">
       <ul className="grid gap-x-8 gap-y-4 md:grid-cols-3">
         {KEPT.map((r) => {
           const v = VERDICT[r.verdict]
@@ -45,7 +46,7 @@ export function Scorecard() {
         })}
       </ul>
       <p className="border-t border-border/60 pt-3 text-xs text-muted-foreground">
-        <span className="font-heading font-semibold text-foreground">Dropped: </span>
+        <span className="font-heading font-semibold text-foreground">{tt("Dropped:")} </span>
         {DROPPED.map((d, i) => (
           <Fragment key={d.name}>
             {i > 0 && " · "}
