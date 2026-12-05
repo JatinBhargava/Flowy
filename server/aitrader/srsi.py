@@ -19,6 +19,7 @@ from . import rsi_ma
 
 RCFG = rsi_ma.RsiMaConfig(rsi_period=14, ma_len=14, ma_type="smma")
 BANDS = {"buy": (30.0, 40.0), "sell": (60.0, 70.0)}
+CHART_BARS = 100                       # 5-minute candles in a stock's chart: today plus the end of the day before
 M5, M15 = pd.Timedelta(minutes=5), pd.Timedelta(minutes=15)
 
 
@@ -106,7 +107,17 @@ def status(df5: pd.DataFrame, now=None) -> dict | None:
         zone = "buy"                                               # in 30–40 and below its MA: a cross up would count
     elif _in(r5[-1:], "sell")[0] and r5[-1] >= m5[-1]:
         zone = "sell"
-    return {"time": (d.index[-1] + M5).strftime("%H:%M"), "day": today.date().isoformat(), "price": round(last, 2),
+    # chart: the last CHART_BARS 5-minute candles; the 15-minute RSI / MA as known at each 5-minute candle's end (step)
+    w = slice(max(0, len(d) - CHART_BARS), len(d))
+    k15 = np.searchsorted(end15.asi8, end5.asi8[w], side="right") - 1
+    ok15 = k15 >= 0
+    pick = lambda a: [_f(a[j]) if ok else None for j, ok in zip(k15, ok15)]  # noqa: E731
+    days = d.index[w].normalize()
+    chart = {"t": [ts.strftime("%H:%M") if dd == today else ts.strftime("%d %b %H:%M") for ts, dd in zip(d.index[w], days)],
+             "o": [round(float(x), 2) for x in o5[w]], "h": [round(float(x), 2) for x in d.high.to_numpy(float)[w]],
+             "l": [round(float(x), 2) for x in d.low.to_numpy(float)[w]], "c": [round(float(x), 2) for x in c5[w]],
+             "r5": [_f(x) for x in r5[w]], "m5": [_f(x) for x in m5[w]], "r15": pick(r15), "m15": pick(m15)}
+    return {"chart": chart, "time": (d.index[-1] + M5).strftime("%H:%M"), "day": today.date().isoformat(), "price": round(last, 2),
             "chg": _f(chg, 2), "rsi5": _f(r5[-1]), "ma5": _f(m5[-1]), "rsi15": _f(r15[-1]), "ma15": _f(m15[-1]),
             "signals": signals, "pending": pending, "zone": zone,
             "spark": [[_f(x) for x in r5[-48:]], [_f(x) for x in m5[-48:]]]}
@@ -118,7 +129,7 @@ def live_board(intra: dict, syms: list[str], now) -> dict:
         names = universe()["name"].to_dict()
     except Exception:
         names = {}
-    rows, missing = [], []
+    rows, missing, charts = [], [], {}
     for s in syms:
         df = intra.get(s)
         if df is None or df.empty:
@@ -131,5 +142,6 @@ def live_board(intra: dict, syms: list[str], now) -> dict:
         if r is None:
             missing.append(s)
             continue
+        charts[s] = r.pop("chart")
         rows.append({"sym": s, "name": names.get(s, s), **r})
-    return {"rows": rows, "missing": missing}
+    return {"rows": rows, "missing": missing, "charts": charts}
