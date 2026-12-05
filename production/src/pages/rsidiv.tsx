@@ -192,6 +192,7 @@ export function RsiDiv() {
                             tt("Day"),
                             tab === "holding" || tab === "closed" ? "Trade" : "Strength",
                             tt("What to do"),
+                            tt("Buy · SL · target"),
                             tt("Sell below"),
                             tt("Past trades here"),
                           ].map((h, i) => (
@@ -232,7 +233,27 @@ export function RsiDiv() {
                                   </span>
                                 )}
                               </TableCell>
-                              <TableCell className="max-w-80 text-xs whitespace-normal">{todo(d)}</TableCell>
+                              <TableCell className="max-w-72 text-xs whitespace-normal">{todo(d)}</TableCell>
+                              <TableCell className="text-xs leading-snug tabular-nums">
+                                {(() => {
+                                  const pl = divPlan(d)
+                                  if (!pl) return "—"
+                                  const off = (x: number) => pct((x / pl.entry - 1) * 100, 1)
+                                  return (
+                                    <>
+                                      <span className="block whitespace-nowrap">
+                                        <span className="text-muted-foreground">{pl.label}</span> <b>{price(pl.entry)}</b>
+                                      </span>
+                                      <span className="block whitespace-nowrap text-loss">
+                                        SL {price(pl.stop)} <span className="text-muted-foreground">{off(pl.stop)}</span>
+                                      </span>
+                                      <span className="block cursor-help whitespace-nowrap text-gain" title={pl.how}>
+                                        T {price(pl.target)} <span className="text-muted-foreground">{off(pl.target)}</span>
+                                      </span>
+                                    </>
+                                  )
+                                })()}
+                              </TableCell>
                               <TableCell className="tabular-nums">
                                 {d.sell_below != null ? price(d.sell_below) : "—"}
                                 <p className="text-[0.65rem] text-muted-foreground">{d.sell_for}</p>
@@ -244,7 +265,7 @@ export function RsiDiv() {
                             <AnimatePresence initial={false}>
                               {open === r.sym && (
                                 <tr>
-                                  <td colSpan={8} className="p-0">
+                                  <td colSpan={9} className="p-0">
                                     <motion.div
                                       initial={{ height: 0, opacity: 0 }}
                                       animate={{ height: "auto", opacity: 1 }}
@@ -280,6 +301,30 @@ export function RsiDiv() {
       </div>
     </>
   )
+}
+
+/**
+ * Buy, stop-loss and target for one stock under the trailing rule (aitrader/rsi_div.py): buy at the next bar's open
+ * (≈ today's close for a fresh signal), stop 10 % below the entry (the rule's starting stop; the trailing average takes
+ * over later). The rule itself has no fixed target, so the target shown is the double bottom's measured move (neckline +
+ * the depth from the low to the neckline), or +15 % (the fixed-exit version's target) when the lows are not known.
+ */
+export function divPlan(d: DivVariant) {
+  const entry = d.state === "signal" || d.state === "armed" ? d.close : (d.entry ?? null)
+  if (entry == null) return null
+  const stop = d.stop ?? +(entry * 0.9).toFixed(2)
+  const low = d.p1 && d.p2 ? Math.min(d.p1[1], d.p2[1]) : null
+  const measured = d.neck != null && low != null ? +(d.neck + (d.neck - low)).toFixed(2) : null
+  const useMeasured = measured != null && measured > entry
+  return {
+    entry,
+    stop,
+    target: useMeasured ? measured : +(entry * 1.15).toFixed(2),
+    how: useMeasured
+      ? tt("Measured move: neckline ₹{0} + its depth above the low ₹{1}", { 0: d.neck, 1: low })
+      : tt("+15 %: the fixed-exit version's target (this rule trails instead)"),
+    label: d.state === "signal" ? tt("Buy now") : d.state === "armed" ? tt("Buy if triggered") : tt("Bought"),
+  }
 }
 
 /** The instruction for one stock, in words. */
@@ -365,10 +410,16 @@ function DivChart({ sym, v, d }: { sym: string; v: Variant; d: DivVariant }) {
         ]
       })()
     : []
+  const pl = divPlan(d)
   const levels = [
     ...(ep ? [{ label: "neck", value: ep.neck, stroke: "var(--muted-foreground)", dash: "4 3" }] : []),
-    ...(d.stop ? [{ label: "stop", value: d.stop, stroke: "var(--loss)" }] : []),
-    ...(d.entry ? [{ label: "entry", value: d.entry, stroke: "var(--foreground)", dash: "4 3" }] : []),
+    ...(pl
+      ? [
+          { label: d.state === "signal" ? tt("buy") : tt("entry"), value: pl.entry, stroke: "var(--foreground)", dash: "4 3" },
+          { label: tt("SL"), value: pl.stop, stroke: "var(--loss)" },
+          { label: tt("target"), value: pl.target, stroke: "var(--gain)", dash: "6 3" },
+        ]
+      : []),
   ]
   return (
     <Ohlc
