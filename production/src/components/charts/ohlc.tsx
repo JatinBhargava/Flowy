@@ -16,8 +16,11 @@ export interface OhlcProps {
   lines?: { label: string; values: (number | null)[]; dash?: string; stroke?: string }[]
   levels?: { label: string; value: number; stroke: string; dash?: string }[]
   marks?: { i: number; label?: string; at?: "high" | "low" }[]
+  /** straight lines between two candles, on the price pane or the RSI pane (a divergence: price falls while RSI rises) */
+  trends?: { i1: number; v1: number; i2: number; v2: number; color: string; label?: string; pane?: "price" | "rsi" }[]
   /** `fromLow`: mark the last RSI low in the window and draw the move up from it */
-  rsi?: { values: (number | null)[]; ma?: (number | null)[]; guides?: number[]; fromLow?: RiseRule }
+  /** `share`: the RSI pane's part of the height (default 0.3); `range`: the RSI values shown, e.g. [20, 80] to spread them out */
+  rsi?: { values: (number | null)[]; ma?: (number | null)[]; guides?: number[]; fromLow?: RiseRule; share?: number; range?: [number, number] }
   height?: number
   /** viewBox width: raise it for full-width charts so they keep a wide, short shape */
   width?: number
@@ -25,12 +28,12 @@ export interface OhlcProps {
 
 const PAD = { l: 6, r: 84, t: 8, b: 18 }
 
-export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, height = 210, width: W = 640 }: OhlcProps) {
+export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trends = [], rsi, height = 210, width: W = 640 }: OhlcProps) {
   const [hover, setHover] = useState<number | null>(null)
   const n = c.length
   if (!n) return <p className="py-6 text-center text-xs text-muted-foreground">{tt("No candles.")}</p>
 
-  const priceH = rsi ? height * (rsi.fromLow ? 0.55 : 0.7) : height
+  const priceH = rsi ? height * (1 - (rsi.share ?? (rsi.fromLow ? 0.45 : 0.3))) : height
   const fl = rsi?.fromLow ? fromLow(rsi.values, rsi.fromLow) : null
   const rsiTop = priceH + 6
   const vals = [...h, ...l, ...levels.map((x) => x.value), ...lines.flatMap((x) => x.values.filter((v): v is number => v != null))]
@@ -38,7 +41,8 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
   const hi = Math.max(...vals)
   const span = hi - lo || 1
   const y = (v: number) => PAD.t + (1 - (v - lo) / span) * (priceH - PAD.t - 4)
-  const yr = (v: number) => rsiTop + (1 - v / 100) * (height - rsiTop - PAD.b)
+  const [rLo, rHi] = rsi?.range ?? [0, 100]
+  const yr = (v: number) => rsiTop + (1 - (Math.min(rHi, Math.max(rLo, v)) - rLo) / (rHi - rLo)) * (height - rsiTop - PAD.b)
   const step = (W - PAD.l - PAD.r) / n
   const x = (i: number) => PAD.l + i * step + step / 2
   const body = Math.max(1.2, Math.min(8, step * 0.62))
@@ -89,14 +93,26 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
           )
         })}
         {lines.map((ln) => (
-          <path key={ln.label} d={path(ln.values, y)} fill="none" stroke={ln.stroke ?? "var(--foreground)"} strokeWidth={1.5} strokeDasharray={ln.dash} />
+          <path
+            key={ln.label}
+            d={path(ln.values, y)}
+            fill="none"
+            stroke={ln.stroke ?? "var(--foreground)"}
+            strokeWidth={1.5}
+            strokeDasharray={ln.dash}
+          />
         ))}
         {marks.map((m, k) => {
           const low = m.at !== "high"
           const yy = low ? y(l[m.i]) + 10 : y(h[m.i]) - 10
           return (
             <g key={k}>
-              <path d={low ? `M${x(m.i)},${yy - 6} l-4,6 h8 z` : `M${x(m.i)},${yy + 6} l-4,-6 h8 z`} fill="var(--mustard)" stroke="var(--outline)" strokeWidth={1} />
+              <path
+                d={low ? `M${x(m.i)},${yy - 6} l-4,6 h8 z` : `M${x(m.i)},${yy + 6} l-4,-6 h8 z`}
+                fill="var(--mustard)"
+                stroke="var(--outline)"
+                strokeWidth={1}
+              />
               {m.label && (
                 <text x={x(m.i)} y={low ? yy + 9 : yy - 4} fontSize={9} textAnchor="middle" fill="var(--foreground)" fontWeight={600}>
                   {m.label}
@@ -105,6 +121,36 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
             </g>
           )
         })}
+
+        {trends
+          .filter((tr) => (tr.pane ?? "price") === "price" && tr.i1 >= 0 && tr.i2 >= 0)
+          .map((tr, k) => {
+            const f = y
+            const mx = (x(tr.i1) + x(tr.i2)) / 2
+            const my = (f(tr.v1) + f(tr.v2)) / 2
+            return (
+              <g key={`tprice${k}`}>
+                <line x1={x(tr.i1)} y1={f(tr.v1)} x2={x(tr.i2)} y2={f(tr.v2)} stroke={tr.color} strokeWidth={2.2} strokeLinecap="round" />
+                <circle cx={x(tr.i1)} cy={f(tr.v1)} r={3} fill={tr.color} />
+                <circle cx={x(tr.i2)} cy={f(tr.v2)} r={3} fill={tr.color} />
+                {tr.label && (
+                  <text
+                    x={mx}
+                    y={my + 14}
+                    fontSize={9.5}
+                    textAnchor="middle"
+                    fill={tr.color}
+                    fontWeight={700}
+                    stroke="var(--card)"
+                    strokeWidth={3}
+                    paintOrder="stroke"
+                  >
+                    {tr.label}
+                  </text>
+                )}
+              </g>
+            )
+          })}
         {rsi && (
           <g>
             <rect x={PAD.l} y={rsiTop} width={W - PAD.l - PAD.r} height={height - rsiTop - PAD.b} fill="var(--muted)" opacity={0.5} rx={3} />
@@ -118,6 +164,35 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
             ))}
             {rsi.ma && <path d={path(rsi.ma, yr)} fill="none" stroke="var(--line-red)" strokeWidth={1.25} strokeDasharray="3 2" />}
             <path d={path(rsi.values, yr)} fill="none" stroke="var(--line-blue)" strokeWidth={1.6} />
+            {trends
+              .filter((tr) => (tr.pane ?? "price") === "rsi" && tr.i1 >= 0 && tr.i2 >= 0)
+              .map((tr, k) => {
+                const f = yr
+                const mx = (x(tr.i1) + x(tr.i2)) / 2
+                const my = (f(tr.v1) + f(tr.v2)) / 2
+                return (
+                  <g key={`trsi${k}`}>
+                    <line x1={x(tr.i1)} y1={f(tr.v1)} x2={x(tr.i2)} y2={f(tr.v2)} stroke={tr.color} strokeWidth={2.2} strokeLinecap="round" />
+                    <circle cx={x(tr.i1)} cy={f(tr.v1)} r={3} fill={tr.color} />
+                    <circle cx={x(tr.i2)} cy={f(tr.v2)} r={3} fill={tr.color} />
+                    {tr.label && (
+                      <text
+                        x={mx}
+                        y={my + -8}
+                        fontSize={9.5}
+                        textAnchor="middle"
+                        fill={tr.color}
+                        fontWeight={700}
+                        stroke="var(--card)"
+                        strokeWidth={3}
+                        paintOrder="stroke"
+                      >
+                        {tr.label}
+                      </text>
+                    )}
+                  </g>
+                )
+              })}
             {fl && (
               <g>
                 {/* the lookback window, the low's level, and the move up from the low to now */}
@@ -129,7 +204,15 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
                   fill="var(--mustard)"
                   opacity={0.1}
                 />
-                <line x1={x(fl.i)} x2={x(fl.e)} y1={yr(fl.low)} y2={yr(fl.low)} stroke="var(--muted-foreground)" strokeWidth={1} strokeDasharray="3 3" />
+                <line
+                  x1={x(fl.i)}
+                  x2={x(fl.e)}
+                  y1={yr(fl.low)}
+                  y2={yr(fl.low)}
+                  stroke="var(--muted-foreground)"
+                  strokeWidth={1}
+                  strokeDasharray="3 3"
+                />
                 {/* the last lows joined: rising (higher lows) or not */}
                 {fl.lows.length > 1 && (
                   <polyline
@@ -203,7 +286,14 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
                     </text>
                   </g>
                 ))}
-                <circle cx={x(fl.e)} cy={yr(fl.now)} r={3.5} fill={fl.rising ? "var(--gain)" : "var(--loss)"} stroke="var(--card)" strokeWidth={1.25} />
+                <circle
+                  cx={x(fl.e)}
+                  cy={yr(fl.now)}
+                  r={3.5}
+                  fill={fl.rising ? "var(--gain)" : "var(--loss)"}
+                  stroke="var(--card)"
+                  strokeWidth={1.25}
+                />
                 {/* label inside the pane, just left of today's point, with a paper halo so the RSI line can't hide it */}
                 <text
                   x={x(fl.e) - 8}
@@ -216,20 +306,28 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], rsi, 
                   strokeWidth={3}
                   paintOrder="stroke"
                 >
-                  {fl.rising ? tt("↗ rising") : tt("– not rising")} · {fl.lows.length > 1 ? (fl.higher ? tt("higher lows") : tt("lows not rising")) : tt("1 low")} ·{" "}
-                  {fl.rise >= 0 ? "+" : ""}
+                  {fl.rising ? tt("↗ rising") : tt("– not rising")} ·{" "}
+                  {fl.lows.length > 1 ? (fl.higher ? tt("higher lows") : tt("lows not rising")) : tt("1 low")} · {fl.rise >= 0 ? "+" : ""}
                   {fl.rise.toFixed(1)} {tt("from the last low")}
                 </text>
               </g>
             )}
             <text x={PAD.l + 4} y={rsiTop + 10} fontSize={9} fill="var(--muted-foreground)">
-              {tt("RSI 14 (blue)")}{rsi.ma ? tt(" · its average (red, dashed)") : ""}
+              {tt("RSI 14 (blue)")}
+              {rsi.ma ? tt(" · its average (red, dashed)") : ""}
             </text>
           </g>
         )}
         {hover != null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={height - PAD.b} stroke="var(--muted-foreground)" strokeDasharray="2 3" />}
         {[0, Math.floor(n / 2), n - 1].map((i, j) => (
-          <text key={j} x={j === 0 ? PAD.l : x(i)} y={height - 4} fontSize={9.5} textAnchor={j === 0 ? "start" : j === 2 ? "end" : "middle"} fill="var(--muted-foreground)">
+          <text
+            key={j}
+            x={j === 0 ? PAD.l : x(i)}
+            y={height - 4}
+            fontSize={9.5}
+            textAnchor={j === 0 ? "start" : j === 2 ? "end" : "middle"}
+            fill="var(--muted-foreground)"
+          >
             {t[i]}
           </text>
         ))}
@@ -298,7 +396,9 @@ function Explain({
     >
       <p className="font-heading text-xs font-bold">{t[i]}</p>
       <p className="mt-0.5">
-        {up ? tt("Up candle") : tt("Down candle")}{tt(": opened")} {f2(o[i])}{tt(", closed")} {f2(c[i])}
+        {up ? tt("Up candle") : tt("Down candle")}
+        {tt(": opened")} {f2(o[i])}
+        {tt(", closed")} {f2(c[i])}
         {chg != null && (
           <>
             {" "}
@@ -308,7 +408,8 @@ function Explain({
         .
       </p>
       <p className="text-muted-foreground">
-        {tt("Range: low")} {f2(l[i])} {tt("to high")} {f2(h[i])} ({(((h[i] - l[i]) / l[i]) * 100).toFixed(2)}{tt("% wide)")}
+        {tt("Range: low")} {f2(l[i])} {tt("to high")} {f2(h[i])} ({(((h[i] - l[i]) / l[i]) * 100).toFixed(2)}
+        {tt("% wide)")}
       </p>
 
       {lines.map((ln) => {
@@ -316,22 +417,28 @@ function Explain({
         if (v == null) return null
         return (
           <p key={ln.label} className="mt-1">
-            <b>{ln.label}</b> {f2(v)}{tt(": price is")} <b>{c[i] >= v ? "above" : "below"}</b> {tt("it by")} {Math.abs(((c[i] - v) / v) * 100).toFixed(2)}%
+            <b>{ln.label}</b> {f2(v)}
+            {tt(": price is")} <b>{c[i] >= v ? "above" : "below"}</b> {tt("it by")} {Math.abs(((c[i] - v) / v) * 100).toFixed(2)}%
           </p>
         )
       })}
-      {lines.length >= 2 && lines[0].label.startsWith("EMA") && lines[1].label.startsWith("EMA") && lines[0].values[i] != null && lines[1].values[i] != null && (
-        <p className="text-muted-foreground">
-          {lines[0].label} {tt("is")} {lines[0].values[i]! > lines[1].values[i]! ? "above" : "below"} {lines[1].label}{tt(": short-term trend")}{" "}
-          {lines[0].values[i]! > lines[1].values[i]! ? "up" : "down"}.
-        </p>
-      )}
+      {lines.length >= 2 &&
+        lines[0].label.startsWith("EMA") &&
+        lines[1].label.startsWith("EMA") &&
+        lines[0].values[i] != null &&
+        lines[1].values[i] != null && (
+          <p className="text-muted-foreground">
+            {lines[0].label} {tt("is")} {lines[0].values[i]! > lines[1].values[i]! ? "above" : "below"} {lines[1].label}
+            {tt(": short-term trend")} {lines[0].values[i]! > lines[1].values[i]! ? "up" : "down"}.
+          </p>
+        )}
 
       {levels.length > 0 && (
         <div className="mt-1">
           {levels.map((lv) => (
             <p key={lv.label}>
-              <b>{lv.label}</b> {f2(lv.value)}: {sgn(((lv.value - c[i]) / c[i]) * 100)}{tt("% from this close")}
+              <b>{lv.label}</b> {f2(lv.value)}: {sgn(((lv.value - c[i]) / c[i]) * 100)}
+              {tt("% from this close")}
             </p>
           ))}
         </div>
@@ -340,19 +447,31 @@ function Explain({
       {r != null && (
         <div className="mt-1.5 border-t border-border pt-1.5">
           <p>
-            <b>{tt("RSI")} {r.toFixed(1)}</b>: {rsiWords(r)}
-            {rPrev != null && <span className="text-muted-foreground"> · {r >= rPrev ? "up" : "down"} {Math.abs(r - rPrev).toFixed(1)} {tt("from the candle before")}</span>}
+            <b>
+              {tt("RSI")} {r.toFixed(1)}
+            </b>
+            : {rsiWords(r)}
+            {rPrev != null && (
+              <span className="text-muted-foreground">
+                {" "}
+                · {r >= rPrev ? "up" : "down"} {Math.abs(r - rPrev).toFixed(1)} {tt("from the candle before")}
+              </span>
+            )}
           </p>
           {ma != null && (
             <p className="text-muted-foreground">
-              {tt("Its average")} {ma.toFixed(1)}{tt(": RSI is")} <b className="text-foreground">{r >= ma ? "above" : "below"}</b> {tt("it, so momentum is")}{" "}
+              {tt("Its average")} {ma.toFixed(1)}
+              {tt(": RSI is")} <b className="text-foreground">{r >= ma ? "above" : "below"}</b> {tt("it, so momentum is")}{" "}
               {r >= ma ? tt("picking up") : "fading"}.
             </p>
           )}
           {fl && fl.lows.some((p) => p.i === i) && (
             <p className="text-muted-foreground">
               {tt("RSI low")} {fl.lows.findIndex((p) => p.i === i) + 1} {tt("of the last")} {fl.lows.length} {tt("(numbered dots).")}{" "}
-              {fl.lows.length > 1 && (fl.higher ? tt("Each low is higher than the one before: buyers step in earlier each time.") : tt("The lows are not each higher than the last."))}
+              {fl.lows.length > 1 &&
+                (fl.higher
+                  ? tt("Each low is higher than the one before: buyers step in earlier each time.")
+                  : tt("The lows are not each higher than the last."))}
             </p>
           )}
           {fl && i > fl.i && !fl.lows.some((p) => p.i === i) && (

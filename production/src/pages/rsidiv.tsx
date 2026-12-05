@@ -7,12 +7,13 @@ import { Ohlc } from "@/components/charts/ohlc"
 import { Signed, Stagger, rise } from "@/components/dash/motion"
 import { Panel, Stillness } from "@/components/dash/panel"
 import { Hero } from "@/components/layout"
-import { FIELD, FIELD_LABEL, StockLink, Tile } from "@/components/mc"
+import { FIELD, FIELD_LABEL, Segmented, StockLink, Tile } from "@/components/mc"
 import { Input } from "@/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { divKey, useBoard, type BoardRow, type DivState, type DivVariant } from "@/lib/board"
 import { pct, price } from "@/lib/format"
 import { cn } from "@/lib/utils"
+import { CLOUD } from "@/lib/cloud"
 import { fetchCached } from "@/lib/store"
 
 import { tt } from "@/lib/i18n"
@@ -35,7 +36,37 @@ const TABS: { k: Exclude<DivState, "none">; label: string; note: string }[] = [
 
 export function RsiDiv() {
   const { board, error, loading, reload } = useBoard()
-  const v = DEFAULT // the only variant the board carries (server: lean_board, BOARD_DIV = "w5ot")
+  // the board carries one rule on two timeframes (server: lean_board, BOARD_DIVS = w5ot, d5ot): weekly or daily candles
+  const [tf, setTf] = useState<"w" | "d">(() => {
+    try {
+      return localStorage.getItem("rsidiv-tf") === "d" ? "d" : "w"
+    } catch {
+      return "w"
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem("rsidiv-tf", tf)
+    } catch {
+      /* not remembered */
+    }
+  }, [tf])
+  const [pivot, setPivot] = useState<number>(() => {
+    try {
+      const p = Number(localStorage.getItem("rsidiv-pivot"))
+      return [3, 5, 7].includes(p) ? p : 5
+    } catch {
+      return 5
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem("rsidiv-pivot", String(pivot))
+    } catch {
+      /* not remembered */
+    }
+  }, [pivot])
+  const v = useMemo(() => ({ ...DEFAULT, tf, pivot }), [tf, pivot])
   const [tab, setTab] = useState<Exclude<DivState, "none">>("signal")
   const [q, setQ] = useState("")
   const [open, setOpen] = useState<string | null>(null)
@@ -58,14 +89,52 @@ export function RsiDiv() {
   return (
     <>
       <Hero bold={tt("RSI divergence,")} light={tt("slowly.")}>
-        {tt("Price makes a lower low while RSI makes a higher one: selling is fading. Buy when RSI then turns up; exit by the chosen rule. Tested per trade, the roadmap's variant did about as well as a random entry in the same stock, so the roadmap says track it, don't lean on it.")}
+        {tt(
+          "Price makes a lower low while RSI makes a higher one: selling is fading. Buy when RSI then turns up; exit by the chosen rule. Tested per trade, the roadmap's variant did about as well as a random entry in the same stock, so the roadmap says track it, don't lean on it.",
+        )}
       </Hero>
 
       <section className="mc-card mb-4 flex flex-wrap items-end gap-x-3 gap-y-3 px-3.5 py-3">
         <p className="self-center text-sm">
-          <span className="font-heading rounded-full bg-mustard px-3 py-1 text-xs font-semibold text-[var(--on-mustard)]">{tt("Roadmap variant")}</span>{" "}
-          <span className="text-muted-foreground">{tt("Weekly, swing 5, first low only, trailing exit")}</span>
+          {tf === "w" && pivot === 5 ? (
+            <span className="font-heading rounded-full bg-mustard px-3 py-1 text-xs font-semibold text-[var(--on-mustard)]">
+              {tt("Roadmap variant")}
+            </span>
+          ) : (
+            <button
+              onClick={() => {
+                setTf("w")
+                setPivot(5)
+              }}
+              className="rounded-full border border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold hover:bg-accent"
+              title={tt("Weekly, swing 5, first low only, trailing exit: the variant the roadmap tracks")}
+            >
+              {tt("Back to roadmap variant")}
+            </button>
+          )}{" "}
+          <span className="text-muted-foreground">
+            {tt("{0}, swing {1}, first low only, trailing exit", { 0: tf === "w" ? tt("Weekly") : tt("Daily"), 1: pivot })}
+          </span>
         </p>
+        <Segmented
+          label={tt("Candles")}
+          value={tf}
+          onChange={setTf}
+          options={[
+            ["w", tt("Weekly")],
+            ["d", tt("Daily")],
+          ]}
+        />
+        <Segmented
+          label={tt("Swing: bars each side of a low")}
+          value={String(pivot) as "3" | "5" | "7"}
+          onChange={(p) => setPivot(Number(p))}
+          options={[
+            ["3", "3"],
+            ["5", "5"],
+            ["7", "7"],
+          ]}
+        />
         <div className="w-28 space-y-1">
           <label htmlFor="rd-q" className={FIELD_LABEL}>
             {tt("Symbol")}
@@ -204,7 +273,9 @@ export function RsiDiv() {
       )}
       <div className="mt-6">
         <RuleExplainer rule="rsidiv" title={tt("Lower low in price, higher low in RSI")}>
-          {tt("Two weekly lows a few weeks apart: the price makes the same or a lower low, but RSI makes a higher one, so the selling is weaker. Once a week closes with RSI back above 40, it buys at the next open and exits when a week closes below its 10-week average.")}
+          {tt(
+            "Two weekly lows a few weeks apart: the price makes the same or a lower low, but RSI makes a higher one, so the selling is weaker. Once a week closes with RSI back above 40, it buys at the next open and exits when a week closes below its 10-week average.",
+          )}
         </RuleExplainer>
       </div>
     </>
@@ -241,11 +312,23 @@ function DivChart({ sym, v, d }: { sym: string; v: Variant; d: DivVariant }) {
   const [data, setData] = useState<Detail>()
   useEffect(() => {
     const qs = new URLSearchParams({ sym, p: String(v.pivot), x: v.trail ? "trail" : "fixed", o: v.first ? "first" : "both", t: v.tf })
-    fetchCached<Detail>(`/api/rsidiv/detail?${qs}`)
-      .then(setData)
-      .catch((e) => setData({ ok: false, error: e instanceof Error ? e.message : String(e) } as Detail))
+    // the website has no server to ask per stock: the daily job saves every board stock's chart in one bundle
+    const get: Promise<Detail> = CLOUD
+      ? fetchCached<{ ok?: boolean; charts?: Record<string, Detail> }>(
+          `/api/rsidiv/details?v=${divKey(v.tf, v.pivot, v.first, v.trail)}`,
+          6 * 3_600_000,
+          60_000,
+          (x) => !!x?.charts,
+        ).then((b) => b.charts?.[sym] ?? ({ ok: false, error: tt("No chart saved for this stock today.") } as Detail))
+      : fetchCached<Detail>(`/api/rsidiv/detail?${qs}`)
+    get.then(setData).catch((e) => setData({ ok: false, error: e instanceof Error ? e.message : String(e) } as Detail))
   }, [sym, v])
-  if (!data) return <p className="py-6 text-center text-xs text-muted-foreground">{tt("Loading")} {sym}…</p>
+  if (!data)
+    return (
+      <p className="py-6 text-center text-xs text-muted-foreground">
+        {tt("Loading")} {sym}…
+      </p>
+    )
   if (!data.ok) return <p className="py-6 text-center text-xs text-muted-foreground">{data.error}</p>
   const N = 90
   const a = Math.max(0, data.c.length - N)
@@ -257,6 +340,30 @@ function DivChart({ sym, v, d }: { sym: string; v: Variant; d: DivVariant }) {
         { i: ep.p2.i - a, label: tt("low 2") },
         ...(ep.sig != null ? [{ i: ep.sig - a, label: "signal", at: "high" as const }] : []),
       ].filter((m) => m.i >= 0)
+    : []
+  // the divergence itself: price's two lows joined (a lower or equal low) against RSI's two lows (a higher low)
+  const trends = ep
+    ? (() => {
+        const i1 = ep.p1.i,
+          i2 = ep.p2.i
+        const r1 = data.rsi[i1],
+          r2 = data.rsi[i2]
+        const lower = data.l[i2] <= data.l[i1]
+        return [
+          {
+            i1: i1 - a,
+            v1: data.l[i1],
+            i2: i2 - a,
+            v2: data.l[i2],
+            color: "var(--loss)",
+            label: lower ? tt("price: lower low") : tt("price: similar low"),
+            pane: "price" as const,
+          },
+          ...(r1 != null && r2 != null
+            ? [{ i1: i1 - a, v1: r1, i2: i2 - a, v2: r2, color: "var(--gain)", label: tt("RSI: higher low"), pane: "rsi" as const }]
+            : []),
+        ]
+      })()
     : []
   const levels = [
     ...(ep ? [{ label: "neck", value: ep.neck, stroke: "var(--muted-foreground)", dash: "4 3" }] : []),
@@ -273,8 +380,9 @@ function DivChart({ sym, v, d }: { sym: string; v: Variant; d: DivVariant }) {
       lines={[{ label: tt("10-bar average (the trailing exit)"), values: sl(data.sma10), dash: "5 3" }]}
       levels={levels}
       marks={marks}
-      rsi={{ values: sl(data.rsi), guides: [30, 40, 60] }}
-      height={260}
+      trends={trends}
+      rsi={{ values: sl(data.rsi), guides: [30, 40, 60], share: 0.42, range: [15, 85] }}
+      height={380}
     />
   )
 }

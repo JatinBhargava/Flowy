@@ -75,6 +75,7 @@ def records(df: pd.DataFrame) -> list[dict]:
 
 
 BOARD_DIV = "w5ot"     # the RSI-Divergence variant the app shows: weekly, swing 5, first low ≤ 40, trailing exit (best tested)
+BOARD_DIVS = ("w3ot", "w5ot", "w7ot", "d3ot", "d5ot", "d7ot")   # the page's switches: weekly / daily × swing 3 / 5 / 7
 
 
 def movers(out: dict, n: int = 8) -> dict:
@@ -87,12 +88,47 @@ def movers(out: dict, n: int = 8) -> dict:
             "gainers": [pick(r) for r in reversed(by[-n:]) if r["chg"] > 0], "losers": [pick(r) for r in by[:n] if r["chg"] < 0]}
 
 
+def trim_detail(d: dict, n: int = 120) -> dict:
+    """The last ``n`` bars of an RSI-Divergence chart, episode indices moved to match (older episodes dropped)."""
+    a = max(0, len(d.get("c", [])) - n)
+    out = {k: (v[a:] if isinstance(v, list) and k != "episodes" else v) for k, v in d.items()}
+    eps = []
+    for e in d.get("episodes", []):
+        if e["p1"]["i"] - a < 0:
+            continue
+        e = {**e, "p1": {**e["p1"], "i": e["p1"]["i"] - a}, "p2": {**e["p2"], "i": e["p2"]["i"] - a}}
+        if e.get("sig") is not None:
+            e["sig"] -= a
+        if e.get("trade"):
+            e["trade"] = {k: (v - a if k in ("in", "out") and isinstance(v, int) else v) for k, v in e["trade"].items()}
+        eps.append(e)
+    out["episodes"] = eps
+    return out
+
+
+def rsidiv_charts(data: dict, key: str = BOARD_DIV) -> dict:
+    """Charts for the stocks the RSI-Div page lists under one variant (``key`` in BOARD_DIVS, e.g. "d5ot":
+    daily, swing 5, first low, trailing exit)."""
+    from .analyze import daily_frame
+    from .rsi_div import detail
+    if key not in BOARD_DIVS:
+        key = BOARD_DIV
+    name, pivot = ("weekly" if key[0] == "w" else "daily"), int(key[1])
+    charts = {}
+    for r in data.get("rows", []):
+        st = ((r.get("rsidiv") or {}).get(key) or {}).get("state")
+        if st in ("signal", "armed", "holding", "closed"):
+            df = daily_frame(r["sym"])
+            if df is not None:
+                charts[r["sym"]] = trim_detail({"ok": True, "sym": r["sym"], **detail(df, name, pivot, right=0, style="trail", both=False)})
+    return {"ok": True, "variant": key, "asof": data.get("asof"), "charts": charts}
+
+
 def lean_board(data: dict) -> dict:
-    """The board without the other 95 RSI-Divergence variants (15.9 MB → about 1 MB). The server's own pages and the
-    picks still use the full board."""
-    rows = [{**r, "rsidiv": {BOARD_DIV: r["rsidiv"][BOARD_DIV]} if BOARD_DIV in (r.get("rsidiv") or {}) else {}}
-            for r in data.get("rows", [])]
-    return {**data, "rows": rows, "rsidiv_variant": BOARD_DIV}
+    """The board with only the weekly and daily variants the app shows (BOARD_DIVS), not all 96 (15.9 MB → about 1.3 MB).
+    The server's own pages and the picks still use the full board."""
+    rows = [{**r, "rsidiv": {k: v for k, v in (r.get("rsidiv") or {}).items() if k in BOARD_DIVS}} for r in data.get("rows", [])]
+    return {**data, "rows": rows, "rsidiv_variant": BOARD_DIV, "rsidiv_variants": list(BOARD_DIVS)}
 
 
 def config_from(payload: dict) -> ScanConfig:
@@ -544,6 +580,16 @@ def make_handler(market: Market, board: Board | None = None):
                 except Exception as exc:
                     log.exception("rsidiv backtest api failed")
                     return self._send(500, json.dumps({"status": "error", "error": f"{type(exc).__name__}: {exc}"}).encode())
+            if path == "/api/rsidiv/details":        # every board stock's divergence chart (the website can't ask one by one)
+                data = board.get()
+                if data is None:
+                    return self._send(200, json.dumps({"status": board.status, "error": board.error}).encode())
+                try:
+                    v = (parse_qs(urlparse(self.path).query).get("v") or [BOARD_DIV])[0]
+                    return self._send(200, json.dumps(rsidiv_charts(data, v), separators=(",", ":"), default=str).encode())
+                except Exception as exc:
+                    log.exception("rsidiv details failed")
+                    return self._send(500, json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}).encode())
             if path == "/api/rsidiv/detail":
                 qs = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 sym = (qs.get("sym") or "").strip().upper()
