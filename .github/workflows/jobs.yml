@@ -56,7 +56,7 @@ jobs:
           restore-keys: state-
 
       - name: Install
-        run: uv sync --frozen
+        run: uv sync --frozen --extra groww
 
       - name: Run ${{ inputs.job }}
         run: uv run aitrader cloud ${{ inputs.job }}
