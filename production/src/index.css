@@ -10,15 +10,14 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Mid-Century Modern theme: cream paper and walnut, mustard, olive, flat offset shadows,
- * geometric type (Jost, a Futura cousin), atomic starbursts and boomerangs as ornament.
- *
- * Chart pair (validated light + dark): peacock teal = gain, burnt orange = loss.
- * Mustard and olive are ornament only; they never carry data.
+ * Flowy theme (fintech): white ground, near-black ink, grey supporting text, hairline borders and soft shadows,
+ * Geist for text and titles, Instrument Serif for page headlines (.font-display). Money green is the accent.
+ * The old token names stay so every component follows: "mustard" = the mint highlight (dark text on it),
+ * "olive" = emerald, "tan" = neutral grey (mixed / no trend). Data colours: green = gain, red-orange = loss.
  */
 
 @theme inline {
-  --font-heading: 'Jost Variable', 'Futura', ui-sans-serif, system-ui, sans-serif;
+  --font-heading: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --color-gain: var(--gain);
   --color-loss: var(--loss);
@@ -74,14 +73,14 @@
 }
 
 :root {
-  --paper: #f4ebd9;
-  --ink: #2e2419; /* walnut */
-  --gain: #00869e;
-  --loss: #c14a12;
-  --mustard: #e3a92f;
-  --mustard-ink: #9a6b0e; /* mustard dark enough for icons and small text */
-  --olive: #7d8b3a;
-  --tan: #d9b98c;
+  --paper: #ffffff;
+  --ink: #0b0b0c;
+  --gain: #15803d;
+  --loss: #c2410c;
+  --mustard: #c9f2d8; /* mint highlight: active pills, chosen tiles (dark text on it) */
+  --mustard-ink: #166534;
+  --olive: #16a34a;
+  --tan: #a1a1aa;
   /* indicator lines: fast EMA and RSI's average red, slow EMA and RSI blue (validated on both surfaces) */
   --line-red: #dc2626;
   --line-blue: #1d4ed8;
@@ -89,60 +88,60 @@
 
   --background: var(--paper);
   --foreground: var(--ink);
-  --card: #fbf5e9;
+  --card: #ffffff;
   --card-foreground: var(--ink);
-  --popover: #fffaf0;
+  --popover: #ffffff;
   --popover-foreground: var(--ink);
   --primary: var(--ink);
-  --primary-foreground: #fbf5e9;
-  --secondary: #ecdfc6;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
   --secondary-foreground: var(--ink);
-  --muted: #ecdfc6;
-  --muted-foreground: #6e5f4a;
-  --accent: #f1e4c8;
+  --muted: #f4f4f5;
+  --muted-foreground: #6b6b6b;
+  --accent: #f0fdf4;
   --accent-foreground: var(--ink);
   --destructive: var(--loss);
-  --border: #e0d0b2;
-  --input: #e0d0b2;
-  --ring: var(--mustard);
+  --border: #ebebeb;
+  --input: #e4e4e7;
+  --ring: #16a34a;
   --radius: 0.9rem;
-  --outline: color-mix(in oklab, var(--ink) 88%, transparent);
-  --grain-opacity: 0.07;
+  --outline: #e4e4e7;
+  --grain-opacity: 0;
 }
 
 .dark {
-  --paper: #2a211b;
-  --ink: #f4ebd9;
-  --gain: #1fa8b3;
-  --loss: #e57a3c;
-  --mustard: #e8b54a;
-  --mustard-ink: #e8b54a;
-  --olive: #a3b25a;
-  --tan: #8a6d4a;
+  --paper: #0b0b0c;
+  --ink: #f4f4f5;
+  --gain: #4ade80;
+  --loss: #fb923c;
+  --mustard: #86efac;
+  --mustard-ink: #86efac;
+  --olive: #4ade80;
+  --tan: #71717a;
   --line-red: #ef5b5b;
   --line-blue: #4f8ef0;
   --line-green: #6cc487;
 
   --background: var(--paper);
   --foreground: var(--ink);
-  --card: #342920;
+  --card: #141416;
   --card-foreground: var(--ink);
-  --popover: #3b2f25;
+  --popover: #18181b;
   --popover-foreground: var(--ink);
   --primary: var(--ink);
-  --primary-foreground: #342920;
-  --secondary: #40342a;
+  --primary-foreground: #0b0b0c;
+  --secondary: #1f1f23;
   --secondary-foreground: var(--ink);
-  --muted: #40342a;
-  --muted-foreground: #bba98c;
-  --accent: #463829;
+  --muted: #1f1f23;
+  --muted-foreground: #a1a1aa;
+  --accent: #10251a;
   --accent-foreground: var(--ink);
   --destructive: var(--loss);
-  --border: #4a3c30;
-  --input: #4a3c30;
-  --ring: var(--mustard);
-  --outline: #120d09;
-  --grain-opacity: 0.05;
+  --border: #27272a;
+  --input: #27272a;
+  --ring: #4ade80;
+  --outline: #2a2a2e;
+  --grain-opacity: 0;
 }
 
 @layer base {
@@ -181,18 +180,18 @@
     mix-blend-mode: screen;
   }
 
-  /* The card: flat colour, a firm walnut outline, a solid offset shadow (no blur). */
+  /* The card: white, a hairline border and a soft shadow. */
   .mc-card {
     border-radius: 1rem;
     background: var(--card);
-    border: 2px solid var(--outline);
-    box-shadow: 4px 4px 0 0 var(--outline);
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 12px 32px -24px rgba(0, 0, 0, 0.22);
   }
   .mc-card-sm {
     border-radius: 0.8rem;
     background: var(--popover);
-    border: 2px solid var(--outline);
-    box-shadow: 3px 3px 0 0 var(--outline);
+    border: 1px solid var(--border);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   }
 
   /* A three-colour divider, like the stripe on a 1958 appliance. */
@@ -208,7 +207,7 @@
   }
 
   .eyebrow {
-    @apply font-heading text-[0.62rem] font-semibold tracking-[0.16em] uppercase text-muted-foreground;
+    @apply text-xs font-medium text-muted-foreground;
   }
 }
 
@@ -217,6 +216,4 @@
 @keyframes terrain-rise { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
 .terrain-col { animation: terrain-rise 0.9s ease-out both }
 @media (prefers-reduced-motion: reduce) { .terrain-col { animation: none } }
-html.home-white:not(.dark) body { background: #ffffff }
-html.home-white.dark body { background: #0b0b0c }
 @media (prefers-reduced-motion: reduce) { .animate-marquee, .animate-marquee-vertical { animation: none } }

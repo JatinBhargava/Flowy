@@ -133,7 +133,7 @@ export function PlanCard({
           <h3 className="font-heading truncate text-lg leading-none font-bold tracking-tight">
             {plan.symbol}
           </h3>
-          <span className="flex shrink-0 items-center gap-0.5 rounded-full border-2 border-[var(--outline)] bg-mustard px-1.5 py-px text-[0.58rem] font-semibold tracking-[0.12em] text-[#2e2419]">
+          <span className="flex shrink-0 items-center gap-0.5 rounded-full border border-[var(--outline)] bg-mustard px-1.5 py-px text-[0.58rem] font-semibold tracking-[0.12em] text-[#2e2419]">
             {long ? (
               <ArrowUp aria-hidden className="size-2.5" strokeWidth={3} />
             ) : (
@@ -142,7 +142,7 @@ export function PlanCard({
             {long ? "LONG" : "SHORT"}
           </span>
         </div>
-        <span className="flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-2 py-0.5 text-[0.68rem] font-medium whitespace-nowrap">
+        <span className="flex shrink-0 items-center gap-1 rounded-full border border-[var(--outline)] px-2 py-0.5 text-[0.68rem] font-medium whitespace-nowrap">
           <span className={cn("size-1.5 rounded-full", st.dot)} />
           <st.icon
             aria-hidden
@@ -163,7 +163,7 @@ export function PlanCard({
       </p>
 
       {/* the ticket: entry / stop / target in one strip */}
-      <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border-2 border-[var(--outline)] bg-[var(--outline)] text-center">
+      <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-[var(--outline)] bg-[var(--outline)] text-center">
         {[
           { k: long ? "Buy above" : "Sell below", v: px(plan.entry) },
           { k: tt("Stop"), v: px(plan.stop) },

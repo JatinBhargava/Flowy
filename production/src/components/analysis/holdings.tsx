@@ -277,7 +277,7 @@ export function Holdings() {
                 placeholder={
                   "Instrument,Qty.,Avg. cost\nRELIANCE,50,1250\nINFY,100,1800.5\n\nor\n\nHDFCBANK 300 860 15-01-2023"
                 }
-                className="mt-1 w-full rounded-lg border-2 border-[var(--outline)] bg-card p-2 font-mono text-xs"
+                className="mt-1 w-full rounded-lg border border-[var(--outline)] bg-card p-2 font-mono text-xs"
               />
               <div className="mt-1.5 flex items-center gap-3 text-xs">
                 <button
@@ -288,7 +288,7 @@ export function Holdings() {
                       setPaste(null);
                     }
                   }}
-                  className="font-heading rounded-full border-2 border-[var(--outline)] bg-mustard px-3 py-1 font-bold text-[#2e2419]"
+                  className="font-heading rounded-full border border-[var(--outline)] bg-mustard px-3 py-1 font-bold text-[#2e2419]"
                 >
                   {tt("Use these (")}{parseHoldings(paste).length} {tt("found)")}
                 </button>
@@ -393,7 +393,7 @@ export function Holdings() {
           <button
             onClick={judge}
             disabled={busy || !valid.length}
-            className="font-heading ml-auto rounded-full border-2 border-[var(--outline)] bg-foreground px-4 py-1.5 text-xs font-bold text-background shadow-[3px_3px_0_0_var(--outline)] disabled:opacity-60"
+            className="font-heading ml-auto rounded-full border border-[var(--outline)] bg-foreground px-4 py-1.5 text-xs font-bold text-background shadow-sm disabled:opacity-60"
           >
             {busy
               ? tt("Judging…")
@@ -446,7 +446,7 @@ function Report({ r, busy }: { r: Result; busy: boolean }) {
         />
         <div className="mc-card flex flex-col justify-center gap-1.5 px-3.5 py-2.5">
           <p className="eyebrow">{tt("Money by verdict")}</p>
-          <div className="flex h-3 overflow-hidden rounded-full border-2 border-[var(--outline)]">
+          <div className="flex h-3 overflow-hidden rounded-full border border-[var(--outline)]">
             {order.map((v) =>
               s.by_value[v] > 0 ? (
                 <div
@@ -601,7 +601,7 @@ function HoldingCard({ h, input }: { h: Row; input?: string }) {
         <span
           title={tt("Backtest: stocks rated {0} {1} the average NIFTY 500 stock by {2}% (2010–18) and {3}% (2019–26) over the next 6 months; {4}% and {5}% fell more than 25% at some point.", { 0: v.label, 1: v.word, 2: Math.abs(h.evidence.excess[0]).toFixed(1), 3: Math.abs(h.evidence.excess[1]).toFixed(1), 4: h.evidence.crash[0].toFixed(0), 5: h.evidence.crash[1].toFixed(0) })}
           className={cn(
-            "font-heading shrink-0 cursor-help rounded-full border-2 border-[var(--outline)] px-3 py-1 text-sm font-bold tracking-wide",
+            "font-heading shrink-0 cursor-help rounded-full border border-[var(--outline)] px-3 py-1 text-sm font-bold tracking-wide",
             v.cls,
           )}
         >
@@ -609,7 +609,7 @@ function HoldingCard({ h, input }: { h: Row; input?: string }) {
         </span>
       </header>
       <p className="text-sm font-medium">{h.headline}</p>
-      <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-lg border-2 border-[var(--outline)] bg-[var(--outline)] text-center text-xs">
+      <dl className="grid grid-cols-4 gap-px overflow-hidden rounded-lg border border-[var(--outline)] bg-[var(--outline)] text-center text-xs">
         {[
           { k: tt("Price"), v: price(h.close) },
           { k: tt("Value"), v: `₹${Math.round(h.value).toLocaleString("en-IN")}` },

@@ -25,7 +25,7 @@ export function Panel({
   return (
     <motion.section
       variants={rise}
-      whileHover={{ x: -1, y: -1, boxShadow: "6px 6px 0 0 var(--outline)" }}
+      whileHover={{ x: -1, y: -1, boxShadow: "0 14px 32px -20px rgba(0,0,0,0.28)" }}
       transition={{ type: "spring", stiffness: 400, damping: 22 }}
       className={cn("mc-card flex flex-col gap-3 p-4", className)}
     >

@@ -10,7 +10,7 @@ import { tt } from "@/lib/i18n"
 /* Small Mid-Century building blocks shared by the pages. */
 
 export const FIELD_LABEL = "font-heading text-[0.6rem] leading-none font-semibold tracking-[0.12em] whitespace-nowrap text-muted-foreground uppercase"
-export const FIELD = "h-8 rounded-lg border-2 border-[var(--outline)] bg-card text-xs shadow-none"
+export const FIELD = "h-8 rounded-lg border border-[var(--outline)] bg-card text-xs shadow-none"
 
 /** A stock symbol that opens its analysis page. */
 export function StockLink({ sym, className }: { sym: string; className?: string }) {
@@ -61,7 +61,7 @@ export function Segmented<T extends string>({
   return (
     <div className="space-y-1">
       {label && <span className={FIELD_LABEL}>{label}</span>}
-      <div role="radiogroup" aria-label={label} className="relative flex h-8 w-fit rounded-lg border-2 border-[var(--outline)] bg-muted p-0.5">
+      <div role="radiogroup" aria-label={label} className="relative flex h-8 w-fit rounded-lg border border-[var(--outline)] bg-muted p-0.5">
         {box && (
           <motion.span
             aria-hidden
@@ -112,7 +112,7 @@ export function RsiBar({ v, zone, tick, label = "RSI" }: { v: number | null; zon
     <span tabIndex={0} className="inline-flex items-center gap-1.5 tabular-nums outline-none">
       <span className="relative h-2 w-14 rounded-full bg-muted">
         {zone && <span className="absolute inset-y-0 rounded-sm bg-mustard/35" style={{ left: `${zone[0]}%`, width: `${zone[1] - zone[0]}%` }} />}
-        {v != null && <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[var(--outline)] bg-card" style={{ left: `${Math.max(0, Math.min(100, v))}%` }} />}
+        {v != null && <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-[var(--outline)] bg-card" style={{ left: `${Math.max(0, Math.min(100, v))}%` }} />}
         {tick != null && <span className="absolute -inset-y-0.5 w-0.5 rounded-full bg-foreground/70" style={{ left: `${tick}%` }} />}
       </span>
       <span className="w-7 text-right">{v != null ? v.toFixed(0) : "—"}</span>
@@ -151,7 +151,7 @@ export function Pager({ page, size, total, onPage, what = "rows" }: { page: numb
   if (pages <= 1) return null
   // first, last, and the pages around the current one; gaps become "…"
   const keep = [...new Set([0, pages - 1, page - 1, page, page + 1])].filter((p) => p >= 0 && p < pages).sort((a, b) => a - b)
-  const btn = "font-heading grid h-7 min-w-7 place-items-center rounded-full border-2 border-[var(--outline)] px-2 text-xs font-semibold tabular-nums"
+  const btn = "font-heading grid h-7 min-w-7 place-items-center rounded-full border border-[var(--outline)] px-2 text-xs font-semibold tabular-nums"
   return (
     <nav aria-label={tt("{0} pages", { 0: what })} className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs text-muted-foreground tabular-nums">
@@ -167,7 +167,7 @@ export function Pager({ page, size, total, onPage, what = "rows" }: { page: numb
             <button
               onClick={() => onPage(p)}
               aria-current={p === page ? "page" : undefined}
-              className={cn(btn, p === page ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent")}
+              className={cn(btn, p === page ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent")}
             >
               {p + 1}
             </button>

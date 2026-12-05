@@ -73,7 +73,7 @@ export function RsiDiv() {
         </div>
         <button
           onClick={reload}
-          className="font-heading mb-0.5 ml-auto flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold text-background shadow-[3px_3px_0_0_var(--outline)]"
+          className="font-heading mb-0.5 ml-auto flex items-center gap-1.5 rounded-full border border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold text-background shadow-sm"
         >
           <RefreshCw aria-hidden className={cn("size-3.5", loading && "animate-spin")} /> {tt("Reload board")}
         </button>

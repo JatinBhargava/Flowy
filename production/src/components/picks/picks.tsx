@@ -152,7 +152,7 @@ export function HorizonCard({
             </span>
             <span className="font-heading block text-lg leading-tight font-semibold">{HORIZON[h].title}</span>
           </span>
-          <motion.span animate={{ rotate: expanded ? 180 : 0 }} className="rounded-full border-2 border-[var(--outline)] p-1">
+          <motion.span animate={{ rotate: expanded ? 180 : 0 }} className="rounded-full border border-[var(--outline)] p-1">
             <ChevronDown aria-hidden className="size-4" />
           </motion.span>
         </span>
@@ -185,7 +185,7 @@ export function HorizonCard({
                     initial={{ scale: 0.97, opacity: 0 }}
                     animate={{ scale: 1, opacity: 1 }}
                     transition={{ type: "spring", stiffness: 160, damping: 16, delay: 0.2 + i * 0.08 }}
-                    className="flex flex-col gap-3 rounded-2xl border-2 border-[var(--outline)] bg-accent/50 p-4"
+                    className="flex flex-col gap-3 rounded-2xl border border-[var(--outline)] bg-accent/50 p-4"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -334,7 +334,7 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
             <button
               onClick={rebuild}
               disabled={running}
-              className="font-heading flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-[2px_2px_0_0_var(--outline)] disabled:opacity-60"
+              className="font-heading flex items-center gap-1.5 rounded-full border border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold text-foreground shadow-sm disabled:opacity-60"
             >
               <RefreshCw aria-hidden className={cn("size-3", running && "animate-spin")} /> {tt("Rebuild")}
             </button>
@@ -441,7 +441,7 @@ export function IndicesStrip({ list, full = false }: { list: IndexView[]; full?:
         {market.map((v) => (
           <Tooltip key={v.name}>
             <TooltipTrigger asChild>
-              <div tabIndex={0} className="rounded-xl border-2 border-[var(--outline)] bg-accent/50 px-3 py-2 outline-none">
+              <div tabIndex={0} className="rounded-xl border border-[var(--outline)] bg-accent/50 px-3 py-2 outline-none">
                 <p className="flex items-center justify-between gap-2">
                   <span className="font-heading text-sm font-bold">{v.name}</span>
                   <span className="flex items-center gap-1.5 text-[0.7rem]">

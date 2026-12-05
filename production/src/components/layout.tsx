@@ -1,10 +1,9 @@
 import { MotionConfig, motion } from "motion/react"
 import { Moon, Sun } from "lucide-react"
 import { useEffect, useState, type ReactNode } from "react"
-import { NavLink, Outlet, useLocation } from "react-router"
+import { NavLink, Outlet } from "react-router"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
-import { Backdrop, Boomerang, Starburst } from "@/components/dash/decor"
 import { TickerTape } from "@/components/nav/ticker"
 import { WalletChip } from "@/components/nav/wallet"
 import { Breath, EASE, SPRING } from "@/components/dash/motion"
@@ -43,17 +42,10 @@ export function Layout() {
   // live: never shown from the saved copy. The website (CLOUD) has no server: its status is the saved data, checked rarely
   const statusR = usePoll<SignalStatus>("/api/signals/status", CLOUD ? FRESH_MS : 30_000, false)
   const status = dataOf(statusR)
-  // the home page is a clean white landing page (components/home); the other pages keep the cream workroom look
-  const home = useLocation().pathname === "/"
-  useEffect(() => {
-    document.documentElement.classList.toggle("home-white", home)
-  }, [home])
 
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={150}>
-        {!home && <div className="print-grain" aria-hidden />}
-        {!home && <Backdrop />}
         <TickerTape />
         <header className="sticky top-0 z-40 border-b border-black/[0.07] bg-white/80 backdrop-blur-md supports-[backdrop-filter]:bg-white/70 dark:border-white/10 dark:bg-background/80">
           <nav
@@ -75,35 +67,41 @@ export function Layout() {
               </span>
               <span className="text-[1.05rem] font-semibold tracking-tight text-[#0b0b0c] dark:text-foreground">Flowy</span>
             </NavLink>
-            <div className="order-last -mx-2 flex min-w-0 basis-full items-center gap-1 overflow-x-auto pt-1 pb-2.5 [scrollbar-width:none] sm:order-none sm:mx-0 sm:flex-1 sm:basis-auto sm:py-2.5">
-              {NAV.map((n) => (
-                <NavLink
-                  key={n.to}
-                  to={n.to}
-                  end
-                  className={({ isActive }) =>
-                    cn(
-                      "relative rounded-md px-2.5 py-1.5 text-sm whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#0b0b0c]",
-                      isActive
-                        ? "font-medium text-[#0b0b0c] dark:text-foreground"
-                        : "text-[#6b6b6b] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:text-foreground",
-                    )
-                  }
-                >
-                  {({ isActive }) => (
-                    <>
-                      {n.label}
-                      {isActive && (
-                        <motion.span
-                          layoutId="nav-underline"
-                          className="absolute inset-x-2.5 -bottom-1.5 h-0.5 rounded-full bg-[#0b0b0c] dark:bg-foreground"
-                          transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                        />
-                      )}
-                    </>
-                  )}
-                </NavLink>
-              ))}
+            <div className="order-last -mx-1 flex min-w-0 basis-full overflow-x-auto pt-0.5 pb-2.5 [scrollbar-width:none] sm:order-none sm:mx-0 sm:flex-1 sm:basis-auto sm:py-0">
+              {/* a segmented control: a soft track, and a white pill that glides to the current page */}
+              <div className="inline-flex items-center gap-0.5 rounded-full bg-[#f4f4f5] p-1 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]">
+                {NAV.map((n) => (
+                  <NavLink
+                    key={n.to}
+                    to={n.to}
+                    end
+                    className={({ isActive }) =>
+                      cn(
+                        "relative rounded-full px-3 py-1.5 text-[0.82rem] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#16a34a]",
+                        isActive
+                          ? "font-medium text-[#0b0b0c] dark:text-white"
+                          : "text-[#6b6b6b] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:text-foreground",
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <motion.span
+                            layoutId="nav-pill"
+                            className="absolute inset-0 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08),0_4px_12px_-4px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.05] dark:bg-white/[0.12] dark:ring-white/10"
+                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
+                          />
+                        )}
+                        <span className="relative z-10 flex items-center gap-1.5">
+                          {isActive && <span aria-hidden className="size-1.5 rounded-full bg-[#16a34a] shadow-[0_0_0_3px_rgba(22,163,74,0.15)]" />}
+                          {n.label}
+                        </span>
+                      </>
+                    )}
+                  </NavLink>
+                ))}
+              </div>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0">
               <WalletChip />
@@ -188,13 +186,6 @@ export function Layout() {
           <Outlet />
 
           <footer className="mt-8 flex flex-col items-center gap-2 text-center text-xs text-muted-foreground">
-            {!home && (
-              <div className="flex items-center gap-3">
-                <span className="mc-stripe w-16" />
-                <Starburst size={22} color="var(--olive)" />
-                <span className="mc-stripe w-16" />
-              </div>
-            )}
             <p>
               {CLOUD ? tt("Data saved by scheduled jobs, every 15–30 minutes in market hours.") : tt("Data from the local scanner server.")}{" "}
               {tt("Nothing here is advice, and nothing here places an order.")}
@@ -209,38 +200,17 @@ export function Layout() {
 /** A page's big headline: a bold word, a light italic word with a mustard underline, a boomerang. */
 export function Hero({ bold, light, children, aside }: { bold: string; light: string; children?: ReactNode; aside?: ReactNode }) {
   return (
-    <header className="mb-5 grid gap-4 lg:grid-cols-[1fr_auto] lg:items-end">
+    <header className="mb-8 grid gap-4 border-b border-border pb-6 lg:grid-cols-[1fr_auto] lg:items-end">
       <div>
-        <h1 className="font-heading relative inline-block text-3xl leading-none font-bold tracking-tight sm:text-4xl">
-          <motion.span className="inline-block" initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ ...SPRING, delay: 0.1 }}>
-            {bold}
-          </motion.span>{" "}
-          <motion.span
-            className="relative inline-block font-light italic"
-            initial={{ y: 40, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            transition={{ ...SPRING, delay: 0.22 }}
-          >
-            {light}
-            <motion.span
-              aria-hidden
-              className="absolute -bottom-1 left-0 h-1.5 w-full origin-left rounded-full bg-mustard"
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ type: "spring", stiffness: 70, damping: 13, delay: 0.7 }}
-            />
-          </motion.span>
-          <motion.span
-            aria-hidden
-            className="absolute -top-3 -right-16 hidden w-14 sm:block"
-            initial={{ x: 40, rotate: 30, opacity: 0 }}
-            animate={{ x: 0, rotate: -6, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 60, damping: 10, delay: 0.9 }}
-          >
-            <Boomerang color="var(--olive)" className="w-full" />
-          </motion.span>
-        </h1>
-        {children && <div className="mt-2.5 max-w-3xl text-xs leading-relaxed text-muted-foreground">{children}</div>}
+        <motion.h1
+          initial={{ y: 16, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={{ ...SPRING, delay: 0.05 }}
+          className="font-display text-[clamp(2.2rem,4.4vw,3.4rem)] leading-[1.02] [text-wrap:balance]"
+        >
+          {bold} <span className="italic">{light}</span>
+        </motion.h1>
+        {children && <div className="mt-3 max-w-3xl text-sm leading-relaxed text-muted-foreground">{children}</div>}
       </div>
       {aside}
     </header>

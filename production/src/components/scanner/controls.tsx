@@ -15,7 +15,7 @@ import { tt } from "@/lib/i18n"
 const same = (a: Settings, b: Settings) => (Object.keys(a) as (keyof Settings)[]).every((k) => a[k] === b[k])
 
 const LBL = "font-heading block text-[0.6rem] leading-tight font-semibold tracking-[0.1em] text-muted-foreground uppercase"
-const FIELD = "h-8 rounded-lg border-2 border-[var(--outline)] bg-card text-xs shadow-none"
+const FIELD = "h-8 rounded-lg border border-[var(--outline)] bg-card text-xs shadow-none"
 
 const UNIVERSES: Record<string, string> = { fno: "F&O stocks", nifty100: "NIFTY 100", nifty200: "NIFTY 200", nifty500: "NIFTY 500" }
 
@@ -197,7 +197,7 @@ export function Controls({
             onClick={onRun}
             disabled={busy}
             whileTap={{ x: 2, y: 2, boxShadow: "0 0 0 0 var(--outline)" }}
-            className="font-heading flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold tracking-wide whitespace-nowrap text-background shadow-[3px_3px_0_0_var(--outline)] disabled:opacity-70"
+            className="font-heading flex items-center gap-1.5 rounded-full border border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold tracking-wide whitespace-nowrap text-background shadow-sm disabled:opacity-70"
           >
             <RefreshCw aria-hidden className={cn("size-3.5", busy && "animate-spin")} />
             {busy ? tt("Scanning…") : tt("Refresh")}
@@ -227,8 +227,8 @@ export function Controls({
                     aria-pressed={preset === p.id}
                     title={p.sub}
                     className={cn(
-                      "font-heading rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold",
-                      preset === p.id ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent",
+                      "font-heading rounded-full border border-[var(--outline)] px-3 py-1 text-xs font-semibold",
+                      preset === p.id ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent",
                     )}
                   >
                     {p.label}
@@ -355,8 +355,8 @@ export function Controls({
                         aria-pressed={on}
                         onClick={() => setF("states", on ? filters.states.filter((x) => x !== s) : [...filters.states, s])}
                         className={cn(
-                          "flex h-7 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-2 text-[0.68rem] font-medium whitespace-nowrap",
-                          on ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent",
+                          "flex h-7 items-center gap-1 rounded-full border border-[var(--outline)] px-2 text-[0.68rem] font-medium whitespace-nowrap",
+                          on ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent",
                         )}
                       >
                         <st.icon aria-hidden className="size-3" />

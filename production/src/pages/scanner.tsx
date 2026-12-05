@@ -319,8 +319,8 @@ export function Scanner() {
                       onClick={() => select(r.symbol)}
                       aria-pressed={selected === r.symbol}
                       className={cn(
-                        "flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] px-2.5 py-1 text-xs",
-                        selected === r.symbol ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent",
+                        "flex items-center gap-1.5 rounded-full border border-[var(--outline)] px-2.5 py-1 text-xs",
+                        selected === r.symbol ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent",
                       )}
                     >
                       <b className="font-heading tracking-wide">{r.symbol}</b>
@@ -408,7 +408,7 @@ function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: S
     <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
       {steps.map(([k, v], i) => (
         <li key={k} className="mc-card-sm flex items-start gap-2.5 px-3 py-2">
-          <span className="font-heading grid size-6 shrink-0 place-items-center rounded-full border-2 border-[var(--outline)] bg-mustard text-[0.7rem] font-bold text-[#2e2419]">
+          <span className="font-heading grid size-6 shrink-0 place-items-center rounded-full border border-[var(--outline)] bg-mustard text-[0.7rem] font-bold text-[#2e2419]">
             {i + 1}
           </span>
           <p className="text-xs leading-snug">
@@ -448,7 +448,7 @@ function Fold({
           <span className="font-heading block text-base leading-tight font-bold">{title}</span>
           {open && note && <span className="block text-[0.7rem] text-muted-foreground">{note}</span>}
         </span>
-        <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold">
+        <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border border-[var(--outline)] px-3 py-1 text-xs font-semibold">
           {open ? tt("Hide") : tt("Show")} <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
         </span>
       </button>

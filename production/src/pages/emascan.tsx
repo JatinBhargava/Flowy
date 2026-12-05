@@ -210,8 +210,8 @@ export function EmaScan() {
                 onClick={() => setS(p.s)}
                 aria-pressed={preset === p}
                 className={cn(
-                  "font-heading rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold",
-                  preset === p ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent",
+                  "font-heading rounded-full border border-[var(--outline)] px-3 py-1 text-xs font-semibold",
+                  preset === p ? "bg-mustard text-[#2e2419] shadow-sm" : "bg-card hover:bg-accent",
                 )}
               >
                 {p.label}
@@ -248,7 +248,7 @@ export function EmaScan() {
             <button
               onClick={run}
               disabled={busy}
-              className="font-heading flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold text-background shadow-[3px_3px_0_0_var(--outline)] disabled:opacity-70"
+              className="font-heading flex items-center gap-1.5 rounded-full border border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold text-background shadow-sm disabled:opacity-70"
             >
               <RefreshCw aria-hidden className={cn("size-3.5", busy && "animate-spin")} /> {tt("Scan")}
             </button>
@@ -586,7 +586,7 @@ function SwingBacktest({ s }: { s: Setup }) {
           </span>
           <span className="font-heading block text-lg leading-tight font-bold">{tt("1-hour buys, by rule and filter")}</span>
         </span>
-        <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold">
+        <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border border-[var(--outline)] px-3 py-1 text-xs font-semibold">
           {tt("Show")} <ChevronDown aria-hidden className="size-3.5" />
         </span>
       </button>
@@ -618,7 +618,7 @@ function SwingBacktestBody({ s, onClose }: { s: Setup; onClose: () => void }) {
         <button
           onClick={onClose}
           aria-expanded
-          className="font-heading flex shrink-0 items-center gap-1 rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold hover:bg-accent"
+          className="font-heading flex shrink-0 items-center gap-1 rounded-full border border-[var(--outline)] px-3 py-1 text-xs font-semibold hover:bg-accent"
         >
           {tt("Hide")} <ChevronDown aria-hidden className="size-3.5 rotate-180" />
         </button>

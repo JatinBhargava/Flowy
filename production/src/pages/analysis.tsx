@@ -294,7 +294,7 @@ export function Analysis() {
             ))}
             <button
               type="submit"
-              className="font-heading mb-0.5 ml-auto flex items-center gap-1.5 rounded-full border-2 border-[var(--outline)] bg-foreground px-4 py-1.5 text-xs font-bold text-background shadow-[3px_3px_0_0_var(--outline)]"
+              className="font-heading mb-0.5 ml-auto flex items-center gap-1.5 rounded-full border border-[var(--outline)] bg-foreground px-4 py-1.5 text-xs font-bold text-background shadow-sm"
             >
               <Search
                 aria-hidden
@@ -322,7 +322,7 @@ export function Analysis() {
                         <button
                           key={s}
                           onClick={() => go(s)}
-                          className="font-heading rounded-full border-2 border-[var(--outline)] px-2.5 py-0.5 text-xs font-semibold hover:bg-mustard"
+                          className="font-heading rounded-full border border-[var(--outline)] px-2.5 py-0.5 text-xs font-semibold hover:bg-mustard"
                         >
                           {s}
                         </button>
@@ -422,7 +422,7 @@ function Report({
           <div className="flex items-center gap-3">
             <span
               className={cn(
-                "font-heading rounded-full border-2 border-[var(--outline)] px-3 py-1 text-sm font-bold tracking-wide shadow-[2px_2px_0_0_var(--outline)]",
+                "font-heading rounded-full border border-[var(--outline)] px-3 py-1 text-sm font-bold tracking-wide shadow-sm",
                 action.includes("NO") || action.includes("WAIT")
                   ? "bg-card"
                   : "bg-mustard text-[#2e2419]",

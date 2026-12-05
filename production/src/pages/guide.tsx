@@ -240,7 +240,7 @@ function StrategyCard({ s, n }: { s: Strategy; n: number }) {
 
         <div className="flex flex-col gap-3">
           <p className="eyebrow">{tt("Best tested result")}</p>
-          <div className="rounded-2xl border-2 border-[var(--outline)] bg-accent/50 p-4">
+          <div className="rounded-2xl border border-[var(--outline)] bg-accent/50 p-4">
             <p className="text-xs text-muted-foreground">{tt("₹2,00,000 became")}</p>
             <p className="font-heading text-3xl font-bold tabular-nums">{s.result.became}</p>
             <p className="text-xs text-muted-foreground">{tt(s.result.period)}</p>
@@ -293,7 +293,7 @@ export function Guide() {
           <a
             key={id}
             href={`#${id}`}
-            className="rounded-full border-2 border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold hover:bg-accent"
+            className="rounded-full border border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold hover:bg-accent"
           >
             {label}
           </a>

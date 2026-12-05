@@ -82,7 +82,7 @@ export function Picks() {
                   key={d}
                   onClick={() => setDay(d)}
                   className={cn(
-                    "font-heading rounded-full border-2 border-[var(--outline)] px-2.5 py-0.5 font-semibold",
+                    "font-heading rounded-full border border-[var(--outline)] px-2.5 py-0.5 font-semibold",
                     (day ?? data.picks?.date) === d
                       ? "bg-mustard text-[#2e2419]"
                       : "bg-card hover:bg-accent",
