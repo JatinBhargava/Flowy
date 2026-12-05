@@ -43,14 +43,12 @@ jobs:
           enable-cache: true
           cache-dependency-glob: server/uv.lock
 
-      # candles and paper journals from the last run (only what earlier cloud runs downloaded or wrote)
+      # candles and the board from the last run (paper journals live in the private Supabase bucket 'state')
       - name: Restore saved state
         uses: actions/cache/restore@v4
         with:
           path: |
             server/data
-            server/runs/paper
-            server/runs/picks
             server/runs/signals.json
           key: state-${{ github.run_id }}
           restore-keys: state-
@@ -67,7 +65,5 @@ jobs:
         with:
           path: |
             server/data
-            server/runs/paper
-            server/runs/picks
             server/runs/signals.json
           key: state-${{ github.run_id }}

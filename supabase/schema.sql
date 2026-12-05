@@ -21,3 +21,8 @@ create policy "read snapshots" on public.snapshots
 insert into storage.buckets (id, name, public)
 values ('flowy', 'flowy', true)
 on conflict (id) do nothing;
+
+-- private: the jobs' paper journals and picks history between runs (service key only; no policy = no public access)
+insert into storage.buckets (id, name, public)
+values ('state', 'state', false)
+on conflict (id) do nothing;

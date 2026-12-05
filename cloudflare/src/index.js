@@ -32,7 +32,7 @@ async function dispatch(env, job) {
 
 export default {
   async scheduled(event, env, ctx) {
-    const job = jobFor(new Date(event.scheduledTime))
+    const job = env.FORCE_JOB || jobFor(new Date(event.scheduledTime)) // FORCE_JOB: only for a one-off test deploy
     if (job) ctx.waitUntil(dispatch(env, job))
   },
   // GET / shows what the clock would do now; nothing is started from the web

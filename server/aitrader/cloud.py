@@ -12,10 +12,12 @@ The website (production/, with VITE_SUPABASE_URL set) reads those rows instead o
 """
 from __future__ import annotations
 
+import io
 import json
 import logging
 import os
 import re
+import tarfile
 import threading
 import time
 import urllib.error
@@ -30,6 +32,10 @@ from .secrets import load_env
 log = logging.getLogger("aitrader.cloud")
 BIG = 1_500_000                         # bytes; larger answers go to storage, not a table row
 BUCKET = "flowy"
+STATE_BUCKET, STATE_FILE = "state", "state.tar.gz"     # private: paper journals and picks history between runs
+STATE_DIRS = ("runs/paper", "runs/picks")
+
+# The daily candles and today's 5-minute candles are kept between runs by the workflow's cache (server/data).
 
 # what the ORB page asks for by default (production/src/lib/scanner.ts CANDIDATE + NO_FILTERS, all picks, both sides)
 ORB_DEFAULT = {"universe": "fno", "min_rvol": 5, "atr_min": 2.5, "atr_max": 6, "top": 0, "capital": 200_000, "risk_pct": 1,
@@ -88,6 +94,37 @@ class Supabase:
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"Supabase {method} {path.split('?')[0]}: {e.code} {e.read()[:300]!r}") from None
 
+    def get_file(self, bucket: str, name: str) -> bytes | None:
+        req = urllib.request.Request(f"{self.url}/storage/v1/object/{bucket}/{name}", headers=self._headers({}))
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            if e.code in (400, 404):
+                return None
+            raise RuntimeError(f"Supabase get {bucket}/{name}: {e.code} {e.read()[:300]!r}") from None
+
+    def pull_state(self) -> bool:
+        """Paper journals and picks history from the last run (private bucket) into runs/."""
+        raw = self.get_file(STATE_BUCKET, STATE_FILE)
+        if raw is None:
+            log.info("no saved state yet: journals start empty")
+            return False
+        with tarfile.open(fileobj=io.BytesIO(raw), mode="r:gz") as t:
+            t.extractall(".", filter="data")
+        log.info("state restored (%s KB)", round(len(raw) / 1024))
+        return True
+
+    def push_state(self) -> None:
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as t:
+            for d in STATE_DIRS:
+                if os.path.isdir(d):
+                    t.add(d)
+        self._send("POST", f"/storage/v1/object/{STATE_BUCKET}/{STATE_FILE}", buf.getvalue(),
+                   {"Content-Type": "application/gzip", "x-upsert": "true"})
+        log.info("state saved (%s KB)", round(len(buf.getvalue()) / 1024))
+
     def put_file(self, name: str, body: bytes) -> None:
         self._send("POST", f"/storage/v1/object/{BUCKET}/{name}", body,
                    {"Content-Type": "application/json", "x-upsert": "true", "Cache-Control": "max-age=60"})
@@ -124,9 +161,19 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
     from .scanner_server import Market, make_handler
     from .signal_board import Board
 
+    from .signal_board import STOCKS
+
     sb = None if dry else Supabase()
-    market = Market()
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(market, Board()))
+    if sb is not None:
+        sb.pull_state()
+    market, board = Market(), Board()
+    if job == "daily" or not any(STOCKS.glob("*.csv")):     # today's daily candles (or the first ever download)
+        t0 = time.time()
+        board.refresh()
+        while board.status != "idle" and time.time() - t0 < 1800:
+            time.sleep(5)
+        log.info("daily candles + board: %s (%ss)", board.error or "ok", round(time.time() - t0))
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(market, board))
     port = srv.server_address[1]
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     failed = 0
@@ -163,4 +210,11 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
             log.info("%s → saved (%s KB, %ss)", key, round(size / 1024), secs)
     finally:
         srv.shutdown()
+        if sb is not None:
+            sb.push_state()
     return failed
+
+
+def seed() -> None:
+    """Upload this computer's paper journals and picks history as the cloud's starting state (run once)."""
+    Supabase().push_state()
