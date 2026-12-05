@@ -1,4 +1,6 @@
+import { BookOpen } from "lucide-react"
 import { useState } from "react"
+import { Link } from "react-router"
 
 import { Stagger } from "@/components/dash/motion"
 import { Scorecard } from "@/components/dash/scorecard"
@@ -19,7 +21,20 @@ export function Overview() {
 
   return (
     <>
-      <Hero bold="Patience," light="measured.">
+      <Hero
+        bold="Patience,"
+        light="measured."
+        aside={
+          <Link
+            to="/guide"
+            className="font-heading flex items-center gap-2 rounded-full border-2 border-[var(--outline)] bg-card px-4 py-2 text-sm font-semibold shadow-[3px_3px_0_0_var(--outline)] transition-transform hover:-translate-y-0.5"
+          >
+            <BookOpen aria-hidden className="size-4" />
+            How it works
+            <span className="text-xs font-normal text-muted-foreground">strategies, results, schedule</span>
+          </Link>
+        }
+      >
         {today}. Paper only: nothing here places an order.
       </Hero>
 

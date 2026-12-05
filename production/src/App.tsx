@@ -4,6 +4,7 @@ import { Layout } from "@/components/layout"
 import { Analysis } from "@/pages/analysis"
 import { EmaScan } from "@/pages/emascan"
 import { Gfs15 } from "@/pages/gfs15"
+import { Guide } from "@/pages/guide"
 import { Overview } from "@/pages/overview"
 import { Picks } from "@/pages/picks"
 import { RsiDiv } from "@/pages/rsidiv"
@@ -21,6 +22,7 @@ export default function App() {
           <Route path="gfs15" element={<Gfs15 />} />
           <Route path="rsidiv" element={<RsiDiv />} />
           <Route path="analysis" element={<Analysis />} />
+          <Route path="guide" element={<Guide />} />
           {/* the RSI board was removed (5 Dec 2026): old links go to the overview */}
           <Route path="rsi" element={<Navigate to="/" replace />} />
         </Route>
