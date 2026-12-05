@@ -57,6 +57,38 @@ export async function save<T>(key: string, value: T): Promise<void> {
   }
 }
 
+export const KEEP_MS = 7 * 24 * 3_600_000
+
+/**
+ * Delete saved copies older than ``maxAge`` (default 7 days): every chart, analysis and settings combination opened
+ * gets its own entry, so without this the store only grows. Run once when the app starts; returns how many went.
+ */
+export async function sweep(maxAge = KEEP_MS): Promise<number> {
+  try {
+    const d = await db()
+    return await new Promise<number>((resolve) => {
+      let gone = 0
+      const tx = d.transaction(STORE, "readwrite")
+      const req = tx.objectStore(STORE).openCursor()
+      req.onsuccess = () => {
+        const c = req.result
+        if (!c) return
+        const at = (c.value as Partial<Saved<unknown>> | undefined)?.at
+        if (typeof at !== "number" || Date.now() - at > maxAge) {
+          c.delete()
+          gone++
+        }
+        c.continue()
+      }
+      tx.oncomplete = () => resolve(gone)
+      tx.onerror = () => resolve(gone)
+      tx.onabort = () => resolve(gone)
+    })
+  } catch {
+    return 0
+  }
+}
+
 /** An answer worth keeping: not marked ok: false, no error, not still building. */
 const goodAnswer = (v: unknown) => {
   const o = v as { ok?: boolean; error?: unknown; status?: string; loading?: boolean } | null

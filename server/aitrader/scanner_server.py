@@ -74,6 +74,17 @@ def records(df: pd.DataFrame) -> list[dict]:
     return [{k: _clean(v) for k, v in r.items()} for r in df.to_dict("records")] if not df.empty else []
 
 
+BOARD_DIV = "w5ot"     # the RSI-Divergence variant the app shows: weekly, swing 5, first low ≤ 40, trailing exit (best tested)
+
+
+def lean_board(data: dict) -> dict:
+    """The board without the other 95 RSI-Divergence variants (15.9 MB → about 1 MB). The server's own pages and the
+    picks still use the full board."""
+    rows = [{**r, "rsidiv": {BOARD_DIV: r["rsidiv"][BOARD_DIV]} if BOARD_DIV in (r.get("rsidiv") or {}) else {}}
+            for r in data.get("rows", [])]
+    return {**data, "rows": rows, "rsidiv_variant": BOARD_DIV}
+
+
 def config_from(payload: dict) -> ScanConfig:
     cfg = ScanConfig()
     for f in fields(ScanConfig):
@@ -547,11 +558,11 @@ def make_handler(market: Market, board: Board | None = None):
                 page = ("golden.html" if path.startswith("/golden") else "gfs.html" if path.startswith("/gfs")
                         else "rsidiv.html" if path.startswith("/rsidiv") else "signals.html")
                 return self._send(200, board_page(data, page).encode(), "text/html; charset=utf-8")
-            if path == "/api/board":                   # the daily board's data (what /rsidiv embeds); status while it builds
+            if path == "/api/board":                   # the daily board for the React app (lean: one RSI-Div variant)
                 data = board.get()
                 if data is None:
                     return self._send(200, json.dumps({"status": board.status, "error": board.error}).encode())
-                return self._send(200, json.dumps(data, separators=(",", ":"), default=str).encode())
+                return self._send(200, json.dumps(lean_board(data), separators=(",", ":"), default=str).encode())
             if path == "/api/signals/status":
                 d = board.data
                 return self._send(200, json.dumps({"status": board.status, "error": board.error,

@@ -6,9 +6,8 @@ import { Ohlc } from "@/components/charts/ohlc"
 import { Signed, Stagger, rise } from "@/components/dash/motion"
 import { Panel, Stillness } from "@/components/dash/panel"
 import { Hero } from "@/components/layout"
-import { FIELD, FIELD_LABEL, Segmented, StockLink, Tile } from "@/components/mc"
+import { FIELD, FIELD_LABEL, StockLink, Tile } from "@/components/mc"
 import { Input } from "@/components/ui/input"
-import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { divKey, useBoard, type BoardRow, type DivState, type DivVariant } from "@/lib/board"
 import { pct, price } from "@/lib/format"
@@ -22,7 +21,8 @@ interface Variant {
   first: boolean
   trail: boolean
 }
-// ROADMAP.md: weekly, swing 5, first low only, trailing exit (+8.3%/yr, worst −29%; per trade ≈ random)
+// The best tested variant and the only one published (ROADMAP.md: weekly, swing 5, first low only, trailing exit,
+// +8.3%/yr, worst −29%; per trade ≈ random). The other 95 board variants are no longer sent to the app.
 const DEFAULT: Variant = { tf: "w", pivot: 5, first: true, trail: true }
 
 const TABS: { k: Exclude<DivState, "none">; label: string; note: string }[] = [
@@ -32,24 +32,13 @@ const TABS: { k: Exclude<DivState, "none">; label: string; note: string }[] = [
   { k: "closed", label: tt("Just closed"), note: tt("the trade ended on the latest bar") },
 ]
 
-const KEY = "rsidiv-variant"
-
 export function RsiDiv() {
   const { board, error, loading, reload } = useBoard()
-  const [v, setV] = useState<Variant>(() => {
-    try {
-      return { ...DEFAULT, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }
-    } catch {
-      return DEFAULT
-    }
-  })
+  const v = DEFAULT // the only variant the board carries (server: lean_board, BOARD_DIV = "w5ot")
   const [tab, setTab] = useState<Exclude<DivState, "none">>("signal")
   const [q, setQ] = useState("")
   const [open, setOpen] = useState<string | null>(null)
-  useEffect(() => localStorage.setItem(KEY, JSON.stringify(v)), [v])
-
-  const pivots = v.tf === "w" ? [3, 4, 5, 6, 7] : [3, 5, 7]
-  const key = divKey(v.tf, pivots.includes(v.pivot) ? v.pivot : 5, v.first, v.trail)
+  const key = divKey(v.tf, v.pivot, v.first, v.trail)
 
   const byState = useMemo(() => {
     const out: Record<string, { r: BoardRow; d: DivVariant }[]> = { signal: [], armed: [], holding: [], closed: [] }
@@ -72,45 +61,10 @@ export function RsiDiv() {
       </Hero>
 
       <section className="mc-card mb-4 flex flex-wrap items-end gap-x-3 gap-y-3 px-3.5 py-3">
-        <button
-          onClick={() => setV(DEFAULT)}
-          aria-pressed={key === "w5ot"}
-          className={cn(
-            "font-heading self-center rounded-full border-2 border-[var(--outline)] px-3 py-1 text-xs font-semibold",
-            key === "w5ot" ? "bg-mustard text-[#2e2419] shadow-[2px_2px_0_0_var(--outline)]" : "bg-card hover:bg-accent",
-          )}
-          title={tt("Weekly, swing 5, first low only, trailing exit")}
-        >
-          {tt("Roadmap variant")}
-        </button>
-        <Segmented
-          id="tf"
-          label={tt("Candles")}
-          value={v.tf}
-          onChange={(tf) => setV({ ...v, tf })}
-          options={
-            [
-              ["w", tt("Weekly")],
-              ["d", tt("Daily")],
-            ] as const
-          }
-        />
-        <Segmented
-          id="piv"
-          label={tt("Swing low: bars each side")}
-          value={String(pivots.includes(v.pivot) ? v.pivot : 5)}
-          onChange={(p) => setV({ ...v, pivot: Number(p) })}
-          options={pivots.map((p) => [String(p), String(p)] as const)}
-        />
-        <label className="mb-1.5 flex items-center gap-1.5 text-xs" title={tt("RSI ≤ 40 at the first low only (otherwise at both lows)")}>
-          <Switch checked={v.first} onCheckedChange={(first) => setV({ ...v, first })} /> {tt("First low oversold only")}
-        </label>
-        <label
-          className="mb-1.5 flex items-center gap-1.5 text-xs"
-          title={tt("Exit on a close below the 10-bar average (otherwise fixed stop / targets / time)")}
-        >
-          <Switch checked={v.trail} onCheckedChange={(trail) => setV({ ...v, trail })} /> {tt("Trailing exit")}
-        </label>
+        <p className="self-center text-sm">
+          <span className="font-heading rounded-full bg-mustard px-3 py-1 text-xs font-semibold text-[#2e2419]">{tt("Roadmap variant")}</span>{" "}
+          <span className="text-muted-foreground">{tt("Weekly, swing 5, first low only, trailing exit")}</span>
+        </p>
         <div className="w-28 space-y-1">
           <label htmlFor="rd-q" className={FIELD_LABEL}>
             {tt("Symbol")}
@@ -128,7 +82,7 @@ export function RsiDiv() {
       {error && <div className="mc-card mb-4 border-dashed px-4 py-3 text-sm">{error}</div>}
 
       {!board ? (
-        <Stillness>{loading ? tt("Loading the daily board (about 14 MB, a few seconds)…") : tt("No board.")}</Stillness>
+        <Stillness>{loading ? tt("Loading the daily board…") : tt("No board.")}</Stillness>
       ) : (
         <Stagger className="flex flex-col gap-4">
           {/* state tabs as tiles */}
