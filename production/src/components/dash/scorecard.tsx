@@ -1,63 +1,59 @@
-import { motion } from "motion/react"
-import { CircleDot, Eye, Sprout, X } from "lucide-react"
+import { Fragment } from "react"
+import { CircleDot, Eye, Sprout } from "lucide-react"
 
 import { Panel } from "./panel"
 
-type Verdict = "candidate" | "track" | "filter" | "dropped"
+type Verdict = "candidate" | "track" | "filter"
 
 // From ROADMAP.md "Strategy scorecard" (backtests on real data, 1 Dec 2026).
-const ROWS: { name: string; result: string; verdict: Verdict }[] = [
+const KEPT: { name: string; result: string; verdict: Verdict }[] = [
   { name: "Scanner ORB · RVOL ≥ 5, ATR 2.5–6%", result: "+0.089R a trade, CI +0.05 to +0.13, positive all 7 years", verdict: "candidate" },
   { name: "RSI-Divergence weekly · trailing exit", result: "+8.3%/yr, worst −29%; per trade ≈ random entry", verdict: "track" },
-  { name: "Golden cross 50/200", result: "below buy-and-hold, smaller falls only", verdict: "filter" },
-  { name: "Scanner ORB · RVOL ≥ 2 (old defaults)", result: "+0.005R, CI includes 0", verdict: "dropped" },
-  { name: "GFS monthly / weekly / daily RSI", result: "77% winners, +0.13% vs random, not significant", verdict: "dropped" },
-  { name: "VERV checklist", result: "−0.42R a trade, all 7 years negative", verdict: "dropped" },
-  { name: "NIFTY options · EMA/RSI/VWAP/ADX", result: "lost every year at 5/15/30 min", verdict: "dropped" },
-  { name: "EMA 9/21 + RSI 50", result: "intraday loses after costs", verdict: "dropped" },
+  { name: "Golden cross 50/200", result: "Below buy-and-hold, smaller falls only", verdict: "filter" },
+]
+const DROPPED: { name: string; result: string }[] = [
+  { name: "ORB · RVOL ≥ 2", result: "+0.005R, CI includes 0" },
+  { name: "GFS daily RSI", result: "77% winners, +0.13% vs random, not significant" },
+  { name: "VERV checklist", result: "−0.42R a trade, all 7 years negative" },
+  { name: "NIFTY options", result: "lost every year at 5/15/30 min" },
+  { name: "EMA 9/21 + RSI 50", result: "intraday loses after costs" },
 ]
 
 const VERDICT: Record<Verdict, { label: string; icon: typeof Sprout; cls: string }> = {
   candidate: { label: "Paper-trade", icon: Sprout, cls: "text-gain" },
   track: { label: "Track only", icon: Eye, cls: "text-mustard-ink" },
   filter: { label: "Risk filter", icon: CircleDot, cls: "text-muted-foreground" },
-  dropped: { label: "Dropped", icon: X, cls: "text-loss" },
 }
 
-/** What the backtests said. Most things failed; the page says so plainly. */
+/** What the backtests said: the three worth keeping, and one line for the rest. */
 export function Scorecard() {
   return (
-    <Panel eyebrow="What the data said" title="Strategy scorecard" dot="olive">
-      <ul className="flex flex-col">
-        {ROWS.map((r, i) => {
+    <Panel eyebrow="What the data said · after charges, against a random entry" title="What to trust" dot="olive">
+      <ul className="grid gap-x-8 gap-y-4 md:grid-cols-3">
+        {KEPT.map((r) => {
           const v = VERDICT[r.verdict]
           return (
-            <motion.li
-              key={r.name}
-              initial={{ opacity: 0, x: -16 }}
-              whileInView={{ opacity: 1, x: 0 }}
-              viewport={{ once: true, margin: "-40px" }}
-              transition={{ type: "spring", stiffness: 120, damping: 15, delay: i * 0.05 }}
-              className={`border-b border-border/60 py-1.5 last:border-0 ${r.verdict === "dropped" ? "opacity-70" : ""}`}
-            >
-              <p className="flex items-center justify-between gap-2">
-                <span className="font-heading truncate text-[0.85rem] font-medium" title={r.name}>
-                  {r.name}
-                </span>
-                <span className="flex shrink-0 items-center gap-1 text-[0.68rem] whitespace-nowrap">
-                  <v.icon aria-hidden className={`size-3 ${v.cls}`} />
-                  {v.label}
-                </span>
-              </p>
-              <p className="truncate text-[0.7rem] text-muted-foreground" title={r.result}>
-                {r.result}
-              </p>
-            </motion.li>
+            <li key={r.name} className="flex flex-col gap-1">
+              <span className="flex items-center gap-1.5 text-[0.7rem] font-semibold tracking-wide uppercase">
+                <v.icon aria-hidden className={`size-3.5 ${v.cls}`} />
+                {v.label}
+              </span>
+              <span className="font-heading text-[0.95rem] font-semibold">{r.name}</span>
+              <span className="text-xs leading-relaxed text-muted-foreground">{r.result}</span>
+            </li>
           )
         })}
       </ul>
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        A high win rate is not an edge. Every result is compared with a random entry in the same stock, after charges.
+      <p className="border-t border-border/60 pt-3 text-xs text-muted-foreground">
+        <span className="font-heading font-semibold text-foreground">Dropped: </span>
+        {DROPPED.map((d, i) => (
+          <Fragment key={d.name}>
+            {i > 0 && " · "}
+            <span title={d.result} className="cursor-help underline decoration-dotted underline-offset-2">
+              {d.name}
+            </span>
+          </Fragment>
+        ))}
       </p>
     </Panel>
   )

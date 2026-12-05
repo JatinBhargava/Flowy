@@ -7,6 +7,8 @@ import { TooltipProvider } from "@/components/ui/tooltip"
 import { Backdrop, Boomerang, Starburst } from "@/components/dash/decor"
 import { Breath, EASE, SPRING } from "@/components/dash/motion"
 import { dataOf, usePoll, type SignalStatus } from "@/lib/api"
+import { CLOUD } from "@/lib/cloud"
+import { FRESH_MS } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 function useTheme() {
@@ -34,7 +36,8 @@ const NAV = [
 /** The frame every page shares: brand, page links, server status, theme; the page goes in the middle. */
 export function Layout() {
   const [dark, toggle] = useTheme()
-  const statusR = usePoll<SignalStatus>("/api/signals/status", 30_000, false) // live: never shown from the saved copy
+  // live: never shown from the saved copy. The website (CLOUD) has no server: its status is the saved data, checked rarely
+  const statusR = usePoll<SignalStatus>("/api/signals/status", CLOUD ? FRESH_MS : 30_000, false)
   const status = dataOf(statusR)
 
   return (
@@ -83,7 +86,15 @@ export function Layout() {
             <div className="flex items-center gap-3 text-xs text-muted-foreground">
               <span className="flex items-center gap-2 rounded-full border-2 border-[var(--outline)] bg-card px-3 py-1.5 font-medium text-foreground">
                 <Breath live={statusR.state === "ready"} />
-                {statusR.state === "ready" ? "Scanner server" : statusR.state === "offline" ? "Server offline" : "Connecting…"}
+                {statusR.state === "ready"
+                  ? CLOUD
+                    ? "Saved data"
+                    : "Scanner server"
+                  : statusR.state === "offline"
+                    ? CLOUD
+                      ? "Data offline"
+                      : "Server offline"
+                    : "Connecting…"}
               </span>
               {status?.asof && <span className="hidden sm:inline">daily prices to {status.asof}</span>}
               <button
@@ -128,7 +139,10 @@ export function Layout() {
               <Starburst size={22} color="var(--olive)" />
               <span className="mc-stripe w-16" />
             </div>
-            <p>Data from the local scanner server. Nothing here is advice, and nothing here places an order.</p>
+            <p>
+              {CLOUD ? "Data saved by scheduled jobs, every 15–30 minutes in market hours." : "Data from the local scanner server."} Nothing here is
+              advice, and nothing here places an order.
+            </p>
           </footer>
         </div>
       </TooltipProvider>

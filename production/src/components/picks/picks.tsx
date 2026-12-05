@@ -210,8 +210,6 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
         ))}
       </div>
 
-      <IndicesStrip list={p?.indices ?? []} />
-
       {rec && (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-muted/60 px-3 py-2 text-[0.72rem]">
           <span className="font-heading font-semibold">Track record</span>
@@ -241,6 +239,9 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
           </span>
         </div>
       )}
+      <div className="mt-6">
+        <IndicesStrip list={p?.indices ?? []} />
+      </div>
     </motion.section>
   )
 }
