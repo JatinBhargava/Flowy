@@ -4,6 +4,7 @@ import { Link } from "react-router"
 
 import { Stagger } from "@/components/dash/motion"
 import { Hero } from "@/components/layout"
+import { RuleDiagram, type Rule } from "@/components/rule-diagram"
 import { cn } from "@/lib/utils"
 
 import { tt } from "@/lib/i18n"
@@ -33,6 +34,9 @@ interface Strategy {
   result: { became: string; period: string; perYear?: string; worst?: string; nifty: string }
   honest: string
 }
+
+// each strategy card's annotated "how the rule reads a chart" picture
+const RULE_OF: Record<string, Rule> = { orb: "orb", gfs15: "gfs15", rsidiv: "rsidiv", emascan: "ema", srsi: "srsi", golden: "golden" }
 
 const STRATEGIES: Strategy[] = [
   {
@@ -205,7 +209,9 @@ function StrategyCard({ s, n }: { s: Strategy; n: number }) {
     <article id={s.id} className="mc-card flex scroll-mt-24 flex-col gap-4 p-5">
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <p className="eyebrow">{tt("Strategy")} {n}</p>
+          <p className="eyebrow">
+            {tt("Strategy")} {n}
+          </p>
           <h3 className="font-heading text-xl font-semibold">{tt(s.name)}</h3>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -222,6 +228,7 @@ function StrategyCard({ s, n }: { s: Strategy; n: number }) {
       </header>
 
       <p className="text-[0.95rem] leading-relaxed">{tt(s.idea)}</p>
+      {RULE_OF[s.id] && <RuleDiagram rule={RULE_OF[s.id]} className="rounded-xl border border-border bg-card p-3 sm:p-4" />}
 
       <div className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
         <div>
@@ -290,11 +297,7 @@ export function Guide() {
 
       <nav className="mb-8 flex flex-wrap gap-2" aria-label={tt("On this page")}>
         {toc.map(([id, label]) => (
-          <a
-            key={id}
-            href={`#${id}`}
-            className="rounded-full border border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold hover:bg-accent"
-          >
+          <a key={id} href={`#${id}`} className="rounded-full border border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold hover:bg-accent">
             {label}
           </a>
         ))}
@@ -305,7 +308,10 @@ export function Guide() {
           <div className="grid gap-3 md:grid-cols-3">
             {[
               [tt("It studies"), tt("Indian stocks (NSE): every day it checks hundreds of them against a few tested rules.")],
-              [tt("It suggests"), tt("It lists the stocks that fit, with an entry, a stop-loss and a target, and ranks them by how well each rule tested.")],
+              [
+                tt("It suggests"),
+                tt("It lists the stocks that fit, with an entry, a stop-loss and a target, and ranks them by how well each rule tested."),
+              ],
               [tt("It never trades"), tt("Everything is a paper trade. No real order is ever placed. Nothing here is investment advice.")],
             ].map(([t, d]) => (
               <div key={t} className="mc-card-sm p-4">
@@ -315,7 +321,10 @@ export function Guide() {
             ))}
           </div>
           <p className="mt-4 max-w-3xl text-sm leading-relaxed">
-            {tt("Fifteen ideas were tested on up to 18 years of real prices, always after charges and always against two fair yardsticks: simply holding NIFTY, and buying the same stock at a random time.")} <b>{tt("Only one idea, the ORB breakout, beat both in every year.")}</b> {tt("The rest are shown honestly below.")}
+            {tt(
+              "Fifteen ideas were tested on up to 18 years of real prices, always after charges and always against two fair yardsticks: simply holding NIFTY, and buying the same stock at a random time.",
+            )}{" "}
+            <b>{tt("Only one idea, the ORB breakout, beat both in every year.")}</b> {tt("The rest are shown honestly below.")}
           </p>
         </Section>
 
@@ -323,7 +332,9 @@ export function Guide() {
           id="strategies"
           eyebrow={tt("Used in the app")}
           title={tt("The strategies")}
-          intro={tt("Each card says what the idea is, the exact rules in order, and the best result it achieved in testing next to simply holding NIFTY over the same years.")}
+          intro={tt(
+            "Each card says what the idea is, the exact rules in order, and the best result it achieved in testing next to simply holding NIFTY over the same years.",
+          )}
         >
           <div className="flex flex-col gap-5">
             {STRATEGIES.map((s, i) => (
@@ -340,14 +351,21 @@ export function Guide() {
         >
           <div className="grid gap-4 md:grid-cols-3">
             {[
-              [tt("Today · intraday"), tt("The ORB rules above. Up to the 3 best buys and 3 best sells, ranked by how busy the stock is. Closed by 15:15.")],
+              [
+                tt("Today · intraday"),
+                tt("The ORB rules above. Up to the 3 best buys and 3 best sells, ranked by how busy the stock is. Closed by 15:15."),
+              ],
               [
                 tt("Short term · days to weeks"),
-                tt("The GFS 15m setup and the RSI screen (weekly RSI 35–45, daily RSI above 60, rising daily lows). Sold when daily RSI goes above 60."),
+                tt(
+                  "The GFS 15m setup and the RSI screen (weekly RSI 35–45, daily RSI above 60, rising daily lows). Sold when daily RSI goes above 60.",
+                ),
               ],
               [
                 tt("Longer term · weeks to months"),
-                tt("RSI-Divergence on weekly candles, plus a point for a long-term up-trend (price above its 200-day average). Sold on the trailing rule."),
+                tt(
+                  "RSI-Divergence on weekly candles, plus a point for a long-term up-trend (price above its 200-day average). Sold on the trailing rule.",
+                ),
               ],
             ].map(([t, d]) => (
               <div key={t} className="mc-card-sm p-4">
@@ -358,11 +376,16 @@ export function Guide() {
           </div>
           <ul className="mt-4 flex max-w-3xl flex-col gap-1.5 text-sm leading-relaxed">
             <li>
-              {tt("• The market counts too: +0.25 points when the stock's sector is in an up-trend, −0.25 in a down-trend, and −0.5 when NIFTY itself is falling.")}
+              {tt(
+                "• The market counts too: +0.25 points when the stock's sector is in an up-trend, −0.25 in a down-trend, and −0.5 when NIFTY itself is falling.",
+              )}
             </li>
             <li>{tt("• Every pick is saved, so the track record shows how they did afterwards against NIFTY.")}</li>
             <li>
-              {tt("• The Picks page also runs paper portfolios with ₹2L each. One,")} <b>{tt("Monthly 5")}</b>{tt(", holds the 5 strongest NIFTY 500 stocks (above their 200-day average, top 30% momentum, within 15% of their 52-week high) and swaps them once a month. Its backtest (2010–26) shows 45.8% a year, but it is flattered because it uses today's winners, so the live record is the real test.")}
+              {tt("• The Picks page also runs paper portfolios with ₹2L each. One,")} <b>{tt("Monthly 5")}</b>
+              {tt(
+                ", holds the 5 strongest NIFTY 500 stocks (above their 200-day average, top 30% momentum, within 15% of their 52-week high) and swaps them once a month. Its backtest (2010–26) shows 45.8% a year, but it is flattered because it uses today's winners, so the live record is the real test.",
+              )}
             </li>
           </ul>
         </Section>
@@ -396,7 +419,9 @@ export function Guide() {
           id="schedule"
           eyebrow={tt("Automatic, Monday to Friday, India time")}
           title={tt("When the data updates")}
-          intro={tt("A small clock on Cloudflare starts a job on GitHub, which fetches prices from Groww, runs the rules and saves the answers. This website then reads them. Each job takes a few minutes, so new data appears shortly after the times below.")}
+          intro={tt(
+            "A small clock on Cloudflare starts a job on GitHub, which fetches prices from Groww, runs the rules and saves the answers. This website then reads them. Each job takes a few minutes, so new data appears shortly after the times below.",
+          )}
         >
           <div className="mc-card overflow-hidden p-0">
             <ul className="divide-y divide-border/70">

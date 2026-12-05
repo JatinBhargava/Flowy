@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react"
+import { RuleExplainer } from "@/components/rule-diagram"
 import { ChevronDown } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
@@ -387,6 +388,9 @@ export function Scanner() {
         )}
         {/* the rule in four steps: reference, after the board you use */}
         <HowItWorks minutes={result?.config.or_minutes ?? 15} upTo={result?.config.range_to} s={settings} />
+        <RuleExplainer rule="orb" title={tt("A busy morning, then a breakout")}>
+          {tt("Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is closed at 15:15.")}
+        </RuleExplainer>
       </div>
     </>
   )

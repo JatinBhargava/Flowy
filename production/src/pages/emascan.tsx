@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react"
+import { RuleExplainer } from "@/components/rule-diagram"
 import { ChevronDown, RefreshCw } from "lucide-react"
 import { Fragment, useCallback, useEffect, useRef, useState } from "react"
 
@@ -502,6 +503,11 @@ export function EmaScan() {
           </div>
         </Stagger>
       )}
+      <div className="mt-6">
+        <RuleExplainer rule="ema" title={tt("Fast average crosses the slow one")}>
+          {tt("When the 5-candle average crosses above the 15-candle average, an up-move may be starting. RSI has to agree (above its own average, and over 55 for the stricter rule), and so does NIFTY. The stop sits under the last 5-candle low, and the trade ends when the averages cross back.")}
+        </RuleExplainer>
+      </div>
     </>
   )
 }

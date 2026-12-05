@@ -1,4 +1,5 @@
 import { ChevronDown, RefreshCw, Search } from "lucide-react";
+import { RuleExplainer } from "@/components/rule-diagram"
 import {
   Fragment,
   useCallback,
@@ -606,6 +607,10 @@ export function Srsi() {
             </ul>
           </Panel>
         </div>
+
+        <RuleExplainer rule="srsi" title={tt("5-minute first, then 15-minute")}>
+          {tt("RSI dips into 30–40 and turns up through its smoothed average on the 5-minute chart; the signal counts only when the 15-minute RSI does the same. The sell signal is the mirror image in 60–70. Each signal gets a stop just beyond that 15-minute candle and a 2R target.")}
+        </RuleExplainer>
 
         <p className="text-xs leading-relaxed text-muted-foreground">
           {tt(

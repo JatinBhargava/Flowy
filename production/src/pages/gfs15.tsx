@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react";
+import { RuleExplainer } from "@/components/rule-diagram"
 import { ChevronDown, ExternalLink, RefreshCw } from "lucide-react";
 import {
   Fragment,
@@ -743,6 +744,11 @@ export function Gfs15() {
           </motion.div>
         </Stagger>
       )}
+      <div className="mt-6">
+        <RuleExplainer rule="gfs15" title={tt("A strong stock, a short dip")}>
+          {tt("Both the monthly and weekly RSI must be above 60: the stock is strong. When the daily RSI dips into 35–45, the board waits for the 15-minute RSI to turn up through its average, and buys the next candle. It sells after a day closes with the daily RSI back above 60.")}
+        </RuleExplainer>
+      </div>
       {!live && !busy && <Stillness>{tt("No data yet.")}</Stillness>}
     </>
   );

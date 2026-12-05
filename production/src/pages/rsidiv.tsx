@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "motion/react"
+import { RuleExplainer } from "@/components/rule-diagram"
 import { ChevronDown, RefreshCw } from "lucide-react"
 import { Fragment, useEffect, useMemo, useState } from "react"
 
@@ -201,6 +202,11 @@ export function RsiDiv() {
           </div>
         </Stagger>
       )}
+      <div className="mt-6">
+        <RuleExplainer rule="rsidiv" title={tt("Lower low in price, higher low in RSI")}>
+          {tt("Two weekly lows a few weeks apart: the price makes the same or a lower low, but RSI makes a higher one, so the selling is weaker. Once a week closes with RSI back above 40, it buys at the next open and exits when a week closes below its 10-week average.")}
+        </RuleExplainer>
+      </div>
     </>
   )
 }
