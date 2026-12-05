@@ -319,7 +319,7 @@ export function Scanner() {
                       aria-pressed={selected === r.symbol}
                       className={cn(
                         "flex items-center gap-1.5 rounded-full border border-[var(--outline)] px-2.5 py-1 text-xs",
-                        selected === r.symbol ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card hover:bg-accent",
+                        selected === r.symbol ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card transition-colors hover:bg-row-hover",
                       )}
                     >
                       <b className="font-heading tracking-wide">{r.symbol}</b>

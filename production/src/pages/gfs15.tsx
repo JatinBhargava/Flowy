@@ -807,7 +807,7 @@ function RowsTable({
                   onClick={() => onOpen(open === r.sym ? null : r.sym)}
                   aria-expanded={open === r.sym}
                   className={cn(
-                    "cursor-pointer text-xs hover:bg-accent/40 [&>td]:py-1",
+                    "cursor-pointer text-xs hover:bg-row-hover [&>td]:py-1",
                     open === r.sym && "bg-accent/40",
                   )}
                 >

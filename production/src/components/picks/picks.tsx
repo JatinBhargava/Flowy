@@ -238,7 +238,7 @@ export function HorizonCard({
                             <button
                               onClick={() => setOpen(open === p.sym ? null : p.sym)}
                               aria-expanded={open === p.sym}
-                              className="flex w-full items-center gap-3 py-2.5 text-left"
+                              className="-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-2.5 text-left transition-colors hover:bg-row-hover"
                             >
                               <span className="min-w-0 flex-1">
                                 <span className="font-heading block text-sm font-semibold">

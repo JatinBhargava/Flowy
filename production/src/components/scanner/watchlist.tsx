@@ -118,7 +118,7 @@ export function Watchlist({
                     onClick={() => onSelect?.(r.symbol)}
                     title={onSelect ? tt("Click to show its chart") : undefined}
                     className={cn(
-                      "text-xs hover:bg-accent/40 [&>td]:py-1",
+                      "text-xs hover:bg-row-hover [&>td]:py-1",
                       onSelect && "cursor-pointer",
                       !r.passed && "text-muted-foreground",
                       selected === r.symbol && "bg-mustard/20 text-foreground",

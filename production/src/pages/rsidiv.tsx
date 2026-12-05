@@ -136,7 +136,7 @@ export function RsiDiv() {
                           <Fragment key={r.sym}>
                             <TableRow
                               onClick={() => setOpen(open === r.sym ? null : r.sym)}
-                              className="cursor-pointer text-xs hover:bg-accent/40 [&>td]:py-1.5"
+                              className="cursor-pointer text-xs hover:bg-row-hover [&>td]:py-1.5"
                             >
                               <TableCell className="w-6">
                                 <motion.span className="inline-block" animate={{ rotate: open === r.sym ? 180 : 0 }}>

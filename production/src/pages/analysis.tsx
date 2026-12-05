@@ -243,7 +243,7 @@ export function Analysis() {
                         <button
                           type="button"
                           onMouseDown={() => go(s)}
-                          className="flex w-full gap-2 px-2.5 py-1.5 text-left hover:bg-accent"
+                          className="flex w-full gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-row-hover"
                         >
                           <b className="font-heading">{s}</b>
                           <span className="truncate text-muted-foreground">
@@ -322,7 +322,7 @@ export function Analysis() {
                         <button
                           key={s}
                           onClick={() => go(s)}
-                          className="font-heading rounded-full border border-[var(--outline)] px-2.5 py-0.5 text-xs font-semibold hover:bg-mustard"
+                          className="font-heading rounded-full border border-[var(--outline)] px-2.5 py-0.5 text-xs font-semibold hover:bg-mustard hover:text-[var(--on-mustard)]"
                         >
                           {s}
                         </button>

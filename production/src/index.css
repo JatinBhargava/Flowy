@@ -20,6 +20,7 @@
   --font-heading: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
   --color-gain: var(--gain);
+  --color-row-hover: var(--row-hover);
   --color-loss: var(--loss);
   --color-mustard: var(--mustard);
   --color-mustard-ink: var(--mustard-ink);
@@ -80,6 +81,7 @@
   --mustard: #0b0b0c; /* the selected state: chosen chips and tiles (ink), with --on-mustard text */
   --on-mustard: #ffffff;
   --mustard-ink: #166534;
+  --row-hover: #eaf3ff; /* light blue: the row of a stock under the pointer, or opened */
   --olive: #16a34a;
   --tan: #a1a1aa;
   /* indicator lines: fast EMA and RSI's average red, slow EMA and RSI blue (validated on both surfaces) */
@@ -118,6 +120,7 @@
   --mustard: #f4f4f5;
   --on-mustard: #0b0b0c;
   --mustard-ink: #86efac;
+  --row-hover: #12233d;
   --olive: #4ade80;
   --tan: #71717a;
   --line-red: #ef5b5b;

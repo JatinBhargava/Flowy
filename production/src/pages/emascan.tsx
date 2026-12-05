@@ -401,7 +401,7 @@ export function EmaScan() {
                             <Fragment key={id}>
                               <TableRow
                                 onClick={() => setOpen(open === id ? null : id)}
-                                className="cursor-pointer text-xs hover:bg-accent/40 [&>td]:py-1.5"
+                                className="cursor-pointer text-xs hover:bg-row-hover [&>td]:py-1.5"
                               >
                                 <TableCell className="w-6">
                                   <motion.span className="inline-block" animate={{ rotate: open === id ? 180 : 0 }}>

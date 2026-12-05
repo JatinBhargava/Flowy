@@ -464,7 +464,7 @@ export function Srsi() {
                         aria-expanded={open === r.sym}
                         className={cn(
                           "cursor-pointer",
-                          open === r.sym && "bg-accent/40",
+                          open === r.sym && "bg-row-hover",
                         )}
                       >
                         <TableCell>
