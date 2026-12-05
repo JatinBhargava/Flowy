@@ -121,117 +121,153 @@ function Reasons({ p, show = 2 }: { p: Pick; show?: number }) {
 /** One horizon: the best pick as a clear card (name, price, levels, reasons), the next few as rows. */
 function Column({ h, list, evidence, i }: { h: Horizon; list: Pick[]; evidence: PicksResponse["evidence"]; i: number }) {
   const [open, setOpen] = useState<string | null>(null)
+  const [expanded, setExpanded] = useState(false)
   const [best, ...rest] = list
   return (
-    <motion.section variants={rise} className="mc-card flex h-full flex-col gap-4 p-5">
-      <header className="flex items-center justify-between gap-2" title={HORIZON[h].sub}>
-        <div>
-          <p className="eyebrow flex items-center gap-2">
-            <span className={cn("size-2 rounded-full ring-2 ring-[var(--outline)]", ["bg-mustard", "bg-olive", "bg-tan"][i])} />
-            {WHEN[h]}
-          </p>
-          <h3 className="font-heading text-xl leading-tight font-semibold">{HORIZON[h].title}</h3>
-        </div>
-        {list.length > 0 && <span className="text-xs text-muted-foreground">{list.length} on the list</span>}
-      </header>
+    <motion.section variants={rise} className="mc-card flex flex-col p-0">
+      <button
+        onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
+        title={HORIZON[h].sub}
+        className="flex w-full flex-col gap-2 rounded-[inherit] p-4 text-left"
+      >
+        <span className="flex w-full items-center justify-between gap-2">
+          <span>
+            <span className="eyebrow flex items-center gap-2">
+              <span className={cn("size-2 rounded-full ring-2 ring-[var(--outline)]", ["bg-mustard", "bg-olive", "bg-tan"][i])} />
+              {WHEN[h]}
+            </span>
+            <span className="font-heading block text-lg leading-tight font-semibold">{HORIZON[h].title}</span>
+          </span>
+          <motion.span animate={{ rotate: expanded ? 180 : 0 }} className="rounded-full border-2 border-[var(--outline)] p-1">
+            <ChevronDown aria-hidden className="size-4" />
+          </motion.span>
+        </span>
+        {best ? (
+          <span className="flex w-full items-baseline gap-2 text-sm">
+            <span className="font-heading text-base font-bold">{best.sym}</span>
+            <span className="tabular-nums">{price(best.close)}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">Score {best.score}</span>
+            {rest.length > 0 && <span className="ml-auto text-xs text-muted-foreground">+{rest.length} more</span>}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">{h === "today" ? "No plan yet · fills from 09:35 on trading days" : "Nothing today"}</span>
+        )}
+      </button>
 
-      {!best ? (
-        <p className="rounded-xl border-2 border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-          {HORIZON[h].empty}
-        </p>
-      ) : (
-        <>
+      <AnimatePresence initial={false}>
+        {expanded && (
           <motion.div
-            initial={{ scale: 0.97, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ type: "spring", stiffness: 160, damping: 16, delay: 0.2 + i * 0.08 }}
-            className="flex flex-col gap-3 rounded-2xl border-2 border-[var(--outline)] bg-accent/50 p-4"
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden"
           >
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0">
-                <p className="eyebrow !text-[0.58rem]">Best pick</p>
-                <Link
-                  to={`/analysis?sym=${encodeURIComponent(best.sym)}`}
-                  className="font-heading block text-3xl leading-none font-bold tracking-tight hover:underline"
-                >
-                  {best.sym}
-                </Link>
-                <p className="mt-1 truncate text-xs text-muted-foreground">{best.name}</p>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="font-heading text-lg leading-none font-semibold tabular-nums">{price(best.close)}</p>
-                <p className="mt-1 text-[0.65rem] text-muted-foreground">last close</p>
-              </div>
-            </div>
+            <div className="flex flex-col gap-4 px-4 pb-4">
+              {!best ? (
+                <p className="rounded-xl border-2 border-dashed px-4 py-8 text-center text-sm text-muted-foreground">{HORIZON[h].empty}</p>
+              ) : (
+                <>
+                  <motion.div
+                    initial={{ scale: 0.97, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    transition={{ type: "spring", stiffness: 160, damping: 16, delay: 0.2 + i * 0.08 }}
+                    className="flex flex-col gap-3 rounded-2xl border-2 border-[var(--outline)] bg-accent/50 p-4"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="eyebrow !text-[0.58rem]">Best pick</p>
+                        <Link
+                          to={`/analysis?sym=${encodeURIComponent(best.sym)}`}
+                          className="font-heading block text-3xl leading-none font-bold tracking-tight hover:underline"
+                        >
+                          {best.sym}
+                        </Link>
+                        <p className="mt-1 truncate text-xs text-muted-foreground">{best.name}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-heading text-lg leading-none font-semibold tabular-nums">{price(best.close)}</p>
+                        <p className="mt-1 text-[0.65rem] text-muted-foreground">last close</p>
+                      </div>
+                    </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <EvidenceBadge e={best.evidence} evidence={evidence} />
-              <span className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] font-semibold tabular-nums" title="The sum of the reasons' points">
-                Score {best.score}
-              </span>
-              {best.plan?.qty ? <span className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] tabular-nums">{best.plan.qty} shares</span> : null}
-              {h === "today" && best.actionable === false && (
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[0.65rem]">already played out today</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <EvidenceBadge e={best.evidence} evidence={evidence} />
+                      <span
+                        className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] font-semibold tabular-nums"
+                        title="The sum of the reasons' points"
+                      >
+                        Score {best.score}
+                      </span>
+                      {best.plan?.qty ? (
+                        <span className="rounded-full bg-card px-2 py-0.5 text-[0.65rem] tabular-nums">{best.plan.qty} shares</span>
+                      ) : null}
+                      {h === "today" && best.actionable === false && (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[0.65rem]">already played out today</span>
+                      )}
+                    </div>
+
+                    <Levels p={best} />
+                    {(best.plan?.status || best.plan?.exit_rule) && (
+                      <p className="text-[0.72rem] leading-snug text-muted-foreground">{best.plan?.status ?? best.plan?.exit_rule}</p>
+                    )}
+                    <div className="border-t border-border/70 pt-3">
+                      <Reasons p={best} />
+                    </div>
+                  </motion.div>
+
+                  {rest.length > 0 && (
+                    <div className="flex flex-col">
+                      <p className="eyebrow mb-1">Also on the list</p>
+                      <ul className="divide-y divide-border/70">
+                        {rest.slice(0, 3).map((p) => (
+                          <li key={p.sym}>
+                            <button
+                              onClick={() => setOpen(open === p.sym ? null : p.sym)}
+                              aria-expanded={open === p.sym}
+                              className="flex w-full items-center gap-3 py-2.5 text-left"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="font-heading block text-sm font-semibold">{p.sym}</span>
+                                <span className="block truncate text-[0.7rem] text-muted-foreground">{p.name}</span>
+                              </span>
+                              <EvidenceBadge e={p.evidence} evidence={evidence} />
+                              <span className="w-14 text-right text-xs font-semibold tabular-nums">Score {p.score}</span>
+                              <motion.span animate={{ rotate: open === p.sym ? 180 : 0 }}>
+                                <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
+                              </motion.span>
+                            </button>
+                            <AnimatePresence initial={false}>
+                              {open === p.sym && (
+                                <motion.div
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: "auto", opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  className="overflow-hidden"
+                                >
+                                  <div className="flex flex-col gap-2.5 pb-3">
+                                    <Levels p={p} compact />
+                                    <Reasons p={p} />
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {list.length > 4 && (
+                    <Link to="/picks" className="mt-auto text-xs text-muted-foreground underline underline-offset-2">
+                      {list.length - 4} more on the Picks page
+                    </Link>
+                  )}
+                </>
               )}
             </div>
-
-            <Levels p={best} />
-            {(best.plan?.status || best.plan?.exit_rule) && (
-              <p className="text-[0.72rem] leading-snug text-muted-foreground">{best.plan?.status ?? best.plan?.exit_rule}</p>
-            )}
-            <div className="border-t border-border/70 pt-3">
-              <Reasons p={best} />
-            </div>
           </motion.div>
-
-          {rest.length > 0 && (
-            <div className="flex flex-col">
-              <p className="eyebrow mb-1">Also on the list</p>
-              <ul className="divide-y divide-border/70">
-                {rest.slice(0, 3).map((p) => (
-                  <li key={p.sym}>
-                    <button
-                      onClick={() => setOpen(open === p.sym ? null : p.sym)}
-                      aria-expanded={open === p.sym}
-                      className="flex w-full items-center gap-3 py-2.5 text-left"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="font-heading block text-sm font-semibold">{p.sym}</span>
-                        <span className="block truncate text-[0.7rem] text-muted-foreground">{p.name}</span>
-                      </span>
-                      <EvidenceBadge e={p.evidence} evidence={evidence} />
-                      <span className="w-14 text-right text-xs font-semibold tabular-nums">Score {p.score}</span>
-                      <motion.span animate={{ rotate: open === p.sym ? 180 : 0 }}>
-                        <ChevronDown aria-hidden className="size-4 text-muted-foreground" />
-                      </motion.span>
-                    </button>
-                    <AnimatePresence initial={false}>
-                      {open === p.sym && (
-                        <motion.div
-                          initial={{ height: 0, opacity: 0 }}
-                          animate={{ height: "auto", opacity: 1 }}
-                          exit={{ height: 0, opacity: 0 }}
-                          className="overflow-hidden"
-                        >
-                          <div className="flex flex-col gap-2.5 pb-3">
-                            <Levels p={p} compact />
-                            <Reasons p={p} />
-                          </div>
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {list.length > 4 && (
-            <Link to="/picks" className="mt-auto text-xs text-muted-foreground underline underline-offset-2">
-              {list.length - 4} more on the Picks page
-            </Link>
-          )}
-        </>
-      )}
+        )}
+      </AnimatePresence>
     </motion.section>
   )
 }
@@ -286,7 +322,7 @@ export function PicksBlock({ data, onReload }: { data?: PicksResponse; onReload:
         </div>
       </div>
 
-      <div className="grid items-stretch gap-4 lg:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-3">
         {(["today", "swing", "long"] as const).map((h, i) => (
           <Column key={h} h={h} i={i} list={p?.[h] ?? []} evidence={data?.evidence ?? ({} as PicksResponse["evidence"])} />
         ))}
