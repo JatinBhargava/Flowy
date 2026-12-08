@@ -2,9 +2,7 @@ import { ArrowRight, BellRing, Clock3, ListChecks } from "lucide-react"
 import type { ReactNode } from "react"
 import { Link } from "react-router"
 
-import { pct, price } from "@/lib/format"
 import { tt } from "@/lib/i18n"
-import { EVIDENCE_LABEL, HORIZON, type Horizon, type Pick, type PicksResponse } from "@/lib/picks"
 import { cn } from "@/lib/utils"
 
 /*
@@ -16,7 +14,6 @@ import { cn } from "@/lib/utils"
 export const INK = "text-[#0b0b0c] dark:text-foreground"
 export const MUTED = "text-[#6b6b6b] dark:text-muted-foreground"
 const LINE = "border-black/[0.08] dark:border-white/10"
-const CARD = cn("rounded-2xl border bg-white dark:bg-card", LINE)
 
 export function SectionHead({ meta, title, sub, link }: { meta?: string; title: string; sub?: string; link?: { to: string; label: string } }) {
   return (
@@ -32,187 +29,6 @@ export function SectionHead({ meta, title, sub, link }: { meta?: string; title: 
         </Link>
       )}
     </div>
-  )
-}
-
-/** The five paper portfolios, live: each began with ₹2 lakh of paper money and follows one rule. The record, not a backtest. */
-export function PaperBooks({ data }: { data?: PicksResponse }) {
-  const rows = [
-    { label: tt("Monthly 5"), kind: tt("held a month"), b: data?.portfolio, value: data?.portfolio?.value, nifty: data?.portfolio?.nifty_ret },
-    { label: tt("ORB · RVOL 5"), kind: tt("Intraday"), b: data?.intraday, value: data?.intraday?.equity },
-    { label: tt("ORB · RVOL 2"), kind: tt("Intraday"), b: data?.intraday_rvol2, value: data?.intraday_rvol2?.equity },
-    { label: tt("MTF Pullback"), kind: tt("swing, days–weeks"), b: data?.gfs15, value: data?.gfs15?.value },
-    { label: tt("RSI Reversal"), kind: tt("Intraday"), b: data?.srsi, value: data?.srsi?.equity },
-  ]
-  const live = rows.filter((r) => r.b && r.value != null)
-  const capital = live.reduce((t, r) => t + (r.b?.capital ?? 0), 0)
-  const value = live.reduce((t, r) => t + (r.value ?? 0), 0)
-  const maxAbs = Math.max(1, ...live.map((r) => Math.abs(r.b?.ret ?? 0)))
-  const tone = (v: number) => (v > 0 ? "text-[#15803d] dark:text-[#4ade80]" : v < 0 ? "text-[#c2410c] dark:text-[#fb923c]" : MUTED)
-  return (
-    <section>
-      <SectionHead
-        title={tt("Five paper portfolios, live.")}
-        sub={tt("Each started with ₹2 lakh of paper money and follows one rule every trading day. Real prices, real charges, no real orders.")}
-        link={{ to: "/picks", label: tt("Open the Watchlist") }}
-      />
-      <div className={cn(CARD, "overflow-hidden")}>
-        {capital > 0 && (
-          <div className={cn("flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b px-5 py-5 sm:px-7", LINE)}>
-            <p className={cn("font-display text-[clamp(2.2rem,5vw,3.2rem)] leading-none tabular-nums", INK)}>{rupees(value)}</p>
-            <p className={cn("text-sm", MUTED)}>
-              {tt("{0} portfolios together, from {1}", { 0: live.length, 1: rupees(capital) })} ·{" "}
-              <span className={cn("font-medium tabular-nums", tone(value - capital))}>{pct(((value - capital) / capital) * 100, 2)}</span>
-            </p>
-          </div>
-        )}
-        <ul>
-          {rows.map((r) => {
-            const ret = r.b?.ret
-            return (
-              <li key={r.label} className={cn("border-b last:border-b-0", LINE)}>
-                <Link
-                  to="/picks"
-                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-black/[0.02] sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:px-7 dark:hover:bg-white/[0.03]"
-                >
-                  <span className="min-w-0">
-                    <span className={cn("block font-medium", INK)}>{r.label}</span>
-                    <span className={cn("block text-xs", MUTED)}>
-                      {r.kind}
-                      {r.b?.started ? ` · ${tt("since {0}", { 0: r.b.started })}` : ""}
-                    </span>
-                  </span>
-                  <span className={cn("text-right text-sm tabular-nums sm:order-last", INK)}>
-                    {r.value != null ? rupees(r.value) : "—"}
-                    <span className={cn("ml-2 inline-block w-16 text-right text-xs", ret != null ? tone(ret) : MUTED)}>{ret != null ? pct(ret, 1) : "—"}</span>
-                  </span>
-                  {/* the return as a bar either side of zero, scaled to the largest move */}
-                  <span aria-hidden className="relative col-span-2 h-1.5 rounded-full bg-black/[0.05] sm:col-span-2 dark:bg-white/[0.07]">
-                    <span className="absolute inset-y-0 left-1/2 w-px bg-black/20 dark:bg-white/25" />
-                    {ret != null && ret !== 0 && (
-                      <span
-                        className={cn("absolute inset-y-0 rounded-full", ret > 0 ? "left-1/2 bg-[#16a34a]" : "right-1/2 bg-[#ea580c]")}
-                        style={{ width: `${(Math.abs(ret) / maxAbs) * 50}%` }}
-                      />
-                    )}
-                  </span>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-        {data?.portfolio?.nifty_ret != null && (
-          <p className={cn("border-t px-5 py-3 text-xs sm:px-7", LINE, MUTED)}>
-            {tt("NIFTY over the same time as Monthly 5:")} <span className="tabular-nums">{pct(data.portfolio.nifty_ret, 1)}</span>
-          </p>
-        )}
-      </div>
-    </section>
-  )
-}
-
-const rupees = (v: number) => `${v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`
-
-const WHEN: Record<Horizon, string> = { today: "Intraday", swing: "Days to weeks", long: "Weeks to months" }
-
-function levels(p: Pick): [string, number | null | undefined, string?][] {
-  const pl = p.plan ?? {}
-  if (p.horizon === "today")
-    return [
-      [pl.side === "SHORT" ? tt("Sell below") : tt("Buy above"), pl.entry],
-      [tt("Stop"), pl.stop, "loss"],
-      [tt("Target"), pl.target, "gain"],
-    ]
-  return [
-    [tt("Entry"), pl.entry ?? p.close],
-    pl.sell_below ? [tt("Sell below"), pl.sell_below, "loss"] : [tt("Stop"), pl.stop, "loss"],
-    [tt("Target"), pl.target, "gain"],
-  ]
-}
-
-function PickCard({ h, list }: { h: Horizon; list: Pick[] }) {
-  const [best, ...rest] = list
-  return (
-    <article className={cn(CARD, "flex flex-col p-6")}>
-      <div className="flex items-center justify-between text-sm">
-        <span className={cn("font-medium", INK)}>{tt(WHEN[h])}</span>
-        <span className={MUTED}>{list.length ? `${list.length} ${tt("on the list")}` : ""}</span>
-      </div>
-      <p className={cn("mt-0.5 text-sm", MUTED)}>{HORIZON[h].title}</p>
-      {!best ? (
-        <p className={cn("mt-8 mb-2 text-sm leading-relaxed", MUTED)}>{HORIZON[h].empty}</p>
-      ) : (
-        <>
-          <div className="mt-6 flex items-baseline justify-between gap-3">
-            <Link to={`/analysis?sym=${encodeURIComponent(best.sym)}`} className={cn("text-2xl font-semibold tracking-tight hover:underline", INK)}>
-              {best.sym}
-            </Link>
-            <span className={cn("text-lg tabular-nums", INK)}>{price(best.close)}</span>
-          </div>
-          <p className={cn("truncate text-xs", MUTED)}>{best.name}</p>
-          <dl className={cn("mt-5 grid grid-cols-3 divide-x border-y text-sm", LINE, "divide-black/[0.08] dark:divide-white/10")}>
-            {levels(best).map(([k, v, tone]) => (
-              <div key={k} className="px-2 py-3 first:pl-0">
-                <dt className={cn("text-xs", MUTED)}>{k}</dt>
-                <dd className={cn("mt-0.5 font-medium tabular-nums", tone === "loss" ? "text-[#c2410c]" : tone === "gain" ? "text-[#15803d]" : INK)}>
-                  {v != null ? price(v) : "—"}
-                </dd>
-              </div>
-            ))}
-          </dl>
-          {best.why[0] && <p className={cn("mt-4 text-sm leading-relaxed", INK)}>{best.why[0].label}</p>}
-          <div className="mt-auto flex items-center justify-between pt-6 text-sm">
-            <span className={MUTED}>
-              {tt("Score")} {best.score}
-              {best.evidence ? ` · ${EVIDENCE_LABEL[best.evidence].short}` : ""}
-            </span>
-            <Link to="/picks" className={cn("inline-flex items-center gap-1 font-medium hover:underline", INK)}>
-              {rest.length
-                ? `+${rest.length} ${tt("more")}${rest.some((x) => x.extra) ? ` (${rest.filter((x) => x.extra).length} ${tt("extra")})` : ""}`
-                : tt("Details")}{" "}
-              <ArrowRight className="size-3.5" />
-            </Link>
-          </div>
-        </>
-      )}
-    </article>
-  )
-}
-
-export function TodaysPicks({ data }: { data?: PicksResponse }) {
-  const p = data?.picks
-  const rec = data?.record?.summary
-  return (
-    <section id="picks" className="scroll-mt-24">
-      <SectionHead
-        meta={p ? `${tt("daily board")} ${p.asof}` : undefined}
-        title={tt("Today's picks")}
-        sub={tt("The best stock for each time frame, with where to enter, where it is wrong and where to take profit. Suggestions only.")}
-        link={{ to: "/picks", label: tt("All picks and the record") }}
-      />
-      <div className="grid gap-5 lg:grid-cols-3">
-        {(["today", "swing", "long"] as const).map((h) => (
-          <PickCard key={h} h={h} list={p?.[h] ?? []} />
-        ))}
-      </div>
-      {rec && (
-        <div className={cn("mt-6 flex flex-wrap gap-x-8 gap-y-2 text-sm", MUTED)}>
-          {(["swing", "long"] as const).map((k) =>
-            rec[k].picks ? (
-              <span key={k}>
-                <b className={cn("font-medium", INK)}>{HORIZON[k].title}</b> · {rec[k].picks} {rec[k].picks === 1 ? tt("pick") : tt("picks")} ·{" "}
-                {pct(rec[k].vs_nifty, 2)} {tt("vs NIFTY")}
-              </span>
-            ) : null,
-          )}
-          {rec.today.picks > 0 && (
-            <span>
-              <b className={cn("font-medium", INK)}>{tt("Intraday")}</b> · {rec.today.targets} {tt("hit target")}, {rec.today.stops} {tt("stopped")}
-            </span>
-          )}
-        </div>
-      )}
-    </section>
   )
 }
 

@@ -45,11 +45,12 @@ export function Layout() {
   // live: never shown from the saved copy. The website (CLOUD) has no server: its status is the saved data, checked rarely
   const statusR = usePoll<SignalStatus>("/api/signals/status", CLOUD ? FRESH_MS : 30_000, false)
   const status = dataOf(statusR)
+  const home = useLocation().pathname === "/" // the landing page sells the method: no price ticker over it
 
   return (
     <MotionConfig reducedMotion="user">
       <TooltipProvider delayDuration={150}>
-        <TickerTape />
+        {!home && <TickerTape />}
         <header className="sticky top-0 z-40 border-b border-black/[0.07] bg-white/80 backdrop-blur-md supports-[backdrop-filter]:bg-white/70 dark:border-white/10 dark:bg-background/80">
           <nav
             className="mx-auto flex h-14 max-w-[1360px] items-center gap-x-5 px-4 sm:h-16 sm:px-6"

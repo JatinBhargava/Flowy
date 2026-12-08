@@ -108,12 +108,7 @@ export function StrategyFan() {
   const [at, setAt] = useState(2)
   return (
     <section className="relative overflow-hidden text-center text-[#0b0b0c] dark:text-foreground">
-      <h2 className="font-display mx-auto max-w-2xl text-[clamp(2.2rem,4.4vw,3.4rem)] leading-[1.02] tracking-[-0.015em] [text-wrap:balance]">
-        {tt("Fifteen ideas tested.")}
-        <br />
-        {tt("Five still on the board.")}
-      </h2>
-      <p className="mx-auto mt-3 max-w-xl text-[0.95rem] leading-relaxed text-[#6b6b6b] dark:text-muted-foreground">
+      <p className="mx-auto max-w-xl text-[0.95rem] leading-relaxed text-[#6b6b6b] dark:text-muted-foreground">
         {tt("Every result is after charges and next to two fair yardsticks: holding NIFTY, and buying the same stock at a random time.")}
       </p>
 
