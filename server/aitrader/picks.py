@@ -400,12 +400,13 @@ class Picker:
     gfs15() → list of live rows | None, nifty() → close Series | None, indices() → index views."""
 
     def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None, srsi=None,
-                 intra=None):
+                 intra=None, nifty1m=None):
         self.board, self.scan, self.gfs15, self.nifty, self.indices = board, scan, gfs15, nifty, indices
         self.books = books or {}               # book → scan(cached): the ORB scans for the intraday paper books (aitrader/intraday5.py)
         self.gfs15_live = gfs15_live           # () → the live GFS 15m board rows, refreshed when stale (for aitrader/gfs5.py)
         self.srsi = srsi                       # () → the RSI Reversal board the server last built (for aitrader/srsi5.py)
         self.intra = intra                     # () → {sym: 5-minute candles} the ORB scan loaded (to time older trades)
+        self.nifty1m = nifty1m                 # () → NIFTY 50's 1-minute candles today (for aitrader/nifty_orb.py)
         self.lock = threading.Lock()
         self.status, self.error = "idle", None
 
@@ -459,6 +460,19 @@ class Picker:
             except Exception:
                 log.exception("filling trade times failed")
 
+    def update_nifty_orb(self) -> None:
+        """The NIFTY ORB paper portfolio (aitrader/nifty_orb.py): one Groww call for today's 1-minute candles."""
+        if not self.nifty1m:
+            return
+        now = datetime.now(IST)
+        if now.weekday() >= 5 or now.time() < time(10, 15):
+            return
+        try:
+            from . import nifty_orb
+            nifty_orb.update(self.nifty1m(), now)
+        except Exception:
+            log.exception("nifty_orb update failed")
+
     def update_srsi5(self) -> None:
         """The RSI Reversal paper portfolio (aitrader/srsi5.py): from the board the server already built, no fetch."""
         if not self.srsi:
@@ -494,6 +508,7 @@ class Picker:
         scan = self.scan(cached)
         self.update_intraday5(after_close=datetime.now(IST).time() > time(15, 30))
         self.update_srsi5()
+        self.update_nifty_orb()
         info = (scan or {}).get("info") or {}
         return save_day(self.today(), {"today": today_list(scan), "today_built": datetime.now(IST).strftime("%H:%M"),
                                        "today_info": {k: info.get(k) for k in ("day", "as_of", "passed", "market_open", "source")}})
@@ -531,9 +546,9 @@ class Picker:
         except Exception:
             n = None
         from . import portfolio5
-        from . import gfs5, intraday5, srsi5
+        from . import gfs5, intraday5, nifty_orb, srsi5
         return {"ok": cur is not None, "status": self.status, "error": self.error, "days": ds[-30:], "picks": cur,
                 "evidence": EVIDENCE, "record": track_record(b, n), "portfolio": portfolio5.view(portfolio5.load()),
                 "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "gfs15": gfs5.view(),
-                "intraday_be": intraday5.view("orb5be"),
+                "intraday_be": intraday5.view("orb5be"), "nifty_orb": nifty_orb.view(),
                 "srsi": srsi5.view()}

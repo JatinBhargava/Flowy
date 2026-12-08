@@ -121,6 +121,8 @@ export interface PicksResponse {
   intraday_rvol2?: Intraday5;
   /** ORB · RVOL ≥ 5 with the stop moved to breakeven at 1R (aitrader/intraday5.py) */
   intraday_be?: Intraday5;
+  /** NIFTY 60-minute ORB from the video, 1 futures lot (aitrader/nifty_orb.py) */
+  nifty_orb?: Intraday5;
   /** the RSI Reversal intraday paper book (aitrader/srsi5.py) */
   srsi?: Intraday5;
   gfs15?: Gfs5;
@@ -224,6 +226,9 @@ export interface Intraday5 {
       rvol: number;
       be_at?: string;
     }[];
+    /** NIFTY ORB: the day's state before an entry, and its opening range */
+    status?: string;
+    range?: { hi?: number; lo?: number; range_pct?: number };
   } | null;
   updated: string | null;
   rule: string;

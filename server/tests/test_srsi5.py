@@ -79,3 +79,24 @@ def test_breakeven_book_and_its_effect():
     plain = intraday5.trade(pick, 200_000)
     assert plain["why"] == "stopped" and "effect" not in plain
     assert intraday5.BOOKS["orb5be"]["payload"] == intraday5.BOOKS["orb5"]["payload"]
+
+
+def test_nifty_orb_day(tmp_path, monkeypatch):
+    import pandas as pd
+    from aitrader import nifty_orb
+    monkeypatch.setattr(nifty_orb, "STATE", tmp_path / "n.json")
+    idx = pd.date_range("2026-12-10 09:15", "2026-12-10 15:29", freq="1min")
+    px = pd.Series(24000.0, index=idx)
+    px[idx.strftime("%H:%M") < "10:15"] = [24000 + (60 if i % 2 else -60) for i in range(60)]   # range 23940–24060 (0.5%)
+    px[(idx.strftime("%H:%M") >= "10:40")] = 24100.0                                           # breaks up at 10:40
+    df = pd.DataFrame({"open": px, "high": px + 1, "low": px - 1, "close": px, "volume": 1})
+    df.iloc[0, df.columns.get_loc("open")] = 24000.0
+    p = nifty_orb.day_plan(df, "2026-12-10", final=True)
+    assert p["side"] == "LONG" and p["in_at"] == "10:40" and p["trade"]["why"] == "closed 15:29"
+    assert p["trade"]["pts"] == 0 and p["trade"]["net"] < 0                                     # costs only
+    narrow = df.copy()
+    narrow.loc[narrow.index.strftime("%H:%M") < "10:15", ["high", "low", "close"]] = 24000.0
+    assert nifty_orb.day_plan(narrow, "2026-12-10", final=True)["state"] == "skip"              # range ≤ 0.5%
+    st = nifty_orb.update(df, pd.Timestamp("2026-12-10 15:40", tz="Asia/Kolkata").to_pydatetime())
+    st = nifty_orb.update(df, pd.Timestamp("2026-12-10 15:50", tz="Asia/Kolkata").to_pydatetime())
+    assert len(st["days"]) == 1 and nifty_orb.view()["trades"] == 1

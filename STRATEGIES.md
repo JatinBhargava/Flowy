@@ -60,6 +60,8 @@ Compiled 3 Dec 2026 from the backtests in this project. Paper research only: no 
 | 16 | Smoothed RSI + weekly and monthly RSI > 60, held to the sell signal | same | ₹6,92,743 (sim) | — | −29% | No (+0.01% vs random: the trend does the work) | Board setting |
 | 17 | ORB exits: ½ at 1R, stop to breakeven, rest trailed ATR × 2 (5-min) to 2R, 15:15 (user's plan) | ORB F&O RVOL ≥ 5, 5 a day, 3,379 trades 2020–26 (`runs/orb_partial_study.py`) | ₹2,99,021 (sim) | — | −34% | Weaker: +0.065R vs +0.091R live, 4/7 years | Not used |
 | 17 | ORB exits: breakeven at 1R on the whole position, 2R, 15:15 | same | ₹5,14,763 (sim) | — | −25% | Same as live (+0.092R), 5/7 years | Option, not adopted |
+| 18 | NIFTY ORB from a video (Trading with Groww): 60-min range, 1-min close beyond it, stop at the other side, out 15:29; all 12 range × entry versions | NIFTY spot, Groww 1-min 2020–2026, futures costs (`runs/nifty_orb_video.py`) | — | — | — | No: +0 to +10 pts a trade before costs, −1.5 to −8 after | — |
+| 18 | same, 60-min breakout, range > 0.5 % of the open, entry before 12:00 (the video's filters) | same, 665 trades | +₹1.67L on 1 lot (sim) | — | −₹1.87L | Thin: +3.3 pts a trade after costs, 95 % −5.7..+12.8; 2024–26 +1.0; 5/7 years | **Watchlist paper portfolio** |
 
 In one line: **only the intraday ORB scanner with very high relative volume (RVOL ≥ 5) shows an edge that holds in
 every year**, and it needs ₹2L or more because charges eat small accounts. Everything else matched or trailed simply
