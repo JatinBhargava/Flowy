@@ -120,6 +120,8 @@ export interface PicksResponse {
   portfolio?: Portfolio | null;
   intraday?: Intraday5;
   intraday_rvol2?: Intraday5;
+  /** the RSI Reversal intraday paper book (aitrader/srsi5.py) */
+  srsi?: Intraday5;
   gfs15?: Gfs5;
 }
 
@@ -165,7 +167,7 @@ export interface Gfs5 {
 export interface IntradayTrade {
   sym: string;
   side: "LONG" | "SHORT";
-  rvol: number;
+  rvol: number | null;
   qty: number;
   entry: number;
   exit: number;

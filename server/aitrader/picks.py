@@ -399,10 +399,11 @@ class Picker:
     Every input is a callable so the job never blocks a web request: board() → dict | None, scan(cached) → dict,
     gfs15() → list of live rows | None, nifty() → close Series | None, indices() → index views."""
 
-    def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None):
+    def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None, srsi=None):
         self.board, self.scan, self.gfs15, self.nifty, self.indices = board, scan, gfs15, nifty, indices
         self.books = books or {}               # book → scan(cached): the ORB scans for the intraday paper books (aitrader/intraday5.py)
         self.gfs15_live = gfs15_live           # () → the live GFS 15m board rows, refreshed when stale (for aitrader/gfs5.py)
+        self.srsi = srsi                       # () → the RSI Reversal board the server last built (for aitrader/srsi5.py)
         self.lock = threading.Lock()
         self.status, self.error = "idle", None
 
@@ -448,6 +449,16 @@ class Picker:
             except Exception:
                 log.exception("intraday book %s failed", book)
 
+    def update_srsi5(self) -> None:
+        """The RSI Reversal paper portfolio (aitrader/srsi5.py): from the board the server already built, no fetch."""
+        if not self.srsi:
+            return
+        try:
+            from . import srsi5
+            srsi5.update(self.srsi())
+        except Exception:
+            log.exception("srsi5 update failed")
+
     def update_gfs5(self) -> None:
         """The GFS 15m paper portfolio (aitrader/gfs5.py): every tick, on the board's latest rows."""
         if not self.gfs15_live:
@@ -472,6 +483,7 @@ class Picker:
     def build_today(self, cached: bool) -> dict | None:
         scan = self.scan(cached)
         self.update_intraday5(after_close=datetime.now(IST).time() > time(15, 30))
+        self.update_srsi5()
         info = (scan or {}).get("info") or {}
         return save_day(self.today(), {"today": today_list(scan), "today_built": datetime.now(IST).strftime("%H:%M"),
                                        "today_info": {k: info.get(k) for k in ("day", "as_of", "passed", "market_open", "source")}})
@@ -483,6 +495,7 @@ class Picker:
             self.status = "running"
             self.build_daily()
             self.update_gfs5()
+            self.update_srsi5()
             now = datetime.now(IST)
             if now.weekday() < 5:
                 cur = load_day(self.today()) or {}
@@ -508,7 +521,8 @@ class Picker:
         except Exception:
             n = None
         from . import portfolio5
-        from . import gfs5, intraday5
+        from . import gfs5, intraday5, srsi5
         return {"ok": cur is not None, "status": self.status, "error": self.error, "days": ds[-30:], "picks": cur,
                 "evidence": EVIDENCE, "record": track_record(b, n), "portfolio": portfolio5.view(portfolio5.load()),
-                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "gfs15": gfs5.view()}
+                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "gfs15": gfs5.view(),
+                "srsi": srsi5.view()}

@@ -285,7 +285,8 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
                 try:
                     with market.picker.lock:
                         market.picker.build_daily(force=True)
-                        market.picker.build_today(cached=True)
+                        market.picker.build_today(cached=True)   # also the ORB and RSI Reversal books
+                        market.picker.update_gfs5()              # the MTF Pullback book (from the board this run loaded)
                     log.info("picks rebuilt (%ss)", round(time.time() - t0))
                 except Exception:                                # noqa: BLE001
                     failed += 1

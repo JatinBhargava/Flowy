@@ -103,27 +103,31 @@ def status(df5: pd.DataFrame, now=None) -> dict | None:
             sgn = 1 if side == "buy" else -1
             stop = (bl[j] - STOP_BUFFER) if sgn > 0 else (bh[j] + STOP_BUFFER)
             risk = sgn * (entry - stop)
-            target, hit, hit_at = None, None, None
+            target, hit, hit_at, exit_px = None, None, None, None
             if risk > 0:
                 target = entry + sgn * TARGET_R * risk
+                held = None
                 for m in range(nxt, len(d)):                  # today's candles from the entry to the 15:15 square-off
                     if d.index[m].time() > time(15, 10):
                         break
+                    held = m
                     if (l5[m] <= stop) if sgn > 0 else (h5[m] >= stop):
-                        hit, hit_at = "stop", (d.index[m] + M5).strftime("%H:%M")
+                        hit, hit_at, exit_px = "stop", (d.index[m] + M5).strftime("%H:%M"), stop
                         break
                     if (h5[m] >= target) if sgn > 0 else (l5[m] <= target):
-                        hit, hit_at = "target", (d.index[m] + M5).strftime("%H:%M")
+                        hit, hit_at, exit_px = "target", (d.index[m] + M5).strftime("%H:%M"), target
                         break
                 if hit is None and late:
                     hit = "15:15"
+                    exit_px = float(c5[held]) if held is not None else entry   # the 15:10 candle's close
             else:
                 stop = None                                   # the 15-minute candle doesn't sit behind the entry: no level
             signals.append({"side": side, "w": w, "at": e.strftime("%H:%M"), "at5": t5[k].strftime("%H:%M"),
                             "rsi5": _f(r5[np.searchsorted(end5, t5[k])]), "rsi15": _f(r15[j]),
                             "entry": round(entry, 2), "ret": round(sgn * (last / entry - 1) * 100, 2),
                             "stop": None if stop is None else round(stop, 2), "target": None if target is None else round(target, 2),
-                            "risk_pct": round(100 * risk / entry, 2) if risk > 0 else None, "hit": hit, "hit_at": hit_at})
+                            "risk_pct": round(100 * risk / entry, 2) if risk > 0 else None, "hit": hit, "hit_at": hit_at,
+                            "exit": None if exit_px is None else round(exit_px, 2)})
         # the latest band cross on 5 minutes today with no 15-minute confirmation yet, still inside the hour
         today5 = t5[t5 > today]
         if len(today5):
