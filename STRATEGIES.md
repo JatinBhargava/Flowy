@@ -58,6 +58,8 @@ Compiled 3 Dec 2026 from the backtests in this project. Paper research only: no 
 | 15 | same, held to the sell signal | same | ₹5,32,077 (sim) | — | −36% | No (−0.59% vs random) | Board |
 | 16 | Smoothed RSI + weekly and monthly RSI > 50 (sell: < 50), intraday buy | same (`runs/srsi_htf.py`) | ₹1,82,036 (sim) | — | −21% | No: safer, still below charges | **Board default filter** |
 | 16 | Smoothed RSI + weekly and monthly RSI > 60, held to the sell signal | same | ₹6,92,743 (sim) | — | −29% | No (+0.01% vs random: the trend does the work) | Board setting |
+| 17 | ORB exits: ½ at 1R, stop to breakeven, rest trailed ATR × 2 (5-min) to 2R, 15:15 (user's plan) | ORB F&O RVOL ≥ 5, 5 a day, 3,379 trades 2020–26 (`runs/orb_partial_study.py`) | ₹2,99,021 (sim) | — | −34% | Weaker: +0.065R vs +0.091R live, 4/7 years | Not used |
+| 17 | ORB exits: breakeven at 1R on the whole position, 2R, 15:15 | same | ₹5,14,763 (sim) | — | −25% | Same as live (+0.092R), 5/7 years | Option, not adopted |
 
 In one line: **only the intraday ORB scanner with very high relative volume (RVOL ≥ 5) shows an edge that holds in
 every year**, and it needs ₹2L or more because charges eat small accounts. Everything else matched or trailed simply
