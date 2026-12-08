@@ -377,7 +377,8 @@ def make_handler(market: Market, board: Board | None = None):
         return out.get("rows") if out.get("ok") else None
     market.picker = Picker(board=lambda: board.get() or board.data, scan=lambda cached: run_scan(market, {**ORB_PAYLOAD, "cached": cached}),
                            gfs15=_g15_rows, nifty=_nifty, books={k: _book_scan(b["payload"]) for k, b in INTRA_BOOKS.items()},
-                           gfs15_live=_g15_live, srsi=lambda: market.srsi.get())
+                           gfs15_live=_g15_live, srsi=lambda: market.srsi.get(),
+                           intra=lambda: market.get("fno", 20)[1])
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
             self.send_response(code)

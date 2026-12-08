@@ -399,11 +399,13 @@ class Picker:
     Every input is a callable so the job never blocks a web request: board() → dict | None, scan(cached) → dict,
     gfs15() → list of live rows | None, nifty() → close Series | None, indices() → index views."""
 
-    def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None, srsi=None):
+    def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None, srsi=None,
+                 intra=None):
         self.board, self.scan, self.gfs15, self.nifty, self.indices = board, scan, gfs15, nifty, indices
         self.books = books or {}               # book → scan(cached): the ORB scans for the intraday paper books (aitrader/intraday5.py)
         self.gfs15_live = gfs15_live           # () → the live GFS 15m board rows, refreshed when stale (for aitrader/gfs5.py)
         self.srsi = srsi                       # () → the RSI Reversal board the server last built (for aitrader/srsi5.py)
+        self.intra = intra                     # () → {sym: 5-minute candles} the ORB scan loaded (to time older trades)
         self.lock = threading.Lock()
         self.status, self.error = "idle", None
 
@@ -448,6 +450,14 @@ class Picker:
                     intraday5.live(s5, book=book)
             except Exception:
                 log.exception("intraday book %s failed", book)
+        if self.intra:
+            try:
+                frames = self.intra()
+                for book in self.books:
+                    if (n := intraday5.fill_times(frames, book)):
+                        log.info("intraday book %s: times added to %s older trades", book, n)
+            except Exception:
+                log.exception("filling trade times failed")
 
     def update_srsi5(self) -> None:
         """The RSI Reversal paper portfolio (aitrader/srsi5.py): from the board the server already built, no fetch."""

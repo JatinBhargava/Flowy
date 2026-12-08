@@ -66,7 +66,7 @@ const MON = [
   "Nov",
   "Dec",
 ];
-const dayShort = (d?: string | null) =>
+export const dayShort = (d?: string | null) =>
   d ? `${d.slice(8, 10)} ${MON[+d.slice(5, 7) - 1] ?? ""}` : "";
 export const rupees = (v: number) =>
   `${v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;

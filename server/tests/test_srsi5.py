@@ -52,3 +52,13 @@ def test_trade_times():
     assert (t["in_at"], t["out_at"], t["why"]) == ("09:35", "15:15", "closed 15:15")
     s = srsi5.trade("Y", _sig("10:30", hit="stop", exit=99.0) | {"hit_at": "11:05"}, 200_000)
     assert (s["in_at"], s["out_at"], s["why"]) == ("10:30", "11:00", "stopped")
+
+
+def test_times_of_older_trades():
+    from aitrader import intraday5
+    bars = [{"t": t, "o": o, "h": h, "l": l, "c": c} for t, o, h, l, c in
+            [("09:30", 100, 100.5, 99.8, 100.2), ("09:35", 100.2, 101.2, 100.1, 101.0),
+             ("09:40", 101.0, 101.5, 100.9, 101.4), ("09:45", 101.4, 103.2, 101.3, 103.0)]]
+    booked = intraday5.trade({"symbol": "X", "side": "LONG", "entry": 101.0, "stop": 100.0, "target": 103.0, "candles": bars}, 200_000)
+    assert intraday5.times_of(booked, bars) == ("09:35", "09:45")              # same answer as when it was booked
+    assert intraday5.times_of(booked, []) is None

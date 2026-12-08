@@ -124,6 +124,56 @@ def trade(pick: dict, equity: float) -> dict | None:
             "r": round(sgn * (fout - fin) / risk, 2), "gross": round(gross, 2), "charges": round(cost, 2), "net": round(gross - cost, 2)}
 
 
+def _day_bars(df, day: str) -> list[dict]:
+    """One day's 5-minute candles of a loaded frame, 09:30–15:10, as trade() reads them."""
+    import pandas as pd
+    if df is None or len(df) == 0:
+        return []
+    d = df
+    if getattr(d.index, "tz", None) is not None:
+        d = d.tz_convert("Asia/Kolkata").tz_localize(None)
+    d = d[d.index.normalize() == pd.Timestamp(day)]
+    t = d.index.strftime("%H:%M")
+    keep = (t >= OR_END) & (t <= "15:10")
+    return [{"t": tt, "o": float(o), "h": float(h), "l": float(l), "c": float(c)}
+            for tt, o, h, l, c in zip(t[keep], d.open[keep], d.high[keep], d.low[keep], d.close[keep])]
+
+
+def times_of(t: dict, bars: list[dict]) -> tuple[str, str] | None:
+    """The fill and exit candles of a booked trade, from its fill price (slippage removed), stop and target."""
+    if not bars or not t.get("entry") or t.get("stop") is None:
+        return None
+    long = t["side"] == "LONG"
+    level = t["entry"] / (1 + SLIP) if long else t["entry"] / (1 - SLIP)
+    k_in = next((k for k, b in enumerate(bars) if ((b["h"] >= level - 0.01) if long else (b["l"] <= level + 0.01))), None)
+    if k_in is None:
+        return None
+    stop, target = t["stop"], t.get("target")
+    for k in range(k_in, len(bars)):
+        b = bars[k]
+        if (b["l"] <= stop) if long else (b["h"] >= stop):
+            return bars[k_in]["t"], b["t"]
+        if target is not None and ((b["h"] >= target) if long else (b["l"] <= target)):
+            return bars[k_in]["t"], b["t"]
+    return bars[k_in]["t"], "15:15"
+
+
+def fill_times(frames: dict, book: str = "orb5") -> int:
+    """Add in_at / out_at to trades booked before they were recorded (7–8 Dec 2026). Returns how many were filled."""
+    st, n = load(book), 0
+    for d in st["days"]:
+        for t in d["trades"]:
+            if t.get("in_at"):
+                continue
+            got = times_of(t, _day_bars(frames.get(t["sym"]), d["day"]))
+            if got:
+                t["in_at"], t["out_at"] = got
+                n += 1
+    if n:
+        save(st, book)
+    return n
+
+
 def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     """Book the day's trades once, after the close, from a scan run with PAYLOAD. Idempotent for a day."""
     now = now or datetime.now(IST)

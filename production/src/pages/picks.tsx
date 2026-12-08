@@ -6,7 +6,7 @@ import { Panel, Stillness } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
 import { StockLink, Tile } from "@/components/mc";
 import { HorizonCard, IndicesStrip } from "@/components/picks/picks";
-import { TradeLog, rupees } from "@/components/picks/trade-log";
+import { TradeLog, dayShort, rupees } from "@/components/picks/trade-log";
 import {
   Table,
   TableBody,
@@ -405,6 +405,9 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
 
 /** The 5-a-day intraday paper portfolio: the purse, today's plans (live, not booked) and the last days' trades. */
 function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
+  // one booked day at a time: the latest by default, or the day picked above the table
+  const [sel, setSel] = useState<string>();
+  const shown = p.recent.find((d) => d.day === sel) ?? p.recent[0];
   return (
     <Panel
       eyebrow={tt("Paper only · intraday, closed by 15:15 · {0} with {1}", {
@@ -477,19 +480,67 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
             )
           }
         />
-        <TradeLog
-          caption={tt("Booked trades · last {0} days", { 0: p.recent.length })}
-          rows={p.recent.flatMap((d) =>
-            d.trades.map((t) => ({
-              key: `${d.day}|${t.sym}`,
+        <div className="flex flex-col gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="eyebrow">{tt("Booked trades by day")}</p>
+            {p.recent.length > 0 && (
+              <div
+                role="tablist"
+                aria-label={tt("Booked day")}
+                className="flex flex-wrap gap-1.5"
+              >
+                {p.recent.map((d) => {
+                  const on = d.day === shown?.day;
+                  return (
+                    <button
+                      key={d.day}
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => setSel(d.day)}
+                      title={tt("{0} trades · purse after {1}", {
+                        0: d.trades.length,
+                        1: rupees(d.equity),
+                      })}
+                      className={cn(
+                        "rounded-full border px-2.5 py-1 text-xs tabular-nums transition-colors",
+                        on
+                          ? "border-transparent bg-mustard text-[var(--on-mustard)]"
+                          : "border-border bg-card hover:bg-accent",
+                      )}
+                    >
+                      <span className={on ? "" : "text-muted-foreground"}>
+                        {dayShort(d.day)}
+                      </span>{" "}
+                      <span
+                        className={cn(
+                          "font-semibold",
+                          !on &&
+                            (d.net > 0
+                              ? "text-gain"
+                              : d.net < 0
+                                ? "text-loss"
+                                : ""),
+                        )}
+                      >
+                        {rupees(d.net)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <TradeLog
+            rows={(shown?.trades ?? []).map((t) => ({
+              key: `${shown!.day}|${t.sym}`,
               sym: t.sym,
               side: t.side,
               qty: t.qty,
               inPx: t.entry,
-              inDay: d.day,
+              inDay: shown!.day,
               inAt: t.in_at,
               outPx: t.exit,
-              outDay: d.day,
+              outDay: shown!.day,
               outAt: t.out_at,
               stop: t.stop,
               target: t.target,
@@ -497,32 +548,45 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
               r: t.r,
               charges: t.charges,
               pnl: t.net,
-            })),
-          )}
-          cols={["qty", "exit", "held", "levels", "why", "r", "charges", "pnl"]}
-          empty={tt(
-            "Nothing booked yet: the first day is settled after its close.",
-          )}
-        />
-        {p.recent.length > 0 && (
-          <div className="flex flex-wrap gap-2 text-xs tabular-nums">
-            {p.recent.map((d) => (
-              <span
-                key={d.day}
-                className="rounded-lg border border-border bg-card px-2.5 py-1.5"
-                title={tt("{0} candidates", { 0: d.candidates })}
-              >
-                <span className="text-muted-foreground">{d.day.slice(5)}</span>{" "}
-                <Signed value={d.net}>{rupees(d.net)}</Signed>
-                <span className="text-muted-foreground">
-                  {" "}
-                  · {tt("{0} trades", { 0: d.trades.length })} ·{" "}
-                  {rupees(d.equity)}
-                </span>
+            }))}
+            cols={[
+              "qty",
+              "exit",
+              "held",
+              "levels",
+              "why",
+              "r",
+              "charges",
+              "pnl",
+            ]}
+            showDay={false}
+            empty={
+              shown
+                ? tt("No trade triggered on {0} ({1} candidates).", {
+                    0: dayShort(shown.day),
+                    1: shown.candidates,
+                  })
+                : tt(
+                    "Nothing booked yet: the first day is settled after its close.",
+                  )
+            }
+          />
+          {shown && (
+            <p className="border-t border-border pt-1.5 text-xs tabular-nums">
+              <b>{dayShort(shown.day)}</b>
+              {": "}
+              {tt("{0} trades", { 0: shown.trades.length })} · {tt("net")}{" "}
+              <Signed value={shown.net}>{rupees(shown.net)}</Signed> ·{" "}
+              {tt("charges")}{" "}
+              {rupees(shown.trades.reduce((a, t) => a + t.charges, 0))} ·{" "}
+              {tt("purse after")} {rupees(shown.equity)}
+              <span className="text-muted-foreground">
+                {" "}
+                · {tt("{0} candidates", { 0: shown.candidates })}
               </span>
-            ))}
-          </div>
-        )}
+            </p>
+          )}
+        </div>
       </div>
       <p className="mt-2 text-[0.68rem] text-muted-foreground">
         {tt("Backtest of these rules (")}
