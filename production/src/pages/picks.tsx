@@ -560,6 +560,23 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
               "pnl",
             ]}
             showDay={false}
+            total={
+              shown && shown.trades.length
+                ? {
+                    label: tt(
+                      "{0} · {1} trades · purse after {2} · {3} candidates",
+                      {
+                        0: dayShort(shown.day),
+                        1: shown.trades.length,
+                        2: rupees(shown.equity),
+                        3: shown.candidates,
+                      },
+                    ),
+                    charges: shown.trades.reduce((a, t) => a + t.charges, 0),
+                    pnl: shown.net,
+                  }
+                : undefined
+            }
             empty={
               shown
                 ? tt("No trade triggered on {0} ({1} candidates).", {
@@ -571,21 +588,6 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
                   )
             }
           />
-          {shown && (
-            <p className="border-t border-border pt-1.5 text-xs tabular-nums">
-              <b>{dayShort(shown.day)}</b>
-              {": "}
-              {tt("{0} trades", { 0: shown.trades.length })} · {tt("net")}{" "}
-              <Signed value={shown.net}>{rupees(shown.net)}</Signed> ·{" "}
-              {tt("charges")}{" "}
-              {rupees(shown.trades.reduce((a, t) => a + t.charges, 0))} ·{" "}
-              {tt("purse after")} {rupees(shown.equity)}
-              <span className="text-muted-foreground">
-                {" "}
-                · {tt("{0} candidates", { 0: shown.candidates })}
-              </span>
-            </p>
-          )}
         </div>
       </div>
       <p className="mt-2 text-[0.68rem] text-muted-foreground">

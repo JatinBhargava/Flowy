@@ -4,6 +4,7 @@ import {
   Table,
   TableBody,
   TableCell,
+  TableFooter,
   TableHead,
   TableHeader,
   TableRow,
@@ -124,12 +125,15 @@ export function TradeLog({
   showDay = true,
   empty,
   caption,
+  total,
 }: {
   rows: LogRow[];
   cols: Col[];
   showDay?: boolean;
   empty?: string;
   caption?: string;
+  /** a last row: what the table adds up to (its label spans the columns before Charges / Net P&L) */
+  total?: { label: string; charges?: number | null; pnl?: number | null };
 }) {
   const has = (c: Col) => cols.includes(c);
   if (!rows.length)
@@ -145,17 +149,29 @@ export function TradeLog({
     [tt("Stock")],
     ...(has("qty") ? ([[tt("Qty"), "text-right"]] as [string, string][]) : []),
     [
-      tt("Entry"),
+      tt("In"),
       "",
       tt(
-        "Price and when: the 5-minute candle it happened in, or the day's close",
+        "When it was bought (or shorted): the 5-minute candle it happened in, or the day's close",
       ),
     ],
+    [tt("Entry"), "text-right"],
     ...(has("now") ? ([[tt("Now"), "text-right"]] as [string, string][]) : []),
     ...(has("value")
       ? ([[tt("Value"), "text-right"]] as [string, string][])
       : []),
-    ...(has("exit") ? ([[tt("Exit")]] as [string][]) : []),
+    ...(has("exit")
+      ? ([
+          [
+            tt("Out"),
+            "",
+            tt(
+              "When it was sold (or covered): the 5-minute candle it happened in, or the day's close",
+            ),
+          ],
+          [tt("Exit"), "text-right"],
+        ] as [string, string, string?][])
+      : []),
     ...(has("held") ? ([[tt("Held")]] as [string][]) : []),
     ...(has("levels") ? ([[tt("SL · target")]] as [string][]) : []),
     ...(has("why") ? ([[tt("Result")]] as [string][]) : []),
@@ -220,11 +236,11 @@ export function TradeLog({
                   {r.qty ?? "—"}
                 </TableCell>
               )}
-              <TableCell className="whitespace-nowrap tabular-nums">
-                <span className="block font-medium">{price(r.inPx)}</span>
-                <span className="block text-[0.68rem] text-muted-foreground">
-                  {stamp(r.inDay, r.inAt, showDay)}
-                </span>
+              <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                {stamp(r.inDay, r.inAt, showDay)}
+              </TableCell>
+              <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
+                {price(r.inPx)}
               </TableCell>
               {has("now") && (
                 <TableCell className="text-right tabular-nums">
@@ -237,19 +253,15 @@ export function TradeLog({
                 </TableCell>
               )}
               {has("exit") && (
-                <TableCell className="whitespace-nowrap tabular-nums">
-                  {r.outPx == null ? (
-                    <span className="text-muted-foreground">{tt("open")}</span>
-                  ) : (
-                    <>
-                      <span className="block font-medium">
-                        {price(r.outPx)}
-                      </span>
-                      <span className="block text-[0.68rem] text-muted-foreground">
-                        {stamp(r.outDay, r.outAt, showDay)}
-                      </span>
-                    </>
-                  )}
+                <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
+                  {r.outPx == null
+                    ? tt("open")
+                    : stamp(r.outDay, r.outAt, showDay)}
+                </TableCell>
+              )}
+              {has("exit") && (
+                <TableCell className="text-right font-medium whitespace-nowrap tabular-nums">
+                  {r.outPx == null ? "—" : price(r.outPx)}
                 </TableCell>
               )}
               {has("held") && (
@@ -326,6 +338,34 @@ export function TradeLog({
             </TableRow>
           ))}
         </TableBody>
+        {total && (
+          <TableFooter>
+            <TableRow className="text-xs hover:bg-transparent">
+              <TableCell
+                colSpan={
+                  head.length - (has("charges") ? 1 : 0) - (has("pnl") ? 1 : 0)
+                }
+                className="font-medium"
+              >
+                {total.label}
+              </TableCell>
+              {has("charges") && (
+                <TableCell className="text-right tabular-nums text-muted-foreground">
+                  {total.charges == null ? "" : rupees(total.charges)}
+                </TableCell>
+              )}
+              {has("pnl") && (
+                <TableCell className="text-right font-semibold tabular-nums">
+                  {total.pnl == null ? (
+                    ""
+                  ) : (
+                    <Signed value={total.pnl}>{rupees(total.pnl)}</Signed>
+                  )}
+                </TableCell>
+              )}
+            </TableRow>
+          </TableFooter>
+        )}
       </Table>
     </div>
   );
