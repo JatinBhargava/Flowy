@@ -1,5 +1,4 @@
-
-import { tt } from "@/lib/i18n"/*
+import { tt } from "@/lib/i18n"; /*
  * The daily picks job (aitrader/picks.py) as served by GET /api/picks. Suggestions only: nothing is traded.
  */
 
@@ -120,6 +119,8 @@ export interface PicksResponse {
   portfolio?: Portfolio | null;
   intraday?: Intraday5;
   intraday_rvol2?: Intraday5;
+  /** ORB · RVOL ≥ 5 with the stop moved to breakeven at 1R (aitrader/intraday5.py) */
+  intraday_be?: Intraday5;
   /** the RSI Reversal intraday paper book (aitrader/srsi5.py) */
   srsi?: Intraday5;
   gfs15?: Gfs5;
@@ -178,6 +179,13 @@ export interface IntradayTrade {
   stop?: number;
   target?: number | null;
   why: string;
+  /** the breakeven book (aitrader/intraday5.py BOOKS["orb5be"]) */
+  be_at?: string | null;
+  base_exit?: number;
+  base_why?: string;
+  base_out_at?: string;
+  base_net?: number;
+  effect?: number;
   r: number;
   gross: number;
   charges: number;
@@ -214,12 +222,16 @@ export interface Intraday5 {
       state: string;
       status: string;
       rvol: number;
+      be_at?: string;
     }[];
   } | null;
   updated: string | null;
   rule: string;
   label?: string;
   backtest?: string;
+  /** the breakeven book: its R and the summed effect of the breakeven against the live exit */
+  be_r?: number | null;
+  effect?: number | null;
 }
 
 /** The monthly 5-stock paper portfolio (aitrader/portfolio5.py): ₹2L, rebalanced at the first close of each month. */
@@ -279,15 +291,19 @@ export const HORIZON: Record<
 > = {
   today: {
     title: tt("Today"),
-    sub: tt("Intraday · ORB candidate rules (RVOL ≥ 5, ATR 2.5–6%) · the best 3 a day, buys and sells together"),
-    empty:
-      tt("No ORB plan yet. The list fills after the opening range, from 09:35 on trading days."),
+    sub: tt(
+      "Intraday · ORB candidate rules (RVOL ≥ 5, ATR 2.5–6%) · the best 3 a day, buys and sells together",
+    ),
+    empty: tt(
+      "No ORB plan yet. The list fills after the opening range, from 09:35 on trading days.",
+    ),
   },
   swing: {
     title: tt("Short term"),
     sub: tt("Days to weeks · MTF pullback rules and your RSI screen"),
-    empty:
-      tt("No stock meets the short-term rules today. Doing nothing is also a position."),
+    empty: tt(
+      "No stock meets the short-term rules today. Doing nothing is also a position.",
+    ),
   },
   long: {
     title: tt("Longer term"),

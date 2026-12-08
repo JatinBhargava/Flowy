@@ -535,4 +535,5 @@ class Picker:
         return {"ok": cur is not None, "status": self.status, "error": self.error, "days": ds[-30:], "picks": cur,
                 "evidence": EVIDENCE, "record": track_record(b, n), "portfolio": portfolio5.view(portfolio5.load()),
                 "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "gfs15": gfs5.view(),
+                "intraday_be": intraday5.view("orb5be"),
                 "srsi": srsi5.view()}

@@ -62,3 +62,20 @@ def test_times_of_older_trades():
     booked = intraday5.trade({"symbol": "X", "side": "LONG", "entry": 101.0, "stop": 100.0, "target": 103.0, "candles": bars}, 200_000)
     assert intraday5.times_of(booked, bars) == ("09:35", "09:45")              # same answer as when it was booked
     assert intraday5.times_of(booked, []) is None
+
+
+def test_breakeven_book_and_its_effect():
+    from aitrader import intraday5
+    # long: entry 101, stop 100 (1R = 1): reaches 102 (1R) in 09:40, falls back through 101 in 09:45
+    bars = [{"t": t, "o": o, "h": h, "l": l, "c": c} for t, o, h, l, c in
+            [("09:30", 100.5, 101.2, 100.4, 101.1), ("09:35", 101.1, 101.6, 100.9, 101.5),
+             ("09:40", 101.5, 102.2, 101.4, 102.0), ("09:45", 102.0, 102.1, 100.6, 100.7),
+             ("09:50", 100.7, 100.8, 99.5, 99.6)]]
+    pick = {"symbol": "X", "side": "LONG", "entry": 101.0, "stop": 100.0, "target": 103.0, "candles": bars}
+    t = intraday5.trade(pick, 200_000, be_r=1.0)
+    assert t["why"] == "breakeven" and t["be_at"] == "09:40" and t["out_at"] == "09:45"
+    assert t["base_why"] == "stopped" and t["base_out_at"] == "09:50"      # without it: the full stop, a candle later
+    assert t["effect"] > 0 and abs(t["effect"] - (t["net"] - t["base_net"])) < 0.02
+    plain = intraday5.trade(pick, 200_000)
+    assert plain["why"] == "stopped" and "effect" not in plain
+    assert intraday5.BOOKS["orb5be"]["payload"] == intraday5.BOOKS["orb5"]["payload"]

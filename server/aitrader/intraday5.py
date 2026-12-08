@@ -43,6 +43,13 @@ BOOKS = {
               "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%",
               "backtest": "5 a day on ₹2L, 2020–26 (runs/intraday5_rvol2_backtest.py): +₹1.63L net but ₹7.02L of charges "
                           "(81% of the gross), worst fall −37%, 2022 lost ₹47k and 2023–26 about flat (+₹18k)"},
+    # the same trades as orb5 with one change (user, 9 Dec 2026): once a trade is 1R in profit, its stop moves to the entry
+    "orb5be": {"label": "ORB · RVOL ≥ 5 · breakeven at 1R", "state": Path("runs/paper/intraday5_be.json"),
+               "payload": payload(5, 2.5, 6), "be_r": 1.0,
+               "rule": "the same 5 stocks and trades as ORB · RVOL ≥ 5; once a trade is 1R in profit (at a 5-minute close) "
+                       "its stop moves to the entry price",
+               "backtest": "3,379 trades 2020–26 (runs/orb_partial_study.py): +0.092R a trade, ₹2L → ₹5.15L, worst fall −25%, "
+                           "5 of 7 years up; the same trades with the live exit: +0.091R, ₹5.04L, −24%, 6 of 7"},
 }
 PAYLOAD = BOOKS["orb5"]["payload"]
 STATE = BOOKS["orb5"]["state"]          # kept for the tests and older callers
@@ -74,25 +81,45 @@ def save(st: dict, book: str = "orb5") -> None:
     path.write_text(json.dumps(st, indent=1))
 
 
-def _sim_timed(o, h, l, c, side, entry, stop, target):
-    """scan_backtest._sim_arrays with the candle indices of the fill and the exit: (fill, out, why, k_in, k_out)."""
+def _sim_timed(o, h, l, c, side, entry, stop, target, be_r=None):
+    """scan_backtest._sim_arrays with the candle indices of the fill and the exit, and an optional breakeven: once a
+    candle reaches be_r × the risk in profit, the stop moves to the fill price from the next candle on (the stop is
+    checked before the target inside a candle, as in the backtests). → (fill, out, why, k_in, k_out, k_be) or None."""
     long = side == "LONG"
-    filled, k_in = None, None
+    risk = abs(entry - stop)
+    filled, k_in, k_be, cur = None, None, None, stop
     for k in range(len(o)):
         if filled is None:
             if (h[k] >= entry) if long else (l[k] <= entry):
                 filled, k_in = (max(o[k], entry) if long else min(o[k], entry)), k
             else:
                 continue
-        if (l[k] <= stop) if long else (h[k] >= stop):
-            return filled, (min(o[k], stop) if long else max(o[k], stop)), "stop", k_in, k
+        if (l[k] <= cur) if long else (h[k] >= cur):
+            px = cur if k == k_in else (min(o[k], cur) if long else max(o[k], cur))
+            return filled, px, ("breakeven" if k_be is not None else "stop"), k_in, k, k_be
         if target is not None and ((h[k] >= target) if long else (l[k] <= target)):
-            return filled, (max(o[k], target) if long else min(o[k], target)), "target", k_in, k
-    return (filled, c[-1], "eod", k_in, len(o) - 1) if filled is not None else None
+            return filled, (max(o[k], target) if long else min(o[k], target)), "target", k_in, k, k_be
+        if be_r and k_be is None and ((h[k] >= entry + be_r * risk) if long else (l[k] <= entry - be_r * risk)):
+            k_be = k
+            cur = max(cur, filled) if long else min(cur, filled)          # from the next candle
+    return (filled, c[-1], "eod", k_in, len(o) - 1, k_be) if filled is not None else None
 
 
-def trade(pick: dict, equity: float) -> dict | None:
-    """One pick's trade on its day's candles (pick["candles"]: t "HH:MM", o/h/l/c). None if it never triggered."""
+def _money(side: str, fin: float, fout: float, qty: int, equity: float) -> tuple[float, float, float, float]:
+    """(fill, exit) with slippage → (fin, fout, gross, charges) for qty shares."""
+    sgn = 1 if side == "LONG" else -1
+    fin, fout = fin * (1 + sgn * SLIP), fout * (1 - sgn * SLIP)
+    gross = sgn * (fout - fin) * qty
+    bv, sv = (fin * qty, fout * qty) if side == "LONG" else (fout * qty, fin * qty)
+    return fin, fout, gross, charges_groww(bv, sv, Account(capital=equity, max_positions=SLOTS))
+
+
+WHY = {"stop": "stopped", "target": "target", "eod": "closed 15:15", "breakeven": "breakeven"}
+
+
+def trade(pick: dict, equity: float, be_r: float | None = None) -> dict | None:
+    """One pick's trade on its day's candles (pick["candles"]: t "HH:MM", o/h/l/c). None if it never triggered.
+    With be_r (the breakeven book) it also books what the same trade made without the breakeven, and the difference."""
     side, entry, stop, target = pick.get("side"), pick.get("entry"), pick.get("stop"), pick.get("target")
     if side not in ("LONG", "SHORT") or not entry or not stop:
         return None
@@ -103,25 +130,28 @@ def trade(pick: dict, equity: float) -> dict | None:
     risk = abs(entry - stop)
     if risk <= 0:
         return None
-    res = _sim_timed(o, h, l, c, side, entry, stop, target)
+    res = _sim_timed(o, h, l, c, side, entry, stop, target, be_r)
     if res is None:
         return None
-    fin, fout, why, k_in, k_out = res
+    fin0, fout0, why, k_in, k_out, k_be = res
     in_at = bars[k_in]["t"]                                           # the 5-minute candle it happened in
     out_at = "15:15" if why == "eod" else bars[k_out]["t"]
     sgn = 1 if side == "LONG" else -1
-    fin *= 1 + sgn * SLIP
-    fout *= 1 - sgn * SLIP
-    qty = int(min(equity * RISK_PCT / 100 / risk, equity * LEVERAGE / SLOTS / fin))
+    qty = int(min(equity * RISK_PCT / 100 / risk, equity * LEVERAGE / SLOTS / (fin0 * (1 + sgn * SLIP))))
     if qty < 1:
         return None
-    gross = sgn * (fout - fin) * qty
-    bv, sv = (fin * qty, fout * qty) if side == "LONG" else (fout * qty, fin * qty)
-    cost = charges_groww(bv, sv, Account(capital=equity, max_positions=SLOTS))
-    return {"sym": pick["symbol"], "side": side, "rvol": round(float(pick.get("rvol") or 0), 1), "qty": qty,
-            "in_at": in_at, "out_at": out_at, "entry": round(fin, 2), "exit": round(fout, 2), "stop": round(stop, 2), "target": round(target, 2) if target else None,
-            "why": {"stop": "stopped", "target": "target", "eod": "closed 15:15"}.get(why, why),
-            "r": round(sgn * (fout - fin) / risk, 2), "gross": round(gross, 2), "charges": round(cost, 2), "net": round(gross - cost, 2)}
+    fin, fout, gross, cost = _money(side, fin0, fout0, qty, equity)
+    out = {"sym": pick["symbol"], "side": side, "rvol": round(float(pick.get("rvol") or 0), 1), "qty": qty,
+           "in_at": in_at, "out_at": out_at, "entry": round(fin, 2), "exit": round(fout, 2), "stop": round(stop, 2),
+           "target": round(target, 2) if target else None, "why": WHY.get(why, why),
+           "r": round(sgn * (fout - fin) / risk, 2), "gross": round(gross, 2), "charges": round(cost, 2), "net": round(gross - cost, 2)}
+    if be_r:
+        base = _sim_timed(o, h, l, c, side, entry, stop, target)
+        _, bout, bgross, bcost = _money(side, base[0], base[1], qty, equity)
+        out.update(be_at=None if k_be is None else bars[k_be]["t"], base_exit=round(bout, 2), base_why=WHY.get(base[2], base[2]),
+                   base_out_at="15:15" if base[2] == "eod" else bars[base[4]]["t"],
+                   base_net=round(bgross - bcost, 2), effect=round(gross - cost - (bgross - bcost), 2))
+    return out
 
 
 def _day_bars(df, day: str) -> list[dict]:
@@ -188,7 +218,7 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
         return st                                                     # the day isn't over in these candles yet
     equity = st["equity"]
     picks = (scan.get("picks") or [])[:SLOTS]
-    trades = [t for t in (trade(p, equity) for p in picks) if t]
+    trades = [t for t in (trade(p, equity, BOOKS[book].get("be_r")) for p in picks) if t]
     net = round(sum(t["net"] for t in trades), 2)
     st["equity"] = round(equity + net, 2)
     st["days"].append({"day": day, "candidates": len(scan.get("picks") or []), "picked": [p["symbol"] for p in picks],
@@ -208,9 +238,21 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
     if (info.get("day") or "") < st["started"]:
         save(st, book)
         return
-    st["today"] = {"day": info.get("day"), "as_of": info.get("as_of"),
-                   "plans": [{k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol")}
-                             for p in (scan.get("picks") or [])[:SLOTS]]}
+    plans = []
+    for p in (scan.get("picks") or [])[:SLOTS]:
+        x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol")}
+        be_r = BOOKS[book].get("be_r")
+        if be_r and p.get("candles") and p.get("entry") and p.get("stop"):
+            bars = [b for b in p["candles"] if OR_END <= b["t"] <= "15:10"]
+            if bars:
+                o, h, l, c = (np.array([b[k] for b in bars], float) for k in ("o", "h", "l", "c"))
+                r = _sim_timed(o, h, l, c, p.get("side"), p["entry"], p["stop"], p.get("target"), be_r)
+                if r and r[5] is not None:
+                    x["be_at"] = bars[r[5]]["t"]                          # 1R reached: the stop now sits at the entry
+                    if r[2] == "breakeven":
+                        x["state"], x["status"] = "closed", f"breakeven {bars[r[4]]['t']}"
+        plans.append(x)
+    st["today"] = {"day": info.get("day"), "as_of": info.get("as_of"), "plans": plans}
     st["updated"] = now.strftime("%d %b %Y %H:%M")
     save(st, book)
 
@@ -230,6 +272,7 @@ def view(book: str = "orb5") -> dict:
             "avg_r": round(float(np.mean([t["r"] for t in trades])), 3) if trades else None,
             "charges": round(sum(t["charges"] for t in trades), 2), "max_dd": round(100 * dd, 2),
             "recent": days[-10:][::-1], "today": st.get("today"), "updated": st.get("updated"),
-            "book": book, "label": BOOKS[book]["label"], "backtest": BOOKS[book]["backtest"],
+            "book": book, "label": BOOKS[book]["label"], "backtest": BOOKS[book]["backtest"], "be_r": BOOKS[book].get("be_r"),
+            "effect": round(sum(t.get("effect") or 0 for t in trades), 2) if BOOKS[book].get("be_r") else None,
             "rule": f"Each trading day: {BOOKS[book]['rule']}; buy above / short below "
                     "the 15-minute range, stop at the other side (≤ 0.5 ATR), target 2R, out at 15:15; 1% of the purse at risk a trade."}

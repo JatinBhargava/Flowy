@@ -102,7 +102,10 @@ export function Picks() {
               ))}
           </motion.div>
 
-          <div data-nav={tt("Today's picks")} className="grid items-start gap-4 lg:grid-cols-3">
+          <div
+            data-nav={tt("Today's picks")}
+            className="grid items-start gap-4 lg:grid-cols-3"
+          >
             {(["today", "swing", "long"] as const).map((h, i) => (
               <HorizonCard
                 key={h}
@@ -406,7 +409,16 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
 }
 
 /** The 5-a-day intraday paper portfolio: the purse, today's plans (live, not booked) and the last days' trades. */
-function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
+function IntradayPanel({
+  p,
+  empty,
+  be = false,
+}: {
+  p: Intraday5;
+  empty?: string;
+  /** the breakeven book: show when 1R was reached and what the same trade made without the breakeven */
+  be?: boolean;
+}) {
   // one booked day at a time: the latest by default, or the day picked above the table
   const [sel, setSel] = useState<string>();
   const shown = p.recent.find((d) => d.day === sel) ?? p.recent[0];
@@ -472,8 +484,9 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
             target: x.target,
             why: x.status,
             state: PLAN_TONE[x.state] ?? "wait",
+            beAt: x.be_at,
           }))}
-          cols={["levels", "why"]}
+          cols={be ? ["be", "levels", "why"] : ["levels", "why"]}
           showDay={false}
           empty={
             empty ??
@@ -550,17 +563,37 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
               r: t.r,
               charges: t.charges,
               pnl: t.net,
+              beAt: t.be_at,
+              basePnl: t.base_net,
+              baseWhy: t.base_why,
+              baseOutAt: t.base_out_at,
+              effect: t.effect,
             }))}
-            cols={[
-              "qty",
-              "exit",
-              "held",
-              "levels",
-              "why",
-              "r",
-              "charges",
-              "pnl",
-            ]}
+            cols={
+              be
+                ? [
+                    "qty",
+                    "exit",
+                    "held",
+                    "be",
+                    "levels",
+                    "why",
+                    "charges",
+                    "pnl",
+                    "base",
+                    "effect",
+                  ]
+                : [
+                    "qty",
+                    "exit",
+                    "held",
+                    "levels",
+                    "why",
+                    "r",
+                    "charges",
+                    "pnl",
+                  ]
+            }
             showDay={false}
             total={
               shown && shown.trades.length
@@ -576,6 +609,12 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
                     ),
                     charges: shown.trades.reduce((a, t) => a + t.charges, 0),
                     pnl: shown.net,
+                    base: be
+                      ? shown.trades.reduce((a, t) => a + (t.base_net ?? 0), 0)
+                      : null,
+                    effect: be
+                      ? shown.trades.reduce((a, t) => a + (t.effect ?? 0), 0)
+                      : null,
                   }
                 : undefined
             }
@@ -601,7 +640,7 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
   );
 }
 
-type Book = "monthly" | "orb5" | "orb2" | "gfs15" | "srsi";
+type Book = "monthly" | "orb5" | "orb5be" | "orb2" | "gfs15" | "srsi";
 
 /** The paper portfolios in one row of tabs: pick one, see its panel. */
 function Portfolios({ data }: { data: PicksResponse }) {
@@ -634,6 +673,14 @@ function Portfolios({ data }: { data: PicksResponse }) {
       ok: !!data.intraday,
     },
     {
+      k: "orb5be",
+      label: tt("ORB · Breakeven"),
+      kind: "intraday",
+      value: data.intraday_be?.equity,
+      ret: data.intraday_be?.ret,
+      ok: !!data.intraday_be,
+    },
+    {
       k: "orb2",
       label: tt("ORB · RVOL 2"),
       kind: "intraday",
@@ -663,7 +710,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
       <div
         role="tablist"
         aria-label={tt("Paper portfolios")}
-        className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5"
+        className="grid gap-2 sm:grid-cols-3 xl:grid-cols-6"
       >
         {tabs.map((t) => (
           <button
@@ -701,6 +748,15 @@ function Portfolios({ data }: { data: PicksResponse }) {
         <PortfolioPanel p={data.portfolio} />
       )}
       {book === "orb5" && data.intraday && <IntradayPanel p={data.intraday} />}
+      {book === "orb5be" && data.intraday_be && (
+        <IntradayPanel
+          p={data.intraday_be}
+          be
+          empty={tt(
+            "No plan yet: the same 5 as ORB · RVOL 5, chosen after the opening range (from 09:35 on trading days).",
+          )}
+        />
+      )}
       {book === "orb2" && data.intraday_rvol2 && (
         <IntradayPanel p={data.intraday_rvol2} />
       )}

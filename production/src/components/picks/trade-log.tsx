@@ -38,9 +38,17 @@ export interface LogRow {
   charges?: number | null;
   pnl?: number | null; // ₹, after charges
   value?: number | null; // ₹, an open position at the last price
+  beAt?: string | null; // breakeven book: when the trade first reached 1R (its stop moved to the entry)
+  basePnl?: number | null; // breakeven book: the same trade's net with the live exit
+  baseWhy?: string | null;
+  baseOutAt?: string | null;
+  effect?: number | null; // ₹: net − basePnl
 }
 type Tone = "win" | "loss" | "flat" | "open" | "wait";
 export type Col =
+  | "be"
+  | "base"
+  | "effect"
   | "qty"
   | "exit"
   | "held"
@@ -133,7 +141,13 @@ export function TradeLog({
   empty?: string;
   caption?: string;
   /** a last row: what the table adds up to (its label spans the columns before Charges / Net P&L) */
-  total?: { label: string; charges?: number | null; pnl?: number | null };
+  total?: {
+    label: string;
+    charges?: number | null;
+    pnl?: number | null;
+    base?: number | null;
+    effect?: number | null;
+  };
 }) {
   const has = (c: Col) => cols.includes(c);
   if (!rows.length)
@@ -173,6 +187,17 @@ export function TradeLog({
         ] as [string, string, string?][])
       : []),
     ...(has("held") ? ([[tt("Held")]] as [string][]) : []),
+    ...(has("be")
+      ? ([
+          [
+            tt("1R reached"),
+            "",
+            tt(
+              "When the trade was first 1R in profit: from the next candle its stop sat at the entry price",
+            ),
+          ],
+        ] as [string, string, string][])
+      : []),
     ...(has("levels") ? ([[tt("SL · target")]] as [string][]) : []),
     ...(has("why") ? ([[tt("Result")]] as [string][]) : []),
     ...(has("ret")
@@ -197,7 +222,30 @@ export function TradeLog({
           string,
         ][])
       : []),
+    ...(has("base")
+      ? ([
+          [
+            tt("Without BE"),
+            "text-right",
+            tt(
+              "The same trade with the live exit (no breakeven): its net P&L and how it ended",
+            ),
+          ],
+        ] as [string, string, string][])
+      : []),
+    ...(has("effect")
+      ? ([
+          [
+            tt("Effect"),
+            "text-right",
+            tt("What the breakeven changed: net with it minus net without it"),
+          ],
+        ] as [string, string, string][])
+      : []),
   ];
+  const tail = (["charges", "pnl", "base", "effect"] as Col[]).filter(
+    has,
+  ).length;
   return (
     <div className="overflow-x-auto">
       {caption && <p className="eyebrow mb-1.5">{caption}</p>}
@@ -272,6 +320,17 @@ export function TradeLog({
                     r.outPx == null ? null : (r.outDay ?? r.inDay),
                     r.outAt,
                   )}
+                  {has("be") && (
+                    <TableCell className="whitespace-nowrap tabular-nums">
+                      {r.beAt ? (
+                        <span className="rounded-full bg-[#e8f1ff] px-2 py-0.5 text-[0.68rem] font-medium text-[#1d4ed8] dark:bg-[#1d4ed8]/20 dark:text-[#93b4ff]">
+                          {r.beAt}
+                        </span>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                  )}
                 </TableCell>
               )}
               {has("levels") && (
@@ -333,6 +392,41 @@ export function TradeLog({
                   ) : (
                     <Signed value={r.pnl}>{rupees(r.pnl)}</Signed>
                   )}
+                  {has("base") && (
+                    <TableCell className="text-right whitespace-nowrap tabular-nums">
+                      {r.basePnl == null ? (
+                        "—"
+                      ) : (
+                        <>
+                          <span className="block">
+                            <Signed value={r.basePnl}>
+                              {rupees(r.basePnl)}
+                            </Signed>
+                          </span>
+                          <span className="block text-[0.68rem] text-muted-foreground">
+                            {[r.baseWhy, r.baseOutAt]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </span>
+                        </>
+                      )}
+                    </TableCell>
+                  )}
+                  {has("effect") && (
+                    <TableCell className="text-right font-semibold tabular-nums">
+                      {r.effect == null ? (
+                        "—"
+                      ) : Math.abs(r.effect) < 1 ? (
+                        <span className="text-muted-foreground">
+                          {tt("same")}
+                        </span>
+                      ) : (
+                        <Signed
+                          value={r.effect}
+                        >{`${r.effect > 0 ? "+" : ""}${rupees(r.effect)}`}</Signed>
+                      )}
+                    </TableCell>
+                  )}
                 </TableCell>
               )}
             </TableRow>
@@ -341,12 +435,7 @@ export function TradeLog({
         {total && (
           <TableFooter>
             <TableRow className="text-xs hover:bg-transparent">
-              <TableCell
-                colSpan={
-                  head.length - (has("charges") ? 1 : 0) - (has("pnl") ? 1 : 0)
-                }
-                className="font-medium"
-              >
+              <TableCell colSpan={head.length - tail} className="font-medium">
                 {total.label}
               </TableCell>
               {has("charges") && (
@@ -360,6 +449,26 @@ export function TradeLog({
                     ""
                   ) : (
                     <Signed value={total.pnl}>{rupees(total.pnl)}</Signed>
+                  )}
+                </TableCell>
+              )}
+              {has("base") && (
+                <TableCell className="text-right tabular-nums">
+                  {total.base == null ? (
+                    ""
+                  ) : (
+                    <Signed value={total.base}>{rupees(total.base)}</Signed>
+                  )}
+                </TableCell>
+              )}
+              {has("effect") && (
+                <TableCell className="text-right font-semibold tabular-nums">
+                  {total.effect == null ? (
+                    ""
+                  ) : (
+                    <Signed
+                      value={total.effect}
+                    >{`${total.effect > 0 ? "+" : ""}${rupees(total.effect)}`}</Signed>
                   )}
                 </TableCell>
               )}
