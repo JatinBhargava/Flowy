@@ -24,7 +24,8 @@ import urllib.error
 import urllib.request
 from datetime import datetime
 from http.server import ThreadingHTTPServer
-from urllib.parse import urlencode
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import quote_plus, urlencode
 
 from .config import IST
 from .secrets import load_env
@@ -48,7 +49,11 @@ EMA_PRESETS = [
     {"tf": "5", "side": "long", "rule": "A", "ma": "sma9", "window": 3, "age": 3, "mkt": 0, "minrisk": 0},
 ]
 
-# Backtest results (/api/gfs15/results, /api/emascan/backtest) stay on your computer: not published.
+# Backtest results (/api/gfs15/results, /api/emascan/backtest) are built on your computer (runs/), so the runner can't
+# make them: publish them from there with `uv run aitrader cloud results` after a new backtest.
+RESULTS = [("GET", "/api/gfs15/results", None), ("GET", "/api/emascan/backtest", None)]
+FOLLOW_BUDGET = {"live": 240, "daily": 1500}   # seconds a run may spend on follow-up answers (charts, Analysis)
+PICK_DAYS = 10                                  # past days of the Watchlist kept on the site
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     "live": [("POST", "/api/scan", ORB_DEFAULT), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
@@ -61,6 +66,7 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     + [("GET", f"/api/rsidiv/details?v={k}", None) for k in ("w3ot", "w5ot", "w7ot", "d3ot", "d5ot", "d7ot")]
     + [
               ("RUN", "picks", None), ("GET", "/api/picks", None)],
+    "results": RESULTS,
 }
 
 
@@ -162,6 +168,79 @@ class Supabase:
         return len(raw)
 
 
+def qs(params: dict) -> str:
+    """A query string written the way the browser's URLSearchParams writes it: the site looks answers up by it."""
+    enc = lambda x: quote_plus(str(x), safe="*").replace("~", "%7E")    # noqa: E731
+    return "&".join(f"{enc(k)}={enc(v)}" for k, v in params.items())
+
+
+def follow_ups(job: str, answers: dict) -> list[str]:
+    """The answers a page opens on a click (a stock's chart, Analysis, a past Watchlist day), for what this run covered.
+    Each URL is exactly what the page asks for, so the website finds it without any change."""
+    urls: list[str] = []
+    if job == "live":
+        scan = answers.get("POST /api/scan") or {}
+        for r in (scan.get("all") or []) + (scan.get("picks") or []):        # ORB cards and table: 5-minute chart
+            if r.get("symbol"):
+                urls.append("/api/emascan/chart?" + qs({"sym": r["symbol"], "tf": 5}))
+        idx = answers.get("/api/index/intraday") or {}
+        names = {x.get("symbol") or x.get("name") for x in idx.get("orb") or []}
+        names |= {x.get("sym") for x in idx.get("gfs15") or [] if x.get("sym")}
+        for n in sorted(x for x in names if x):                              # index cards: ORB (5 min), Pullback (15 min)
+            urls += ["/api/index/chart?" + qs({"name": n, "tf": 5}), "/api/index/chart?" + qs({"name": n})]
+        for r in (answers.get("/api/gfs15/live") or {}).get("rows") or []:   # Pullback board: 15-minute chart
+            if r.get("sym") and not r.get("is_index"):
+                urls.append("/api/emascan/chart?" + qs({"sym": r["sym"], "tf": 15, "ma": "rma14"}))
+        for p in EMA_PRESETS:                                                # EMA Cross presets: that row's chart
+            for r in (answers.get("/api/emascan?" + urlencode(p)) or {}).get("rows") or []:
+                sym = r.get("symbol") or r.get("sym")
+                if sym:
+                    urls.append("/api/emascan/chart?" + qs({**p, "sym": sym}))
+    elif job == "daily":
+        from .picks import days
+        today = (answers.get("/api/picks") or {}).get("picks", {}).get("date")
+        urls += ["/api/picks?" + qs({"day": d}) for d in days()[-PICK_DAYS:] if d != today]
+        try:
+            from .signal_board import universe
+            syms = sorted(universe().index)
+        except Exception:                                                    # noqa: BLE001
+            syms = []
+        for sym in syms:                                                     # Analysis: the stock, its rules, its charts
+            urls += ["/api/analyze?" + qs({"sym": sym}), "/api/analyze/rules?" + qs({"sym": sym}),
+                     "/api/rsidiv/detail?" + qs({"sym": sym, "t": "d"}), "/api/rsidiv/detail?" + qs({"sym": sym})]
+    return list(dict.fromkeys(urls))
+
+
+def save_follow_ups(job: str, answers: dict, port: int, sb: "Supabase | None") -> tuple[int, int]:
+    """Fetch and save follow_ups() within FOLLOW_BUDGET seconds; returns (saved, failed)."""
+    from .scanner_server import trim_detail
+    urls = follow_ups(job, answers)
+    deadline = time.time() + FOLLOW_BUDGET.get(job, 0)
+
+    def one(url: str) -> bool | None:
+        if time.time() > deadline:
+            return None
+        try:
+            code, v = _ask(port, "GET", url, None, timeout=120)
+        except Exception:                                                    # noqa: BLE001
+            return False
+        if code != 200 or not v or (isinstance(v, dict) and (v.get("ok") is False or v.get("error") or still_building(v))):
+            return False
+        if url.startswith("/api/rsidiv/detail") and isinstance(v, dict):
+            v = trim_detail(v, 260)                                          # the chart shows at most 250 bars
+        if sb is not None:
+            sb.put(snapshot_key("GET", url), v)
+        return True
+
+    t0 = time.time()
+    with ThreadPoolExecutor(4) as ex:
+        res = list(ex.map(one, urls))
+    saved, failed, late = res.count(True), res.count(False), res.count(None)
+    log.info("follow-ups: %s saved, %s not available, %s left for lack of time, of %s (%ss)",
+             saved, failed, late, len(urls), round(time.time() - t0))
+    return saved, failed
+
+
 def _ask(port: int, method: str, url: str, body: dict | None, timeout: float):
     data = json.dumps(body).encode() if body is not None else (b"" if method == "POST" else None)
     req = urllib.request.Request(f"http://127.0.0.1:{port}{url}", data=data, method=method,
@@ -184,10 +263,11 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
     from .signal_board import STOCKS
 
     sb = None if dry else Supabase()
-    if sb is not None:
+    sync = job in ("live", "daily")              # "results" runs on your computer: never swap its journals with the cloud's
+    if sb is not None and sync:
         sb.pull_state()
     market, board = Market(), Board()
-    if job == "daily" or not any(STOCKS.glob("*.csv")):     # today's daily candles (or the first ever download)
+    if job == "daily" or (sync and not any(STOCKS.glob("*.csv"))):     # today's daily candles (or the first ever download)
         t0 = time.time()
         board.refresh()
         while board.status != "idle" and time.time() - t0 < 1800:
@@ -230,6 +310,11 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
             answers[key] = v
             size = 0 if sb is None else sb.put(key, v)
             log.info("%s → saved (%s KB, %ss)", key, round(size / 1024), secs)
+        if job in FOLLOW_BUDGET:
+            try:
+                save_follow_ups(job, answers, port, sb)
+            except Exception:                                                # noqa: BLE001
+                log.exception("follow-ups failed")                           # the main answers are already saved
         now = datetime.now(IST)
         if job == "live" and session_closed(answers, now):
             log.info("no candles from today by %s: market closed today, the clock stops for the day", now.strftime("%H:%M"))
@@ -237,7 +322,7 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
                 sb.put(CLOSED_KEY, {"day": now.date().isoformat()})
     finally:
         srv.shutdown()
-        if sb is not None:
+        if sb is not None and sync:
             sb.push_state()
     return failed
 

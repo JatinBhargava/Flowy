@@ -25,8 +25,9 @@ import { Holdings } from "@/components/analysis/holdings";
 import { pct, price } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { fetchCached, FRESH_MS } from "@/lib/store";
+import { CLOUD } from "@/lib/cloud";
 
-import { tt } from "@/lib/i18n"
+import { tt } from "@/lib/i18n";
 /* aitrader/analyze.py analyse_stock: one stock, every view the project has. */
 
 interface Point {
@@ -97,11 +98,25 @@ export function Analysis() {
 
   // analyse whenever the URL changes: ?sym=…[&avg=…&qty=…&side=…]
   const query = params.toString();
+  // The website saves each tracked stock's analysis under ?sym=SYMBOL only: a company name resolves to its symbol
+  // here, and advice for a position (avg / qty) needs the server on your computer.
+  const fetchQuery = useMemo(() => {
+    if (!CLOUD || !sym) return query;
+    const t = sym.trim();
+    const hit =
+      t in names
+        ? t
+        : Object.entries(names).find(([, n]) =>
+            n.toUpperCase().includes(t),
+          )?.[0];
+    return new URLSearchParams({ sym: hit ?? t }).toString();
+  }, [query, sym, names]);
+  const positionLocal = CLOUD && Number(params.get("avg")) > 0;
   useEffect(() => {
     if (!sym) return;
     const id = ++reqId.current;
     setBusy(true);
-    fetchCached<Analysis>(`/api/analyze?${query}`, FRESH_MS, 120_000)
+    fetchCached<Analysis>(`/api/analyze?${fetchQuery}`, FRESH_MS, 120_000)
       .then((d) => id === reqId.current && setData(d))
       .catch(
         (e) =>
@@ -112,7 +127,7 @@ export function Analysis() {
           } as Analysis),
       )
       .finally(() => id === reqId.current && setBusy(false));
-  }, [sym, query]);
+  }, [sym, fetchQuery]);
 
   // ORB + MTF Pullback for the resolved symbol (a company name resolves in the main analysis first)
   const [rules, setRules] = useState<RulesResponse>();
@@ -172,8 +187,12 @@ export function Analysis() {
         light={view === "holdings" ? "judged." : tt("every angle.")}
       >
         {view === "holdings"
-          ? tt("Each stock you hold ranked against NIFTY 500 on momentum, trend, distance from its high and volatility (rules tested 2010–2026), with a verdict, what to do about size and tax, and a check of the portfolio as a whole. Information, not advice.")
-          : tt("Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB and MTF Pullback status. Information, not advice.")}
+          ? tt(
+              "Each stock you hold ranked against NIFTY 500 on momentum, trend, distance from its high and volatility (rules tested 2010–2026), with a verdict, what to do about size and tax, and a check of the portfolio as a whole. Information, not advice.",
+            )
+          : tt(
+              "Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB and MTF Pullback status. Information, not advice.",
+            )}
       </Hero>
 
       <div className="mb-4">
@@ -304,12 +323,24 @@ export function Analysis() {
             </button>
           </form>
 
+          {positionLocal && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              {tt(
+                "Advice for your own position (average price, quantity) works when AITrader runs on your computer. Here: the stock's analysis as of the last close.",
+              )}
+            </p>
+          )}
           {!sym ? (
             <Stillness>
-              {tt("Type a symbol or a company name. Any stock symbol on the other pages opens here too.")}
+              {tt(
+                "Type a symbol or a company name. Any stock symbol on the other pages opens here too.",
+              )}
             </Stillness>
           ) : busy && !data ? (
-            <Stillness>{tt("Analysing")} {sym}{tt("… (a few seconds)")}</Stillness>
+            <Stillness>
+              {tt("Analysing")} {sym}
+              {tt("… (a few seconds)")}
+            </Stillness>
           ) : data && !data.ok ? (
             <Stillness>
               {data.error ?? tt("Not found.")}
@@ -401,17 +432,25 @@ function Report({
             {(["m", "w", "d"] as const).map((tf) => (
               <div key={tf}>
                 <p className="eyebrow !text-[0.55rem]">
-                  {tf === "m" ? tt("Monthly") : tf === "w" ? tt("Weekly") : tt("Daily")} {tt("RSI")}
+                  {tf === "m"
+                    ? tt("Monthly")
+                    : tf === "w"
+                      ? tt("Weekly")
+                      : tt("Daily")}{" "}
+                  {tt("RSI")}
                 </p>
                 <RsiBar
                   v={r.gfs?.[tf] ?? null}
-                  label={tt("{0} RSI", { 0: tf === "m" ? "Monthly" : tf === "w" ? "Weekly" : "Daily" })}
+                  label={tt("{0} RSI", {
+                    0: tf === "m" ? "Monthly" : tf === "w" ? "Weekly" : "Daily",
+                  })}
                 />
               </div>
             ))}
           </div>
           <p className="mt-auto text-[0.68rem] text-muted-foreground">
-            {tt("Close of")} {r.day} {tt("· beta")} {r.beta ?? "—"} · {pct(r.hi52, 1)} {tt("from the 52-week high · built")} {d.built}
+            {tt("Close of")} {r.day} {tt("· beta")} {r.beta ?? "—"} ·{" "}
+            {pct(r.hi52, 1)} {tt("from the 52-week high · built")} {d.built}
           </p>
         </motion.section>
 
@@ -430,7 +469,9 @@ function Report({
             >
               {action}
             </span>
-            <span className="eyebrow">{tt("trend")} {d.verdict.trend}</span>
+            <span className="eyebrow">
+              {tt("trend")} {d.verdict.trend}
+            </span>
           </div>
           <p className="font-heading text-lg leading-snug font-semibold">
             {d.verdict.headline}
@@ -484,7 +525,9 @@ function Report({
           >
             {showRules
               ? tt("Hide the ORB and MTF Pullback details")
-              : tt("Show the ORB and MTF Pullback details (nothing to act on today)")}
+              : tt(
+                  "Show the ORB and MTF Pullback details (nothing to act on today)",
+                )}
           </button>
         )}
       </motion.section>

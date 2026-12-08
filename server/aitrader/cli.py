@@ -536,7 +536,8 @@ def build_parser() -> argparse.ArgumentParser:
     su2.set_defaults(func=cmd_scan_ui)
 
     cl = sub.add_parser("cloud", help="run a scheduled job once and save its answers to Supabase (Flowy cloud mode)")
-    cl.add_argument("job", choices=["live", "daily", "seed"], help="seed = upload this computer's paper journals once")
+    cl.add_argument("job", choices=["live", "daily", "results", "seed"],
+                    help="results = publish this computer's backtest results; seed = upload its paper journals once")
     cl.add_argument("--dry", action="store_true", help="compute but don't save (no Supabase keys needed)")
     cl.set_defaults(func=cmd_cloud)
 
