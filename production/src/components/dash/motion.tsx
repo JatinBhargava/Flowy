@@ -20,9 +20,9 @@ export const rise: Variants = {
   show: { opacity: 1, y: 0, rotate: 0, transition: SPRING },
 }
 
-export function Stagger({ children, className }: { children: ReactNode; className?: string }) {
+export function Stagger({ children, className, nav }: { children: ReactNode; className?: string; nav?: string }) {
   return (
-    <motion.div variants={stagger} initial="hidden" animate="show" className={className}>
+    <motion.div variants={stagger} initial="hidden" animate="show" className={className} data-nav={nav}>
       {children}
     </motion.div>
   )

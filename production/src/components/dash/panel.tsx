@@ -14,8 +14,11 @@ export function Panel({
   children,
   className,
   dot = "mustard",
+  nav,
 }: {
   dot?: Dot
+  /** the label in the page's section bar: the title by default, false to leave the panel out */
+  nav?: string | false
   eyebrow?: string
   title: string
   aside?: ReactNode
@@ -27,9 +30,10 @@ export function Panel({
       variants={rise}
       whileHover={{ x: -1, y: -1, boxShadow: "0 14px 32px -20px rgba(0,0,0,0.28)" }}
       transition={{ type: "spring", stiffness: 400, damping: 22 }}
-      className={cn("mc-card flex flex-col gap-4 p-5", className)}
+      data-nav={nav === false ? "" : (nav ?? title)}
+      className={cn("mc-card flex flex-col gap-3 p-4 sm:gap-4 sm:p-5", className)}
     >
-      <header className="-mx-5 flex flex-col gap-3 border-b border-border px-5 pb-4 sm:flex-row sm:items-start sm:justify-between">
+      <header className="-mx-4 flex flex-col gap-2.5 border-b border-border px-4 pb-3 sm:-mx-5 sm:flex-row sm:items-start sm:justify-between sm:gap-3 sm:px-5 sm:pb-4">
         <div className="min-w-0 space-y-1">
           {eyebrow && (
             <p className="eyebrow flex items-center gap-2">

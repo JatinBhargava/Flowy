@@ -7,6 +7,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { TickerTape } from "@/components/nav/ticker"
 import { WalletChip } from "@/components/nav/wallet"
+import { AutoSectionBar } from "@/components/nav/section-bar"
 import { Breath, EASE, SPRING } from "@/components/dash/motion"
 import { dataOf, usePoll, type SignalStatus } from "@/lib/api"
 import { CLOUD } from "@/lib/cloud"
@@ -46,6 +47,7 @@ export function Layout() {
   const statusR = usePoll<SignalStatus>("/api/signals/status", CLOUD ? FRESH_MS : 30_000, false)
   const status = dataOf(statusR)
   const home = useLocation().pathname === "/" // the landing page sells the method: no price ticker over it
+  const page = useRef<HTMLDivElement>(null)
 
   return (
     <MotionConfig reducedMotion="user">
@@ -139,7 +141,7 @@ export function Layout() {
             </div>
           </nav>
         </header>
-        <div className="mx-auto max-w-[1360px] px-4 pt-8 pb-16 sm:px-6">
+        <div className="mx-auto max-w-[1360px] px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
           {statusR.state === "offline" && (
             <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} className="mc-card mb-8 px-5 py-4 text-sm">
               {statusR.error.includes("did not answer") ? (
@@ -158,7 +160,10 @@ export function Layout() {
             </motion.div>
           )}
 
-          <Outlet />
+          {!home && <AutoSectionBar root={page} />}
+          <div ref={page} className={home ? undefined : "pt-1"}>
+            <Outlet />
+          </div>
 
           <SiteFooter />
         </div>
@@ -374,20 +379,53 @@ function SiteFooter() {
   )
 }
 
-/** A page's big headline: a bold word, a light italic word with a mustard underline, a boomerang. */
+/** A page's big headline: a bold word and a light italic one, an intro under it (three lines on a phone, then More). */
 export function Hero({ bold, light, children, aside }: { bold: string; light: string; children?: ReactNode; aside?: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const [long, setLong] = useState(false)
+  const intro = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = intro.current
+    if (!el) return
+    const check = () => setLong(el.scrollHeight > el.clientHeight + 2)
+    check()
+    const ro = new ResizeObserver(check)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [children])
   return (
-    <header className="mb-6 grid gap-4 border-b border-border pb-5 lg:grid-cols-[1fr_auto] lg:items-start">
+    <header className="mb-5 grid gap-3 border-b border-border pb-4 sm:mb-6 sm:gap-4 sm:pb-5 lg:grid-cols-[1fr_auto] lg:items-start">
       <div>
         <motion.h1
           initial={{ y: 16, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ ...SPRING, delay: 0.05 }}
-          className="font-display text-[clamp(1.9rem,3.2vw,2.6rem)] leading-[1.05] [text-wrap:balance]"
+          className="font-display text-[clamp(1.8rem,3.2vw,2.6rem)] leading-[1.05] [text-wrap:balance]"
         >
           {bold} <span className="italic">{light}</span>
         </motion.h1>
-        {children && <div className="mt-2 max-w-[68ch] text-[0.85rem] leading-relaxed text-muted-foreground">{children}</div>}
+        {children && (
+          <>
+            <div
+              ref={intro}
+              className={cn(
+                "mt-1.5 max-w-[68ch] text-[0.85rem] leading-relaxed text-muted-foreground sm:mt-2",
+                !open && "max-sm:line-clamp-3",
+              )}
+            >
+              {children}
+            </div>
+            {(long || open) && (
+              <button
+                onClick={() => setOpen((o) => !o)}
+                aria-expanded={open}
+                className="mt-1 text-[0.8rem] font-medium text-foreground underline underline-offset-2 sm:hidden"
+              >
+                {open ? tt("Show less") : tt("Read more")}
+              </button>
+            )}
+          </>
+        )}
       </div>
       {aside}
     </header>

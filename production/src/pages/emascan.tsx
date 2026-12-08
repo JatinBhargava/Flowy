@@ -619,6 +619,7 @@ function SwingBacktestBody({ s, onClose }: { s: Setup; onClose: () => void }) {
     <Panel
       eyebrow={b?.period ? tt("1-hour buys, {0}–{1}, after costs", { 0: b.period[0].slice(0, 4), 1: b.period[1].slice(0, 4) }) : tt("1-hour swing backtest")}
       title={tt("1-hour buys, by rule and filter")}
+      nav={tt("Backtest")}
       dot="olive"
       aside={
         <button

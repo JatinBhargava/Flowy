@@ -281,27 +281,11 @@ function StrategyCard({ s, n }: { s: Strategy; n: number }) {
 }
 
 export function Guide() {
-  const toc = [
-    ["what", tt("What this is")],
-    ["strategies", tt("The strategies")],
-    ["picks", tt("How picks are chosen")],
-    ["dropped", tt("Tried and dropped")],
-    ["schedule", tt("When data updates")],
-    ["words", tt("Words used")],
-  ]
   return (
     <>
       <Hero bold={tt("How it")} light={tt("works.")}>
         {tt("Every strategy in plain words: the rules, step by step, and what they really did on years of real prices.")}
       </Hero>
-
-      <nav className="mb-8 flex flex-wrap gap-2" aria-label={tt("On this page")}>
-        {toc.map(([id, label]) => (
-          <a key={id} href={`#${id}`} className="rounded-full border border-[var(--outline)] bg-card px-3 py-1 text-xs font-semibold hover:bg-accent">
-            {label}
-          </a>
-        ))}
-      </nav>
 
       <Stagger className="flex flex-col gap-12">
         <Section id="what" eyebrow={tt("In one minute")} title={tt("What this app is")}>

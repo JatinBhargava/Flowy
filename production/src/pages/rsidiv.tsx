@@ -177,6 +177,7 @@ export function RsiDiv() {
               <Panel
                 eyebrow={`${key} · ${board.asof}${v.tf === "w" ? " · this week's bar is still forming" : ""}`}
                 title={TABS.find((t) => t.k === tab)!.label}
+                nav={tt("Board")}
               >
                 {list.length === 0 ? (
                   <Stillness>{tt("Nothing in this state for this variant today.")}</Stillness>

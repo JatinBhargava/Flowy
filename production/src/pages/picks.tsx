@@ -102,7 +102,7 @@ export function Picks() {
               ))}
           </motion.div>
 
-          <div className="grid items-start gap-4 lg:grid-cols-3">
+          <div data-nav={tt("Today's picks")} className="grid items-start gap-4 lg:grid-cols-3">
             {(["today", "swing", "long"] as const).map((h, i) => (
               <HorizonCard
                 key={h}
@@ -115,11 +115,13 @@ export function Picks() {
             ))}
           </div>
 
-          <motion.div variants={rise}>
+          <motion.div variants={rise} data-nav={tt("Paper portfolios")}>
             <Portfolios data={data} />
           </motion.div>
 
-          <IndicesStrip list={shown?.indices ?? []} full />
+          <div data-nav={tt("Market & sectors")}>
+            <IndicesStrip list={shown?.indices ?? []} full />
+          </div>
 
           {rec && (
             <motion.div variants={rise}>

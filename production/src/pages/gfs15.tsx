@@ -689,6 +689,7 @@ export function Gfs15() {
               <Panel
                 eyebrow={tt("Indices · same rules, never backtested on indices · trade through futures or options")}
                 title={tt("NIFTY, BANK NIFTY, FIN NIFTY")}
+                nav={tt("Indices")}
                 dot="tan"
                 aside={
                   <p className="text-[0.7rem] text-muted-foreground">
@@ -712,6 +713,7 @@ export function Gfs15() {
             <Panel
               eyebrow={tt("{0} F&O stocks{1}", { 0: live.rows.length, 1: live.missing.length ? ` · ${live.missing.length} without data` : "" })}
               title={tt("{0} stocks shown", { 0: rows.stocks.length })}
+              nav={tt("Stocks")}
               aside={
                 <p className="text-[0.7rem] text-muted-foreground">
                   {tt("Click a row for its 15-minute chart")}
@@ -1382,7 +1384,7 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
   const [g, setG] = useState(0);
   if (!b || b.status !== "ready")
     return (
-      <Panel title={tt("Backtest")} aside={<Hide onClose={onClose} />}>
+      <Panel title={tt("Backtest")} nav={tt("Backtest")} aside={<Hide onClose={onClose} />}>
         <Stillness>
           {b?.status === "missing"
             ? tt("No backtest file (runs/gfs15_results.json).")
@@ -1397,6 +1399,7 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
     <Panel
       eyebrow={tt("{0} · {1}–{2} · built {3}", { 0: b.universe, 1: b.period?.[0].slice(0, 4), 2: b.period?.[1].slice(0, 4), 3: b.built })}
       title={tt("What the backtest says")}
+      nav={tt("Backtest")}
       dot="olive"
       aside={
         <div className="flex flex-wrap items-center justify-end gap-2">

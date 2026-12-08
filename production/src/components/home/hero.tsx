@@ -181,7 +181,7 @@ function PlanCard() {
 
 export function ShowHero() {
   return (
-    <section className="relative overflow-hidden rounded-[1.75rem] bg-[#0b0b0c] px-5 pt-16 pb-6 text-center text-white sm:px-10 sm:pt-24 sm:pb-10">
+    <section className="relative overflow-hidden rounded-[1.75rem] bg-[#0b0b0c] px-4 pt-12 pb-5 text-center text-white sm:px-10 sm:pt-24 sm:pb-10">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-[28rem] bg-[radial-gradient(55%_100%_at_50%_0%,rgba(127,211,90,0.16),transparent)]"
@@ -191,7 +191,7 @@ export function ShowHero() {
         aria-hidden
         className="pointer-events-none absolute inset-0 [background-image:linear-gradient(rgba(255,255,255,0.035)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.035)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:radial-gradient(70%_60%_at_50%_30%,black,transparent)]"
       />
-      <div className="relative mx-auto flex max-w-4xl flex-col items-center gap-6">
+      <div className="relative mx-auto flex max-w-4xl flex-col items-center gap-5 sm:gap-6">
         <motion.h1
           initial={{ y: 24, opacity: 0, filter: "blur(8px)" }}
           animate={{ y: 0, opacity: 1, filter: "blur(0px)" }}
@@ -204,7 +204,7 @@ export function ShowHero() {
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.15, duration: 0.8, ease: EASE }}
-          className="max-w-xl text-base leading-relaxed text-white/70 sm:text-lg"
+          className="max-w-xl text-[0.95rem] leading-relaxed text-white/70 sm:text-lg"
         >
           {tt("Flowy tests trading ideas on years of real NSE prices, keeps the few that held up, and runs them on every stock all day. It suggests; it never trades.")}
         </motion.p>
@@ -216,14 +216,14 @@ export function ShowHero() {
         >
           <Link
             to="/picks"
-            className="group inline-flex items-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-medium text-[#0b0b0c] shadow-[0_8px_30px_-8px_rgba(199,245,154,0.55)] transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[#c7f59a] focus-visible:outline-none"
+            className="group inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm sm:px-6 sm:py-3 font-medium text-[#0b0b0c] shadow-[0_8px_30px_-8px_rgba(199,245,154,0.55)] transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[#c7f59a] focus-visible:outline-none"
           >
             {tt("See today's watchlist")}
             <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
           <Link
             to="/guide"
-            className="inline-flex items-center gap-2 rounded-full border border-white/20 px-6 py-3 text-sm text-white/90 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+            className="inline-flex items-center gap-2 rounded-full border border-white/20 px-5 py-2.5 text-sm sm:px-6 sm:py-3 text-white/90 hover:bg-white/5 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
           >
             <BookOpen aria-hidden className="size-4" /> {tt("How it works")}
           </Link>
@@ -239,7 +239,7 @@ export function ShowHero() {
       </div>
 
       {/* the product, shown working */}
-      <div className="relative mx-auto mt-12 max-w-5xl sm:mt-16">
+      <div className="relative mx-auto mt-9 max-w-5xl sm:mt-16">
         <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.05),rgba(255,255,255,0.01))] shadow-[0_40px_120px_-40px_rgba(127,211,90,0.35)]">
           <div className="flex items-center gap-2 border-b border-white/10 px-4 py-2.5 text-left text-xs whitespace-nowrap text-white/50">
             <span className="size-2 shrink-0 rounded-full bg-[#7fd35a] shadow-[0_0_0_3px_rgba(127,211,90,0.2)]" />
@@ -255,13 +255,10 @@ export function ShowHero() {
             </div>
           </div>
         </div>
-        <div className="mt-4 flex justify-center md:hidden">
-          <PlanCard />
-        </div>
       </div>
 
       {/* what it is built on, where a startup page puts its logo strip */}
-      <ul className="relative mx-auto mt-10 flex max-w-4xl flex-wrap items-center justify-center gap-x-8 gap-y-3 border-t border-white/10 pt-6 text-sm text-white/45 sm:mt-14">
+      <ul className="relative mx-auto mt-6 flex max-w-4xl flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-white/10 pt-5 text-xs text-white/45 sm:mt-14 sm:gap-x-8 sm:gap-y-3 sm:pt-6 sm:text-sm">
         {[tt("NSE F&O universe"), tt("Up to 18 years of prices"), tt("Scans every 15 minutes"), tt("English · हिंदी · Hinglish")].map((t) => (
           <li key={t} className="font-medium tracking-wide">
             {t}

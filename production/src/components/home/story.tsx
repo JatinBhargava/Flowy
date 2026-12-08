@@ -27,13 +27,13 @@ export function Funnel() {
       <h2 className={cn("font-display text-center text-[clamp(2.4rem,5.4vw,4.2rem)] leading-[0.98] tracking-[-0.02em] [text-wrap:balance]", INK)}>
         {tt("Fifteen ideas in.")} <span className="italic text-[#15803d] dark:text-[#4ade80]">{tt("One edge out.")}</span>
       </h2>
-      <p className={cn("mx-auto mt-4 max-w-xl text-center text-[0.98rem] leading-relaxed", MUTED)}>
+      <p className={cn("mx-auto mt-3 max-w-xl text-center text-[0.92rem] leading-relaxed sm:mt-4 sm:text-[0.98rem]", MUTED)}>
         {tt("Most trading ideas look good until you add charges and compare them with buying at random. We did both, for every idea.")}
       </p>
-      <ol className="mt-14 grid gap-8 sm:grid-cols-3 sm:gap-0">
+      <ol className="mt-8 grid grid-cols-3 sm:mt-14">
         {stages.map(([n, label, note], s) => (
-          <li key={label} className={cn("relative flex flex-col items-center px-4 text-center", s > 0 && "sm:border-l", LINE)}>
-            <div className="flex h-16 flex-wrap content-center items-center justify-center gap-1.5" aria-hidden>
+          <li key={label} className={cn("relative flex flex-col items-center px-2 text-center sm:px-4", s > 0 && "border-l", LINE)}>
+            <div className="flex h-12 flex-wrap content-center items-center justify-center gap-1 sm:h-16 sm:gap-1.5" aria-hidden>
               {Array.from({ length: n }, (_, i) => (
                 <motion.span
                   key={i}
@@ -44,17 +44,17 @@ export function Funnel() {
                   className={cn(
                     "rounded-full",
                     n === 1
-                      ? "size-5 bg-[#16a34a] shadow-[0_0_0_6px_rgba(22,163,74,0.15),0_0_24px_rgba(22,163,74,0.5)]"
+                      ? "size-4 bg-[#16a34a] shadow-[0_0_0_6px_rgba(22,163,74,0.15),0_0_24px_rgba(22,163,74,0.5)] sm:size-5"
                       : n === 5
-                        ? "size-3.5 bg-[#0b0b0c]/70 dark:bg-white/70"
-                        : "size-2.5 bg-[#0b0b0c]/25 dark:bg-white/25",
+                        ? "size-2.5 bg-[#0b0b0c]/70 sm:size-3.5 dark:bg-white/70"
+                        : "size-1.5 bg-[#0b0b0c]/25 sm:size-2.5 dark:bg-white/25",
                   )}
                 />
               ))}
             </div>
-            <p className={cn("font-display mt-4 text-5xl leading-none", INK)}>{n}</p>
-            <p className={cn("mt-2 font-medium", INK)}>{label}</p>
-            <p className={cn("mt-1 max-w-[16rem] text-sm leading-relaxed", MUTED)}>{note}</p>
+            <p className={cn("font-display mt-3 text-4xl leading-none sm:mt-4 sm:text-5xl", INK)}>{n}</p>
+            <p className={cn("mt-1.5 text-sm font-medium sm:mt-2 sm:text-base", INK)}>{label}</p>
+            <p className={cn("mt-1 hidden max-w-[16rem] text-sm leading-relaxed sm:block", MUTED)}>{note}</p>
           </li>
         ))}
       </ol>
@@ -67,17 +67,23 @@ function Tile({ to, title, text, art, className }: { to: string; title: string; 
     <Link
       to={to}
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-3xl border bg-white p-6 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_48px_-28px_rgba(16,24,40,0.35)] dark:bg-card",
+        // phones: a compact row, the drawing as a thumbnail on the left; wider: a tile with the drawing on top
+        "group relative flex items-center gap-4 overflow-hidden rounded-2xl border bg-white p-3.5 transition-[transform,box-shadow] duration-300 hover:-translate-y-1 hover:shadow-[0_24px_48px_-28px_rgba(16,24,40,0.35)] md:flex-col md:items-stretch md:gap-0 md:rounded-3xl md:p-6 dark:bg-card",
         LINE,
         className,
       )}
     >
-      <div className="relative mb-6 min-h-36 flex-1">{art}</div>
-      <p className={cn("flex items-center gap-1.5 text-[1.05rem] font-medium", INK)}>
-        {title}
-        <ArrowRight aria-hidden className="size-4 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
-      </p>
-      <p className={cn("mt-1.5 max-w-md text-sm leading-relaxed", MUTED)}>{text}</p>
+      <div className="relative h-[4.5rem] w-24 shrink-0 overflow-hidden rounded-xl bg-[#f6f8fa] md:mb-6 md:h-auto md:min-h-36 md:w-auto md:flex-1 md:overflow-visible md:rounded-none md:bg-transparent dark:bg-white/[0.04] md:dark:bg-transparent">
+        {/* drawn at full size, shown at half size in the phone thumbnail */}
+        <div className="h-[200%] w-[200%] origin-top-left scale-50 p-2 md:h-full md:w-full md:scale-100 md:p-0">{art}</div>
+      </div>
+      <div className="min-w-0">
+        <p className={cn("flex items-center gap-1.5 text-[0.95rem] font-medium md:text-[1.05rem]", INK)}>
+          {title}
+          <ArrowRight aria-hidden className="size-4 -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100" />
+        </p>
+        <p className={cn("mt-1 max-w-md text-[0.82rem] leading-snug md:mt-1.5 md:text-sm md:leading-relaxed", MUTED)}>{text}</p>
+      </div>
     </Link>
   )
 }
@@ -226,7 +232,7 @@ export function Features() {
         title={tt("A quant desk, minus the jargon.")}
         sub={tt("The same discipline a trading desk uses: rules written down, tested on history, measured against fair yardsticks, and watched live before anyone trusts them.")}
       />
-      <div className="grid gap-4 md:grid-cols-6">
+      <div className="grid gap-2.5 md:grid-cols-6 md:gap-4">
         <Tile
           to="/scanner"
           className="md:col-span-4"
@@ -289,16 +295,18 @@ export function Promises() {
     [tt("Call a rule an edge without proof."), tt("A rule has to beat buying at a random time, year after year, before it is called an edge.")],
   ]
   return (
-    <section className="rounded-[1.75rem] bg-[#0b0b0c] px-6 py-16 text-white sm:px-12 sm:py-20">
-      <h2 className="font-display max-w-3xl text-[clamp(2.2rem,4.6vw,3.6rem)] leading-[1.0] tracking-[-0.015em] [text-wrap:balance]">
+    <section className="rounded-[1.75rem] bg-[#0b0b0c] px-5 py-10 text-white sm:px-12 sm:py-20">
+      <h2 className="font-display max-w-3xl text-[clamp(2rem,4.6vw,3.6rem)] leading-[1.0] tracking-[-0.015em] [text-wrap:balance]">
         {tt("Three things Flowy will")} <span className="italic text-[#c7f59a]">{tt("never")}</span> {tt("do.")}
       </h2>
-      <ol className="mt-12 grid gap-px overflow-hidden rounded-2xl bg-white/10 md:grid-cols-3">
+      <ol className="mt-7 grid gap-px overflow-hidden rounded-2xl bg-white/10 sm:mt-12 md:grid-cols-3">
         {items.map(([t, d], i) => (
-          <li key={t} className="bg-[#0b0b0c] p-6 sm:p-8">
-            <p className="font-display text-5xl leading-none text-white/25">{i + 1}</p>
-            <p className="mt-6 text-lg font-medium [text-wrap:balance]">{t}</p>
-            <p className="mt-2 text-sm leading-relaxed text-white/60">{d}</p>
+          <li key={t} className="grid grid-cols-[2rem_1fr] gap-x-3 bg-[#0b0b0c] p-4 sm:p-8 md:block">
+            <p className="font-display text-3xl leading-none text-white/30 md:text-5xl">{i + 1}</p>
+            <div>
+              <p className="text-base font-medium [text-wrap:balance] md:mt-6 md:text-lg">{t}</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-white/60 md:mt-2">{d}</p>
+            </div>
           </li>
         ))}
       </ol>
@@ -319,21 +327,21 @@ export function Faq() {
     [tt("Which languages does it speak?"), tt("English, Hindi and Hinglish. Switch at the top of any page.")],
   ]
   return (
-    <section className="grid gap-10 lg:grid-cols-[1fr_1.4fr]">
+    <section className="grid gap-4 sm:gap-10 lg:grid-cols-[1fr_1.4fr]">
       <SectionHead title={tt("Questions, answered.")} link={{ to: "/guide", label: tt("Read the full guide") }} />
       <div className={cn("border-t", LINE)}>
         {qa.map(([q, a]) => (
           <details key={q} className={cn("group border-b", LINE)}>
             <summary
               className={cn(
-                "flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-[1.05rem] font-medium outline-none focus-visible:underline [&::-webkit-details-marker]:hidden",
+                "flex cursor-pointer list-none items-center justify-between gap-6 py-4 text-[0.98rem] font-medium sm:py-5 sm:text-[1.05rem] outline-none focus-visible:underline [&::-webkit-details-marker]:hidden",
                 INK,
               )}
             >
               {q}
               <Plus aria-hidden className={cn("size-5 shrink-0 transition-transform duration-300 group-open:rotate-45", MUTED)} />
             </summary>
-            <p className={cn("max-w-2xl pb-6 text-[0.95rem] leading-relaxed", MUTED)}>{a}</p>
+            <p className={cn("max-w-2xl pb-5 text-[0.92rem] leading-relaxed sm:pb-6 sm:text-[0.95rem]", MUTED)}>{a}</p>
           </details>
         ))}
       </div>

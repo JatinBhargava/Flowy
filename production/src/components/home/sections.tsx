@@ -17,10 +17,10 @@ const LINE = "border-black/[0.08] dark:border-white/10"
 
 export function SectionHead({ meta, title, sub, link }: { meta?: string; title: string; sub?: string; link?: { to: string; label: string } }) {
   return (
-    <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3 sm:mb-10">
       <div className="max-w-2xl">
-        <h2 className={cn("font-display text-[clamp(2.2rem,4.4vw,3.4rem)] leading-[1.02] tracking-[-0.015em] [text-wrap:balance]", INK)}>{title}</h2>
-        {sub && <p className={cn("mt-3 text-[0.95rem] leading-relaxed", MUTED)}>{sub}</p>}
+        <h2 className={cn("font-display text-[clamp(2rem,4.4vw,3.4rem)] leading-[1.02] tracking-[-0.015em] [text-wrap:balance]", INK)}>{title}</h2>
+        {sub && <p className={cn("mt-2.5 text-[0.92rem] leading-relaxed sm:mt-3 sm:text-[0.95rem]", MUTED)}>{sub}</p>}
         {meta && <p className={cn("mt-2 text-xs tabular-nums", MUTED)}>{meta}</p>}
       </div>
       {link && (
@@ -53,7 +53,7 @@ export function HowItWorks() {
   return (
     <section>
       <SectionHead title={tt("Measured, then suggested.")} link={{ to: "/guide", label: tt("Read the full guide") }} />
-      <ol className="relative grid gap-10 md:grid-cols-3 md:gap-8">
+      <ol className="relative grid gap-6 md:grid-cols-3 md:gap-8">
         {/* the line joining the steps: down the left on phones, across on wider screens */}
         <span aria-hidden className="absolute top-5 bottom-5 left-5 w-px bg-gradient-to-b from-black/15 via-black/15 to-transparent md:top-5 md:right-[16%] md:bottom-auto md:left-5 md:h-px md:w-auto md:bg-gradient-to-r dark:from-white/15 dark:via-white/15" />
         {steps.map(([icon, t, d], i) => (
@@ -81,7 +81,7 @@ export function HowItWorks() {
 
 export function Closing() {
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-[#0b0b0c] px-6 py-16 text-center text-white sm:py-20">
+    <section className="relative overflow-hidden rounded-[1.75rem] bg-[#0b0b0c] px-5 py-12 text-center text-white sm:px-6 sm:py-20">
       <div
         aria-hidden
         className="pointer-events-none absolute inset-x-0 bottom-0 h-64 bg-[radial-gradient(60%_100%_at_50%_100%,rgba(127,211,90,0.14),transparent)]"

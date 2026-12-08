@@ -136,9 +136,9 @@ export function StrategyFan() {
           )
         })}
       </div>
-      <div className="mt-10 flex snap-x snap-mandatory gap-4 overflow-x-auto pb-2 sm:hidden">
+      <div className="-mx-4 mt-6 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 pb-2 [scrollbar-width:none] sm:hidden">
         {CARDS.map((c) => (
-          <div key={c.name} className="w-64 flex-none snap-center text-left">
+          <div key={c.name} className="w-[11.5rem] flex-none snap-start text-left">
             <Card c={c} active />
           </div>
         ))}
@@ -165,12 +165,12 @@ export function StrategyFan() {
 function Card({ c, active }: { c: (typeof CARDS)[number]; active: boolean }) {
   return (
     <div className="flex flex-col gap-3">
-      <div className="relative h-72 overflow-hidden rounded-md shadow-[0_24px_40px_-24px_rgba(0,0,0,0.45)]" style={{ background: c.tone }}>
+      <div className="relative h-52 overflow-hidden rounded-md shadow-[0_24px_40px_-24px_rgba(0,0,0,0.45)] sm:h-72" style={{ background: c.tone }}>
         <span className="absolute top-2 left-2 rounded bg-black/55 px-2 py-0.5 text-[0.7rem] text-white">{tt(c.verdict)}</span>
-        <div className="absolute inset-x-4 top-10 bottom-14">
+        <div className="absolute inset-x-3 top-9 bottom-12 sm:inset-x-4 sm:top-10 sm:bottom-14">
           <Picture pic={c.pic} />
         </div>
-        <p className="font-display absolute right-4 bottom-3 left-4 text-2xl leading-tight text-[#16130f]">{tt(c.name)}</p>
+        <p className="font-display absolute right-3 bottom-2.5 left-3 text-xl leading-tight text-[#16130f] sm:right-4 sm:bottom-3 sm:left-4 sm:text-2xl">{tt(c.name)}</p>
       </div>
       <div className={cn("flex flex-wrap gap-1.5 transition-opacity", active ? "opacity-100" : "opacity-0")}>
         {c.chips.map((ch) => (

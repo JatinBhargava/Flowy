@@ -1379,4 +1379,17 @@ export const HINGLISH: Record<string, string> = {
   "Which languages does it speak?": "Yeh kaun-si bhashayein bolta hai?",
   "English, Hindi and Hinglish. Switch at the top of any page.": "English, Hindi aur Hinglish. Kisi bhi page ke upar badlo.",
   "Questions, answered.": "Sawaal, jawaab ke saath.",
+  // Home page section bar (phones and tablets)
+  "Method": "Method",
+  "Features": "Features",
+  "Promises": "Promises",
+  "FAQ": "FAQ",
+  // Section bar on every page; page intros that fold on phones
+  "Plans": "Plans",
+  "Indices": "Indices",
+  "Stocks": "Stocks",
+  "Board": "Board",
+  "The rule": "Rule",
+  "Read more": "Aur padho",
+  "Show less": "Kam dikhao",
 }

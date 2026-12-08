@@ -271,7 +271,7 @@ export function Scanner() {
                 </Stillness>
               </motion.div>
             ) : (
-              <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-3" data-nav={tt("Plans")}>
                 <motion.div layout className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                   <AnimatePresence mode="popLayout">
                     {picks.slice(cardAt * CARDS, (cardAt + 1) * CARDS).map((p) => (
@@ -348,7 +348,7 @@ export function Scanner() {
               </AnimatePresence>
             </div>
 
-            {
+            <div data-nav={tt("Indices")}>
               <Fold
                 eyebrow={tt("For reference · 60-min range · backtest: no edge after costs")}
                 title={tt("NIFTY, BANK NIFTY, FIN NIFTY")}
@@ -375,7 +375,7 @@ export function Scanner() {
                   </div>
                 )}
               </Fold>
-            }
+            </div>
 
             <Watchlist
               rows={result.all.filter((r) => matches(filters.q, r.symbol))}

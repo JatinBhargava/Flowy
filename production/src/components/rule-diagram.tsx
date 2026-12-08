@@ -397,7 +397,7 @@ export function RuleDiagram({ rule, className }: { rule: Rule; className?: strin
 /** The diagram in a card with a title, for the bottom of a strategy page. */
 export function RuleExplainer({ rule, title, children }: { rule: Rule; title: string; children?: React.ReactNode }) {
   return (
-    <section className="mc-card grid gap-8 p-6 md:grid-cols-[minmax(0,540px)_minmax(0,1fr)] md:items-center">
+    <section data-nav={tt("The rule")} className="mc-card grid gap-5 p-4 sm:gap-8 sm:p-6 md:grid-cols-[minmax(0,540px)_minmax(0,1fr)] md:items-center">
       <RuleDiagram rule={rule} className="w-full max-w-[540px]" />
       <div>
         <p className="eyebrow">{tt("How the rule reads a chart")}</p>

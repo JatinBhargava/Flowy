@@ -435,7 +435,7 @@ export function Srsi() {
       </Hero>
 
       <Stagger className="flex flex-col gap-6">
-        <section className="mc-card flex flex-col gap-5 p-5">
+        <section data-nav={tt("Signals")} className="mc-card flex flex-col gap-4 p-4 sm:gap-5 sm:p-5">
           <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
             <div className="relative min-w-52 flex-1">
               <Search
