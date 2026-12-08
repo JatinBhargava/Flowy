@@ -1293,4 +1293,10 @@ export const HINGLISH: Record<string, string> = {
   "net": "net",
   "charges": "charges",
   "purse after": "baad mein purse",
+  // Watchlist trade table In / Out columns
+  "In": "In",
+  "Out": "Out",
+  "When it was bought (or shorted): the 5-minute candle it happened in, or the day's close": "Kab buy kiya (ya short kiya): jis 5-minute candle mein hua, ya din ka close",
+  "When it was sold (or covered): the 5-minute candle it happened in, or the day's close": "Kab sell kiya (ya cover kiya): jis 5-minute candle mein hua, ya din ka close",
+  "{0} · {1} trades · purse after {2} · {3} candidates": "{0} · {1} trades · baad mein purse {2} · {3} candidates",
 }

@@ -1293,4 +1293,10 @@ export const HI: Record<string, string> = {
   "net": "शुद्ध",
   "charges": "चार्ज",
   "purse after": "बाद में पूँजी",
+  // Watchlist trade table In / Out columns
+  "In": "एंट्री समय",
+  "Out": "एग्ज़िट समय",
+  "When it was bought (or shorted): the 5-minute candle it happened in, or the day's close": "कब ख़रीदा (या शॉर्ट किया): जिस 5-मिनट कैंडल में हुआ, या दिन का क्लोज़",
+  "When it was sold (or covered): the 5-minute candle it happened in, or the day's close": "कब बेचा (या कवर किया): जिस 5-मिनट कैंडल में हुआ, या दिन का क्लोज़",
+  "{0} · {1} trades · purse after {2} · {3} candidates": "{0} · {1} ट्रेड · बाद में पूँजी {2} · {3} उम्मीदवार",
 }
