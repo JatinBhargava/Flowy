@@ -383,7 +383,8 @@ def make_handler(market: Market, board: Board | None = None):
                            gfs15_live=_g15_live, srsi=lambda: market.srsi.get(),
                            intra=lambda: market.get("fno", 20)[1])
     from .lab import Lab                                             # experiments, apart from the Watchlist
-    market.lab = Lab(scan=_book_scan(INTRA_BOOKS["orb5"]["payload"]), nifty1m=_nifty1m)
+    market.lab = Lab(scan=_book_scan(INTRA_BOOKS["orb5"]["payload"]), nifty1m=_nifty1m,
+                     scan2=_book_scan(INTRA_BOOKS["orb2"]["payload"]))
     class Handler(BaseHTTPRequestHandler):
         def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
             self.send_response(code)

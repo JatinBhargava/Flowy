@@ -53,6 +53,13 @@ LAB_BOOKS = {
                        "its stop moves to the entry price",
                "backtest": "3,379 trades 2020–26 (runs/orb_partial_study.py): +0.092R a trade, ₹2L → ₹5.15L, worst fall −25%, "
                            "5 of 7 years up; the same trades with the live exit: +0.091R, ₹5.04L, −24%, 6 of 7"},
+    # the same with the ORB · RVOL ≥ 2 trades (user, 9 Dec 2026): orb2's 5 stocks, stop to the entry at 1R
+    "orb2be": {"label": "ORB · RVOL ≥ 2 · breakeven at 1R", "state": Path("runs/paper/intraday5_rvol2_be.json"),
+               "payload": payload(2, 1.5, 6), "be_r": 1.0,
+               "rule": "the same 5 stocks and trades as ORB · RVOL ≥ 2; once a trade is 1R in profit (at a 5-minute close) "
+                       "its stop moves to the entry price",
+               "backtest": "not backtested with the breakeven. The RVOL ≥ 2 trades with the live exit, 5 a day on ₹2L, "
+                           "2020–26: +₹1.63L net but ₹7.02L of charges (81% of the gross), worst fall −37%"},
 }
 PAYLOAD = BOOKS["orb5"]["payload"]
 STATE = BOOKS["orb5"]["state"]          # kept for the tests and older callers

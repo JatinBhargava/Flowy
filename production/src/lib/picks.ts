@@ -328,6 +328,8 @@ export const EVIDENCE_LABEL: Record<Evidence, { short: string; cls: string }> =
 export interface LabResponse {
   ok: boolean;
   breakeven?: Intraday5;
+  /** the same with the ORB · RVOL ≥ 2 trades (aitrader/intraday5.py LAB_BOOKS["orb2be"]) */
+  breakeven2?: Intraday5;
   nifty_orb?: Intraday5;
   errors?: Record<string, string>;
   updated?: string | null;

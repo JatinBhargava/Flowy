@@ -80,6 +80,9 @@ def test_breakeven_book_and_its_effect():
     assert plain["why"] == "stopped" and "effect" not in plain
     assert intraday5.LAB_BOOKS["orb5be"]["payload"] == intraday5.BOOKS["orb5"]["payload"]
     assert "orb5be" not in intraday5.BOOKS                                   # the Watchlist agent never sees it
+    assert intraday5.LAB_BOOKS["orb2be"]["payload"] == intraday5.BOOKS["orb2"]["payload"]
+    assert intraday5.LAB_BOOKS["orb2be"]["be_r"] == 1.0
+    assert "orb2be" not in intraday5.BOOKS
 
 
 def test_nifty_orb_day(tmp_path, monkeypatch):

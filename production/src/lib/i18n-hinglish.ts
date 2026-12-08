@@ -1421,4 +1421,9 @@ export const HINGLISH: Record<string, string> = {
   "), Groww 1-minute candles, futures costs:": "), Groww 1-minute candles, futures costs ke saath:",
   "Starts with the first trading session.": "Pehle trading session se shuru hota hai.",
   "ORB · Breakeven · the ORB · RVOL 5 trades, stop at entry after 1R": "ORB · Breakeven · ORB · RVOL 5 wale trades, 1R ke baad stop entry par",
+  // Lab: ORB · RVOL 2 · Breakeven
+  "ORB · RVOL 2 · Breakeven": "ORB · RVOL 2 · Breakeven",
+  "ORB · RVOL 2 with the stop at entry after 1R": "ORB · RVOL 2, 1R ke baad stop entry par",
+  "ORB · RVOL 2 · Breakeven · the ORB · RVOL 2 trades, stop at entry after 1R": "ORB · RVOL 2 · Breakeven · ORB · RVOL 2 wale trades, 1R ke baad stop entry par",
+  "No plan yet: the same 5 as ORB · RVOL 2, chosen after the opening range (from 09:35 on trading days).": "Abhi koi plan nahi: wahi 5 jo ORB · RVOL 2 mein hain, opening range ke baad chune jaate hain (trading dinon mein 09:35 se).",
 }

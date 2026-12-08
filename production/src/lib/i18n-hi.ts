@@ -1421,4 +1421,9 @@ export const HI: Record<string, string> = {
   "), Groww 1-minute candles, futures costs:": "), Groww 1-मिनट कैंडल, फ़्यूचर्स के ख़र्च के साथ:",
   "Starts with the first trading session.": "पहले ट्रेडिंग सेशन से शुरू होता है।",
   "ORB · Breakeven · the ORB · RVOL 5 trades, stop at entry after 1R": "ORB · ब्रेकईवन · ORB · RVOL 5 वाले ट्रेड, 1R के बाद स्टॉप एंट्री पर",
+  // Lab: ORB · RVOL 2 · Breakeven
+  "ORB · RVOL 2 · Breakeven": "ORB · RVOL 2 · ब्रेकईवन",
+  "ORB · RVOL 2 with the stop at entry after 1R": "ORB · RVOL 2, 1R के बाद स्टॉप एंट्री पर",
+  "ORB · RVOL 2 · Breakeven · the ORB · RVOL 2 trades, stop at entry after 1R": "ORB · RVOL 2 · ब्रेकईवन · ORB · RVOL 2 वाले ट्रेड, 1R के बाद स्टॉप एंट्री पर",
+  "No plan yet: the same 5 as ORB · RVOL 2, chosen after the opening range (from 09:35 on trading days).": "अभी कोई प्लान नहीं: वही 5 जो ORB · RVOL 2 में हैं, ओपनिंग रेंज के बाद चुने जाते हैं (ट्रेडिंग दिनों में 09:35 से)।",
 }

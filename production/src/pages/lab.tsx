@@ -11,7 +11,9 @@ import { cn } from "@/lib/utils";
 import { IntradayPanel } from "@/pages/picks";
 import { rupees } from "@/components/picks/trade-log";
 
-type Exp = "nifty" | "breakeven";
+type Exp = "nifty" | "breakeven" | "breakeven2";
+const EXPS: Exp[] = ["nifty", "breakeven", "breakeven2"];
+const ERR_KEY: Record<Exp, string> = { nifty: "nifty_orb", breakeven: "breakeven", breakeven2: "breakeven2" };
 
 /**
  * The Lab: paper experiments kept apart from the Watchlist (server: aitrader/lab.py, GET /api/lab). Nothing here feeds
@@ -28,7 +30,7 @@ export function Lab() {
     localStorage.setItem("lab:exp", e);
   };
   useEffect(() => {
-    if (exp !== "nifty" && exp !== "breakeven") setExp("nifty");
+    if (!EXPS.includes(exp)) setExp("nifty");
   }, [exp]);
 
   const tabs: {
@@ -52,8 +54,15 @@ export function Lab() {
       value: data?.breakeven?.equity,
       ret: data?.breakeven?.ret,
     },
+    {
+      k: "breakeven2",
+      label: tt("ORB · RVOL 2 · Breakeven"),
+      kind: tt("ORB · RVOL 2 with the stop at entry after 1R"),
+      value: data?.breakeven2?.equity,
+      ret: data?.breakeven2?.ret,
+    },
   ];
-  const err = data?.errors?.[exp === "nifty" ? "nifty_orb" : "breakeven"];
+  const err = data?.errors?.[ERR_KEY[exp]];
 
   return (
     <>
@@ -66,7 +75,7 @@ export function Lab() {
       <div
         role="tablist"
         aria-label={tt("Experiments")}
-        className="mb-4 grid gap-2 sm:grid-cols-2 lg:max-w-3xl"
+        className="mb-4 grid gap-2 sm:grid-cols-3 lg:max-w-5xl"
       >
         {tabs.map((t) => (
           <button
@@ -124,6 +133,19 @@ export function Lab() {
                     "Each trading day from 10:15: NIFTY's 09:15–10:15 range, a trade only when it is wider than 0.5% of the open and NIFTY closes a 1-minute candle beyond it before 12:00.",
                   )
             }
+          />
+        ) : (
+          <Stillness>{tt("Starts with the first trading session.")}</Stillness>
+        )
+      ) : exp === "breakeven2" ? (
+        data.breakeven2 ? (
+          <IntradayPanel
+            p={data.breakeven2}
+            be
+            title={tt("ORB · RVOL 2 · Breakeven · the ORB · RVOL 2 trades, stop at entry after 1R")}
+            empty={tt(
+              "No plan yet: the same 5 as ORB · RVOL 2, chosen after the opening range (from 09:35 on trading days).",
+            )}
           />
         ) : (
           <Stillness>{tt("Starts with the first trading session.")}</Stillness>
