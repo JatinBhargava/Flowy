@@ -43,6 +43,9 @@ BOOKS = {
               "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%",
               "backtest": "5 a day on ₹2L, 2020–26 (runs/intraday5_rvol2_backtest.py): +₹1.63L net but ₹7.02L of charges "
                           "(81% of the gross), worst fall −37%, 2022 lost ₹47k and 2023–26 about flat (+₹18k)"},
+}
+# experiments on the Lab page (aitrader/lab.py), kept apart from the Watchlist's books: same engine, own state
+LAB_BOOKS = {
     # the same trades as orb5 with one change (user, 9 Dec 2026): once a trade is 1R in profit, its stop moves to the entry
     "orb5be": {"label": "ORB · RVOL ≥ 5 · breakeven at 1R", "state": Path("runs/paper/intraday5_be.json"),
                "payload": payload(5, 2.5, 6), "be_r": 1.0,
@@ -55,8 +58,12 @@ PAYLOAD = BOOKS["orb5"]["payload"]
 STATE = BOOKS["orb5"]["state"]          # kept for the tests and older callers
 
 
+def _cfg(book: str) -> dict:
+    return BOOKS[book] if book in BOOKS else LAB_BOOKS[book]
+
+
 def _state(book: str) -> Path:
-    return STATE if book == "orb5" else BOOKS[book]["state"]
+    return STATE if book == "orb5" else _cfg(book)["state"]
 
 
 def load(book: str = "orb5") -> dict:
@@ -218,7 +225,7 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
         return st                                                     # the day isn't over in these candles yet
     equity = st["equity"]
     picks = (scan.get("picks") or [])[:SLOTS]
-    trades = [t for t in (trade(p, equity, BOOKS[book].get("be_r")) for p in picks) if t]
+    trades = [t for t in (trade(p, equity, _cfg(book).get("be_r")) for p in picks) if t]
     net = round(sum(t["net"] for t in trades), 2)
     st["equity"] = round(equity + net, 2)
     st["days"].append({"day": day, "candidates": len(scan.get("picks") or []), "picked": [p["symbol"] for p in picks],
@@ -241,7 +248,7 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
     plans = []
     for p in (scan.get("picks") or [])[:SLOTS]:
         x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol")}
-        be_r = BOOKS[book].get("be_r")
+        be_r = _cfg(book).get("be_r")
         if be_r and p.get("candles") and p.get("entry") and p.get("stop"):
             bars = [b for b in p["candles"] if OR_END <= b["t"] <= "15:10"]
             if bars:
@@ -272,7 +279,7 @@ def view(book: str = "orb5") -> dict:
             "avg_r": round(float(np.mean([t["r"] for t in trades])), 3) if trades else None,
             "charges": round(sum(t["charges"] for t in trades), 2), "max_dd": round(100 * dd, 2),
             "recent": days[-10:][::-1], "today": st.get("today"), "updated": st.get("updated"),
-            "book": book, "label": BOOKS[book]["label"], "backtest": BOOKS[book]["backtest"], "be_r": BOOKS[book].get("be_r"),
-            "effect": round(sum(t.get("effect") or 0 for t in trades), 2) if BOOKS[book].get("be_r") else None,
-            "rule": f"Each trading day: {BOOKS[book]['rule']}; buy above / short below "
+            "book": book, "label": _cfg(book)["label"], "backtest": _cfg(book)["backtest"], "be_r": _cfg(book).get("be_r"),
+            "effect": round(sum(t.get("effect") or 0 for t in trades), 2) if _cfg(book).get("be_r") else None,
+            "rule": f"Each trading day: {_cfg(book)['rule']}; buy above / short below "
                     "the 15-minute range, stop at the other side (≤ 0.5 ATR), target 2R, out at 15:15; 1% of the purse at risk a trade."}

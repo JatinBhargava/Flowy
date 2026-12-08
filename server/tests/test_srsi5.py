@@ -78,7 +78,8 @@ def test_breakeven_book_and_its_effect():
     assert t["effect"] > 0 and abs(t["effect"] - (t["net"] - t["base_net"])) < 0.02
     plain = intraday5.trade(pick, 200_000)
     assert plain["why"] == "stopped" and "effect" not in plain
-    assert intraday5.BOOKS["orb5be"]["payload"] == intraday5.BOOKS["orb5"]["payload"]
+    assert intraday5.LAB_BOOKS["orb5be"]["payload"] == intraday5.BOOKS["orb5"]["payload"]
+    assert "orb5be" not in intraday5.BOOKS                                   # the Watchlist agent never sees it
 
 
 def test_nifty_orb_day(tmp_path, monkeypatch):
@@ -100,3 +101,13 @@ def test_nifty_orb_day(tmp_path, monkeypatch):
     st = nifty_orb.update(df, pd.Timestamp("2026-12-10 15:40", tz="Asia/Kolkata").to_pydatetime())
     st = nifty_orb.update(df, pd.Timestamp("2026-12-10 15:50", tz="Asia/Kolkata").to_pydatetime())
     assert len(st["days"]) == 1 and nifty_orb.view()["trades"] == 1
+
+
+def test_lab_is_apart_from_the_watchlist(tmp_path, monkeypatch):
+    from aitrader import lab, picks
+    assert not hasattr(picks.Picker, "update_nifty_orb")
+    calls = []
+    lb = lab.Lab(scan=lambda cached: (_ for _ in ()).throw(RuntimeError("no scan")), nifty1m=lambda: calls.append(1))
+    lb.update()                                     # each experiment fails on its own; nothing raises
+    v = lb.view()
+    assert v["ok"] and "breakeven" in v and "nifty_orb" in v

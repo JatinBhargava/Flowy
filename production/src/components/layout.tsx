@@ -36,6 +36,7 @@ const NAV = [
   { to: "/srsi", label: tt("RSI Reversal"), group: "strategy" },
   { to: "/rsidiv", label: tt("Divergence"), full: tt("Bullish Divergence"), group: "strategy" },
   { to: "/analysis", label: tt("Analysis"), full: tt("One-stock analysis"), group: "product" },
+  { to: "/lab", label: tt("Lab"), full: tt("Lab: paper experiments, apart from the Watchlist"), group: "product" },
 ] as const
 type NavItem = (typeof NAV)[number]
 const fullName = (n: NavItem) => ("full" in n ? n.full : undefined)

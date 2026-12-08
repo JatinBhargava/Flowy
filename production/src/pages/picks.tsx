@@ -409,14 +409,17 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
 }
 
 /** The 5-a-day intraday paper portfolio: the purse, today's plans (live, not booked) and the last days' trades. */
-function IntradayPanel({
+export function IntradayPanel({
   p,
   empty,
   be = false,
   title,
+  source,
 }: {
   p: Intraday5;
   empty?: string;
+  /** replaces "), Groww 5-minute candles, charges and slippage:" for a book tested on other data */
+  source?: string;
   title?: string;
   /** the breakeven book: show when 1R was reached and what the same trade made without the breakeven */
   be?: boolean;
@@ -638,13 +641,14 @@ function IntradayPanel({
       <p className="mt-2 text-[0.68rem] text-muted-foreground">
         {tt("Backtest of these rules (")}
         {p.label}
-        {tt("), Groww 5-minute candles, charges and slippage:")} {p.backtest}.
+        {source ?? tt("), Groww 5-minute candles, charges and slippage:")}{" "}
+        {p.backtest}.
       </p>
     </Panel>
   );
 }
 
-type Book = "monthly" | "orb5" | "orb5be" | "orb2" | "gfs15" | "srsi" | "nifty";
+type Book = "monthly" | "orb5" | "orb2" | "gfs15" | "srsi";
 
 /** The paper portfolios in one row of tabs: pick one, see its panel. */
 function Portfolios({ data }: { data: PicksResponse }) {
@@ -677,14 +681,6 @@ function Portfolios({ data }: { data: PicksResponse }) {
       ok: !!data.intraday,
     },
     {
-      k: "orb5be",
-      label: tt("ORB · Breakeven"),
-      kind: "intraday",
-      value: data.intraday_be?.equity,
-      ret: data.intraday_be?.ret,
-      ok: !!data.intraday_be,
-    },
-    {
       k: "orb2",
       label: tt("ORB · RVOL 2"),
       kind: "intraday",
@@ -701,14 +697,6 @@ function Portfolios({ data }: { data: PicksResponse }) {
       ok: !!data.gfs15,
     },
     {
-      k: "nifty",
-      label: tt("NIFTY ORB"),
-      kind: tt("intraday · 1 lot"),
-      value: data.nifty_orb?.equity,
-      ret: data.nifty_orb?.ret,
-      ok: !!data.nifty_orb,
-    },
-    {
       k: "srsi",
       label: tt("RSI Reversal"),
       kind: "intraday",
@@ -722,7 +710,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
       <div
         role="tablist"
         aria-label={tt("Paper portfolios")}
-        className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7"
+        className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5"
       >
         {tabs.map((t) => (
           <button
@@ -760,32 +748,10 @@ function Portfolios({ data }: { data: PicksResponse }) {
         <PortfolioPanel p={data.portfolio} />
       )}
       {book === "orb5" && data.intraday && <IntradayPanel p={data.intraday} />}
-      {book === "orb5be" && data.intraday_be && (
-        <IntradayPanel
-          p={data.intraday_be}
-          be
-          empty={tt(
-            "No plan yet: the same 5 as ORB · RVOL 5, chosen after the opening range (from 09:35 on trading days).",
-          )}
-        />
-      )}
       {book === "orb2" && data.intraday_rvol2 && (
         <IntradayPanel p={data.intraday_rvol2} />
       )}
       {book === "gfs15" && data.gfs15 && <GfsPanel p={data.gfs15} />}
-      {book === "nifty" && data.nifty_orb && (
-        <IntradayPanel
-          p={data.nifty_orb}
-          title={tt("NIFTY ORB · 60-minute range · 1 lot of futures")}
-          empty={
-            data.nifty_orb.today?.status
-              ? tt("NIFTY today: {0}", { 0: data.nifty_orb.today.status })
-              : tt(
-                  "Each trading day from 10:15: NIFTY's 09:15–10:15 range, a trade only when it is wider than 0.5% of the open and NIFTY closes a 1-minute candle beyond it before 12:00.",
-                )
-          }
-        />
-      )}
       {book === "srsi" && data.srsi && (
         <IntradayPanel
           p={data.srsi}

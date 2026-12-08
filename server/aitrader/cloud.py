@@ -60,12 +60,12 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None)]
     + [("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS]
-    + [("GET", "/api/emascan/journal", None), ("RUN", "picks", None), ("GET", "/api/picks", None)],
+    + [("GET", "/api/emascan/journal", None), ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "daily": [("GET", "/api/board", None), ("GET", "/api/top", None), ("GET", "/api/signals/status", None),
               ("GET", "/api/symbols", None)]
     + [("GET", f"/api/rsidiv/details?v={k}", None) for k in ("w3ot", "w5ot", "w7ot", "d3ot", "d5ot", "d7ot")]
     + [
-              ("RUN", "picks", None), ("GET", "/api/picks", None)],
+              ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "results": RESULTS,
 }
 

@@ -119,10 +119,6 @@ export interface PicksResponse {
   portfolio?: Portfolio | null;
   intraday?: Intraday5;
   intraday_rvol2?: Intraday5;
-  /** ORB · RVOL ≥ 5 with the stop moved to breakeven at 1R (aitrader/intraday5.py) */
-  intraday_be?: Intraday5;
-  /** NIFTY 60-minute ORB from the video, 1 futures lot (aitrader/nifty_orb.py) */
-  nifty_orb?: Intraday5;
   /** the RSI Reversal intraday paper book (aitrader/srsi5.py) */
   srsi?: Intraday5;
   gfs15?: Gfs5;
@@ -327,3 +323,12 @@ export const EVIDENCE_LABEL: Record<Evidence, { short: string; cls: string }> =
       cls: "border border-dashed border-[var(--outline)] bg-card",
     },
   };
+
+/** GET /api/lab (aitrader/lab.py): paper experiments kept apart from the Watchlist. */
+export interface LabResponse {
+  ok: boolean;
+  breakeven?: Intraday5;
+  nifty_orb?: Intraday5;
+  errors?: Record<string, string>;
+  updated?: string | null;
+}

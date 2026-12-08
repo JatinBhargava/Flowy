@@ -1,15 +1,16 @@
-import { BrowserRouter, Navigate, Route, Routes } from "react-router"
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 
-import { Layout } from "@/components/layout"
-import { Analysis } from "@/pages/analysis"
-import { EmaScan } from "@/pages/emascan"
-import { Gfs15 } from "@/pages/gfs15"
-import { Guide } from "@/pages/guide"
-import { Overview } from "@/pages/overview"
-import { Srsi } from "@/pages/srsi"
-import { Picks } from "@/pages/picks"
-import { RsiDiv } from "@/pages/rsidiv"
-import { Scanner } from "@/pages/scanner"
+import { Layout } from "@/components/layout";
+import { Analysis } from "@/pages/analysis";
+import { EmaScan } from "@/pages/emascan";
+import { Gfs15 } from "@/pages/gfs15";
+import { Guide } from "@/pages/guide";
+import { Overview } from "@/pages/overview";
+import { Srsi } from "@/pages/srsi";
+import { Lab } from "@/pages/lab";
+import { Picks } from "@/pages/picks";
+import { RsiDiv } from "@/pages/rsidiv";
+import { Scanner } from "@/pages/scanner";
 
 export default function App() {
   return (
@@ -25,10 +26,11 @@ export default function App() {
           <Route path="analysis" element={<Analysis />} />
           <Route path="guide" element={<Guide />} />
           <Route path="srsi" element={<Srsi />} />
+          <Route path="lab" element={<Lab />} />
           {/* the RSI board was removed (5 Dec 2026): old links go to the overview */}
           <Route path="rsi" element={<Navigate to="/" replace />} />
         </Route>
       </Routes>
     </BrowserRouter>
-  )
+  );
 }
