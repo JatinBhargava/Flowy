@@ -152,6 +152,7 @@ export interface Gfs5 {
     since: string;
     exit: number;
     out: string;
+    at?: string | null;
     why: string;
     ret: number;
     pnl: number;
@@ -169,8 +170,13 @@ export interface IntradayTrade {
   side: "LONG" | "SHORT";
   rvol: number | null;
   qty: number;
+  /** HH:MM of the 5-minute candle the entry / exit happened in (booked since 9 Dec 2026) */
+  in_at?: string;
+  out_at?: string;
   entry: number;
   exit: number;
+  stop?: number;
+  target?: number | null;
   why: string;
   r: number;
   gross: number;
@@ -257,7 +263,10 @@ export interface Portfolio {
       qty: number;
       entry: number;
       exit: number;
+      since: string;
+      out?: string;
       ret: number;
+      pnl?: number;
     }[];
     bought: { sym: string; qty: number; price: number }[];
   }[];

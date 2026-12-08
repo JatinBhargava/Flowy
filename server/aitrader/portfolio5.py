@@ -81,8 +81,9 @@ def update(snap: pd.DataFrame, nifty=_nifty, now: datetime | None = None) -> dic
             p = st["positions"].pop(s)
             px = prices.get(s, p["last"])
             st["cash"] += p["qty"] * px * (1 - COST)
-            sold.append({"sym": s, "qty": p["qty"], "entry": p["entry"], "exit": round(px, 2), "since": p["since"],
-                         "ret": round(100 * (px * (1 - COST) / (p["entry"] * (1 + COST)) - 1), 2)})
+            sold.append({"sym": s, "qty": p["qty"], "entry": p["entry"], "exit": round(px, 2), "since": p["since"], "out": asof,
+                         "ret": round(100 * (px * (1 - COST) / (p["entry"] * (1 + COST)) - 1), 2),
+                         "pnl": round(p["qty"] * (px * (1 - COST) - p["entry"] * (1 + COST)), 2)})
         buys = [s for s in new if s not in st["positions"] and s in prices]
         if buys:
             each = st["cash"] / len(buys)
@@ -129,6 +130,6 @@ def view(st: dict | None, snap: pd.DataFrame | None = None) -> dict | None:
             "asof": last.get("asof"), "updated": last.get("updated"), "positions": rows,
             "month": {"month": cur["month"], "start_value": cur["start_value"], "ret": round(100 * (v / cur["start_value"] - 1), 2),
                       "nifty_ret": round(100 * (nn / cur["nifty_start"] - 1), 2) if cur.get("nifty_start") and nn else None} if cur else None,
-            "months": [m for m in st["months"] if "end_value" in m][::-1], "trades": st["trades"][-6:][::-1],
+            "months": [m for m in st["months"] if "end_value" in m][::-1], "trades": st["trades"][-6:][::-1], "cost_pct": COST * 100,
             "rule": "Top 5 NIFTY 500 stocks rated ADD (above the 200-day, momentum top 30%, within 15% of the 52-week high), "
                     "highest momentum first; rebalanced at the first close of each month; ₹2L, whole shares, 0.2% a side."}

@@ -65,7 +65,8 @@ def update(rows: list[dict], now: datetime | None = None) -> dict:
         if why:
             st["positions"].pop(s)
             st["cash"] += p["qty"] * price * (1 - COST)
-            st["closed"].append({"sym": s, "qty": p["qty"], "entry": p["entry"], "since": p["since"], "exit": round(price, 2),
+            st["closed"].append({"sym": s, "qty": p["qty"], "entry": p["entry"], "since": p["since"], "at": p.get("at"),
+                                 "exit": round(price, 2),
                                  "out": f"{r['day']} {r['time']}", "why": why,
                                  "ret": round(100 * (price * (1 - COST) / (p["entry"] * (1 + COST)) - 1), 2),
                                  "pnl": round(p["qty"] * (price * (1 - COST) - p["entry"] * (1 + COST)), 2)})

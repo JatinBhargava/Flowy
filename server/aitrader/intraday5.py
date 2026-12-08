@@ -22,7 +22,7 @@ from pathlib import Path
 import numpy as np
 
 from .config import IST
-from .scan_backtest import Account, _sim_arrays, charges_groww
+from .scan_backtest import Account, charges_groww
 
 log = logging.getLogger(__name__)
 CAPITAL, SLOTS, RISK_PCT, LEVERAGE, SLIP = 200_000.0, 5, 1.0, 5.0, 0.0005
@@ -74,6 +74,23 @@ def save(st: dict, book: str = "orb5") -> None:
     path.write_text(json.dumps(st, indent=1))
 
 
+def _sim_timed(o, h, l, c, side, entry, stop, target):
+    """scan_backtest._sim_arrays with the candle indices of the fill and the exit: (fill, out, why, k_in, k_out)."""
+    long = side == "LONG"
+    filled, k_in = None, None
+    for k in range(len(o)):
+        if filled is None:
+            if (h[k] >= entry) if long else (l[k] <= entry):
+                filled, k_in = (max(o[k], entry) if long else min(o[k], entry)), k
+            else:
+                continue
+        if (l[k] <= stop) if long else (h[k] >= stop):
+            return filled, (min(o[k], stop) if long else max(o[k], stop)), "stop", k_in, k
+        if target is not None and ((h[k] >= target) if long else (l[k] <= target)):
+            return filled, (max(o[k], target) if long else min(o[k], target)), "target", k_in, k
+    return (filled, c[-1], "eod", k_in, len(o) - 1) if filled is not None else None
+
+
 def trade(pick: dict, equity: float) -> dict | None:
     """One pick's trade on its day's candles (pick["candles"]: t "HH:MM", o/h/l/c). None if it never triggered."""
     side, entry, stop, target = pick.get("side"), pick.get("entry"), pick.get("stop"), pick.get("target")
@@ -86,10 +103,12 @@ def trade(pick: dict, equity: float) -> dict | None:
     risk = abs(entry - stop)
     if risk <= 0:
         return None
-    res = _sim_arrays(o, h, l, c, side, entry, stop, target)
+    res = _sim_timed(o, h, l, c, side, entry, stop, target)
     if res is None:
         return None
-    fin, fout, why = res
+    fin, fout, why, k_in, k_out = res
+    in_at = bars[k_in]["t"]                                           # the 5-minute candle it happened in
+    out_at = "15:15" if why == "eod" else bars[k_out]["t"]
     sgn = 1 if side == "LONG" else -1
     fin *= 1 + sgn * SLIP
     fout *= 1 - sgn * SLIP
@@ -100,7 +119,7 @@ def trade(pick: dict, equity: float) -> dict | None:
     bv, sv = (fin * qty, fout * qty) if side == "LONG" else (fout * qty, fin * qty)
     cost = charges_groww(bv, sv, Account(capital=equity, max_positions=SLOTS))
     return {"sym": pick["symbol"], "side": side, "rvol": round(float(pick.get("rvol") or 0), 1), "qty": qty,
-            "entry": round(fin, 2), "exit": round(fout, 2), "stop": round(stop, 2), "target": round(target, 2) if target else None,
+            "in_at": in_at, "out_at": out_at, "entry": round(fin, 2), "exit": round(fout, 2), "stop": round(stop, 2), "target": round(target, 2) if target else None,
             "why": {"stop": "stopped", "target": "target", "eod": "closed 15:15"}.get(why, why),
             "r": round(sgn * (fout - fin) / risk, 2), "gross": round(gross, 2), "charges": round(cost, 2), "net": round(gross - cost, 2)}
 

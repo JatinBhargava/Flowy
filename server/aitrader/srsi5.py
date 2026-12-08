@@ -79,7 +79,13 @@ def trade(sym: str, sig: dict, equity: float) -> dict | None:
         return None
     gross = (fout - fin) * qty
     cost = charges_groww(fin * qty, fout * qty, Account(capital=equity, max_positions=SLOTS))
-    return {"sym": sym, "side": "LONG", "rvol": None, "qty": qty, "at": sig.get("at"), "entry": round(fin, 2),
+    hit, hit_at = sig.get("hit"), sig.get("hit_at")
+    if hit in ("stop", "target") and hit_at:                          # hit_at is the candle's end: name the candle
+        hh, mm = divmod(int(hit_at[:2]) * 60 + int(hit_at[3:]) - 5, 60)
+        out_at = f"{hh:02d}:{mm:02d}"
+    else:
+        out_at = "15:15"
+    return {"sym": sym, "side": "LONG", "rvol": None, "qty": qty, "in_at": sig.get("at"), "out_at": out_at, "entry": round(fin, 2),
             "exit": round(fout, 2), "stop": round(stop, 2), "target": sig.get("target"),
             "why": {"stop": "stopped", "target": "target", "15:15": "closed 15:15"}.get(sig.get("hit"), sig.get("hit")),
             "r": round((fout - fin) / risk, 2), "gross": round(gross, 2), "charges": round(cost, 2), "net": round(gross - cost, 2)}

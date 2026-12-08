@@ -6,6 +6,7 @@ import { Panel, Stillness } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
 import { StockLink, Tile } from "@/components/mc";
 import { HorizonCard, IndicesStrip } from "@/components/picks/picks";
+import { TradeLog, rupees } from "@/components/picks/trade-log";
 import {
   Table,
   TableBody,
@@ -245,7 +246,13 @@ export function Picks() {
   );
 }
 
-const rupees = (v: number) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+/** A plan's state on the trade table: running, waiting, or how it ended. */
+const PLAN_TONE: Record<string, "win" | "loss" | "flat" | "open" | "wait"> = {
+  active: "open",
+  target: "win",
+  stopped: "loss",
+  closed: "flat",
+};
 
 /** The monthly 5-stock paper portfolio: the purse, this month, the holdings and the months so far. */
 function PortfolioPanel({ p }: { p: Portfolio }) {
@@ -299,51 +306,49 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
           }
         />
       </div>
-      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              {[
-                tt("Stock"),
-                tt("Qty"),
-                tt("Bought"),
-                tt("Since"),
-                tt("Now"),
-                tt("Value"),
-                tt("Weight"),
-                tt("Return"),
-              ].map((h) => (
-                <TableHead key={h} className="eyebrow h-7">
-                  {h}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {p.positions.map((r) => (
-              <TableRow key={r.sym} className="text-xs">
-                <TableCell>
-                  <StockLink sym={r.sym} />
-                </TableCell>
-                <TableCell className="tabular-nums">{r.qty}</TableCell>
-                <TableCell className="tabular-nums">{price(r.entry)}</TableCell>
-                <TableCell className="tabular-nums">
-                  {r.since.slice(5)}
-                </TableCell>
-                <TableCell className="tabular-nums">{price(r.price)}</TableCell>
-                <TableCell className="tabular-nums">
-                  {rupees(r.value)}
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  {r.weight == null ? "—" : `${r.weight.toFixed(0)}%`}
-                </TableCell>
-                <TableCell className="tabular-nums">
-                  <Signed value={r.ret}>{pct(r.ret, 1)}</Signed>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+      <TradeLog
+        caption={tt("Holding now · bought at the day's close")}
+        rows={p.positions.map((r) => ({
+          key: r.sym,
+          sym: r.sym,
+          qty: r.qty,
+          inPx: r.entry,
+          inDay: r.since,
+          inAt: "close",
+          now: r.price,
+          value: r.value,
+          ret: r.ret,
+          pnl: r.qty * (r.price - r.entry),
+        }))}
+        cols={["qty", "now", "value", "held", "ret", "pnl"]}
+        empty={tt("No holding yet.")}
+      />
+      <div className="mt-5 grid gap-5 lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
+        <TradeLog
+          caption={tt("Sold at a rebalance · at the day's close")}
+          rows={p.trades.flatMap((t) =>
+            t.sold.map((x) => ({
+              key: `${t.asof}|${x.sym}`,
+              sym: x.sym,
+              qty: x.qty,
+              inPx: x.entry,
+              inDay: x.since,
+              inAt: "close",
+              outPx: x.exit,
+              outDay: x.out ?? t.asof,
+              outAt: "close",
+              why: tt("monthly rebalance"),
+              state: x.ret > 0 ? ("win" as const) : ("loss" as const),
+              ret: x.ret,
+              pnl:
+                x.pnl ?? x.qty * (x.exit * (1 - 0.002) - x.entry * (1 + 0.002)),
+            })),
+          )}
+          cols={["qty", "exit", "held", "why", "ret", "pnl"]}
+          empty={tt(
+            "Nothing sold yet: the first rebalance is at the first close of next month.",
+          )}
+        />
         <div className="space-y-2 text-xs">
           <p className="eyebrow">{tt("Months closed")}</p>
           {p.months.length === 0 ? (
@@ -400,7 +405,6 @@ function PortfolioPanel({ p }: { p: Portfolio }) {
 
 /** The 5-a-day intraday paper portfolio: the purse, today's plans (live, not booked) and the last days' trades. */
 function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
-  const day = p.recent[0];
   return (
     <Panel
       eyebrow={tt("Paper only · intraday, closed by 15:15 · {0} with {1}", {
@@ -443,101 +447,82 @@ function IntradayPanel({ p, empty }: { p: Intraday5; empty?: string }) {
           note={tt("Groww intraday")}
         />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
-        <div className="text-xs">
-          <p className="eyebrow mb-1.5">
-            {tt("Today")}{" "}
-            {p.today
-              ? tt("· {0} as of {1} · live, booked after the close", {
+      <div className="flex flex-col gap-5">
+        <TradeLog
+          caption={
+            p.today
+              ? tt("Today · {0} as of {1} · live, booked after the close", {
                   0: p.today.day,
                   1: p.today.as_of,
                 })
-              : ""}
-          </p>
-          {!p.today?.plans.length ? (
-            <p className="text-muted-foreground">
-              {empty ??
-                tt(
-                  "No plan yet: the 5 are chosen after the opening range (from 09:35 on trading days).",
-                )}
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {p.today.plans.map((x) => (
-                <li
-                  key={x.symbol}
-                  className="flex flex-wrap items-baseline gap-x-2"
-                >
-                  <StockLink sym={x.symbol} />
-                  <span
-                    className={cn(
-                      "font-semibold",
-                      x.side === "SHORT" ? "text-loss" : "text-gain",
-                    )}
-                  >
-                    {x.side === "SHORT" ? "sell" : "buy"}
-                  </span>
-                  <span className="tabular-nums">
-                    {price(x.entry)} {tt("· SL")} {price(x.stop)} · T{" "}
-                    {price(x.target)}
-                  </span>
-                  <span className="truncate text-muted-foreground">
-                    {x.status}
-                  </span>
-                </li>
-              ))}
-            </ul>
+              : tt("Today")
+          }
+          rows={(p.today?.plans ?? []).map((x) => ({
+            key: x.symbol,
+            sym: x.symbol,
+            side: x.side === "SHORT" ? "SHORT" : "LONG",
+            inPx: x.entry,
+            inDay: p.today?.day,
+            stop: x.stop,
+            target: x.target,
+            why: x.status,
+            state: PLAN_TONE[x.state] ?? "wait",
+          }))}
+          cols={["levels", "why"]}
+          showDay={false}
+          empty={
+            empty ??
+            tt(
+              "No plan yet: the 5 are chosen after the opening range (from 09:35 on trading days).",
+            )
+          }
+        />
+        <TradeLog
+          caption={tt("Booked trades · last {0} days", { 0: p.recent.length })}
+          rows={p.recent.flatMap((d) =>
+            d.trades.map((t) => ({
+              key: `${d.day}|${t.sym}`,
+              sym: t.sym,
+              side: t.side,
+              qty: t.qty,
+              inPx: t.entry,
+              inDay: d.day,
+              inAt: t.in_at,
+              outPx: t.exit,
+              outDay: d.day,
+              outAt: t.out_at,
+              stop: t.stop,
+              target: t.target,
+              why: t.why,
+              r: t.r,
+              charges: t.charges,
+              pnl: t.net,
+            })),
           )}
-        </div>
-        <div className="text-xs">
-          <p className="eyebrow mb-1.5">
-            {day
-              ? tt("Last booked day · {0}", { 0: day.day })
-              : tt("Booked days")}
-          </p>
-          {!day ? (
-            <p className="text-muted-foreground">
-              {tt(
-                "Nothing booked yet: the first day is settled after its close.",
-              )}
-            </p>
-          ) : (
-            <>
-              <ul className="space-y-1 tabular-nums">
-                {day.trades.map((t) => (
-                  <li key={t.sym} className="flex justify-between gap-2">
-                    <span>
-                      <b>{t.sym}</b> {t.side === "SHORT" ? "sell" : "buy"}{" "}
-                      {t.qty} @ {price(t.entry)} → {price(t.exit)} · {t.why}
-                    </span>
-                    <Signed value={t.net}>{rupees(t.net)}</Signed>
-                  </li>
-                ))}
-                {day.trades.length === 0 && (
-                  <li className="text-muted-foreground">
-                    {tt("No trade triggered (")}
-                    {day.candidates} {tt("candidates).")}
-                  </li>
-                )}
-              </ul>
-              <p className="mt-1.5 border-t border-border pt-1.5">
-                {tt("Day")} <Signed value={day.net}>{rupees(day.net)}</Signed>{" "}
-                {tt("· purse")} {rupees(day.equity)}
-              </p>
-              {p.recent.length > 1 && (
-                <p className="mt-1 text-muted-foreground">
-                  {tt("Before:")}{" "}
-                  {p.recent.slice(1, 6).map((d) => (
-                    <span key={d.day} className="mr-2">
-                      {d.day.slice(5)}{" "}
-                      <Signed value={d.net}>{rupees(d.net)}</Signed>
-                    </span>
-                  ))}
-                </p>
-              )}
-            </>
+          cols={["qty", "exit", "held", "levels", "why", "r", "charges", "pnl"]}
+          empty={tt(
+            "Nothing booked yet: the first day is settled after its close.",
           )}
-        </div>
+        />
+        {p.recent.length > 0 && (
+          <div className="flex flex-wrap gap-2 text-xs tabular-nums">
+            {p.recent.map((d) => (
+              <span
+                key={d.day}
+                className="rounded-lg border border-border bg-card px-2.5 py-1.5"
+                title={tt("{0} candidates", { 0: d.candidates })}
+              >
+                <span className="text-muted-foreground">{d.day.slice(5)}</span>{" "}
+                <Signed value={d.net}>{rupees(d.net)}</Signed>
+                <span className="text-muted-foreground">
+                  {" "}
+                  · {tt("{0} trades", { 0: d.trades.length })} ·{" "}
+                  {rupees(d.equity)}
+                </span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
       <p className="mt-2 text-[0.68rem] text-muted-foreground">
         {tt("Backtest of these rules (")}
@@ -714,85 +699,53 @@ function GfsPanel({ p }: { p: Gfs5 }) {
           note={p.win == null ? "—" : tt("{0}% won", { 0: p.win })}
         />
       </div>
-      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
-        {p.positions.length === 0 ? (
-          <p className="text-xs text-muted-foreground">
-            {tt(
-              "No open position. A buy comes when a stock's monthly and weekly RSI are above 60, its daily RSI is 35–45 and the 15-minute RSI crosses above its average (the MTF Pullback board's \"Buy now\").",
-            )}
-          </p>
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                {[
-                  tt("Stock"),
-                  tt("Qty"),
-                  tt("Bought"),
-                  tt("On"),
-                  tt("Now"),
-                  tt("Return"),
-                  tt("Stop 20%"),
-                ].map((h) => (
-                  <TableHead key={h} className="eyebrow h-7">
-                    {h}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {p.positions.map((r) => (
-                <TableRow key={r.sym} className="text-xs">
-                  <TableCell>
-                    <StockLink sym={r.sym} />
-                  </TableCell>
-                  <TableCell className="tabular-nums">{r.qty}</TableCell>
-                  <TableCell className="tabular-nums">
-                    {price(r.entry)}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {r.since.slice(5)} {r.at?.slice(-5)}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    {price(r.price)}
-                  </TableCell>
-                  <TableCell className="tabular-nums">
-                    <Signed value={r.ret}>{pct(r.ret, 1)}</Signed>
-                  </TableCell>
-                  <TableCell className="tabular-nums text-loss">
-                    {price(r.stop)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+      <TradeLog
+        caption={tt("Holding now")}
+        rows={p.positions.map((r) => ({
+          key: r.sym,
+          sym: r.sym,
+          qty: r.qty,
+          inPx: r.entry,
+          inDay: r.since,
+          inAt: r.at?.slice(-5),
+          now: r.price,
+          value: r.value,
+          stop: r.stop,
+          ret: r.ret,
+          pnl: r.qty * (r.price - r.entry),
+        }))}
+        cols={["qty", "now", "value", "held", "levels", "ret", "pnl"]}
+        empty={tt(
+          "No open position. A buy comes when a stock's monthly and weekly RSI are above 60, its daily RSI is 35–45 and the 15-minute RSI crosses above its average (the MTF Pullback board's \"Buy now\").",
         )}
-        <div className="space-y-1.5 text-xs">
-          <p className="eyebrow">{tt("Closed")}</p>
-          {p.closed.length === 0 ? (
-            <p className="text-muted-foreground">
-              {tt(
-                "None yet. A position is sold after a daily close with RSI above 60 (the next morning), or at its 20% stop.",
-              )}
-            </p>
-          ) : (
-            <ul className="space-y-1 tabular-nums">
-              {p.closed.map((c) => (
-                <li key={c.sym + c.out} className="flex justify-between gap-2">
-                  <span>
-                    <b>{c.sym}</b> {price(c.entry)} → {price(c.exit)} · {c.why}
-                  </span>
-                  <Signed value={c.pnl}>{rupees(c.pnl)}</Signed>
-                </li>
-              ))}
-            </ul>
+      />
+      <div className="mt-5 space-y-2">
+        <TradeLog
+          caption={tt("Closed trades")}
+          rows={p.closed.map((c) => ({
+            key: c.sym + c.out,
+            sym: c.sym,
+            qty: c.qty,
+            inPx: c.entry,
+            inDay: c.since,
+            inAt: c.at?.slice(-5),
+            outPx: c.exit,
+            outDay: c.out.slice(0, 10),
+            outAt: c.out.slice(11, 16),
+            why: c.why,
+            ret: c.ret,
+            pnl: c.pnl,
+          }))}
+          cols={["qty", "exit", "held", "why", "ret", "pnl"]}
+          empty={tt(
+            "None yet. A position is sold after a daily close with RSI above 60 (the next morning), or at its 20% stop.",
           )}
-          <p className="text-[0.68rem] text-muted-foreground">
-            {tt(
-              "Backtest, F&O 2020–26, ₹2L in 5 slots: ₹7.03L with the 20% stop (20% a year), ₹8.26L with no stop; today's F&O list and a bull market flatter it. Average hold about 6 weeks; 80% of trades won, but the losers averaged −11%.",
-            )}
-          </p>
-        </div>
+        />
+        <p className="text-[0.68rem] text-muted-foreground">
+          {tt(
+            "Backtest, F&O 2020–26, ₹2L in 5 slots: ₹7.03L with the 20% stop (20% a year), ₹8.26L with no stop; today's F&O list and a bull market flatter it. Average hold about 6 weeks; 80% of trades won, but the losers averaged −11%.",
+          )}
+        </p>
       </div>
     </Panel>
   );
