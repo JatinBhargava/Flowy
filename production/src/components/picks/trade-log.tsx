@@ -320,16 +320,16 @@ export function TradeLog({
                     r.outPx == null ? null : (r.outDay ?? r.inDay),
                     r.outAt,
                   )}
-                  {has("be") && (
-                    <TableCell className="whitespace-nowrap tabular-nums">
-                      {r.beAt ? (
-                        <span className="rounded-full bg-[#e8f1ff] px-2 py-0.5 text-[0.68rem] font-medium text-[#1d4ed8] dark:bg-[#1d4ed8]/20 dark:text-[#93b4ff]">
-                          {r.beAt}
-                        </span>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </TableCell>
+                </TableCell>
+              )}
+              {has("be") && (
+                <TableCell className="whitespace-nowrap tabular-nums">
+                  {r.beAt ? (
+                    <span className="rounded-full bg-[#e8f1ff] px-2 py-0.5 text-[0.68rem] font-medium text-[#1d4ed8] dark:bg-[#1d4ed8]/20 dark:text-[#93b4ff]">
+                      {r.beAt}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
               )}
@@ -392,40 +392,41 @@ export function TradeLog({
                   ) : (
                     <Signed value={r.pnl}>{rupees(r.pnl)}</Signed>
                   )}
-                  {has("base") && (
-                    <TableCell className="text-right whitespace-nowrap tabular-nums">
-                      {r.basePnl == null ? (
-                        "—"
-                      ) : (
-                        <>
-                          <span className="block">
-                            <Signed value={r.basePnl}>
-                              {rupees(r.basePnl)}
-                            </Signed>
-                          </span>
-                          <span className="block text-[0.68rem] text-muted-foreground">
-                            {[r.baseWhy, r.baseOutAt]
-                              .filter(Boolean)
-                              .join(" · ")}
-                          </span>
-                        </>
-                      )}
-                    </TableCell>
+                </TableCell>
+              )}
+              {has("base") && (
+                <TableCell className="text-right whitespace-nowrap tabular-nums">
+                  {r.basePnl == null ? (
+                    "—"
+                  ) : (
+                    <>
+                      <span className="block">
+                        <Signed value={r.basePnl}>{rupees(r.basePnl)}</Signed>
+                      </span>
+                      <span className="block text-[0.68rem] text-muted-foreground">
+                        {[
+                          r.baseWhy,
+                          r.baseOutAt && !r.baseWhy?.includes(r.baseOutAt)
+                            ? r.baseOutAt
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </>
                   )}
-                  {has("effect") && (
-                    <TableCell className="text-right font-semibold tabular-nums">
-                      {r.effect == null ? (
-                        "—"
-                      ) : Math.abs(r.effect) < 1 ? (
-                        <span className="text-muted-foreground">
-                          {tt("same")}
-                        </span>
-                      ) : (
-                        <Signed
-                          value={r.effect}
-                        >{`${r.effect > 0 ? "+" : ""}${rupees(r.effect)}`}</Signed>
-                      )}
-                    </TableCell>
+                </TableCell>
+              )}
+              {has("effect") && (
+                <TableCell className="text-right font-semibold tabular-nums">
+                  {r.effect == null ? (
+                    "—"
+                  ) : Math.abs(r.effect) < 1 ? (
+                    <span className="text-muted-foreground">{tt("same")}</span>
+                  ) : (
+                    <Signed
+                      value={r.effect}
+                    >{`${r.effect > 0 ? "+" : ""}${rupees(r.effect)}`}</Signed>
                   )}
                 </TableCell>
               )}
