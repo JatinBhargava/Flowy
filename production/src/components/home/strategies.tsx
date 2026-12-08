@@ -14,7 +14,7 @@ type Pic = "orb" | "gfs" | "div" | "ema" | "srsi"
 const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic; chips: string[] }[] = [
   {
     to: "/gfs15",
-    name: "GFS 15m",
+    name: "MTF Pullback",
     verdict: "Small edge, with caveats",
     tone: "#d4e8c2",
     pic: "gfs",
@@ -22,7 +22,7 @@ const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic
   },
   {
     to: "/rsidiv",
-    name: "RSI-Divergence",
+    name: "Bullish Divergence",
     verdict: "Track only",
     tone: "#e4dcf5",
     pic: "div",
@@ -30,7 +30,7 @@ const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic
   },
   {
     to: "/scanner",
-    name: "Opening Range Breakout",
+    name: "ORB Breakout",
     verdict: "The one real edge",
     tone: "#f6e2b8",
     pic: "orb",
@@ -38,7 +38,7 @@ const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic
   },
   {
     to: "/emascan",
-    name: "EMA scan · 1 hour",
+    name: "EMA Crossover · 1 hour",
     verdict: "Paper-tested now",
     tone: "#cfe3f3",
     pic: "ema",
@@ -46,7 +46,7 @@ const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic
   },
   {
     to: "/srsi",
-    name: "Smoothed RSI",
+    name: "RSI Reversal",
     verdict: "Watch only",
     tone: "#f3d3cc",
     pic: "srsi",

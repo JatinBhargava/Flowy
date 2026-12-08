@@ -127,7 +127,7 @@ export function Scanner() {
   return (
     <>
       <Hero
-        bold={tt("Opening range,")}
+        bold={tt("Opening range breakout,")}
         light={tt("patiently.")}
         aside={
           info && (

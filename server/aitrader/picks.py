@@ -153,13 +153,13 @@ def index_view(name: str, symbol: str, kind: str, df: pd.DataFrame | None = None
         log.debug("index rsidiv %s: %s", name, exc)
     sig = []
     if m > 60 and w > 60 and 35 <= d <= 45:
-        sig.append("GFS buy setup: monthly + weekly RSI > 60, daily 35–45")
+        sig.append("MTF pullback buy setup: monthly + weekly RSI > 60, daily 35–45")
     if m < 40 and w < 40 and 55 <= d <= 65:
-        sig.append("GFS sell setup: monthly + weekly RSI < 40, daily 55–65")
+        sig.append("MTF pullback sell setup: monthly + weekly RSI < 40, daily 55–65")
     if 35 <= w <= 45 and d > 60 and dl and dl["rising"]:
         sig.append("Your RSI screen: weekly 35–45, daily > 60, daily RSI lows rising")
     if rd in ("signal", "armed"):
-        sig.append("RSI-Divergence weekly " + ("buy" if rd == "signal" else "armed (waiting for RSI to turn up)"))
+        sig.append("Bullish divergence weekly " + ("buy" if rd == "signal" else "armed (waiting for RSI to turn up)"))
     if dl and dl["rising"]:
         sig.append(f"Daily RSI moving up from its last lows ({' → '.join(str(x) for x in dl['lows'])})")
     if wl and wl["rising"]:
@@ -254,12 +254,12 @@ def swing_list(board: dict, gfs15_rows: list[dict] | None = None, limit: int = 1
         hits = []
         st = _gfs_long(r, "swing")
         if st == "entry":
-            hits.append(_hit(2.0, "GFS buy setup today: monthly + weekly RSI > 60, daily RSI 35–45", "thin"))
+            hits.append(_hit(2.0, "MTF pullback buy setup today: monthly + weekly RSI > 60, daily RSI 35–45", "thin"))
         elif st == "zone":
-            hits.append(_hit(1.5, "GFS buy zone: the setup appeared a few days ago and still holds", "thin"))
+            hits.append(_hit(1.5, "MTF pullback buy zone: the setup appeared a few days ago and still holds", "thin"))
         t = g15.get(r["sym"])
         if t and t.get("state") == "buy":
-            hits.append(_hit(0.5, "15-minute RSI just crossed above its average (the GFS 15m trigger)", "thin"))
+            hits.append(_hit(0.5, "15-minute RSI just crossed above its average (the MTF Pullback trigger)", "thin"))
         lows = None
         w, d = g.get("w"), g.get("d")
         if w is not None and d is not None and 35 <= w <= 45 and d > 60:
@@ -282,7 +282,7 @@ def swing_list(board: dict, gfs15_rows: list[dict] | None = None, limit: int = 1
         out.append(_item(r, "swing", hits, {
             "rsi": {"m": g.get("m"), "w": g.get("w"), "d": d}, "lows": lows,
             "plan": {"side": "LONG", "entry": c, "stop": round(c - 2 * atr, 2), "target": round(c + 4 * atr, 2),
-                     "exit_rule": "GFS exit: sell after a daily close with RSI above 60; stop 2 ATR below as a guide"}}))
+                     "exit_rule": "RSI 60 exit: sell after a daily close with RSI above 60; stop 2 ATR below as a guide"}}))
     out.sort(key=lambda p: (-p["score"], -(p["lows"] or {}).get("rise", 0) if p.get("lows") else 0, p["sym"]))
     return out[:limit]
 
@@ -297,10 +297,10 @@ def long_list(board: dict, limit: int = 10, market: dict | None = None) -> list[
         rd = ((r.get("rsidiv") or {}).get("w5ot")) or {}
         hits = []
         if rd.get("state") == "signal":
-            hits.append(_hit(2.0, f"RSI-Divergence weekly buy (roadmap variant): lows {rd.get('p1', ['', ''])[1]} → "
+            hits.append(_hit(2.0, f"Bullish divergence weekly buy (roadmap variant): lows {rd.get('p1', ['', ''])[1]} → "
                                   f"{rd.get('p2', ['', ''])[1]}, RSI {rd.get('rsi1')} → {rd.get('rsi2')}, strength {rd.get('score')}", "nifty"))
         elif rd.get("state") == "armed":
-            hits.append(_hit(1.0, "RSI-Divergence weekly armed: two lows found, waiting for RSI to turn up", "nifty"))
+            hits.append(_hit(1.0, "Bullish divergence weekly armed: two lows found, waiting for RSI to turn up", "nifty"))
         m, w = g.get("m"), g.get("w")
         if m is not None and w is not None and m > 60 and 35 <= w <= 45:
             hits.append(_hit(1.0, f"Weekly RSI {w:.0f} pulled back to 35–45 while monthly RSI {m:.0f} is above 60", "screen"))

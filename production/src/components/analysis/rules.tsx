@@ -12,7 +12,7 @@ import type { Plan } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
 
 import { tt } from "@/lib/i18n"
-/* GET /api/analyze/rules: one stock under the ORB candidate rules and GFS 15m (server/aitrader/analyze_rules.py). */
+/* GET /api/analyze/rules: one stock under the ORB candidate rules and MTF Pullback (server/aitrader/analyze_rules.py). */
 
 interface Check {
   rule: string
@@ -56,7 +56,7 @@ const GFS_STATE: Record<string, string> = {
   snear: "Near a sell: down-trend, daily RSI 48–55",
   trend: "Up-trend only: monthly + weekly RSI > 60, but daily RSI is not in 35–45",
   strend: "Down-trend only: monthly + weekly RSI < 40, but daily RSI is not in 55–65",
-  none: "No GFS setup: monthly and weekly RSI are not both above 60 (or both below 40)",
+  none: "No MTF pullback setup: monthly and weekly RSI are not both above 60 (or both below 40)",
 }
 
 function CheckRow({ c, sell }: { c: Check; sell?: boolean }) {
@@ -185,7 +185,7 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
   )
 }
 
-/** GFS 15m: the three RSIs against their zones, the 15-minute trigger, the state, recent signals and the chart. */
+/** MTF Pullback: the three RSIs against their zones, the 15-minute trigger, the state, recent signals and the chart. */
 export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; dailyHist?: { n: number; win: number | null; avg: number | null } | null }) {
   const g = data?.gfs15
   const row = g?.ok ? ({ ...g, sym: data!.sym, name: data!.sym, signals: g.signals ?? [] } as LiveRow) : null
@@ -193,7 +193,7 @@ export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; daily
   return (
     <motion.div variants={rise} className="flex flex-col gap-4">
       <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr] [&>*]:min-w-0">
-        <Panel eyebrow={g?.ok ? tt("GFS 15m · {0} {1}", { 0: g.day, 1: g.time }) : tt("GFS 15m")} title={g?.ok ? GFS_STATE[g.state ?? "none"]?.split(":")[0] ?? tt("GFS 15m") : tt("GFS 15m")} dot="mustard">
+        <Panel eyebrow={g?.ok ? tt("MTF Pullback · {0} {1}", { 0: g.day, 1: g.time }) : tt("MTF Pullback")} title={g?.ok ? GFS_STATE[g.state ?? "none"]?.split(":")[0] ?? tt("MTF Pullback") : tt("MTF Pullback")} dot="mustard">
           {!data ? (
             <Stillness>{tt("Reading the 15-minute candles…")}</Stillness>
           ) : !g?.ok ? (
@@ -232,7 +232,7 @@ export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; daily
           )}
         </Panel>
 
-        <Panel eyebrow={tt("Recent 15-minute signals (GFS exit) and the daily GFS record")} title={tt("Its GFS history")} dot="olive">
+        <Panel eyebrow={tt("Recent 15-minute signals (RSI 60 exit) and the daily MTF pullback record")} title={tt("Its MTF pullback history")} dot="olive">
           {!data ? (
             <Stillness>…</Stillness>
           ) : (
@@ -249,20 +249,20 @@ export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; daily
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-muted-foreground">{tt("No GFS 15-minute signal in the last ~20 sessions of candles held.")}</p>
+                <p className="text-xs text-muted-foreground">{tt("No MTF pullback 15-minute signal in the last ~20 sessions of candles held.")}</p>
               )}
               <div className="rounded-lg border border-border px-3 py-2 text-xs">
-                <p className="eyebrow mb-1">{tt("GFS daily rule on this stock, since 2008")}</p>
+                <p className="eyebrow mb-1">{tt("MTF pullback daily rule on this stock, since 2008")}</p>
                 {dailyHist && dailyHist.n ? (
                   <p className="tabular-nums">
                     {dailyHist.n} {tt("trades ·")} {dailyHist.win}{tt("% won · average")} {pct(dailyHist.avg, 2)} {tt("a trade")}
                   </p>
                 ) : (
-                  <p className="text-muted-foreground">{tt("No GFS daily trade on this stock in its history.")}</p>
+                  <p className="text-muted-foreground">{tt("No MTF pullback daily trade on this stock in its history.")}</p>
                 )}
               </div>
               <p className="text-[0.7rem] text-muted-foreground">
-                {tt("On all F&O stocks 2020–26 the GFS setup beat a random entry, but the 15-minute cross itself added nothing over buying at a random time on the setup day: treat the trigger as timing, not as the edge.")}
+                {tt("On all F&O stocks 2020–26 the MTF pullback setup beat a random entry, but the 15-minute cross itself added nothing over buying at a random time on the setup day: treat the trigger as timing, not as the edge.")}
               </p>
             </>
           )}
@@ -279,7 +279,7 @@ export function RulesSummary({ data }: { data?: RulesResponse }) {
   const items = [
     { k: "ORB today", ok: !!data.orb?.in_play, text: data.orb?.ok ? (data.orb.in_play ? "passes RVOL ≥ 2, ATR 2.5–6%" : data.orb.why) : data.orb?.why },
     {
-      k: "GFS 15m",
+      k: "MTF Pullback",
       ok: ["buy", "setup_below", "setup_above"].includes(data.gfs15?.state ?? ""),
       text: data.gfs15?.ok ? GFS_STATE[data.gfs15.state ?? "none"]?.split(":")[0] : data.gfs15?.why,
     },

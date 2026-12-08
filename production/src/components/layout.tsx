@@ -27,13 +27,13 @@ function useTheme() {
 
 const NAV = [
   { to: "/", label: tt("Overview") },
-  { to: "/picks", label: tt("Picks") },
-  { to: "/scanner", label: "ORB" },
-  { to: "/emascan", label: tt("EMA scan") },
-  { to: "/gfs15", label: tt("GFS 15m") },
-  { to: "/srsi", label: tt("Smoothed RSI") },
-  { to: "/rsidiv", label: tt("RSI-Div") },
-  { to: "/analysis", label: tt("Analysis") },
+  { to: "/picks", label: tt("Watchlist") },
+  { to: "/scanner", label: "ORB", full: tt("ORB Breakout: opening range breakout") },
+  { to: "/emascan", label: tt("EMA Cross"), full: tt("EMA Crossover") },
+  { to: "/gfs15", label: tt("Pullback"), full: tt("MTF Pullback: multi-timeframe trend pullback") },
+  { to: "/srsi", label: tt("RSI Reversal") },
+  { to: "/rsidiv", label: tt("Divergence"), full: tt("Bullish Divergence") },
+  { to: "/analysis", label: tt("Analysis"), full: tt("One-stock analysis") },
 ]
 
 /** The frame every page shares: brand, page links, server status, theme; the page goes in the middle. */
@@ -75,9 +75,10 @@ export function Layout() {
                     key={n.to}
                     to={n.to}
                     end
+                    title={"full" in n ? n.full : undefined}
                     className={({ isActive }) =>
                       cn(
-                        "relative rounded-full px-3 py-1.5 text-[0.82rem] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#16a34a]",
+                        "relative rounded-full px-2 py-1.5 text-[0.82rem] whitespace-nowrap min-[1400px]:px-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#16a34a]",
                         isActive
                           ? "font-medium text-[#0b0b0c] dark:text-white"
                           : "text-[#6b6b6b] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:text-foreground",

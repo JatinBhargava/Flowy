@@ -123,7 +123,7 @@ export interface PicksResponse {
   gfs15?: Gfs5;
 }
 
-/** The GFS 15m paper portfolio (aitrader/gfs5.py): board buy signals, 5 slots, daily RSI > 60 exit or a 20% stop. */
+/** The MTF Pullback paper portfolio (aitrader/gfs5.py): board buy signals, 5 slots, daily RSI > 60 exit or a 20% stop. */
 export interface Gfs5 {
   capital: number;
   started: string | null;
@@ -274,13 +274,13 @@ export const HORIZON: Record<
   },
   swing: {
     title: tt("Short term"),
-    sub: tt("Days to weeks · GFS rules and your RSI screen"),
+    sub: tt("Days to weeks · MTF pullback rules and your RSI screen"),
     empty:
       tt("No stock meets the short-term rules today. Doing nothing is also a position."),
   },
   long: {
     title: tt("Longer term"),
-    sub: tt("Weeks to months · RSI-Divergence weekly, long-term trend"),
+    sub: tt("Weeks to months · Bullish Divergence weekly, long-term trend"),
     empty: tt("No stock meets the long-term rules today."),
   },
 };

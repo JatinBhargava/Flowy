@@ -413,7 +413,7 @@ export function Srsi() {
   return (
     <>
       <Hero
-        bold={tt("Smoothed RSI,")}
+        bold={tt("RSI reversal,")}
         light={tt("watched.")}
         aside={
           <button
@@ -509,7 +509,7 @@ export function Srsi() {
                     buy={["60 – 100", "60 – 100"]}
                     sell={["0 – 40", "0 – 40"]}
                     note={tt(
-                      "Strong trend only, as in GFS. Few signals; sells are rare.",
+                      "Strong trend only, as in MTF pullback. Few signals; sells are rare.",
                     )}
                   />,
                 ],

@@ -54,8 +54,8 @@ export function Picks() {
 
   return (
     <>
-      <Hero bold={tt("The picks,")} light={tt("explained.")}>
-        {tt("Every day the server applies the project's rules to every stock and ranks what passes by how well each rule tested: a tested edge (ORB) outranks a thin one (GFS), which outranks a screen that was never backtested. It suggests; it never trades. Each pick is kept, so the record below shows what they did next against NIFTY.")}
+      <Hero bold={tt("The watchlist,")} light={tt("explained.")}>
+        {tt("Every day the server applies the project's rules to every stock and ranks what passes by how well each rule tested: a tested edge (ORB) outranks a thin one (MTF pullback), which outranks a screen that was never backtested. It suggests; it never trades. Each pick is kept, so the record below shows what they did next against NIFTY.")}
       </Hero>
 
       {!data ? (
@@ -522,7 +522,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
     },
     {
       k: "gfs15",
-      label: tt("GFS 15m"),
+      label: tt("MTF Pullback"),
       kind: tt("swing, days–weeks"),
       value: data.gfs15?.value,
       ret: data.gfs15?.ret,
@@ -585,12 +585,12 @@ function Portfolios({ data }: { data: PicksResponse }) {
   );
 }
 
-/** The GFS 15m swing book: open positions with their stop, and the last closed trades. */
+/** The MTF Pullback swing book: open positions with their stop, and the last closed trades. */
 function GfsPanel({ p }: { p: Gfs5 }) {
   return (
     <Panel
       eyebrow={tt("Paper only · swing, held days to weeks · {0} with {1}{2}", { 0: p.started ? `started ${p.started}` : "starts on the next trading day", 1: rupees(p.capital), 2: p.asof ? ` · board ${p.asof}` : "" })}
-      title={tt("GFS 15m portfolio of 5")}
+      title={tt("MTF Pullback portfolio of 5")}
       dot="olive"
       aside={
         <p className="max-w-md text-right text-[0.68rem] text-muted-foreground">
@@ -627,7 +627,7 @@ function GfsPanel({ p }: { p: Gfs5 }) {
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
         {p.positions.length === 0 ? (
           <p className="text-xs text-muted-foreground">
-            {tt("No open position. A buy comes when a stock's monthly and weekly RSI are above 60, its daily RSI is 35–45 and the 15-minute RSI crosses above its average (the GFS 15m board's \"Buy now\").")}
+            {tt("No open position. A buy comes when a stock's monthly and weekly RSI are above 60, its daily RSI is 35–45 and the 15-minute RSI crosses above its average (the MTF Pullback board's \"Buy now\").")}
           </p>
         ) : (
           <Table>

@@ -46,10 +46,10 @@ import {
 
 import { tt } from "@/lib/i18n"
 /*
- * aitrader/gfs15.py: the GFS RSI setup on monthly / weekly / daily candles, timed with a 15-minute RSI cross.
+ * aitrader/gfs15.py: the MTF pullback RSI setup on monthly / weekly / daily candles, timed with a 15-minute RSI cross.
  *   BUY   monthly RSI > 60, weekly > 60, daily 35–45; 15m RSI 14 crosses above its RMA 14 → buy the next 15m open
  *   SELL  the mirror: monthly < 40, weekly < 40, daily 55–65; 15m RSI crosses below → short
- *   GFS exit: a daily close with RSI above 60 (short: below 40)
+ *   RSI 60 exit: a daily close with RSI above 60 (short: below 40)
  */
 
 type State =
@@ -74,11 +74,11 @@ interface Signal {
   now: number;
   ret: number;
   d: number;
-  open?: boolean; // still running (the GFS exit has not come yet)
+  open?: boolean; // still running (the RSI 60 exit has not come yet)
 }
 
 /**
- * Stops for the board's plan, with the GFS exit (sell after a daily close with RSI above 60). Backtest 2020–26, buy
+ * Stops for the board's plan, with the RSI 60 exit (sell after a daily close with RSI above 60). Backtest 2020–26, buy
  * setups with daily RSI 35–45, 222 F&O stocks, ₹2L in 5 slots (runs/gfs15_stops.py): every stop lowers the result, the
  * tighter the worse, because these pullbacks often dip further before the RSI exit comes.
  */
@@ -89,7 +89,7 @@ const STOPS = [
   { pct: 10, label: "10%", avg: 2.1, final: 367346, hit: 30 },
 ] as const;
 type StopPct = (typeof STOPS)[number]["pct"];
-const TYPICAL_WIN = 7.7; // % the average winning trade made at the GFS exit (the exit is the daily RSI, not a price)
+const TYPICAL_WIN = 7.7; // % the average winning trade made at the RSI 60 exit (the exit is the daily RSI, not a price)
 
 interface GfsPlan {
   kind: "new" | "open" | "wait"; // signal on the last candle · trade running since an earlier signal · setup, no cross yet
@@ -405,7 +405,7 @@ export function Gfs15() {
 
   return (
     <>
-      <Hero bold={tt("GFS 15m,")} light={tt("timed.")}>
+      <Hero bold={tt("MTF pullback,")} light={tt("timed.")}>
         {tt("Buy when monthly and weekly RSI are both above 60 and daily RSI has pulled back to 35–45, then wait for the 15-minute RSI to cross above its RMA 14 and buy the next 15-minute open; sell after a daily close with RSI above 60. Selling is the mirror (below 40, daily 55–65). The backtest below says how much of the result the 15-minute timing adds.")}
       </Hero>
 
@@ -451,7 +451,7 @@ export function Gfs15() {
           </TooltipTrigger>
           <TooltipContent className="max-w-80 px-3 py-2 text-xs leading-snug">
             <p className="font-semibold">
-              {tt("Stop below the entry, with the GFS exit (sell after a daily close with RSI above 60).")}
+              {tt("Stop below the entry, with the RSI 60 exit (sell after a daily close with RSI above 60).")}
             </p>
             <table className="w-full tabular-nums">
               <thead className="opacity-70">
@@ -634,7 +634,7 @@ export function Gfs15() {
 
           {today.length > 0 && (
             <motion.div variants={rise}>
-              <Panel eyebrow={tt("Paper only · GFS exit")} title={tt("Signals today")}>
+              <Panel eyebrow={tt("Paper only · RSI 60 exit")} title={tt("Signals today")}>
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                   {today.map((s) => (
                     <div
@@ -1152,7 +1152,7 @@ interface C15 {
   ma: (number | null)[];
 }
 
-/** Today and recent days on 15-minute candles, with RSI 14 and its RMA 14: the GFS 15m trigger. */
+/** Today and recent days on 15-minute candles, with RSI 14 and its RMA 14: the MTF Pullback trigger. */
 export function Chart15({
   row,
   rule,
@@ -1413,7 +1413,7 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
       <div className="grid gap-3 md:grid-cols-4">
         {[
           [
-            tt("Buy · GFS exit"),
+            tt("Buy · RSI 60 exit"),
             tt("{0} trades", { 0: head.trades }),
             tt("{0} a trade · {1}% won · {2} years up", { 0: pct(head.avg, 2), 1: head.win, 2: head.pos_years }),
           ],
@@ -1526,7 +1526,7 @@ function BacktestBody({ onClose }: { onClose: () => void }) {
       <div className="grid gap-4 lg:grid-cols-3">
         <div>
           <p className="eyebrow mb-1">
-            {tt("By daily RSI at the signal (buy, GFS exit)")}
+            {tt("By daily RSI at the signal (buy, RSI 60 exit)")}
           </p>
           <MiniBars
             rows={(b.by_daily ?? []).map((x) => ({

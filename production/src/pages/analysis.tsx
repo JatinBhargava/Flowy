@@ -114,7 +114,7 @@ export function Analysis() {
       .finally(() => id === reqId.current && setBusy(false));
   }, [sym, query]);
 
-  // ORB + GFS 15m for the resolved symbol (a company name resolves in the main analysis first)
+  // ORB + MTF Pullback for the resolved symbol (a company name resolves in the main analysis first)
   const [rules, setRules] = useState<RulesResponse>();
   const resolved = data?.ok ? data.sym : null;
   useEffect(() => {
@@ -173,7 +173,7 @@ export function Analysis() {
       >
         {view === "holdings"
           ? tt("Each stock you hold ranked against NIFTY 500 on momentum, trend, distance from its high and volatility (rules tested 2010–2026), with a verdict, what to do about size and tax, and a check of the portfolio as a whole. Information, not advice.")
-          : tt("Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB and GFS 15m status. Information, not advice.")}
+          : tt("Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB and MTF Pullback status. Information, not advice.")}
       </Hero>
 
       <div className="mb-4">
@@ -357,7 +357,7 @@ function Report({
 }) {
   const r = d.row;
   const action = d.verdict.action;
-  // the intraday cards matter on an in-play day or with a GFS setup / signal; otherwise their one-line summaries are enough
+  // the intraday cards matter on an in-play day or with a MTF pullback setup / signal; otherwise their one-line summaries are enough
   const live =
     !!rules?.orb?.in_play ||
     [
@@ -473,7 +473,7 @@ function Report({
         <div>
           <p className="eyebrow">{tt("Intraday rules · paper only")}</p>
           <h3 className="font-heading text-xl font-bold tracking-tight">
-            {tt("ORB and GFS 15m on")} {d.sym}
+            {tt("ORB and MTF Pullback on")} {d.sym}
           </h3>
         </div>
         <RulesSummary data={rules} />
@@ -483,8 +483,8 @@ function Report({
             className="font-heading self-start text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
           >
             {showRules
-              ? tt("Hide the ORB and GFS 15m details")
-              : tt("Show the ORB and GFS 15m details (nothing to act on today)")}
+              ? tt("Hide the ORB and MTF Pullback details")
+              : tt("Show the ORB and MTF Pullback details (nothing to act on today)")}
           </button>
         )}
       </motion.section>

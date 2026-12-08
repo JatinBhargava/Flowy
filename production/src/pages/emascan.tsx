@@ -179,7 +179,7 @@ export function EmaScan() {
   return (
     <>
       <Hero
-        bold={tt("EMA 5/15,")}
+        bold={tt("EMA crossover,")}
         light={tt("with RSI.")}
         aside={
           scan && (

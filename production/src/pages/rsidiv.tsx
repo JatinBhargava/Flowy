@@ -88,7 +88,7 @@ export function RsiDiv() {
 
   return (
     <>
-      <Hero bold={tt("RSI divergence,")} light={tt("slowly.")}>
+      <Hero bold={tt("Bullish divergence,")} light={tt("slowly.")}>
         {tt(
           "Price makes a lower low while RSI makes a higher one: selling is fading. Buy when RSI then turns up; exit by the chosen rule. Tested per trade, the roadmap's variant did about as well as a random entry in the same stock, so the roadmap says track it, don't lean on it.",
         )}

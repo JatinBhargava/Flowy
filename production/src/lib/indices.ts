@@ -1,5 +1,5 @@
 /*
- * NIFTY 50, NIFTY BANK, NIFTY FIN SERVICE intraday (aitrader/index_intraday.py): the ORB plan and GFS 15m state,
+ * NIFTY 50, NIFTY BANK, NIFTY FIN SERVICE intraday (aitrader/index_intraday.py): the ORB plan and MTF Pullback state,
  * computed by the same code as the stocks. Indices have no volume, so no RVOL: the ORB plan is a reference, not the
  * tested rule; an index is traded through futures or options.
  */

@@ -41,7 +41,7 @@ const RULE_OF: Record<string, Rule> = { orb: "orb", gfs15: "gfs15", rsidiv: "rsi
 const STRATEGIES: Strategy[] = [
   {
     id: "orb",
-    name: "Opening Range Breakout (ORB)",
+    name: "ORB Breakout (opening range)",
     page: { to: "/scanner", label: tt("ORB page") },
     verdict: "paper",
     idea: "Some stocks wake up unusually busy in the morning. When such a stock breaks out of its first 15 minutes of trading, it often keeps going that way for the day.",
@@ -60,8 +60,8 @@ const STRATEGIES: Strategy[] = [
   },
   {
     id: "gfs15",
-    name: "GFS 15m (strong stock, short dip)",
-    page: { to: "/gfs15", label: tt("GFS 15m page") },
+    name: "MTF Pullback (strong stock, short dip)",
+    page: { to: "/gfs15", label: tt("MTF Pullback page") },
     verdict: "thin",
     idea: "Buy a stock that is strong over months and weeks, but has just dipped for a few days, at the moment the dip starts to turn up.",
     steps: [
@@ -76,8 +76,8 @@ const STRATEGIES: Strategy[] = [
   },
   {
     id: "rsidiv",
-    name: "RSI-Divergence (weekly)",
-    page: { to: "/rsidiv", label: tt("RSI-Div page") },
+    name: "Bullish Divergence (weekly)",
+    page: { to: "/rsidiv", label: tt("Divergence page") },
     verdict: "track",
     idea: "When a stock makes a second low near its first one, but the selling behind it is clearly weaker, the fall may be ending.",
     steps: [
@@ -99,8 +99,8 @@ const STRATEGIES: Strategy[] = [
   },
   {
     id: "emascan",
-    name: "EMA scan (1-hour swing)",
-    page: { to: "/emascan", label: tt("EMA scan page") },
+    name: "EMA Crossover (1-hour swing)",
+    page: { to: "/emascan", label: tt("EMA Crossover page") },
     verdict: "journal",
     idea: "When a stock's short-term average price crosses above its slightly longer average, a new up-move may be starting. Hold it for a few days.",
     steps: [
@@ -116,8 +116,8 @@ const STRATEGIES: Strategy[] = [
   },
   {
     id: "srsi",
-    name: "Smoothed RSI (5-minute, then 15-minute)",
-    page: { to: "/srsi", label: tt("Smoothed RSI page") },
+    name: "RSI Reversal (5-minute, then 15-minute)",
+    page: { to: "/srsi", label: tt("RSI Reversal page") },
     verdict: "watch",
     idea: "A dip that starts turning up on the 5-minute chart, and then on the 15-minute chart too, may be the start of a bounce. The mirror image may be the end of a rise.",
     steps: [
@@ -162,12 +162,12 @@ const DROPPED: { name: string; what: string; result: string }[] = [
 const SCHEDULE: { when: string; what: string }[] = [
   {
     when: "09:15 – 11:30, every 15 min",
-    what: "New morning ideas: the ORB scan, index plans, GFS 15m, the EMA scans, the paper journal and today's picks.",
+    what: "New morning ideas: the ORB scan, index plans, MTF Pullback, the EMA crossover scans, the paper journal and today's picks.",
   },
   { when: "12:00 – 15:15, every 30 min", what: "The same job, mostly to follow open paper trades. ORB stops making new plans after 11:30." },
   {
     when: "16:30, once",
-    what: "After the close: download the day's prices for about 500 stocks and rebuild the daily board (RSI-Divergence, GFS, golden cross) and the picks.",
+    what: "After the close: download the day's prices for about 500 stocks and rebuild the daily board (Bullish Divergence, MTF Pullback, golden cross) and the picks.",
   },
   {
     when: "Saturday, Sunday, NSE holidays",
@@ -358,13 +358,13 @@ export function Guide() {
               [
                 tt("Short term · days to weeks"),
                 tt(
-                  "The GFS 15m setup and the RSI screen (weekly RSI 35–45, daily RSI above 60, rising daily lows). Sold when daily RSI goes above 60.",
+                  "The MTF Pullback setup and the RSI screen (weekly RSI 35–45, daily RSI above 60, rising daily lows). Sold when daily RSI goes above 60.",
                 ),
               ],
               [
                 tt("Longer term · weeks to months"),
                 tt(
-                  "RSI-Divergence on weekly candles, plus a point for a long-term up-trend (price above its 200-day average). Sold on the trailing rule.",
+                  "Bullish divergence on weekly candles, plus a point for a long-term up-trend (price above its 200-day average). Sold on the trailing rule.",
                 ),
               ],
             ].map(([t, d]) => (

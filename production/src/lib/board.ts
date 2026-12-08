@@ -5,7 +5,7 @@ import { FRESH_MS, age, load as loadSaved, save } from "./store"
 
 /*
  * The daily signal board (aitrader/signal_board.py): every NIFTY 500 stock with its swing, EMA, golden cross,
- * RSI+MA, GFS (monthly / weekly / daily RSI) and RSI-divergence states. Rebuilt by the server after 16:15.
+ * RSI+MA, MTF pullback (monthly / weekly / daily RSI) and RSI-divergence states. Rebuilt by the server after 16:15.
  *
  * The server embeds the board in its HTML pages and has no JSON route for it, so it is read from the server's /rsidiv
  * page (proxied as /__aitrader/rsidiv)
