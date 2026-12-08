@@ -1,7 +1,8 @@
-import { MotionConfig, motion } from "motion/react"
-import { Moon, Sun } from "lucide-react"
-import { useEffect, useState, type ReactNode } from "react"
-import { NavLink, Outlet } from "react-router"
+import { AnimatePresence, MotionConfig, motion } from "motion/react"
+import { ArrowRight, Menu, Moon, Sun, X } from "lucide-react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
+import { Link, NavLink, Outlet, useLocation } from "react-router"
 
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { TickerTape } from "@/components/nav/ticker"
@@ -26,15 +27,17 @@ function useTheme() {
 }
 
 const NAV = [
-  { to: "/", label: tt("Overview") },
-  { to: "/picks", label: tt("Watchlist") },
-  { to: "/scanner", label: "ORB", full: tt("ORB Breakout: opening range breakout") },
-  { to: "/emascan", label: tt("EMA Cross"), full: tt("EMA Crossover") },
-  { to: "/gfs15", label: tt("Pullback"), full: tt("MTF Pullback: multi-timeframe trend pullback") },
-  { to: "/srsi", label: tt("RSI Reversal") },
-  { to: "/rsidiv", label: tt("Divergence"), full: tt("Bullish Divergence") },
-  { to: "/analysis", label: tt("Analysis"), full: tt("One-stock analysis") },
-]
+  { to: "/", label: tt("Overview"), group: "product" },
+  { to: "/picks", label: tt("Watchlist"), group: "product" },
+  { to: "/scanner", label: "ORB", full: tt("ORB Breakout: opening range breakout"), group: "strategy" },
+  { to: "/emascan", label: tt("EMA Cross"), full: tt("EMA Crossover"), group: "strategy" },
+  { to: "/gfs15", label: tt("Pullback"), full: tt("MTF Pullback: multi-timeframe trend pullback"), group: "strategy" },
+  { to: "/srsi", label: tt("RSI Reversal"), group: "strategy" },
+  { to: "/rsidiv", label: tt("Divergence"), full: tt("Bullish Divergence"), group: "strategy" },
+  { to: "/analysis", label: tt("Analysis"), full: tt("One-stock analysis"), group: "product" },
+] as const
+type NavItem = (typeof NAV)[number]
+const fullName = (n: NavItem) => ("full" in n ? n.full : undefined)
 
 /** The frame every page shares: brand, page links, server status, theme; the page goes in the middle. */
 export function Layout() {
@@ -49,7 +52,7 @@ export function Layout() {
         <TickerTape />
         <header className="sticky top-0 z-40 border-b border-black/[0.07] bg-white/80 backdrop-blur-md supports-[backdrop-filter]:bg-white/70 dark:border-white/10 dark:bg-background/80">
           <nav
-            className="mx-auto flex max-w-[1360px] flex-wrap items-center gap-x-5 gap-y-1 px-4 pt-3 sm:h-16 sm:flex-nowrap sm:px-6 sm:pt-0"
+            className="mx-auto flex h-14 max-w-[1360px] items-center gap-x-5 px-4 sm:h-16 sm:px-6"
             aria-label={tt("Main")}
           >
             <NavLink to="/" className="flex shrink-0 items-center gap-2 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-[#0b0b0c]">
@@ -67,7 +70,7 @@ export function Layout() {
               </span>
               <span className="text-[1.05rem] font-semibold tracking-tight text-[#0b0b0c] dark:text-foreground">Flowy</span>
             </NavLink>
-            <div className="order-last -mx-1 flex min-w-0 basis-full overflow-x-auto pt-0.5 pb-2.5 [scrollbar-width:none] sm:order-none sm:mx-0 sm:flex-1 sm:basis-auto sm:py-0">
+            <div className="hidden min-w-0 flex-1 xl:flex">
               {/* a segmented control: a soft track, and a white pill that glides to the current page */}
               <div className="inline-flex items-center gap-0.5 rounded-full bg-[#eceff3] p-1 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]">
                 {NAV.map((n) => (
@@ -75,7 +78,7 @@ export function Layout() {
                     key={n.to}
                     to={n.to}
                     end
-                    title={"full" in n ? n.full : undefined}
+                    title={fullName(n)}
                     className={({ isActive }) =>
                       cn(
                         "relative rounded-full px-2 py-1.5 text-[0.82rem] whitespace-nowrap min-[1400px]:px-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#16a34a]",
@@ -104,7 +107,7 @@ export function Layout() {
                 ))}
               </div>
             </div>
-            <div className="ml-auto flex shrink-0 items-center gap-2 sm:ml-0">
+            <div className="ml-auto flex shrink-0 items-center gap-2 xl:ml-0">
               <WalletChip />
               <span
                 className="flex items-center gap-1.5 text-xs text-[#6b6b6b] dark:text-muted-foreground"
@@ -123,45 +126,15 @@ export function Layout() {
                       : tt("Connecting…")}
                 </span>
               </span>
-              <div role="radiogroup" aria-label="Language / भाषा" className="flex rounded-full border border-black/[0.08] p-0.5 dark:border-white/10">
-                {LANGS.map((l) => (
-                  <button
-                    key={l.k}
-                    role="radio"
-                    aria-checked={lang === l.k}
-                    title={l.name}
-                    onClick={() => setLang(l.k)}
-                    className={cn(
-                      "rounded-full px-2 py-0.5 text-[0.7rem] font-medium",
-                      lang === l.k
-                        ? "bg-[#0b0b0c] text-white dark:bg-white dark:text-[#0b0b0c]"
-                        : "text-[#6b6b6b] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:text-foreground",
-                    )}
-                  >
-                    {l.label}
-                  </button>
-                ))}
-              </div>
-              <button
-                onClick={toggle}
-                aria-label={dark ? tt("Switch to cream (light)") : tt("Switch to walnut (dark)")}
-                className="grid size-8 place-items-center rounded-full text-[#6b6b6b] hover:bg-black/[0.05] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:bg-white/10 dark:hover:text-foreground"
-              >
-                <motion.span
-                  key={dark ? "m" : "s"}
-                  initial={{ rotate: -90, opacity: 0 }}
-                  animate={{ rotate: 0, opacity: 1 }}
-                  transition={{ duration: 0.5, ease: EASE }}
-                >
-                  {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
-                </motion.span>
-              </button>
+              <LangSwitch className="hidden sm:flex" />
+              <ThemeButton dark={dark} toggle={toggle} className="hidden sm:grid" />
               <NavLink
                 to="/guide"
                 className="hidden rounded-full bg-[#0b0b0c] px-4 py-1.5 text-sm font-medium text-white hover:bg-black/80 md:inline-flex dark:bg-white dark:text-[#0b0b0c]"
               >
                 {tt("How it works")}
               </NavLink>
+              <MobileMenu dark={dark} toggle={toggle} />
             </div>
           </nav>
         </header>
@@ -186,15 +159,217 @@ export function Layout() {
 
           <Outlet />
 
-          <footer className="mt-8 flex flex-col items-center gap-2 text-center text-xs text-muted-foreground">
-            <p>
-              {CLOUD ? tt("Data saved by scheduled jobs, every 15–30 minutes in market hours.") : tt("Data from the local scanner server.")}{" "}
-              {tt("Nothing here is advice, and nothing here places an order.")}
-            </p>
-          </footer>
+          <SiteFooter />
         </div>
       </TooltipProvider>
     </MotionConfig>
+  )
+}
+
+function LangSwitch({ className }: { className?: string }) {
+  return (
+    <div role="radiogroup" aria-label="Language / भाषा" className={cn("flex rounded-full border border-black/[0.08] p-0.5 dark:border-white/10", className)}>
+      {LANGS.map((l) => (
+        <button
+          key={l.k}
+          role="radio"
+          aria-checked={lang === l.k}
+          title={l.name}
+          onClick={() => setLang(l.k)}
+          className={cn(
+            "rounded-full px-2 py-0.5 text-[0.7rem] font-medium",
+            lang === l.k
+              ? "bg-[#0b0b0c] text-white dark:bg-white dark:text-[#0b0b0c]"
+              : "text-[#6b6b6b] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:text-foreground",
+          )}
+        >
+          {l.label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function ThemeButton({ dark, toggle, className }: { dark: boolean; toggle: () => void; className?: string }) {
+  return (
+    <button
+      onClick={toggle}
+      aria-label={dark ? tt("Switch to cream (light)") : tt("Switch to walnut (dark)")}
+      className={cn(
+        "size-8 place-items-center rounded-full text-[#6b6b6b] hover:bg-black/[0.05] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:bg-white/10 dark:hover:text-foreground",
+        className,
+      )}
+    >
+      <motion.span
+        key={dark ? "m" : "s"}
+        className="grid place-items-center"
+        initial={{ rotate: -90, opacity: 0 }}
+        animate={{ rotate: 0, opacity: 1 }}
+        transition={{ duration: 0.5, ease: EASE }}
+      >
+        {dark ? <Sun className="size-4" /> : <Moon className="size-4" />}
+      </motion.span>
+    </button>
+  )
+}
+
+/**
+ * Below 1280px the eight pages don't fit in one row: a menu button opens a sheet under the header with every page by
+ * its full name, grouped, plus the language and theme. Closes on a page change, Escape, or a tap outside.
+ */
+function MobileMenu({ dark, toggle }: { dark: boolean; toggle: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [top, setTop] = useState(64)
+  const btn = useRef<HTMLButtonElement>(null)
+  const { pathname } = useLocation()
+  useEffect(() => setOpen(false), [pathname])
+  useEffect(() => {
+    if (!open) return
+    const hdr = btn.current?.closest("header")
+    const place = () => setTop(Math.max(0, hdr?.getBoundingClientRect().bottom ?? 64))
+    place()
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false)
+    window.addEventListener("keydown", onKey)
+    window.addEventListener("resize", place)
+    const was = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      window.removeEventListener("resize", place)
+      document.body.style.overflow = was
+    }
+  }, [open])
+
+  const row = (n: NavItem) => (
+    <NavLink
+      key={n.to}
+      to={n.to}
+      end
+      className={({ isActive }) =>
+        cn(
+          "flex items-center justify-between gap-3 rounded-xl px-3 py-3 outline-none focus-visible:ring-2 focus-visible:ring-[#16a34a]",
+          isActive ? "bg-[#f0fdf4] dark:bg-white/[0.06]" : "hover:bg-black/[0.03] dark:hover:bg-white/[0.04]",
+        )
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span className="min-w-0">
+            <span className="flex items-center gap-2 text-[0.95rem] font-medium text-[#0b0b0c] dark:text-foreground">
+              {isActive && <span aria-hidden className="size-1.5 rounded-full bg-[#16a34a] shadow-[0_0_0_3px_rgba(22,163,74,0.15)]" />}
+              {n.label}
+            </span>
+            {fullName(n) && <span className="mt-0.5 block truncate text-xs text-[#6b6b6b] dark:text-muted-foreground">{fullName(n)}</span>}
+          </span>
+          <ArrowRight aria-hidden className="size-4 shrink-0 text-[#a1a1aa]" />
+        </>
+      )}
+    </NavLink>
+  )
+
+  return (
+    <>
+      <button
+        ref={btn}
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-controls="site-menu"
+        aria-label={open ? tt("Close menu") : tt("Menu")}
+        className="grid size-9 place-items-center rounded-full border border-black/[0.08] text-[#0b0b0c] hover:bg-black/[0.04] xl:hidden dark:border-white/10 dark:text-foreground dark:hover:bg-white/10"
+      >
+        {open ? <X className="size-4" /> : <Menu className="size-4" />}
+      </button>
+      {createPortal(
+        <AnimatePresence>
+          {open && (
+            <div className="fixed inset-x-0 bottom-0 z-40 xl:hidden" style={{ top }}>
+              <motion.div
+                aria-hidden
+                onClick={() => setOpen(false)}
+                className="absolute inset-0 bg-[#0b0b0c]/30 backdrop-blur-[2px]"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+              />
+              <motion.nav
+                id="site-menu"
+                aria-label={tt("Main")}
+                className="relative max-h-full overflow-y-auto overscroll-contain border-b border-black/[0.07] bg-white px-4 pt-3 pb-6 shadow-[0_24px_48px_-24px_rgba(0,0,0,0.35)] sm:px-6 dark:border-white/10 dark:bg-[#111113]"
+                initial={{ opacity: 0, y: -12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.28, ease: EASE }}
+              >
+                <div className="mx-auto grid max-w-3xl gap-x-6 gap-y-4 sm:grid-cols-2">
+                  <div>
+                    <p className="px-3 pb-1 text-xs font-medium text-[#6b6b6b] dark:text-muted-foreground">Flowy</p>
+                    {NAV.filter((n) => n.group === "product").map(row)}
+                    {row({ to: "/guide", label: tt("How it works"), group: "product" } as unknown as NavItem)}
+                  </div>
+                  <div>
+                    <p className="px-3 pb-1 text-xs font-medium text-[#6b6b6b] dark:text-muted-foreground">{tt("Strategies")}</p>
+                    {NAV.filter((n) => n.group === "strategy").map(row)}
+                  </div>
+                </div>
+                <div className="mx-auto mt-4 flex max-w-3xl items-center justify-between gap-3 border-t border-black/[0.07] px-3 pt-4 dark:border-white/10">
+                  <LangSwitch />
+                  <ThemeButton dark={dark} toggle={toggle} className="grid border border-black/[0.08] dark:border-white/10" />
+                </div>
+              </motion.nav>
+            </div>
+          )}
+        </AnimatePresence>,
+        document.body,
+      )}
+    </>
+  )
+}
+
+/** The foot of every page: what Flowy is, every page by group, and the paper-only promise. */
+function SiteFooter() {
+  const link = "text-sm text-[#6b6b6b] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:text-foreground"
+  return (
+    <footer className="mt-24 border-t border-black/[0.08] pt-12 dark:border-white/10">
+      <div className="grid grid-cols-2 gap-10 sm:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="col-span-2 max-w-sm sm:col-span-1">
+          <Link to="/" className="inline-flex items-center gap-2">
+            <span className="grid size-7 place-items-center rounded-lg bg-[linear-gradient(135deg,#0b0b0c_40%,#1f6b3a)] text-[#b6f5c8] dark:bg-white dark:text-[#0b0b0c]">
+              <svg viewBox="0 0 16 16" className="size-4" aria-hidden>
+                <path d="M2 11 L6 7 L9 9.5 L14 4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
+            <span className="text-[1.05rem] font-semibold tracking-tight text-[#0b0b0c] dark:text-foreground">Flowy</span>
+          </Link>
+          <p className="mt-3 text-sm leading-relaxed text-[#6b6b6b] dark:text-muted-foreground">
+            {tt("Every stock checked against the few rules that held up on years of real prices. It suggests; it never trades.")}
+          </p>
+        </div>
+        <nav aria-label="Flowy" className="flex flex-col gap-2.5">
+          <p className="text-sm font-medium text-[#0b0b0c] dark:text-foreground">Flowy</p>
+          {NAV.filter((n) => n.group === "product").map((n) => (
+            <Link key={n.to} to={n.to} className={link}>
+              {n.label}
+            </Link>
+          ))}
+          <Link to="/guide" className={link}>
+            {tt("How it works")}
+          </Link>
+        </nav>
+        <nav aria-label={tt("Strategies")} className="flex flex-col gap-2.5">
+          <p className="text-sm font-medium text-[#0b0b0c] dark:text-foreground">{tt("Strategies")}</p>
+          {NAV.filter((n) => n.group === "strategy").map((n) => (
+            <Link key={n.to} to={n.to} className={link}>
+              {fullName(n)?.split(":")[0] ?? n.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <p className="mt-12 border-t border-black/[0.06] pt-6 pb-2 text-xs leading-relaxed text-[#6b6b6b] dark:border-white/[0.06] dark:text-muted-foreground">
+        {CLOUD ? tt("Data saved by scheduled jobs, every 15–30 minutes in market hours.") : tt("Data from the local scanner server.")}{" "}
+        {tt("Nothing here is advice, and nothing here places an order.")}
+      </p>
+    </footer>
   )
 }
 

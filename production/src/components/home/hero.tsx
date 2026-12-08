@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowDownRight, ArrowUpRight, BookOpen } from "lucide-react"
+import { ArrowDown, ArrowDownRight, ArrowUpRight, BookOpen, Check } from "lucide-react"
 import { motion } from "motion/react"
 import { Link } from "react-router"
 
@@ -99,15 +99,12 @@ export function NoirHero({ data, idx, today }: { data?: PicksResponse; idx?: Ind
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(127,211,90,0.10),transparent)]"
       />
-      <div className="relative mx-auto flex max-w-3xl flex-col items-center gap-5">
-        <span className="rounded-md border border-white/15 px-2.5 py-0.5 text-xs text-white/70">
-          {tt("Paper only · NSE stocks · refreshed every 15 minutes in market hours")}
-        </span>
+      <div className="relative mx-auto flex max-w-4xl flex-col items-center gap-6">
         <motion.h1
           initial={{ y: 20, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={{ type: "spring", stiffness: 80, damping: 16 }}
-          className="font-display text-[clamp(2.8rem,7vw,5.2rem)] leading-[1.02] [text-wrap:balance]"
+          className="font-display text-[clamp(3rem,8vw,6rem)] leading-[0.98] tracking-[-0.02em] [text-wrap:balance]"
         >
           {tt("Patience,")} <span className="italic">{tt("measured.")}</span>
         </motion.h1>
@@ -129,6 +126,16 @@ export function NoirHero({ data, idx, today }: { data?: PicksResponse; idx?: Ind
             {tt("Today's picks")} <ArrowDown aria-hidden className="size-4" />
           </a>
         </div>
+        <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-white/60">
+          {tt("Paper only · NSE stocks · refreshed every 15 minutes in market hours")
+            .split("·")
+            .map((t) => (
+              <li key={t} className="flex items-center gap-1.5">
+                <Check aria-hidden className="size-3.5 text-[#9be36f]" strokeWidth={2.5} />
+                {t.trim()}
+              </li>
+            ))}
+        </ul>
       </div>
 
       {/* the terrain with live cards over it */}

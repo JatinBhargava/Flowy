@@ -60,12 +60,12 @@ export function Segmented<T extends string>({
   }, [idx, options.length])
 
   return (
-    <div className="space-y-1.5">
+    <div className="max-w-full min-w-0 space-y-1.5">
       {label && <span className={FIELD_LABEL}>{label}</span>}
       <div
         role="radiogroup"
         aria-label={label}
-        className="relative flex h-8 w-fit rounded-full bg-[#eceff3] p-0.5 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]"
+        className="relative flex h-8 w-fit max-w-full shrink-0 rounded-full bg-[#eceff3] p-0.5 max-sm:overflow-x-auto max-sm:overscroll-x-contain max-sm:[scrollbar-width:none] ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]"
       >
         {box && (
           <motion.span
@@ -112,9 +112,9 @@ export function Segmented<T extends string>({
 /** A compact stat: big number left, label and note right. */
 export function Tile({ value, label, note }: { value: ReactNode; label: string; note?: ReactNode }) {
   return (
-    <div className="mc-card flex items-center gap-3 px-3.5 py-2.5">
-      <p className="font-heading min-w-10 text-3xl leading-none font-bold tabular-nums">{value}</p>
-      <div className="min-w-0">
+    <div className="mc-card flex min-w-0 flex-col items-start gap-1.5 px-3.5 py-2.5 sm:flex-row sm:items-center sm:gap-3">
+      <p className="font-heading min-w-10 text-[1.7rem] leading-none font-bold tabular-nums sm:text-3xl">{value}</p>
+      <div className="w-full min-w-0 sm:w-auto">
         <p className="eyebrow">{label}</p>
         {note && <p className="truncate text-xs text-muted-foreground">{note}</p>}
       </div>

@@ -495,7 +495,7 @@ export function Gfs15() {
             className={FIELD}
           />
         </div>
-        <div className={cn("flex items-end gap-2", !riseOn && "opacity-50")}>
+        <div className={cn("flex flex-wrap items-end gap-2", !riseOn && "opacity-50")}>
           <div className="space-y-1">
             <span className={FIELD_LABEL}>{tt("15m RSI up from lows")}</span>
             <Switch

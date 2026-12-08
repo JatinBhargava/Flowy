@@ -18,13 +18,13 @@ export const MUTED = "text-[#6b6b6b] dark:text-muted-foreground"
 const LINE = "border-black/[0.08] dark:border-white/10"
 const CARD = cn("rounded-2xl border bg-white dark:bg-card", LINE)
 
-export function SectionHead({ eyebrow, title, sub, link }: { eyebrow: string; title: string; sub?: string; link?: { to: string; label: string } }) {
+export function SectionHead({ meta, title, sub, link }: { meta?: string; title: string; sub?: string; link?: { to: string; label: string } }) {
   return (
     <div className="mb-10 flex flex-wrap items-end justify-between gap-6">
       <div className="max-w-2xl">
-        <p className={cn("text-sm font-medium", MUTED)}>{eyebrow}</p>
-        <h2 className={cn("font-display mt-2 text-[clamp(2rem,4vw,3rem)] leading-[1.05] [text-wrap:balance]", INK)}>{title}</h2>
+        <h2 className={cn("font-display text-[clamp(2.2rem,4.4vw,3.4rem)] leading-[1.02] tracking-[-0.015em] [text-wrap:balance]", INK)}>{title}</h2>
         {sub && <p className={cn("mt-3 text-[0.95rem] leading-relaxed", MUTED)}>{sub}</p>}
+        {meta && <p className={cn("mt-2 text-xs tabular-nums", MUTED)}>{meta}</p>}
       </div>
       {link && (
         <Link to={link.to} className={cn("inline-flex items-center gap-1.5 text-sm font-medium hover:underline", INK)}>
@@ -35,25 +35,83 @@ export function SectionHead({ eyebrow, title, sub, link }: { eyebrow: string; ti
   )
 }
 
-/** Four facts that define the product, as a hairline-ruled band of big numbers. */
-export function Metrics() {
-  const items: [string, string][] = [
-    ["15", tt("trading ideas tested on up to 18 years of real prices")],
-    ["1", tt("beat a random entry in all 7 years: the ORB breakout")],
-    ["15 min", tt("between checks of every F&O stock in market hours")],
-    ["₹0", tt("in real orders. Every trade here is on paper.")],
+/** The five paper portfolios, live: each began with ₹2 lakh of paper money and follows one rule. The record, not a backtest. */
+export function PaperBooks({ data }: { data?: PicksResponse }) {
+  const rows = [
+    { label: tt("Monthly 5"), kind: tt("held a month"), b: data?.portfolio, value: data?.portfolio?.value, nifty: data?.portfolio?.nifty_ret },
+    { label: tt("ORB · RVOL 5"), kind: tt("Intraday"), b: data?.intraday, value: data?.intraday?.equity },
+    { label: tt("ORB · RVOL 2"), kind: tt("Intraday"), b: data?.intraday_rvol2, value: data?.intraday_rvol2?.equity },
+    { label: tt("MTF Pullback"), kind: tt("swing, days–weeks"), b: data?.gfs15, value: data?.gfs15?.value },
+    { label: tt("RSI Reversal"), kind: tt("Intraday"), b: data?.srsi, value: data?.srsi?.equity },
   ]
+  const live = rows.filter((r) => r.b && r.value != null)
+  const capital = live.reduce((t, r) => t + (r.b?.capital ?? 0), 0)
+  const value = live.reduce((t, r) => t + (r.value ?? 0), 0)
+  const maxAbs = Math.max(1, ...live.map((r) => Math.abs(r.b?.ret ?? 0)))
+  const tone = (v: number) => (v > 0 ? "text-[#15803d] dark:text-[#4ade80]" : v < 0 ? "text-[#c2410c] dark:text-[#fb923c]" : MUTED)
   return (
-    <section className={cn("grid grid-cols-2 border-y lg:grid-cols-4", LINE)}>
-      {items.map(([n, t], i) => (
-        <div key={n} className={cn("px-2 py-8 sm:px-6", i > 0 && "lg:border-l", i % 2 === 1 && "border-l", i >= 2 && "border-t lg:border-t-0", LINE)}>
-          <p className={cn("font-display text-[clamp(2.4rem,4vw,3.4rem)] leading-none", INK)}>{n}</p>
-          <p className={cn("mt-3 max-w-[16rem] text-sm leading-relaxed", MUTED)}>{t}</p>
-        </div>
-      ))}
+    <section>
+      <SectionHead
+        title={tt("Five paper portfolios, live.")}
+        sub={tt("Each started with ₹2 lakh of paper money and follows one rule every trading day. Real prices, real charges, no real orders.")}
+        link={{ to: "/picks", label: tt("Open the Watchlist") }}
+      />
+      <div className={cn(CARD, "overflow-hidden")}>
+        {capital > 0 && (
+          <div className={cn("flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b px-5 py-5 sm:px-7", LINE)}>
+            <p className={cn("font-display text-[clamp(2.2rem,5vw,3.2rem)] leading-none tabular-nums", INK)}>{rupees(value)}</p>
+            <p className={cn("text-sm", MUTED)}>
+              {tt("{0} portfolios together, from {1}", { 0: live.length, 1: rupees(capital) })} ·{" "}
+              <span className={cn("font-medium tabular-nums", tone(value - capital))}>{pct(((value - capital) / capital) * 100, 2)}</span>
+            </p>
+          </div>
+        )}
+        <ul>
+          {rows.map((r) => {
+            const ret = r.b?.ret
+            return (
+              <li key={r.label} className={cn("border-b last:border-b-0", LINE)}>
+                <Link
+                  to="/picks"
+                  className="grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 px-5 py-4 transition-colors hover:bg-black/[0.02] sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1.2fr)_auto] sm:px-7 dark:hover:bg-white/[0.03]"
+                >
+                  <span className="min-w-0">
+                    <span className={cn("block font-medium", INK)}>{r.label}</span>
+                    <span className={cn("block text-xs", MUTED)}>
+                      {r.kind}
+                      {r.b?.started ? ` · ${tt("since {0}", { 0: r.b.started })}` : ""}
+                    </span>
+                  </span>
+                  <span className={cn("text-right text-sm tabular-nums sm:order-last", INK)}>
+                    {r.value != null ? rupees(r.value) : "—"}
+                    <span className={cn("ml-2 inline-block w-16 text-right text-xs", ret != null ? tone(ret) : MUTED)}>{ret != null ? pct(ret, 1) : "—"}</span>
+                  </span>
+                  {/* the return as a bar either side of zero, scaled to the largest move */}
+                  <span aria-hidden className="relative col-span-2 h-1.5 rounded-full bg-black/[0.05] sm:col-span-2 dark:bg-white/[0.07]">
+                    <span className="absolute inset-y-0 left-1/2 w-px bg-black/20 dark:bg-white/25" />
+                    {ret != null && ret !== 0 && (
+                      <span
+                        className={cn("absolute inset-y-0 rounded-full", ret > 0 ? "left-1/2 bg-[#16a34a]" : "right-1/2 bg-[#ea580c]")}
+                        style={{ width: `${(Math.abs(ret) / maxAbs) * 50}%` }}
+                      />
+                    )}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+        {data?.portfolio?.nifty_ret != null && (
+          <p className={cn("border-t px-5 py-3 text-xs sm:px-7", LINE, MUTED)}>
+            {tt("NIFTY over the same time as Monthly 5:")} <span className="tabular-nums">{pct(data.portfolio.nifty_ret, 1)}</span>
+          </p>
+        )}
+      </div>
     </section>
   )
 }
+
+const rupees = (v: number) => `${v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`
 
 const WHEN: Record<Horizon, string> = { today: "Intraday", swing: "Days to weeks", long: "Weeks to months" }
 
@@ -127,7 +185,7 @@ export function TodaysPicks({ data }: { data?: PicksResponse }) {
   return (
     <section id="picks" className="scroll-mt-24">
       <SectionHead
-        eyebrow={p ? `${tt("Today")} · ${tt("daily board")} ${p.asof}` : tt("Today")}
+        meta={p ? `${tt("daily board")} ${p.asof}` : undefined}
         title={tt("Today's picks")}
         sub={tt("The best stock for each time frame, with where to enter, where it is wrong and where to take profit. Suggestions only.")}
         link={{ to: "/picks", label: tt("All picks and the record") }}
@@ -178,16 +236,29 @@ export function HowItWorks() {
   ]
   return (
     <section>
-      <SectionHead eyebrow={tt("How it works")} title={tt("Measured, then suggested.")} link={{ to: "/guide", label: tt("Read the full guide") }} />
-      <div className="grid gap-5 md:grid-cols-3">
-        {steps.map(([icon, t, d]) => (
-          <div key={t} className={cn(CARD, "p-6")}>
-            <span className={cn("grid size-10 place-items-center rounded-full border", LINE, INK)}>{icon}</span>
-            <p className={cn("mt-5 font-medium", INK)}>{t}</p>
-            <p className={cn("mt-2 text-sm leading-relaxed", MUTED)}>{d}</p>
-          </div>
+      <SectionHead title={tt("Measured, then suggested.")} link={{ to: "/guide", label: tt("Read the full guide") }} />
+      <ol className="relative grid gap-10 md:grid-cols-3 md:gap-8">
+        {/* the line joining the steps: down the left on phones, across on wider screens */}
+        <span aria-hidden className="absolute top-5 bottom-5 left-5 w-px bg-gradient-to-b from-black/15 via-black/15 to-transparent md:top-5 md:right-[16%] md:bottom-auto md:left-5 md:h-px md:w-auto md:bg-gradient-to-r dark:from-white/15 dark:via-white/15" />
+        {steps.map(([icon, t, d], i) => (
+          <li key={t} className="relative grid grid-cols-[2.5rem_1fr] gap-x-4 md:block">
+            <span
+              className={cn(
+                "relative z-10 grid size-10 place-items-center rounded-full border bg-white shadow-[0_1px_2px_rgba(16,24,40,0.06),0_4px_12px_-6px_rgba(16,24,40,0.18)] dark:bg-card",
+                LINE,
+                i === 2 ? "border-[#16a34a]/40 text-[#15803d] dark:text-[#4ade80]" : INK,
+              )}
+            >
+              {icon}
+            </span>
+            <div className="md:mt-6 md:pr-6">
+              <p className={cn("text-xs tabular-nums", MUTED)}>{i + 1} / 3</p>
+              <p className={cn("mt-1 text-[1.05rem] font-medium", INK)}>{t}</p>
+              <p className={cn("mt-2 max-w-sm text-sm leading-relaxed", MUTED)}>{d}</p>
+            </div>
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
   )
 }

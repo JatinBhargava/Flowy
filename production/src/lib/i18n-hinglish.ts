@@ -1299,4 +1299,13 @@ export const HINGLISH: Record<string, string> = {
   "When it was bought (or shorted): the 5-minute candle it happened in, or the day's close": "Kab buy kiya (ya short kiya): jis 5-minute candle mein hua, ya din ka close",
   "When it was sold (or covered): the 5-minute candle it happened in, or the day's close": "Kab sell kiya (ya cover kiya): jis 5-minute candle mein hua, ya din ka close",
   "{0} · {1} trades · purse after {2} · {3} candidates": "{0} · {1} trades · baad mein purse {2} · {3} candidates",
+  // Home page lift: live paper portfolios; the phone menu
+  "Five paper portfolios, live.": "Paanch paper portfolios, live.",
+  "Each started with ₹2 lakh of paper money and follows one rule every trading day. Real prices, real charges, no real orders.": "Har ek ₹2 lakh ke paper money se shuru hua aur har trading din ek rule follow karta hai. Asli prices, asli charges, koi asli order nahi.",
+  "Open the Watchlist": "Watchlist kholo",
+  "{0} portfolios together, from {1}": "{0} portfolios milakar, {1} se",
+  "since {0}": "{0} se",
+  "NIFTY over the same time as Monthly 5:": "Monthly 5 jitne hi time mein NIFTY:",
+  "Close menu": "Menu band karo",
+  "Menu": "Menu",
 }

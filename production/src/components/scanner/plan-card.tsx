@@ -198,7 +198,7 @@ export function PlanCard({
               <p
                 tabIndex={0}
                 className={cn(
-                  "flex items-center gap-1.5 rounded-md px-2 py-1 text-[0.7rem] outline-none",
+                  "flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md px-2 py-1 text-[0.7rem] outline-none",
                   thin ? "border border-dashed border-loss/70 bg-loss/10" : "bg-muted/50 text-muted-foreground",
                 )}
               >

@@ -1,6 +1,6 @@
 import { Stagger } from "@/components/dash/motion"
 import { NoirHero } from "@/components/home/hero"
-import { Closing, HowItWorks, Metrics, TodaysPicks } from "@/components/home/sections"
+import { Closing, HowItWorks, PaperBooks, TodaysPicks } from "@/components/home/sections"
 import { StrategyFan } from "@/components/home/strategies"
 import { dataOf, usePoll } from "@/lib/api"
 import { useIndexIntraday } from "@/lib/indices"
@@ -9,7 +9,7 @@ import { FRESH_MS } from "@/lib/store"
 
 /**
  * The front page, a clean fintech landing page on white (the Layout drops the cream backdrop here): the dark hero with
- * live market cards, the product in four numbers, today's picks, the strategies as a fan of cards, how it works, and a
+ * live market cards, today's picks, the five live paper portfolios, the strategies as a fan of cards, how it works, and a
  * dark closing call to action that echoes the hero.
  */
 export function Overview() {
@@ -21,9 +21,9 @@ export function Overview() {
   return (
     <div className="mx-auto max-w-[1240px]">
       <NoirHero data={data} idx={dataOf(idxR)} today={today} />
-      <Stagger className="flex flex-col gap-24 pb-8 sm:gap-28">
-        <Metrics />
+      <Stagger className="flex flex-col gap-24 pt-12 pb-8 sm:gap-32 sm:pt-16">
         <TodaysPicks data={data} />
+        <PaperBooks data={data} />
         <StrategyFan />
         <HowItWorks />
         <Closing />

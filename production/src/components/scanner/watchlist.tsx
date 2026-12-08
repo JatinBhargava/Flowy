@@ -143,7 +143,7 @@ export function Watchlist({
                     <TableCell className="text-xs">
                       {r.ema_state === "bull" ? "up" : r.ema_state === "bear" ? "down" : (r.ema_state ?? "—")}
                     </TableCell>
-                    <TableCell className="max-w-56 text-xs whitespace-normal">
+                    <TableCell className="max-w-56 min-w-44 text-xs whitespace-normal">
                       {r.passed ? (
                         <span className="inline-flex items-center gap-1 font-medium text-foreground">
                           <Check aria-hidden className="size-3.5 text-olive" strokeWidth={3} /> {tt("passes")}

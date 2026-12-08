@@ -272,7 +272,7 @@ export function Scanner() {
               </motion.div>
             ) : (
               <div className="flex flex-col gap-3">
-                <motion.div layout className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                <motion.div layout className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                   <AnimatePresence mode="popLayout">
                     {picks.slice(cardAt * CARDS, (cardAt + 1) * CARDS).map((p) => (
                       <motion.div
@@ -286,7 +286,7 @@ export function Scanner() {
                           stiffness: 260,
                           damping: 24,
                         }}
-                        className="[&>article]:w-full"
+                        className="min-w-0 [&>article]:w-full"
                       >
                         <PlanCard
                           plan={p}
@@ -361,7 +361,7 @@ export function Scanner() {
                 ) : !ixData.ok ? (
                   <Stillness>{ixData.error ?? tt("No index candles.")}</Stillness>
                 ) : (
-                  <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                  <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                     {ixPlans.map((p, i) => (
                       <PlanCard
                         key={p.symbol}
