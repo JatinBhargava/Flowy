@@ -416,8 +416,11 @@ export function IntradayPanel({
   be = false,
   title,
   source,
+  orderBook = false,
 }: {
   p: Intraday5;
+  /** show the order book (ORB · RVOL ≥ 2), empty until its first fill */
+  orderBook?: boolean;
   empty?: string;
   /** replaces "), Groww 5-minute candles, charges and slippage:" for a book tested on other data */
   source?: string;
@@ -504,7 +507,7 @@ export function IntradayPanel({
             )
           }
         />
-        {p.orders && <OrderBook rows={p.orders} />}
+        {(orderBook || p.orders) && <OrderBook rows={p.orders ?? []} />}
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="eyebrow">{tt("Booked trades by day")}</p>
@@ -823,7 +826,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
       )}
       {book === "orb5" && data.intraday && <IntradayPanel p={data.intraday} />}
       {book === "orb2" && data.intraday_rvol2 && (
-        <IntradayPanel p={data.intraday_rvol2} />
+        <IntradayPanel p={data.intraday_rvol2} orderBook />
       )}
       {book === "gfs15" && data.gfs15 && <GfsPanel p={data.gfs15} />}
       {book === "srsi" && data.srsi && (
