@@ -206,7 +206,7 @@ export function ShowHero() {
           transition={{ delay: 0.15, duration: 0.8, ease: EASE }}
           className="max-w-xl text-[0.95rem] leading-relaxed text-white/70 sm:text-lg"
         >
-          {tt("Flowy tests trading ideas on years of real NSE prices, keeps the few that held up, and runs them on every stock all day. It suggests; it never trades.")}
+          {tt("Flowy tests trading ideas on years of real NSE prices, keeps the few that held up, and runs them on every stock all day. It suggests and keeps paper accounts; it never places an order for you.")}
         </motion.p>
         <motion.div
           initial={{ opacity: 0, y: 10 }}
@@ -229,7 +229,7 @@ export function ShowHero() {
           </Link>
         </motion.div>
         <ul className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-xs text-white/55">
-          {[tt("Paper only"), tt("Charges included"), tt("Tested against a random entry")].map((t) => (
+          {[tt("Paper accounts"), tt("Charges included"), tt("Tested against a random entry")].map((t) => (
             <li key={t} className="flex items-center gap-1.5">
               <Check aria-hidden className="size-3.5 text-[#9be36f]" strokeWidth={2.5} />
               {t}

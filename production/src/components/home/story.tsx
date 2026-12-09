@@ -290,7 +290,7 @@ export function Features() {
 /** Three promises, set large: what keeps the numbers honest. */
 export function Promises() {
   const items: [string, string][] = [
-    [tt("Place an order for you."), tt("It suggests. Every trade here is on paper; your broker account is never touched.")],
+    [tt("Place an order for you."), tt("It suggests and keeps paper accounts; your broker account is never touched. The person who runs Flowy can send their own orders to their own Groww account, and no one else's.")],
     [tt("Show a result before charges."), tt("Brokerage, taxes and slippage come out of every backtest and every paper trade.")],
     [tt("Call a rule an edge without proof."), tt("A rule has to beat buying at a random time, year after year, before it is called an edge.")],
   ]
@@ -317,7 +317,7 @@ export function Promises() {
 /** The questions people ask first, as native disclosure widgets. */
 export function Faq() {
   const qa: [string, string][] = [
-    [tt("Does Flowy trade for me?"), tt("No. It suggests entries, stops and targets. Every trade here is on paper, and nothing here places an order.")],
+    [tt("Does Flowy trade for me?"), tt("No. Flowy suggests entries, stops and targets and keeps paper accounts; it never places an order for you or touches your broker account. The person who runs Flowy can send their own orders to their own Groww account.")],
     [tt("Is this investment advice?"), tt("No. Nothing here is advice. Use it to learn how rules behave and to paper-trade before you risk money.")],
     [
       tt("How were the strategies tested?"),

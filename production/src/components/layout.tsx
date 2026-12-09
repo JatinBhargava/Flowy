@@ -349,7 +349,7 @@ function SiteFooter() {
             <span className="text-[1.05rem] font-semibold tracking-tight text-[#0b0b0c] dark:text-foreground">Flowy</span>
           </Link>
           <p className="mt-3 text-sm leading-relaxed text-[#6b6b6b] dark:text-muted-foreground">
-            {tt("Every stock checked against the few rules that held up on years of real prices. It suggests; it never trades.")}
+            {tt("Every stock checked against the few rules that held up on years of real prices. It suggests and keeps paper accounts; it never places an order for you.")}
           </p>
         </div>
         <nav aria-label="Flowy" className="flex flex-col gap-2.5">
@@ -374,7 +374,7 @@ function SiteFooter() {
       </div>
       <p className="mt-12 border-t border-black/[0.06] pt-6 pb-2 text-xs leading-relaxed text-[#6b6b6b] dark:border-white/[0.06] dark:text-muted-foreground">
         {CLOUD ? tt("Data saved by scheduled jobs, every 15–30 minutes in market hours.") : tt("Data from the local scanner server.")}{" "}
-        {tt("Nothing here is advice, and nothing here places an order.")}
+        {tt("Nothing here is advice, and Flowy never places an order for you.")}
       </p>
     </footer>
   )

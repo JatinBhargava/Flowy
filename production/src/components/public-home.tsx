@@ -39,7 +39,7 @@ export function PublicHome() {
           <div className="mt-6 flex flex-wrap items-center gap-3">
             <GoogleButton />
             <span className="text-xs text-muted-foreground">
-              {tt("Free · paper only · nothing here places an order for you")}
+              {tt("Free · paper accounts · Flowy never places an order for you")}
             </span>
           </div>
         </section>

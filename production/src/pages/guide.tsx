@@ -296,7 +296,7 @@ export function Guide() {
                 tt("It suggests"),
                 tt("It lists the stocks that fit, with an entry, a stop-loss and a target, and ranks them by how well each rule tested."),
               ],
-              [tt("It never trades"), tt("Everything is a paper trade. No real order is ever placed. Nothing here is investment advice.")],
+              [tt("It never trades for you"), tt("Your trades here are paper trades: Flowy never places an order for you or touches your broker account. The person who runs Flowy can send their own orders to their own Groww account. Nothing here is investment advice.")],
             ].map(([t, d]) => (
               <div key={t} className="mc-card-sm p-4">
                 <p className="font-heading font-semibold">{t}</p>
