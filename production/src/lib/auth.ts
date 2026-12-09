@@ -134,12 +134,12 @@ async function rpc(
   }
 }
 
-/** "open": no sign-in needed (not cloud, or the lock not applied) · "signin" · "denied" · "ok". */
-export async function access(): Promise<"open" | "signin" | "denied" | "ok"> {
+/** "open": no sign-in needed (not cloud, or the lock not applied) · "signin": signed out · "ok": signed in. */
+export async function access(): Promise<"open" | "signin" | "ok"> {
   if (!CLOUD) return "open";
   const required = await rpc("auth_required", null);
   if (!required) return "open";
   const t = await accessToken();
   if (!t) return "signin";
-  return (await rpc("is_allowed", t)) ? "ok" : "denied";
+  return "ok"; // any signed-in Google account reads the shared data (supabase/auth.sql)
 }

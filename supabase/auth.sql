@@ -1,4 +1,6 @@
--- Flowy: lock the website's data to invited Google accounts (user, 9 Dec 2026). Applied by supabase/apply_auth.py lock.
+-- Flowy: the website's data for signed-in Google accounts only (user, 9 Dec 2026). Applied by supabase/apply_auth.py lock.
+-- Any Google account may sign in and read the shared market data (scans, boards, picks, charts); signed-out visitors
+-- see only the public home page. public.allowed_users is kept for owner-only features (is_allowed()).
 -- The scheduled jobs write with the service key, which bypasses row level security: they are not affected.
 
 -- who may read: one row per invited email (managed with apply_auth.py allow)
@@ -14,15 +16,16 @@ create or replace function public.auth_required() returns boolean language sql s
 grant execute on function public.is_allowed() to anon, authenticated;
 grant execute on function public.auth_required() to anon, authenticated;
 
--- snapshots: invited, signed-in accounts only; the Cloudflare clock (public key) still reads its one "closed today" mark
+-- snapshots: any signed-in account; the Cloudflare clock (public key) still reads its one "closed today" mark
 drop policy if exists "read snapshots" on public.snapshots;
 drop policy if exists "read snapshots: invited accounts" on public.snapshots;
+drop policy if exists "read snapshots: signed-in accounts" on public.snapshots;
 drop policy if exists "read clock mark" on public.snapshots;
-create policy "read snapshots: invited accounts" on public.snapshots for select to authenticated using (public.is_allowed());
+create policy "read snapshots: signed-in accounts" on public.snapshots for select to authenticated using (true);
 create policy "read clock mark" on public.snapshots for select to anon using (key = 'clock:closed');
 
--- large answers in the "flowy" bucket: private, invited accounts only
+-- large answers in the "flowy" bucket: private, any signed-in account
 update storage.buckets set public = false where id = 'flowy';
 drop policy if exists "flowy: invited accounts read" on storage.objects;
-create policy "flowy: invited accounts read" on storage.objects for select to authenticated
-  using (bucket_id = 'flowy' and public.is_allowed());
+drop policy if exists "flowy: signed-in accounts read" on storage.objects;
+create policy "flowy: signed-in accounts read" on storage.objects for select to authenticated using (bucket_id = 'flowy');
