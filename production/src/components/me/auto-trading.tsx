@@ -2,7 +2,15 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { Signed } from "@/components/dash/motion";
 import { Panel, Stillness } from "@/components/dash/panel";
-import { rupees } from "@/components/picks/trade-log";
+import { held, rupees } from "@/components/picks/trade-log";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import {
@@ -97,6 +105,41 @@ function RangeColour({
     </span>
   );
 }
+
+/** The time now in India, "HH:MM": an open trade's time held so far. */
+const nowHM = () =>
+  new Date().toLocaleTimeString("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+
+/** The trades table's columns: the paper book's (trade-log.tsx) minus its target, plus Value, Now, Stop now, Status. */
+const HEAD: [string, string?, string?][] = [
+  ["Stock"],
+  ["Qty", "text-right", "Shares; before the entry, the buy / sell sizes"],
+  ["Value", "text-right", "Shares × the fill price"],
+  ["In", "", "When the entry filled"],
+  [
+    "Entry",
+    "text-right",
+    "The fill price, with its trigger level; before the entry, both levels",
+  ],
+  ["Now", "text-right", "The latest price while the trade is open"],
+  [
+    "Stop now",
+    "",
+    "No target: from 2R the stop moves up to lock the profit (2R, then each 0.5R)",
+  ],
+  ["Out", "", "When the trade closed"],
+  ["Exit", "text-right"],
+  ["Held"],
+  ["Status", "", "Where the trade is, and why"],
+  ["R", "text-right", "Profit in units of the risk taken (entry to stop)"],
+  ["Charges", "text-right"],
+  ["Net P&L", "text-right", "After charges; open trades: the P&L so far"],
+];
 
 const STATE_TONE: Record<string, string> = {
   waiting: "bg-[#eef1f5] text-[#475569]",
@@ -399,51 +442,60 @@ export function AutoTrading() {
         dot={live ? "tan" : "mustard"}
         nav={false}
       >
-        {/* the column labels stay even with no stock: the empty state is a row under them */}
+        {/* the paper book's columns (Picks page, ORB · RVOL), without its target (these strategies have none: the
+            lock moves the stop instead), plus this page's own: value, price now, stop now and the order status.
+            The column labels stay even with no stock: the empty state is a row under them. */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs tabular-nums">
-            <thead className="text-muted-foreground">
-              <tr className="[&>th]:py-1.5 [&>th]:pr-3 [&>th]:font-medium [&>th]:whitespace-nowrap">
-                <th>{tt("Stock")}</th>
-                <th>{tt("Status")}</th>
-                <th className="text-right">{tt("Qty")}</th>
-                <th className="text-right">{tt("Value")}</th>
-                <th>{tt("Entry")}</th>
-                <th>{tt("Stop now")}</th>
-                <th className="text-right">{tt("Price now")}</th>
-                <th>{tt("In → out")}</th>
-                <th className="text-right">{tt("P&L")}</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                {HEAD.map(([h, cls, title]) => (
+                  <TableHead
+                    key={h}
+                    title={title ? tt(title) : undefined}
+                    className={cn("eyebrow h-7 whitespace-nowrap", cls)}
+                  >
+                    {tt(h)}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {!picks.length && (
-                <tr className="border-t border-border">
-                  <td
-                    colSpan={9}
-                    className="py-3 text-center text-muted-foreground"
+                <TableRow className="hover:bg-transparent">
+                  <TableCell
+                    colSpan={HEAD.length}
+                    className="py-3 text-center text-xs text-muted-foreground"
                   >
                     {!day
                       ? mode !== "off"
                         ? tt("Today's plan appears at 09:31 on a trading day.")
                         : tt("Choose a strategy and a mode to start.")
                       : (day.note ?? tt("No pick today."))}
-                  </td>
-                </tr>
+                  </TableCell>
+                </TableRow>
               )}
               {picks.map((p: AutoPick) => {
-                const entry = p.side ? p.sides?.[p.side].entry : undefined;
+                const s = p.side ? p.sides?.[p.side] : undefined;
                 const value = p.qty && p.fill ? p.qty * p.fill : null;
+                const last = p.exit ?? p.now;
+                const risk = s ? Math.abs(s.entry - s.stop) : 0;
+                const r =
+                  p.fill != null && last != null && risk > 0
+                    ? ((p.side === "SHORT" ? -1 : 1) * (last - p.fill)) / risk
+                    : null;
+                const closed = p.state === "closed";
                 return (
-                  <tr
+                  <TableRow
                     key={p.sym}
-                    className="border-t border-border align-top [&>td]:py-2 [&>td]:pr-3"
+                    className="align-top text-xs tabular-nums"
                   >
-                    <td className="whitespace-nowrap">
+                    <TableCell className="whitespace-nowrap">
                       <b>{p.sym}</b>
                       {p.side && (
                         <span
                           className={cn(
-                            "ml-1 font-semibold",
+                            "ml-1.5 text-[0.65rem] font-semibold",
                             p.side === "SHORT" ? "text-loss" : "text-gain",
                           )}
                         >
@@ -454,35 +506,25 @@ export function AutoTrading() {
                         RVOL {p.rvol}
                         <RangeColour colour={p.or_color} side={p.side} />
                       </span>
-                    </td>
-                    <td>
-                      <span
-                        className={cn(
-                          "rounded-full px-2 py-0.5 text-[0.68rem] font-semibold whitespace-nowrap",
-                          STATE_TONE[p.state],
-                        )}
-                      >
-                        {tt(STATE_LABEL[p.state] ?? p.state)}
-                      </span>
-                      <span className="mt-0.5 block max-w-56 text-[0.65rem] text-muted-foreground">
-                        {p.skip ?? p.why ?? p.status ?? ""}
-                      </span>
-                    </td>
-                    <td className="text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       {p.qty ??
                         (p.sides
                           ? `${p.sides.LONG.qty} / ${p.sides.SHORT.qty}`
                           : "—")}
-                    </td>
-                    <td className="text-right">
+                    </TableCell>
+                    <TableCell className="text-right">
                       {value ? rupees(value) : "—"}
-                    </td>
-                    <td className="whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {p.in_at ?? "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-medium whitespace-nowrap">
                       {p.fill ? (
                         <>
                           {price(p.fill)}
-                          <span className="block text-[0.65rem] text-muted-foreground">
-                            {tt("level {0}", { 0: price(entry) })}
+                          <span className="block text-[0.65rem] font-normal text-muted-foreground">
+                            {tt("level {0}", { 0: price(s?.entry) })}
                           </span>
                         </>
                       ) : p.sides ? (
@@ -497,8 +539,11 @@ export function AutoTrading() {
                       ) : (
                         "—"
                       )}
-                    </td>
-                    <td className="whitespace-nowrap">
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {p.now != null && !closed ? price(p.now) : "—"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
                       {p.cur_stop != null ? (
                         <>
                           <span className="text-loss">{price(p.cur_stop)}</span>
@@ -511,19 +556,49 @@ export function AutoTrading() {
                       ) : (
                         "—"
                       )}
-                    </td>
-                    <td className="text-right">
-                      {p.now != null
-                        ? price(p.now)
-                        : p.exit != null
-                          ? price(p.exit)
-                          : "—"}
-                    </td>
-                    <td className="whitespace-nowrap">
-                      {p.in_at ?? "—"} →{" "}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
                       {p.out_at ?? (p.state === "open" ? tt("open") : "—")}
-                    </td>
-                    <td className="text-right font-semibold">
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {p.exit != null ? price(p.exit) : "—"}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap text-muted-foreground">
+                      {p.in_at
+                        ? held(
+                            day?.day,
+                            p.in_at,
+                            closed ? day?.day : null,
+                            closed ? p.out_at : nowHM(),
+                          )
+                        : "—"}
+                    </TableCell>
+                    <TableCell>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[0.68rem] font-semibold whitespace-nowrap",
+                          STATE_TONE[p.state],
+                        )}
+                      >
+                        {tt(STATE_LABEL[p.state] ?? p.state)}
+                      </span>
+                      <span className="mt-0.5 block max-w-56 text-[0.65rem] whitespace-normal text-muted-foreground">
+                        {p.skip ?? p.why ?? p.status ?? ""}
+                      </span>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {r == null ? (
+                        "—"
+                      ) : (
+                        <Signed
+                          value={r}
+                        >{`${r > 0 ? "+" : ""}${r.toFixed(2)}R`}</Signed>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right text-muted-foreground">
+                      {p.charges != null ? rupees(p.charges) : "—"}
+                    </TableCell>
+                    <TableCell className="text-right font-semibold">
                       {p.net != null ? (
                         <Signed value={p.net}>{rupees(p.net)}</Signed>
                       ) : p.open_pnl != null ? (
@@ -531,17 +606,12 @@ export function AutoTrading() {
                       ) : (
                         "—"
                       )}
-                      {p.charges != null && (
-                        <span className="block text-[0.65rem] font-normal text-muted-foreground">
-                          {tt("charges {0}", { 0: rupees(p.charges) })}
-                        </span>
-                      )}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         </div>
       </Panel>
 
