@@ -76,6 +76,7 @@ systemctl daemon-reload
 systemctl enable --now flowy-orders >/dev/null 2>&1 || true
 systemctl restart flowy-orders || true
 systemctl reload caddy || systemctl restart caddy
+bash /opt/flowy/deploy/order-server/install-autoupdate.sh >/dev/null   # follows main by itself, outside market hours
 
 cat <<DONE
 
@@ -86,5 +87,6 @@ cat <<DONE
     FLOWY_REAL_ORDERS=on when you're ready), then:   systemctl restart flowy-orders
 3. Check:   curl -s https://$HOST/health     → {"ok": true}
    Logs:    journalctl -u flowy-orders -n 50
+   Updates: by itself every 10 minutes from main, outside market hours (journalctl -u flowy-autoupdate -n 50)
 4. Give this address to Flowy's website (VITE_ORDER_URL):   https://$HOST
 DONE
