@@ -72,12 +72,16 @@ LAB_BOOKS = {
                "backtest": "not backtested with the breakeven. The RVOL ≥ 2 trades with the live exit, 5 a day on ₹2L, "
                            "2020–26: +₹1.63L net but ₹7.02L of charges (81% of the gross), worst fall −37%"},
 }
+# books with their own engine that share the order book (record_orders, orders, cloud.push_orders)
+OTHER_BOOKS = {
+    "orb2rot": {"label": "ORB · RVOL ≥ 2 · Rotation", "state": Path("runs/paper/rotate5.json"), "orders": True},   # aitrader/rotate5.py
+}
 PAYLOAD = BOOKS["orb5"]["payload"]
 STATE = BOOKS["orb5"]["state"]          # kept for the tests and older callers
 
 
 def _cfg(book: str) -> dict:
-    return BOOKS[book] if book in BOOKS else LAB_BOOKS[book]
+    return BOOKS[book] if book in BOOKS else LAB_BOOKS[book] if book in LAB_BOOKS else OTHER_BOOKS[book]
 
 
 def _state(book: str) -> Path:

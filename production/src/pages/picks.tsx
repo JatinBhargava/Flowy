@@ -725,7 +725,73 @@ function OrderBook({ rows }: { rows: BookOrder[] }) {
   );
 }
 
-type Book = "monthly" | "orb5" | "orb2" | "gfs15" | "srsi";
+/** The Rotation book's day: each swap with both scores, and the best waiting stocks at the latest check. */
+function RotationDay({ p }: { p: Intraday5 }) {
+  const swaps = p.swaps ?? [];
+  const bench = p.bench ?? [];
+  return (
+    <Panel
+      eyebrow={tt("Every 15 minutes, 09:45–11:30 · at most 3 swaps a day")}
+      title={tt("Swaps and the bench")}
+      dot="mustard"
+    >
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="flex flex-col gap-2">
+          <p className="eyebrow">{tt("Swaps")}</p>
+          {swaps.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {tt(
+                "No swap yet: a waiting stock must score 40 or more and 15 points above the weakest slot.",
+              )}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-1 text-xs tabular-nums">
+              {swaps.map((s) => (
+                <li key={`${s.at}|${s.in}`}>
+                  <span className="font-semibold">{s.at}</span>{" "}
+                  {s.out ? (
+                    <>
+                      <span className="text-loss">{s.out}</span> (
+                      {s.out_score}) →{" "}
+                    </>
+                  ) : (
+                    tt("empty slot → ")
+                  )}
+                  <span className="text-gain">{s.in}</span> ({s.in_score})
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <div className="flex flex-col gap-2">
+          <p className="eyebrow">
+            {bench.length
+              ? tt("Bench at {0} · not broken out yet", { 0: bench[0].at })
+              : tt("Bench")}
+          </p>
+          {bench.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {tt("Scored from the 09:45 check on.")}
+            </p>
+          ) : (
+            <ul className="flex flex-col gap-1 text-xs tabular-nums">
+              {bench.map((b) => (
+                <li key={b.symbol} className="flex justify-between gap-3">
+                  <StockLink sym={b.symbol} />
+                  <span className="text-muted-foreground">
+                    {tt("score {0} · RVOL {1}", { 0: b.score, 1: b.rvol })}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    </Panel>
+  );
+}
+
+type Book = "monthly" | "orb5" | "orb2" | "orb2rot" | "gfs15" | "srsi";
 
 /** The paper portfolios in one row of tabs: pick one, see its panel. */
 function Portfolios({ data }: { data: PicksResponse }) {
@@ -766,6 +832,14 @@ function Portfolios({ data }: { data: PicksResponse }) {
       ok: !!data.intraday_rvol2,
     },
     {
+      k: "orb2rot",
+      label: tt("ORB · RVOL 2 · Rotation"),
+      kind: "intraday",
+      value: data.intraday_rot?.equity,
+      ret: data.intraday_rot?.ret,
+      ok: !!data.intraday_rot,
+    },
+    {
       k: "gfs15",
       label: tt("MTF Pullback"),
       kind: tt("swing, days–weeks"),
@@ -787,7 +861,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
       <div
         role="tablist"
         aria-label={tt("Paper portfolios")}
-        className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5"
+        className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6"
       >
         {tabs.map((t) => (
           <button
@@ -827,6 +901,12 @@ function Portfolios({ data }: { data: PicksResponse }) {
       {book === "orb5" && data.intraday && <IntradayPanel p={data.intraday} />}
       {book === "orb2" && data.intraday_rvol2 && (
         <IntradayPanel p={data.intraday_rvol2} orderBook />
+      )}
+      {book === "orb2rot" && data.intraday_rot && (
+        <>
+          <IntradayPanel p={data.intraday_rot} orderBook />
+          <RotationDay p={data.intraday_rot} />
+        </>
       )}
       {book === "gfs15" && data.gfs15 && <GfsPanel p={data.gfs15} />}
       {book === "srsi" && data.srsi && (

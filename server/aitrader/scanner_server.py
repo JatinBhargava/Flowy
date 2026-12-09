@@ -381,7 +381,8 @@ def make_handler(market: Market, board: Board | None = None):
     market.picker = Picker(board=lambda: board.get() or board.data, scan=lambda cached: run_scan(market, {**ORB_PAYLOAD, "cached": cached}),
                            gfs15=_g15_rows, nifty=_nifty, books={k: _book_scan(b["payload"]) for k, b in INTRA_BOOKS.items()},
                            gfs15_live=_g15_live, srsi=lambda: market.srsi.get(),
-                           intra=lambda: market.get("fno", 20)[1])
+                           intra=lambda: market.get("fno", 20)[1],
+                           frames=lambda: market.get("fno", 20, source=resolve_source("auto"), cached=True)[1:3])
     from .lab import Lab                                             # experiments, apart from the Watchlist
     market.lab = Lab(scan=_book_scan(INTRA_BOOKS["orb5"]["payload"]), nifty1m=_nifty1m,
                      scan2=_book_scan(INTRA_BOOKS["orb2"]["payload"]))

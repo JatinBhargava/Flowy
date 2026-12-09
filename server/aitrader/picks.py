@@ -402,12 +402,13 @@ class Picker:
     gfs15() → list of live rows | None, nifty() → close Series | None, indices() → index views."""
 
     def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None, srsi=None,
-                 intra=None):
+                 intra=None, frames=None):
         self.board, self.scan, self.gfs15, self.nifty, self.indices = board, scan, gfs15, nifty, indices
         self.books = books or {}               # book → scan(cached): the ORB scans for the intraday paper books (aitrader/intraday5.py)
         self.gfs15_live = gfs15_live           # () → the live GFS 15m board rows, refreshed when stale (for aitrader/gfs5.py)
         self.srsi = srsi                       # () → the RSI Reversal board the server last built (for aitrader/srsi5.py)
         self.intra = intra                     # () → {sym: 5-minute candles} the ORB scan loaded (to time older trades)
+        self.frames = frames                   # () → (intra, daily) of the ORB scan's source: the Rotation book (rotate5.py)
         self.lock = threading.Lock()
         self.status, self.error = "idle", None
 
@@ -452,6 +453,12 @@ class Picker:
                     intraday5.live(s5, book=book)
             except Exception:
                 log.exception("intraday book %s failed", book)
+        if self.frames:
+            try:
+                from . import rotate5
+                rotate5.update(self.frames)
+            except Exception:
+                log.exception("rotation book failed")
         if self.intra:
             try:
                 frames = self.intra()
@@ -533,8 +540,8 @@ class Picker:
         except Exception:
             n = None
         from . import portfolio5
-        from . import gfs5, intraday5, srsi5
+        from . import gfs5, intraday5, rotate5, srsi5
         return {"ok": cur is not None, "status": self.status, "error": self.error, "days": ds[-30:], "picks": cur,
                 "evidence": EVIDENCE, "record": track_record(b, n), "portfolio": portfolio5.view(portfolio5.load()),
-                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "gfs15": gfs5.view(),
+                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "intraday_rot": rotate5.view(), "gfs15": gfs5.view(),
                 "srsi": srsi5.view()}

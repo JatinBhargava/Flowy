@@ -201,7 +201,7 @@ class Supabase:
 def push_orders(sb: "Supabase | None") -> None:
     """Every paper book with an order book (intraday5 BOOKS with "orders"): its kept rows to the database."""
     from . import intraday5
-    for book, cfg in intraday5.BOOKS.items():
+    for book, cfg in {**intraday5.BOOKS, **intraday5.OTHER_BOOKS}.items():
         if not cfg.get("orders"):
             continue
         rows = intraday5.orders(book)
@@ -332,7 +332,7 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
                         market.picker.build_today(cached=True)   # also the ORB and RSI Reversal books
                         market.picker.update_gfs5()              # the MTF Pullback book (from the board this run loaded)
                     log.info("picks rebuilt (%ss)", round(time.time() - t0))
-                    push_orders(sb)                              # the ORB · RVOL ≥ 2 order book, entries since the morning
+                    push_orders(sb)                              # the order books (ORB · RVOL ≥ 2, Rotation), entries since the morning
                 except Exception:                                # noqa: BLE001
                     failed += 1
                     log.exception("picks rebuild failed")

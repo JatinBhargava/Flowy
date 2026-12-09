@@ -119,6 +119,8 @@ export interface PicksResponse {
   portfolio?: Portfolio | null;
   intraday?: Intraday5;
   intraday_rvol2?: Intraday5;
+  /** ORB · RVOL ≥ 2 · Rotation (aitrader/rotate5.py) */
+  intraday_rot?: Intraday5;
   /** the RSI Reversal intraday paper book (aitrader/srsi5.py) */
   srsi?: Intraday5;
   gfs15?: Gfs5;
@@ -232,6 +234,15 @@ export interface Intraday5 {
   rule: string;
   label?: string;
   backtest?: string;
+  /** the Rotation book: the day's swaps and the best waiting stocks at the latest check */
+  swaps?: {
+    at: string;
+    out: string | null;
+    out_score: number | null;
+    in: string;
+    in_score: number;
+  }[];
+  bench?: { symbol: string; score: number; rvol: number; at: string }[];
   /** the order book (ORB · RVOL ≥ 2): its latest day's entries and exits as they happened, oldest first */
   orders?: BookOrder[] | null;
   /** the breakeven book: its R and the summed effect of the breakeven against the live exit */
