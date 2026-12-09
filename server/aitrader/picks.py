@@ -228,6 +228,8 @@ def today_list(scan: dict | None) -> list[dict]:
     ``extra``: shown for information, not part of the rule, and left out of the track record."""
     if not scan or not scan.get("picks"):
         return []
+    if any(not p.get("or_done", True) for p in scan["picks"]):
+        return []                     # the range's last candle isn't in yet: no ranking on part of the range
     out = []
     for i, p in enumerate(scan["picks"]):
         live = p.get("state") in ("forming", "wait", "active")

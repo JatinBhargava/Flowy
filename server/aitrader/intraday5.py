@@ -282,6 +282,12 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
     if (info.get("day") or "") < st["started"]:
         save(st, book)
         return
+    if any(not p.get("or_done", True) for p in (scan.get("picks") or [])[:SLOTS]):
+        # the range's last candle isn't in yet: a ranking now would be on part of the range (see scanner.or_done)
+        st["today"] = {"day": info.get("day"), "as_of": info.get("as_of"), "plans": [], "status": "range forming until 09:30"}
+        st["updated"] = now.strftime("%d %b %Y %H:%M")
+        save(st, book)
+        return
     plans = []
     for p in (scan.get("picks") or [])[:SLOTS]:
         x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol", "price")}

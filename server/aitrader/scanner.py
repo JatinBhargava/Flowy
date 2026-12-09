@@ -465,7 +465,9 @@ def analyse(sym: str, intra: pd.DataFrame, daily: pd.DataFrame | None, day: date
     last = float(today["close"].iloc[-1])
     or_end = anchor or datetime.combine(day, OPEN, IST) + timedelta(minutes=cfg.or_minutes)
     orb = today[today.index < or_end]
-    or_done = now >= or_end and not orb.empty
+    # complete only once the range's LAST candle is in (at 09:30:05 the 09:25 candle may not have arrived yet: a run then
+    # ranked stocks on 10 of the 15 minutes, and the 9 Dec morning list showed DMART, 7th on the full range)
+    or_done = now >= or_end and not orb.empty and orb.index[-1] >= or_end - timedelta(minutes=5)
     or_hi = float(orb["high"].max()) if not orb.empty else float("nan")
     or_lo = float(orb["low"].min()) if not orb.empty else float("nan")
     after = today[today.index >= or_end]

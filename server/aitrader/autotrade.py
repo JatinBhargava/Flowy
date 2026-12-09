@@ -484,6 +484,8 @@ class Runner:
             from .scanner_server import Market, run_scan
             self.market = self.market or Market()
             scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "cached": False})
+            if any(not p.get("or_done", True) for p in scan.get("picks") or []):
+                return LIVE_EVERY                                          # the range's last candle isn't in yet: retry
             rec = plan_day(st["strategy"], scan, broker, caps_now(), datetime.now(IST), mode)
         live = rec["mode"] == "live"
         from .live_orders import settings

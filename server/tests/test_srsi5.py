@@ -132,3 +132,16 @@ def test_lock_at_2r_steps_up():
     for book in ("orb5", "orb5be"):                                         # only the RVOL 2 books lock
         assert "lock" not in intraday5._cfg(book)
     assert intraday5.LAB_BOOKS["orb2be"]["lock"] == intraday5.LAB_BOOKS["orb2be"]["base_lock"] == intraday5.BOOKS["orb2"]["lock"]
+
+
+def test_no_morning_list_before_the_range_is_complete(tmp_path, monkeypatch):
+    from datetime import datetime
+    from aitrader import intraday5, picks
+    from aitrader.config import IST
+    monkeypatch.setattr(intraday5, "STATE", tmp_path / "b.json")
+    partial = {"info": {"day": "2026-12-10", "as_of": "09:30"},
+               "picks": [{"symbol": "DMART", "side": "LONG", "entry": 3495.05, "stop": 3458, "target": 3569, "or_done": False}]}
+    intraday5.live(partial, datetime(2026, 12, 10, 9, 30, 30, tzinfo=IST), book="orb5")
+    st = intraday5.load("orb5")
+    assert st["today"]["plans"] == [] and "forming" in st["today"]["status"]
+    assert picks.today_list(partial) == []
