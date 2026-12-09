@@ -62,7 +62,7 @@ def picks(rows: list[dict]) -> list[dict]:
         sigs = [s for s in r.get("signals") or [] if s.get("side") == "buy" and s.get("w") == 15 and s.get("stop") is not None
                 and s.get("target") is not None and (s.get("at") or "99") <= LAST_SIGNAL]
         if sigs:
-            out.append({"sym": r["sym"], "sig": min(sigs, key=lambda s: s["at"])})
+            out.append({"sym": r["sym"], "sig": min(sigs, key=lambda s: s["at"]), "price": r.get("price")})
     return sorted(out, key=lambda x: (x["sig"]["at"], x["sym"]))[:SLOTS]
 
 
@@ -126,7 +126,8 @@ def update(board: dict | None, now: datetime | None = None) -> dict:
             s = c["sig"]
             state, status = STATE_OF.get(s.get("hit"), ("active", "bought {at}"))
             plans.append({"symbol": c["sym"], "side": "LONG", "entry": s["entry"], "stop": s["stop"], "target": s["target"],
-                          "state": state, "status": status.format(at=s.get("at"), hit_at=s.get("hit_at")), "rvol": None})
+                          "state": state, "status": status.format(at=s.get("at"), hit_at=s.get("hit_at")), "rvol": None,
+                          "price": c.get("price")})
         st["today"] = {"day": day, "as_of": as_of, "plans": plans}
     st["updated"] = now.strftime("%d %b %Y %H:%M")
     save(st)

@@ -284,7 +284,7 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
         return
     plans = []
     for p in (scan.get("picks") or [])[:SLOTS]:
-        x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol")}
+        x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol", "price")}
         be_r = _cfg(book).get("be_r")
         if be_r and p.get("candles") and p.get("entry") and p.get("stop"):
             bars = [b for b in p["candles"] if OR_END <= b["t"] <= "15:10"]

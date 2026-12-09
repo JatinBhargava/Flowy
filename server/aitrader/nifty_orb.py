@@ -48,7 +48,7 @@ def day_plan(df: pd.DataFrame, day: str, final: bool) -> dict:
     t = df.index.strftime("%H:%M").to_numpy()
     c = df.close.to_numpy(float)
     rng = df[t < RANGE_END]
-    out = {"day": day, "as_of": t[-1] if len(t) else None}
+    out = {"day": day, "as_of": t[-1] if len(t) else None, "price": round(float(c[-1]), 2) if len(c) else None}
     if not len(rng) or (t[-1] < RANGE_END and not final):
         return {**out, "state": "forming", "status": "range forming until 10:15"}
     hi, lo = float(rng.high.max()), float(rng.low.min())
@@ -128,7 +128,8 @@ def update(df: pd.DataFrame | None, now: datetime | None = None) -> dict:
         p.pop("trade", None)
         st["today"] = {"day": day, "as_of": p.get("as_of"), "plans": [] if "side" not in p else [
             {"symbol": "NIFTY", "side": p["side"], "entry": p["entry"], "stop": p["stop"], "target": None,
-             "state": p["state"], "status": p["status"], "rvol": None}], "status": p["status"],
+             "state": p["state"], "status": p["status"], "rvol": None, "price": p.get("price")}], "status": p["status"],
+            "price": p.get("price"),
             "range": {k: p.get(k) for k in ("hi", "lo", "range_pct")}}
     st["updated"] = now.strftime("%d %b %Y %H:%M")
     save(st)

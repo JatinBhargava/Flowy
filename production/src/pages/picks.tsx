@@ -492,8 +492,9 @@ export function IntradayPanel({
             why: x.status,
             state: PLAN_TONE[x.state] ?? "wait",
             beAt: x.be_at,
+            now: x.price,
           }))}
-          cols={be ? ["be", "levels", "why"] : ["levels", "why"]}
+          cols={be ? ["be", "now", "levels", "why"] : ["now", "levels", "why"]}
           showDay={false}
           empty={
             empty ??

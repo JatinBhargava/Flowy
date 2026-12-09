@@ -221,6 +221,8 @@ export interface Intraday5 {
       status: string;
       rvol: number;
       be_at?: string;
+      /** the last price the server saw for it (live plans) */
+      price?: number | null;
     }[];
     /** NIFTY ORB: the day's state before an entry, and its opening range */
     status?: string;
