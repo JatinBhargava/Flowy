@@ -85,8 +85,8 @@ def authorise(headers, cfg: dict, ask=None) -> tuple[bool, str]:
     return True, email
 
 
-def make_handler(cfg: dict):
-    from . import live_orders
+def make_handler(cfg: dict, runner=None):
+    from . import autotrade, live_orders
 
     class Handler(BaseHTTPRequestHandler):
         def _cors(self):
@@ -123,6 +123,10 @@ def make_handler(cfg: dict):
         def do_GET(self):  # noqa: N802
             if self.path.rstrip("/") == "/health":
                 return self._send(200, {"ok": True})
+            if self.path.rstrip("/") == "/orders/auto":                 # automatic trading: state + today's log
+                if self._gate():
+                    self._send(200, autotrade.view(runner))
+                return
             if self.path.rstrip("/") != "/orders":
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
@@ -130,7 +134,7 @@ def make_handler(cfg: dict):
                 self._send(200, {**live_orders.status(), "owner": who})
 
         def do_POST(self):  # noqa: N802
-            if self.path not in ("/orders/preview", "/orders/place"):
+            if self.path not in ("/orders/preview", "/orders/place", "/orders/auto"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -140,6 +144,13 @@ def make_handler(cfg: dict):
             try:
                 n = min(int(self.headers.get("Content-Length") or 0), 10_000)
                 body = json.loads(self.rfile.read(n) or b"{}")
+                if self.path == "/orders/auto":                             # choose the strategy in use and the mode
+                    try:
+                        autotrade.set_state(body.get("strategy"), str(body.get("mode") or "off"))
+                    except ValueError as exc:
+                        return self._send(400, {"ok": False, "error": str(exc)})
+                    log.info("autotrade set to %s / %s by %s", body.get("strategy"), body.get("mode"), who)
+                    return self._send(200, autotrade.view(runner))
                 out = live_orders.preview(body) if self.path.endswith("preview") else live_orders.place(body.get("code"))
                 log.info("%s %s by %s: %s", self.path, (out.get("order") or {}).get("sym"), who, "ok" if out.get("ok") else out.get("error"))
                 self._send(200, out)
@@ -160,7 +171,10 @@ def main(port: int = 8080) -> None:
         raise SystemExit("Set OWNER_EMAILS, SUPABASE_URL and SUPABASE_ANON_KEY in server/.env")
     log.info("order service on 127.0.0.1:%s for %s owner(s); real orders %s", port, len(cfg["owners"]),
              "ON" if os.environ.get("FLOWY_REAL_ORDERS", "").lower() == "on" else "off")
-    ThreadingHTTPServer(("127.0.0.1", port), make_handler(cfg)).serve_forever()
+    from .autotrade import Runner
+    runner = Runner()
+    runner.start()                                                       # shadow trading, if a strategy is in use
+    ThreadingHTTPServer(("127.0.0.1", port), make_handler(cfg, runner)).serve_forever()
 
 
 if __name__ == "__main__":

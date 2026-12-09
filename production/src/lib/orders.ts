@@ -95,3 +95,51 @@ export const previewOrder = (o: Partial<RealOrder>) =>
   call<Preview>("/orders/preview", json(o), 30_000);
 export const placeOrder = (code: string) =>
   call<Placed>("/orders/place", json({ code }), 45_000);
+
+/** Automatic trading (server/aitrader/autotrade.py), on the order service only: shadow mode for now. */
+export interface AutoPick {
+  sym: string;
+  side: "LONG" | "SHORT";
+  entry: number;
+  stop: number;
+  rvol: number;
+  qty: number;
+  value: number;
+  cut?: string | null;
+  skip?: string | null;
+  state: "waiting" | "open" | "closed" | "skipped";
+  status?: string;
+  fill?: number;
+  in_at?: string;
+  exit?: number;
+  out_at?: string;
+  why?: string;
+  now?: number;
+  open_pnl?: number;
+  net?: number;
+  charges?: number;
+}
+export interface AutoView {
+  ok: boolean;
+  error?: string | null;
+  state: { strategy: string | null; mode: string };
+  modes: string[];
+  strategies: { key: string; label: string; rule: string }[];
+  today: {
+    day: string;
+    label: string;
+    planned_at: string;
+    purse: number;
+    mis_available: number | null;
+    caps: { max_value: number; max_per_day: number };
+    picks: AutoPick[];
+    events: { at: string; sym: string; event: string; would_send: string }[];
+    net?: number;
+    updated?: string;
+    note?: string;
+  } | null;
+  last_run: string | null;
+}
+export const autoStatus = () => call<AutoView>("/orders/auto", {}, 30_000);
+export const setAuto = (strategy: string | null, mode: string) =>
+  call<AutoView>("/orders/auto", json({ strategy, mode }), 30_000);

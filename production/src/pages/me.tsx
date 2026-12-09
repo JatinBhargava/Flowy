@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Signed } from "@/components/dash/motion";
 import { Panel, Stillness } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
+import { AutoTrading } from "@/components/me/auto-trading";
 import { RealOrders } from "@/components/me/real-orders";
 import { Segmented, StockLink, Tile } from "@/components/mc";
 import { rupees } from "@/components/picks/trade-log";
@@ -139,7 +140,10 @@ export function Me() {
       {tab === "paper" ? (
         <PaperAccount q={q} names={names} />
       ) : tab === "real" && owner ? (
-        <RealOrders />
+        <div className="flex flex-col gap-4">
+          <AutoTrading />
+          <RealOrders />
+        </div>
       ) : (
         <MyHoldings q={q} />
       )}
