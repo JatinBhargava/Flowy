@@ -32,7 +32,7 @@ export const STATE: Record<PlanState, { label: string; icon: LucideIcon; dot: st
   active: { label: tt("In trade"), icon: Activity, dot: "bg-[#2563eb]" },
   target: { label: tt("Target hit"), icon: Trophy, dot: "bg-gain" },
   stopped: { label: tt("Stopped out"), icon: OctagonX, dot: "bg-loss" },
-  closed: { label: tt("Closed 15:15"), icon: Clock, dot: "bg-muted-foreground" },
+  closed: { label: tt("Squared off 15:14"), icon: Clock, dot: "bg-muted-foreground" },
   late: { label: tt("Too late"), icon: AlarmClockOff, dot: "bg-muted-foreground" },
   skip: { label: tt("Skip"), icon: Ban, dot: "bg-muted-foreground" },
 }

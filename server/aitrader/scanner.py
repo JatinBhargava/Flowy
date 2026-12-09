@@ -629,7 +629,7 @@ def plan(r: dict, cfg: ScanConfig, lot: int | None = None) -> dict:
         elif outcome == "open" and ended:
             cl = dict(zip(times, r.get("_c") or []))
             px15 = cl.get("15:10", r["price"])                       # the 15:10 candle closes at 15:15
-            status = f"broke {word} · closed at the 15:15 square-off ({sign * (px15 - entry) / risk:+.1f}R): trade over"
+            status = f"broke {word} · squared off at 15:14 ({sign * (px15 - entry) / risk:+.1f}R): trade over"
         elif outcome == "target":
             status = f"broke {word} · target hit{at} (+{cfg.target_r:g}R): trade over, don't re-enter"
         elif outcome == "stopped":
@@ -735,7 +735,7 @@ def format_scan(passed: pd.DataFrame, info: dict, cfg: ScanConfig) -> str:
         lines.append(f"{'':>15}{r['side']}: entry {r['entry']:,.2f}  stop {r['stop']:,.2f}  target {r['target']:,.2f}"
                      f"  → qty {r['qty']} (risk ₹{r['max_loss']:,.0f}{lot})")
     lines.append(f"\nPlan rules: enter only on a break of the opening range, stop = other side of the range (max "
-                 f"{cfg.stop_atr:g}×ATR), target {cfg.target_r:g}R, exit everything by 15:15. Sized to risk "
+                 f"{cfg.stop_atr:g}×ATR), target {cfg.target_r:g}R, square off everything at 15:14. Sized to risk "
                  f"{cfg.risk_pct:g}% of ₹{cfg.capital:,.0f}. Paper only — no orders are placed.")
     return "\n".join(lines)
 

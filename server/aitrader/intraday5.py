@@ -4,7 +4,7 @@ Rules (the scanner's Phase 1 candidate rules, the one intraday rule with a teste
     which    F&O stocks with RVOL ≥ 5 and ATR 2.5–6 % at 09:30, the 5 with the highest RVOL, buys and sells mixed
     entry    the side broken first: buy 0.05 above the 15-minute range high / short 0.05 below its low
              (filled at the candle's open if it gaps past the level)
-    exit     stop at the other side of the range (never more than 0.5 ATR away), target 2R, else the 15:15 close;
+    exit     stop at the other side of the range (never more than 0.5 ATR away), target 2R, else squared off at 15:14 (the 15:10 candle's close, the last price before 15:15);
              stop first when one candle touches both
     size     1 % of the purse at risk a trade, position value ≤ purse × 5 (MIS margin) ÷ 5 slots
     costs    Groww intraday charges (₹20 or 0.05 % an order, STT 0.025 % on the sell, exchange, SEBI, stamp, GST)
@@ -150,7 +150,7 @@ def _money(side: str, fin: float, fout: float, qty: int, equity: float) -> tuple
     return fin, fout, gross, charges_groww(bv, sv, Account(capital=equity, max_positions=SLOTS))
 
 
-WHY = {"stop": "stopped", "target": "target", "eod": "closed 15:15", "breakeven": "breakeven", "locked": "locked"}
+WHY = {"stop": "stopped", "target": "target", "eod": "squared off 15:14", "breakeven": "breakeven", "locked": "locked"}
 
 
 def _why(why: str, locked_r) -> str:
@@ -177,7 +177,7 @@ def trade(pick: dict, equity: float, be_r: float | None = None, lock=None, base_
         return None
     fin0, fout0, why, k_in, k_out, k_be = res
     in_at = bars[k_in]["t"]                                           # the 5-minute candle it happened in
-    out_at = "15:15" if why == "eod" else bars[k_out]["t"]
+    out_at = "15:14" if why == "eod" else bars[k_out]["t"]          # square-off: the last price before 15:15
     sgn = 1 if side == "LONG" else -1
     qty = int(min(equity * RISK_PCT / 100 / risk, equity * LEVERAGE / SLOTS / (fin0 * (1 + sgn * SLIP))))
     if qty < 1:
@@ -192,7 +192,7 @@ def trade(pick: dict, equity: float, be_r: float | None = None, lock=None, base_
         _, bout, bgross, bcost = _money(side, base[0], base[1], qty, equity)
         out.update(be_at=None if k_be is None else bars[k_be]["t"], base_exit=round(bout, 2),
                    base_why=_why(base[2], _sim_timed.locked_r),
-                   base_out_at="15:15" if base[2] == "eod" else bars[base[4]]["t"],
+                   base_out_at="15:14" if base[2] == "eod" else bars[base[4]]["t"],
                    base_net=round(bgross - bcost, 2), effect=round(gross - cost - (bgross - bcost), 2))
     return out
 
@@ -228,7 +228,7 @@ def times_of(t: dict, bars: list[dict]) -> tuple[str, str] | None:
             return bars[k_in]["t"], b["t"]
         if target is not None and ((b["h"] >= target) if long else (b["l"] <= target)):
             return bars[k_in]["t"], b["t"]
-    return bars[k_in]["t"], "15:15"
+    return bars[k_in]["t"], "15:14"
 
 
 def fill_times(frames: dict, book: str = "orb5") -> int:
@@ -335,4 +335,4 @@ def view(book: str = "orb5") -> dict:
             "book": book, "label": _cfg(book)["label"], "backtest": _cfg(book)["backtest"], "be_r": _cfg(book).get("be_r"),
             "effect": round(sum(t.get("effect") or 0 for t in trades), 2) if _cfg(book).get("be_r") else None,
             "rule": f"Each trading day: {_cfg(book)['rule']}; buy above / short below "
-                    "the 15-minute range, stop at the other side (≤ 0.5 ATR), target 2R, out at 15:15; 1% of the purse at risk a trade."}
+                    "the 15-minute range, stop at the other side (≤ 0.5 ATR), target 2R, squared off at 15:14; 1% of the purse at risk a trade."}

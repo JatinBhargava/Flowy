@@ -956,7 +956,7 @@ export const HI: Record<string, string> = {
   "Pass {0}": "पास {0}",
   "Signals today ({0})": "आज के सिग्नल ({0})",
   "Stocks trading at {0}× their usual volume (so far today, against the same time of day) that usually move {1}–{2}% a day.": "ऐसे शेयर जिनका वॉल्यूम आम से {0}× है (आज अब तक, दिन के उसी समय के मुक़ाबले) और जो आमतौर पर रोज़ {1}–{2}% चलते हैं।",
-  "Stop at the other side of the range; target {0}× the risk; out by 15:15 at the latest.": "स्टॉप रेंज के दूसरी तरफ़; टारगेट जोखिम का {0}×; 15:15 तक हर हाल में बाहर।",
+  "Stop at the other side of the range; target {0}× the risk; squared off at 15:14 at the latest.": "स्टॉप रेंज के दूसरी तरफ़; टारगेट जोखिम का {0}×; 15:14 तक हर हाल में स्क्वेयर-ऑफ़।",
   "Target {0}": "टारगेट {0}",
   "Waiting for 15-min ({0})": "15-मिनट का इंतज़ार ({0})",
   "same setup day · {0} ({1})": "वही सेटअप दिन · {0} ({1})",
@@ -1125,7 +1125,7 @@ export const HI: Record<string, string> = {
   "Entry: just above the range high": "एंट्री: रेंज हाई के ठीक ऊपर",
   "Stop: the range low (risk = 1R)": "स्टॉप: रेंज लो (जोखिम = 1R)",
   "Target: 2R": "टारगेट: 2R",
-  "out by 15:15": "15:15 तक बाहर",
+  "squared off 15:14": "15:14 पर स्क्वेयर-ऑफ़",
   "Volume vs the usual for that time": "उस समय के आम के मुक़ाबले वॉल्यूम",
   "usual": "आम",
   "≥ 5× usual: the stock is in play": "≥ 5× आम: शेयर इन-प्ले है",
@@ -1167,7 +1167,7 @@ export const HI: Record<string, string> = {
   "Lower low in price, higher low in RSI": "कीमत में नीचा लो, RSI में ऊँचा लो",
   "Two weekly lows a few weeks apart: the price makes the same or a lower low, but RSI makes a higher one, so the selling is weaker. Once a week closes with RSI back above 40, it buys at the next open and exits when a week closes below its 10-week average.": "कुछ हफ़्तों के अंतर पर दो साप्ताहिक लो: कीमत उतना ही या नीचा लो बनाती है, पर RSI ऊँचा, यानी बिकवाली कमज़ोर है। जब कोई हफ़्ता RSI 40 से ऊपर बंद हो, तो अगली ओपन पर ख़रीदता है और जब कोई हफ़्ता अपने 10-हफ़्ते के औसत से नीचे बंद हो तब निकलता है।",
   "A busy morning, then a breakout": "व्यस्त सुबह, फिर ब्रेकआउट",
-  "Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is closed at 15:15.": "सिर्फ़ वे शेयर गिने जाते हैं जो आम से कम से कम 5 गुना वॉल्यूम पर ट्रेड हो रहे हों। पहले 15 मिनट हाई और लो तय करते हैं; हाई के ऊपर टूटना ख़रीद है, लो के नीचे टूटना सेल। स्टॉप रेंज की दूसरी तरफ़, टारगेट उस जोखिम का दोगुना, और जो खुला हो वह 15:15 पर बंद।",
+  "Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is squared off at 15:14.": "सिर्फ़ वे शेयर गिने जाते हैं जो आम से कम से कम 5 गुना वॉल्यूम पर ट्रेड हो रहे हों। पहले 15 मिनट हाई और लो तय करते हैं; हाई के ऊपर टूटना ख़रीद है, लो के नीचे टूटना सेल। स्टॉप रेंज की दूसरी तरफ़, टारगेट उस जोखिम का दोगुना, और जो खुला हो वह 15:14 पर स्क्वेयर-ऑफ़।",
   "5-minute first, then 15-minute": "पहले 5-मिनट, फिर 15-मिनट",
   "RSI dips into 30–40 and turns up through its smoothed average on the 5-minute chart; the signal counts only when the 15-minute RSI does the same. The sell signal is the mirror image in 60–70. Each signal gets a stop just beyond that 15-minute candle and a 2R target.": "RSI 30–40 में गिरता है और 5-मिनट चार्ट पर अपने स्मूद औसत के ऊपर मुड़ता है; सिग्नल तभी गिना जाता है जब 15-मिनट RSI भी वही करे। सेल सिग्नल 60–70 में इसका उल्टा है। हर सिग्नल को उस 15-मिनट कैंडल के ठीक आगे स्टॉप और 2R टारगेट मिलता है।",
   // RSI-Div variants and divergence lines
@@ -1444,4 +1444,6 @@ export const HI: Record<string, string> = {
   "Per trade in the first and the later years: a rule that only works in one is suspect": "पहले और बाद के सालों में प्रति ट्रेड: जो नियम सिर्फ़ एक में चले, उस पर शक करें",
   "what the ORB portfolios use now": "ORB पोर्टफ़ोलियो अभी यही इस्तेमाल करते हैं",
   "What it shows: only moving the stop to breakeven at 1R matched the live exit; every trail and every partial booking ended lower, and tight trails turned the profit into a loss. Booking half at 1R wins more often but cuts the trades that make the money. The Lab's breakeven books are the live check of the one that matched.": "यह क्या दिखाता है: सिर्फ़ 1R पर स्टॉप को ब्रेकईवन पर ले जाना लाइव एग्ज़िट के बराबर रहा; हर ट्रेलिंग और हर आंशिक बुकिंग नीचे रही, और टाइट ट्रेलिंग ने मुनाफ़े को घाटे में बदल दिया। 1R पर आधा बुक करने से ज़्यादा बार जीत होती है, पर वही ट्रेड कट जाते हैं जो पैसा बनाते हैं। लैब की ब्रेकईवन बुक उसी बराबर रहे नियम की लाइव जाँच हैं।",
+  // ORB: square-off at 15:14
+  "Squared off 15:14": "15:14 पर स्क्वेयर-ऑफ़",
 }

@@ -389,7 +389,7 @@ export function Scanner() {
         {/* the rule in four steps: reference, after the board you use */}
         <HowItWorks minutes={result?.config.or_minutes ?? 15} upTo={result?.config.range_to} s={settings} />
         <RuleExplainer rule="orb" title={tt("A busy morning, then a breakout")}>
-          {tt("Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is closed at 15:15.")}
+          {tt("Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is squared off at 15:14.")}
         </RuleExplainer>
       </div>
     </>
@@ -407,7 +407,7 @@ function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: S
         : tt("Let the first {0} minutes set a high and a low (the opening range).", { 0: minutes }),
     ],
     [tt("Enter"), tt("Buy if the price breaks above the high, sell if it breaks below the low.")],
-    [tt("Exit"), tt("Stop at the other side of the range; target {0}× the risk; out by 15:15 at the latest.", { 0: s.target_r ?? 2 })],
+    [tt("Exit"), tt("Stop at the other side of the range; target {0}× the risk; squared off at 15:14 at the latest.", { 0: s.target_r ?? 2 })],
   ]
   return (
     <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">

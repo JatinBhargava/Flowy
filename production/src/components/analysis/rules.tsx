@@ -124,7 +124,7 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
                   [tt("Traded"), r.trades],
                   [tt("Target"), r.targets],
                   [tt("Stopped"), r.stops],
-                  [tt("Closed 15:15"), r.eod],
+                  [tt("Squared off 15:14"), r.eod],
                   [tt("Avg a trade"), `${(r.avg_r ?? 0) > 0 ? "+" : ""}${r.avg_r?.toFixed(3)}R`],
                 ].map(([k, v]) => (
                   <div key={k} className="rounded-lg bg-muted/60 px-2 py-1.5">

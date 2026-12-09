@@ -151,7 +151,7 @@ function Orb() {
       <HLine y={42} x1={x0 + step * 4} color={C.gain} label={tt("Target: 2R")} at="start" />
       <line x1={612} x2={612} y1={30} y2={200} stroke={C.mute} strokeDasharray="3 4" />
       <text x={608} y={214} textAnchor="end" fontSize={12} fill={C.mute}>
-        {tt("out by 15:15")}
+        {tt("squared off 15:14")}
       </text>
       <Step n={1} x={x0 + step} y={128} dx={-2} dy={-22} color={C.fast} />
       <Step n={2} x={x0 + step * 5} y={116} dx={18} dy={-4} />

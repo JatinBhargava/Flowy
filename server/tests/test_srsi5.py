@@ -49,7 +49,7 @@ def test_trade_times():
     t = intraday5.trade({"symbol": "X", "side": "LONG", "entry": 101.0, "stop": 100.0, "target": 103.0, "candles": bars}, 200_000)
     assert (t["in_at"], t["out_at"], t["why"]) == ("09:35", "09:45", "target")
     t = intraday5.trade({"symbol": "X", "side": "LONG", "entry": 101.0, "stop": 100.0, "target": 110.0, "candles": bars}, 200_000)
-    assert (t["in_at"], t["out_at"], t["why"]) == ("09:35", "15:15", "closed 15:15")
+    assert (t["in_at"], t["out_at"], t["why"]) == ("09:35", "15:14", "squared off 15:14")   # the last price before 15:15
     s = srsi5.trade("Y", _sig("10:30", hit="stop", exit=99.0) | {"hit_at": "11:05"}, 200_000)
     assert (s["in_at"], s["out_at"], s["why"]) == ("10:30", "11:00", "stopped")
 

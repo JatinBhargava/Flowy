@@ -956,7 +956,7 @@ export const HINGLISH: Record<string, string> = {
   "Pass {0}": "Pass {0}",
   "Signals today ({0})": "Aaj ke signals ({0})",
   "Stocks trading at {0}× their usual volume (so far today, against the same time of day) that usually move {1}–{2}% a day.": "Aise stocks jinka volume usual se {0}× hai (aaj ab tak, din ke usi time ke muqable) aur jo aam taur par roz {1}–{2}% chalte hain.",
-  "Stop at the other side of the range; target {0}× the risk; out by 15:15 at the latest.": "Stop range ki doosri taraf; target risk ka {0}×; 15:15 tak har haal mein bahar.",
+  "Stop at the other side of the range; target {0}× the risk; squared off at 15:14 at the latest.": "Stop range ki doosri taraf; target risk ka {0}×; 15:14 tak har haal mein square-off.",
   "Target {0}": "Target {0}",
   "Waiting for 15-min ({0})": "15-min ka wait ({0})",
   "same setup day · {0} ({1})": "same setup din · {0} ({1})",
@@ -1125,7 +1125,7 @@ export const HINGLISH: Record<string, string> = {
   "Entry: just above the range high": "Entry: range high ke theek upar",
   "Stop: the range low (risk = 1R)": "Stop: range low (risk = 1R)",
   "Target: 2R": "Target: 2R",
-  "out by 15:15": "15:15 tak bahar",
+  "squared off 15:14": "15:14 par square-off",
   "Volume vs the usual for that time": "Us time ke usual ke muqable volume",
   "usual": "usual",
   "≥ 5× usual: the stock is in play": "≥ 5× usual: stock in play hai",
@@ -1167,7 +1167,7 @@ export const HINGLISH: Record<string, string> = {
   "Lower low in price, higher low in RSI": "Price mein lower low, RSI mein higher low",
   "Two weekly lows a few weeks apart: the price makes the same or a lower low, but RSI makes a higher one, so the selling is weaker. Once a week closes with RSI back above 40, it buys at the next open and exits when a week closes below its 10-week average.": "Kuch hafton ke gap par do weekly lows: price utna hi ya lower low banata hai, par RSI higher low, yaani selling weak hai. Jab koi hafta RSI 40 se upar close ho, to agli open par buy karta hai aur jab koi hafta apne 10-week average se neeche close ho tab exit karta hai.",
   "A busy morning, then a breakout": "Busy subah, phir breakout",
-  "Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is closed at 15:15.": "Sirf woh stocks gine jaate hain jo usual se kam se kam 5 guna volume par trade ho rahe hon. Pehle 15 minute high aur low tay karte hain; high ke upar break buy hai, low ke neeche break sell. Stop range ki doosri taraf, target us risk ka double, aur jo khula ho woh 15:15 par band.",
+  "Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is squared off at 15:14.": "Sirf woh stocks gine jaate hain jo usual se kam se kam 5 guna volume par trade ho rahe hon. Pehle 15 minute high aur low tay karte hain; high ke upar break buy hai, low ke neeche break sell. Stop range ki doosri taraf, target us risk ka double, aur jo khula ho woh 15:14 par square-off.",
   "5-minute first, then 15-minute": "Pehle 5-minute, phir 15-minute",
   "RSI dips into 30–40 and turns up through its smoothed average on the 5-minute chart; the signal counts only when the 15-minute RSI does the same. The sell signal is the mirror image in 60–70. Each signal gets a stop just beyond that 15-minute candle and a 2R target.": "RSI 30–40 mein girta hai aur 5-minute chart par apne smooth average ke upar mudta hai; signal tabhi gina jaata hai jab 15-minute RSI bhi wahi kare. Sell signal 60–70 mein iska ulta hai. Har signal ko us 15-minute candle ke theek aage stop aur 2R target milta hai.",
   // RSI-Div variants and divergence lines
@@ -1444,4 +1444,6 @@ export const HINGLISH: Record<string, string> = {
   "Per trade in the first and the later years: a rule that only works in one is suspect": "Pehle aur baad ke saalon mein per trade: jo rule sirf ek mein chale, us par shak karo",
   "what the ORB portfolios use now": "ORB portfolios abhi yahi use karte hain",
   "What it shows: only moving the stop to breakeven at 1R matched the live exit; every trail and every partial booking ended lower, and tight trails turned the profit into a loss. Booking half at 1R wins more often but cuts the trades that make the money. The Lab's breakeven books are the live check of the one that matched.": "Yeh kya dikhata hai: sirf 1R par stop ko breakeven par le jaana live exit ke barabar raha; har trailing aur har partial booking neeche rahi, aur tight trailing ne profit ko loss mein badal diya. 1R par aadha book karne se zyaada baar jeet hoti hai, par wahi trades kat jaate hain jo paisa banate hain. Lab ki breakeven books usi barabar rahe rule ki live check hain.",
+  // ORB: square-off at 15:14
+  "Squared off 15:14": "15:14 par square-off",
 }
