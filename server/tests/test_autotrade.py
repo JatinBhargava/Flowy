@@ -233,3 +233,18 @@ def test_plan_keeps_the_range_colour():
              pick("CCC", 200, 198)]
     rec = A.plan_day("orb2", {"picks": picks}, FakeBroker(), CAPS, at(9, 31), "shadow")
     assert [p["or_color"] for p in rec["picks"]] == ["red", "green", None]
+
+
+def test_plan_keeps_the_next_five_shown_only():
+    """Ranks 6–10 are kept as the bench with both levels; never traded, their prices follow each step."""
+    picks = [pick(f"S{i}", 101, 99, rvol=20 - i) for i in range(12)]
+    b = FakeBroker()
+    rec = A.plan_day("orb2", {"picks": picks}, b, CAPS, at(9, 31), "shadow")
+    assert [p["sym"] for p in rec["picks"]] == ["S0", "S1", "S2", "S3", "S4"]
+    assert [x["sym"] for x in rec["bench"]] == ["S5", "S6", "S7", "S8", "S9"]
+    assert [x["rank"] for x in rec["bench"]] == [6, 7, 8, 9, 10]
+    assert rec["bench"][0]["sides"]["LONG"]["entry"] == 101.05
+    b.px["S5"] = 102.0
+    A.step(rec, b, at(9, 32), live=False, lock=LOCK)
+    assert rec["bench"][0]["now"] == 102.0
+    assert not b.log                                        # nothing placed for anyone in shadow, the bench included

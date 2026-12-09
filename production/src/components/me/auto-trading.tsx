@@ -189,6 +189,101 @@ function Fact({
   );
 }
 
+/** Ranks 6–10 by RVOL from the day's scan: the stocks next in line. Shown only: a stopped-out slot stays empty
+ *  (the book and its backtests never refill one), so nothing here is ever traded. */
+function NextInLine({ day }: { day: AutoView["today"] }) {
+  const bench = day?.bench ?? [];
+  return (
+    <Panel
+      eyebrow={tt("Ranks 6–10 by RVOL · shown only, not traded")}
+      title={tt("Next in line")}
+      dot="olive"
+      nav={false}
+    >
+      {!bench.length ? (
+        <p className="text-xs text-muted-foreground">
+          {day
+            ? tt("Not in today's plan (planned before this list existed).")
+            : tt("Appears with the plan at 09:31.")}
+        </p>
+      ) : (
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              {(
+                [
+                  ["#"],
+                  ["Stock"],
+                  ["Buy above", "text-right"],
+                  ["Sell below", "text-right"],
+                  ["Now", "text-right"],
+                ] as [string, string?][]
+              ).map(([h, cls]) => (
+                <TableHead
+                  key={h}
+                  className={cn("eyebrow h-7 whitespace-nowrap", cls)}
+                >
+                  {tt(h)}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {bench.map((b) => {
+              const up = b.now != null && b.now >= b.sides.LONG.entry;
+              const dn = b.now != null && b.now <= b.sides.SHORT.entry;
+              return (
+                <TableRow
+                  key={b.sym}
+                  className="align-top text-xs tabular-nums"
+                >
+                  <TableCell className="text-muted-foreground">
+                    {b.rank}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    <b>{b.sym}</b>
+                    <span className="block text-[0.65rem] text-muted-foreground">
+                      RVOL {b.rvol}
+                      <RangeColour colour={b.or_color} />
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right text-gain">
+                    {price(b.sides.LONG.entry)}
+                  </TableCell>
+                  <TableCell className="text-right text-loss">
+                    {price(b.sides.SHORT.entry)}
+                  </TableCell>
+                  <TableCell className="text-right whitespace-nowrap">
+                    {b.now != null ? price(b.now) : "—"}
+                    {b.now != null && (
+                      <span
+                        className={cn(
+                          "block text-[0.65rem]",
+                          up
+                            ? "text-gain"
+                            : dn
+                              ? "text-loss"
+                              : "text-muted-foreground",
+                        )}
+                      >
+                        {up
+                          ? tt("above the range")
+                          : dn
+                            ? tt("below the range")
+                            : tt("inside the range")}
+                      </span>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      )}
+    </Panel>
+  );
+}
+
 /**
  * Automatic trading of one strategy on the owner's Groww account (server: aitrader/autotrade.py): the controls, what is
  * happening now, today's trades, the activity log and the rules. Refreshes every 20 seconds.
@@ -653,66 +748,70 @@ export function AutoTrading() {
           )}
         </Panel>
 
-        {/* the rules */}
-        <Panel
-          eyebrow={tt("What the order server does")}
-          title={tt("Rules")}
-          dot="mustard"
-          nav={false}
-        >
-          <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed">
-            <li>
-              {tt(
-                "09:31: runs the strategy's scan (the 15-minute range is complete) and reads your Groww cash.",
-              )}
-            </li>
-            <li>
-              {tt(
-                "Sizing: risk 1% of your cash a trade; a position is worth at most cash × 5 ÷ 5 (intraday) and what Groww allows; then your limits: {0} per position, {1} trades a day.",
-                {
-                  0:
-                    day?.caps.max_value == null
-                      ? tt("no limit")
-                      : rupees(day.caps.max_value),
-                  1: day?.caps.max_per_day ?? tt("up to 5"),
-                },
-              )}
-            </li>
-            <li>
-              {tt(
-                "Entries: a stop order on each side, buy above the range high or sell below the low; the first to fill wins and the other is cancelled. A side already broken when the plan is ready is not chased.",
-              )}
-            </li>
-            <li>
-              {tt(
-                "Stop-loss at the other side of the range (at most half a day's ATR away), placed as soon as the entry fills.",
-              )}
-            </li>
-            <li>
-              {tt(
-                "The lock: no target; at 2R in profit the stop moves to 2R, then up 0.5R at a time.",
-              )}
-            </li>
-            <li>
-              {tt(
-                "15:05: unfilled entries are cancelled. 15:14: anything open is squared off at market.",
-              )}
-            </li>
-            <li>
-              {tt(
-                "Daily loss limit: once the day is down {0} (closed + open), no new entries that day.",
-                {
-                  0: limit ? rupees(limit) : tt("2% of your cash"),
-                },
-              )}
-            </li>
-            <li>
-              {tt(
-                "Switching on or changing the strategy only before 09:05 or after 15:40; switching off any time (waiting entries are cancelled, open trades still closed properly).",
-              )}
-            </li>
-          </ol>
-        </Panel>
+        <div className="flex min-w-0 flex-col gap-4">
+          {/* the next 5 by RVOL: shown only */}
+          <NextInLine day={day} />
+          {/* the rules */}
+          <Panel
+            eyebrow={tt("What the order server does")}
+            title={tt("Rules")}
+            dot="mustard"
+            nav={false}
+          >
+            <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed">
+              <li>
+                {tt(
+                  "09:31: runs the strategy's scan (the 15-minute range is complete) and reads your Groww cash.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Sizing: risk 1% of your cash a trade; a position is worth at most cash × 5 ÷ 5 (intraday) and what Groww allows; then your limits: {0} per position, {1} trades a day.",
+                  {
+                    0:
+                      day?.caps.max_value == null
+                        ? tt("no limit")
+                        : rupees(day.caps.max_value),
+                    1: day?.caps.max_per_day ?? tt("up to 5"),
+                  },
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Entries: a stop order on each side, buy above the range high or sell below the low; the first to fill wins and the other is cancelled. A side already broken when the plan is ready is not chased.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Stop-loss at the other side of the range (at most half a day's ATR away), placed as soon as the entry fills.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "The lock: no target; at 2R in profit the stop moves to 2R, then up 0.5R at a time.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "15:05: unfilled entries are cancelled. 15:14: anything open is squared off at market.",
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Daily loss limit: once the day is down {0} (closed + open), no new entries that day.",
+                  {
+                    0: limit ? rupees(limit) : tt("2% of your cash"),
+                  },
+                )}
+              </li>
+              <li>
+                {tt(
+                  "Switching on or changing the strategy only before 09:05 or after 15:40; switching off any time (waiting entries are cancelled, open trades still closed properly).",
+                )}
+              </li>
+            </ol>
+          </Panel>
+        </div>
       </div>
     </div>
   );

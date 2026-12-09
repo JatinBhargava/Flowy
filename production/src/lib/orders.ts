@@ -126,6 +126,17 @@ export interface AutoPick {
   lock_r?: number | null;
   cur_stop?: number;
 }
+export interface AutoBench {
+  sym: string;
+  rank: number;
+  rvol: number;
+  or_color?: "red" | "green" | "flat" | null;
+  sides: {
+    LONG: { entry: number; stop: number };
+    SHORT: { entry: number; stop: number };
+  };
+  now?: number;
+}
 export interface AutoView {
   ok: boolean;
   error?: string | null;
@@ -146,6 +157,8 @@ export interface AutoView {
       max_day_loss?: number;
     };
     picks: AutoPick[];
+    /** ranks 6–10 by RVOL: shown only, never traded */
+    bench?: AutoBench[];
     events: {
       at: string;
       sym: string;

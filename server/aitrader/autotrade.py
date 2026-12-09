@@ -184,6 +184,12 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
            "planned_at": now.strftime("%H:%M:%S"), "scan_as_of": info.get("as_of"), "purse": round(purse, 2),
            "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": [],
            "net": 0.0, "halted": None}
+    # the next 5 by RVOL (ranks 6–10): shown on the page as the stocks next in line, never traded (a stopped-out
+    # slot stays empty, as in the book and its backtests)
+    rec["bench"] = [{"sym": p["symbol"], "rank": k, "rvol": round(float(p.get("rvol") or 0), 1), "or_color": _or_color(p),
+                     "sides": sides(p)}
+                    for k, p in enumerate((scan.get("picks") or [])[SLOTS:2 * SLOTS], SLOTS + 1)
+                    if p.get("or_high") is not None and p.get("or_low") is not None]
     if not picks:
         rec["note"] = "no pick passed the strategy's filters today"
     save_day(rec)
@@ -324,7 +330,11 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
     from .intraday5 import _money
     t = now.time()
     syms = [p["sym"] for p in rec["picks"] if p["state"] in ("waiting", "pending", "open")]
-    prices = broker.ltp(syms) if syms else {}
+    bench = [b["sym"] for b in rec.get("bench") or []] if t < SQUARE_OFF else []
+    prices = broker.ltp(list(dict.fromkeys(syms + bench))) if syms or bench else {}
+    for b in rec.get("bench") or []:
+        if b["sym"] in prices:
+            b["now"] = prices[b["sym"]]
     loss_hit = rec.get("halted") is not None
     open_pnl = 0.0
 
@@ -536,7 +546,8 @@ class Runner:
                 return SHADOW_EVERY
             from .scanner_server import Market, run_scan
             self.market = self.market or Market()
-            scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "cached": False})
+            scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "top": 2 * intraday5.SLOTS,
+                                           "cached": False})       # 5 to trade + the 5 next in line (shown only)
             if any(not p.get("or_done", True) for p in scan.get("picks") or []):
                 return LIVE_EVERY                                          # the range's last candle isn't in yet: retry
             rec = plan_day(st["strategy"], scan, broker, caps_now(), datetime.now(IST), mode)
