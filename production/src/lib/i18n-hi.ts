@@ -1429,4 +1429,19 @@ export const HI: Record<string, string> = {
   // ORB page on the website: saved scans for volume 5 and 2
   "The website saves the ORB scan only for {0}. Choose one of those, or run AITrader on your computer for other settings.": "वेबसाइट ORB स्कैन सिर्फ़ इन सेटिंग के लिए सेव करती है: {0}। इनमें से कोई चुनें, या दूसरी सेटिंग के लिए AITrader अपने कंप्यूटर पर चलाएँ।",
   "volume at least 5× or 2×, with a daily range of 2.5–6% (and 1.5–6% at 2×)": "वॉल्यूम कम से कम 5× या 2×, रोज़ की रेंज 2.5–6% (और 2× पर 1.5–6%)",
+  // Lab: stop-loss and trailing tests
+  "Loading the exit tests…": "एग्ज़िट टेस्ट लोड हो रहे हैं…",
+  "Backtest · {0} ORB · RVOL 5 trades, {1} · {2}": "बैकटेस्ट · {0} ORB · RVOL 5 ट्रेड, {1} · {2}",
+  "Stop-loss and trailing tests": "स्टॉप-लॉस और ट्रेलिंग टेस्ट",
+  "Exit tests": "एग्ज़िट टेस्ट",
+  "The same trades every time (the 5 loudest ORB stocks a day, ₹2L, 1% risk a trade); only the exit changes. Sorted by where ₹2L ended.": "हर बार वही ट्रेड (रोज़ सबसे ज़्यादा वॉल्यूम वाले 5 ORB शेयर, ₹2L, हर ट्रेड पर 1% जोखिम); सिर्फ़ एग्ज़िट बदलता है। ₹2L आख़िर में कहाँ पहुँचे, उस क्रम में।",
+  "Live in the Lab": "लैब में लाइव",
+  "breakeven effect": "ब्रेकईवन का असर",
+  "vs live": "लाइव के मुक़ाबले",
+  "Per trade": "प्रति ट्रेड",
+  "Average profit in units of the risk taken": "लिए गए जोखिम की इकाइयों में औसत मुनाफ़ा",
+  "2020–23 / 2024–26": "2020–23 / 2024–26",
+  "Per trade in the first and the later years: a rule that only works in one is suspect": "पहले और बाद के सालों में प्रति ट्रेड: जो नियम सिर्फ़ एक में चले, उस पर शक करें",
+  "what the ORB portfolios use now": "ORB पोर्टफ़ोलियो अभी यही इस्तेमाल करते हैं",
+  "What it shows: only moving the stop to breakeven at 1R matched the live exit; every trail and every partial booking ended lower, and tight trails turned the profit into a loss. Booking half at 1R wins more often but cuts the trades that make the money. The Lab's breakeven books are the live check of the one that matched.": "यह क्या दिखाता है: सिर्फ़ 1R पर स्टॉप को ब्रेकईवन पर ले जाना लाइव एग्ज़िट के बराबर रहा; हर ट्रेलिंग और हर आंशिक बुकिंग नीचे रही, और टाइट ट्रेलिंग ने मुनाफ़े को घाटे में बदल दिया। 1R पर आधा बुक करने से ज़्यादा बार जीत होती है, पर वही ट्रेड कट जाते हैं जो पैसा बनाते हैं। लैब की ब्रेकईवन बुक उसी बराबर रहे नियम की लाइव जाँच हैं।",
 }

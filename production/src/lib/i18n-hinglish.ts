@@ -1429,4 +1429,19 @@ export const HINGLISH: Record<string, string> = {
   // ORB page on the website: saved scans for volume 5 and 2
   "The website saves the ORB scan only for {0}. Choose one of those, or run AITrader on your computer for other settings.": "Website ORB scan sirf in settings ke liye save karti hai: {0}. Inmein se koi chuno, ya doosri settings ke liye AITrader apne computer par chalao.",
   "volume at least 5× or 2×, with a daily range of 2.5–6% (and 1.5–6% at 2×)": "volume kam se kam 5× ya 2×, daily range 2.5–6% (aur 2× par 1.5–6%)",
+  // Lab: stop-loss and trailing tests
+  "Loading the exit tests…": "Exit tests load ho rahe hain…",
+  "Backtest · {0} ORB · RVOL 5 trades, {1} · {2}": "Backtest · {0} ORB · RVOL 5 trades, {1} · {2}",
+  "Stop-loss and trailing tests": "Stop-loss aur trailing tests",
+  "Exit tests": "Exit tests",
+  "The same trades every time (the 5 loudest ORB stocks a day, ₹2L, 1% risk a trade); only the exit changes. Sorted by where ₹2L ended.": "Har baar wahi trades (roz sabse zyaada volume wale 5 ORB stocks, ₹2L, har trade par 1% risk); sirf exit badalta hai. ₹2L aakhir mein kahan pahunche, us order mein.",
+  "Live in the Lab": "Lab mein live",
+  "breakeven effect": "breakeven ka asar",
+  "vs live": "live ke muqable",
+  "Per trade": "Per trade",
+  "Average profit in units of the risk taken": "Liye gaye risk ki units mein average profit",
+  "2020–23 / 2024–26": "2020–23 / 2024–26",
+  "Per trade in the first and the later years: a rule that only works in one is suspect": "Pehle aur baad ke saalon mein per trade: jo rule sirf ek mein chale, us par shak karo",
+  "what the ORB portfolios use now": "ORB portfolios abhi yahi use karte hain",
+  "What it shows: only moving the stop to breakeven at 1R matched the live exit; every trail and every partial booking ended lower, and tight trails turned the profit into a loss. Booking half at 1R wins more often but cuts the trades that make the money. The Lab's breakeven books are the live check of the one that matched.": "Yeh kya dikhata hai: sirf 1R par stop ko breakeven par le jaana live exit ke barabar raha; har trailing aur har partial booking neeche rahi, aur tight trailing ne profit ko loss mein badal diya. 1R par aadha book karne se zyaada baar jeet hoti hai, par wahi trades kat jaate hain jo paisa banate hain. Lab ki breakeven books usi barabar rahe rule ki live check hain.",
 }

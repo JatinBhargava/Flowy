@@ -39,10 +39,14 @@ BOOKS = {
     "orb5": {"label": "ORB · RVOL ≥ 5", "state": Path("runs/paper/intraday5.json"), "payload": payload(5, 2.5, 6),
              "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 5 and ATR 2.5–6%",
              "backtest": "5 a day on ₹2L, 2020–26: +₹2.90L net, worst fall −26%, 2022 lost ₹33k (3 a day: +₹3.18L)"},
+    # exit (user, 9 Dec 2026): no selling at 2R; at 2R the stop moves to 2R, then up to each further 0.5R reached
     "orb2": {"label": "ORB · RVOL ≥ 2", "state": Path("runs/paper/intraday5_rvol2.json"), "payload": payload(2, 1.5, 6),
-              "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%",
-              "backtest": "5 a day on ₹2L, 2020–26 (runs/intraday5_rvol2_backtest.py): +₹1.63L net but ₹7.02L of charges "
-                          "(81% of the gross), worst fall −37%, 2022 lost ₹47k and 2023–26 about flat (+₹18k)"},
+              "lock": (2.0, 0.5),
+              "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; exit: no sale at 2R, the stop "
+                      "moves to 2R there and up to each further 0.5R reached (from 9 Dec 2026)",
+              "backtest": "5 a day on ₹2L, 2020–26 (runs/orb_step2r_study.py): with this exit +0.065R a trade, ₹2L → ₹4.10L, "
+                          "worst fall −30.5%, 4 of 7 years up; selling at 2R: +0.061R, ₹3.76L, −34.9%. Charges take most of "
+                          "the gross (runs/intraday5_rvol2_backtest.py)"},
 }
 # experiments on the Lab page (aitrader/lab.py), kept apart from the Watchlist's books: same engine, own state
 LAB_BOOKS = {
@@ -56,6 +60,9 @@ LAB_BOOKS = {
     # the same with the ORB · RVOL ≥ 2 trades (user, 9 Dec 2026): orb2's 5 stocks, stop to the entry at 1R
     "orb2be": {"label": "ORB · RVOL ≥ 2 · breakeven at 1R", "state": Path("runs/paper/intraday5_rvol2_be.json"),
                "payload": payload(2, 1.5, 6), "be_r": 1.0,
+               # orb2's exit (lock at 2R, step 0.5R) plus the breakeven; "without breakeven" = orb2's exit, so the
+               # effect column measures the breakeven alone (days before 9 Dec 2026 were booked with the 2R target)
+               "lock": (2.0, 0.5), "base_lock": (2.0, 0.5),
                "rule": "the same 5 stocks and trades as ORB · RVOL ≥ 2; once a trade is 1R in profit (at a 5-minute close) "
                        "its stop moves to the entry price",
                "backtest": "not backtested with the breakeven. The RVOL ≥ 2 trades with the live exit, 5 a day on ₹2L, "
@@ -95,13 +102,19 @@ def save(st: dict, book: str = "orb5") -> None:
     path.write_text(json.dumps(st, indent=1))
 
 
-def _sim_timed(o, h, l, c, side, entry, stop, target, be_r=None):
+def _sim_timed(o, h, l, c, side, entry, stop, target, be_r=None, lock=None):
     """scan_backtest._sim_arrays with the candle indices of the fill and the exit, and an optional breakeven: once a
     candle reaches be_r × the risk in profit, the stop moves to the fill price from the next candle on (the stop is
-    checked before the target inside a candle, as in the backtests). → (fill, out, why, k_in, k_out, k_be) or None."""
+    checked before the target inside a candle, as in the backtests). → (fill, out, why, k_in, k_out, k_be) or None.
+    lock = (start, step), off by default: no target; once a candle reaches start × the risk in profit the stop moves to
+    that level, then to each further step reached, from the next candle on (runs/orb_step2r_study.py). The stop's level
+    in R is kept in _sim_timed.locked_r for the caller."""
     long = side == "LONG"
     risk = abs(entry - stop)
     filled, k_in, k_be, cur = None, None, None, stop
+    _sim_timed.locked_r = None
+    if lock:
+        target = None
     for k in range(len(o)):
         if filled is None:
             if (h[k] >= entry) if long else (l[k] <= entry):
@@ -110,12 +123,21 @@ def _sim_timed(o, h, l, c, side, entry, stop, target, be_r=None):
                 continue
         if (l[k] <= cur) if long else (h[k] >= cur):
             px = cur if k == k_in else (min(o[k], cur) if long else max(o[k], cur))
-            return filled, px, ("breakeven" if k_be is not None else "stop"), k_in, k, k_be
+            why = "locked" if _sim_timed.locked_r is not None else "breakeven" if k_be is not None else "stop"
+            return filled, px, why, k_in, k, k_be
         if target is not None and ((h[k] >= target) if long else (l[k] <= target)):
             return filled, (max(o[k], target) if long else min(o[k], target)), "target", k_in, k, k_be
         if be_r and k_be is None and ((h[k] >= entry + be_r * risk) if long else (l[k] <= entry - be_r * risk)):
             k_be = k
             cur = max(cur, filled) if long else min(cur, filled)          # from the next candle
+        if lock and risk > 0:
+            start, step = lock
+            gained = ((h[k] - entry) if long else (entry - l[k])) / risk
+            if gained >= start:
+                lvl = start + int((gained - start) / step + 1e-9) * step
+                new = entry + lvl * risk if long else entry - lvl * risk
+                if (new > cur) if long else (new < cur):
+                    cur, _sim_timed.locked_r = new, lvl                  # from the next candle
     return (filled, c[-1], "eod", k_in, len(o) - 1, k_be) if filled is not None else None
 
 
@@ -128,10 +150,15 @@ def _money(side: str, fin: float, fout: float, qty: int, equity: float) -> tuple
     return fin, fout, gross, charges_groww(bv, sv, Account(capital=equity, max_positions=SLOTS))
 
 
-WHY = {"stop": "stopped", "target": "target", "eod": "closed 15:15", "breakeven": "breakeven"}
+WHY = {"stop": "stopped", "target": "target", "eod": "closed 15:15", "breakeven": "breakeven", "locked": "locked"}
 
 
-def trade(pick: dict, equity: float, be_r: float | None = None) -> dict | None:
+def _why(why: str, locked_r) -> str:
+    """The label of an exit; a lock shows the level it sold at ("locked 2.5R")."""
+    return f"locked {locked_r:g}R" if why == "locked" and locked_r is not None else WHY.get(why, why)
+
+
+def trade(pick: dict, equity: float, be_r: float | None = None, lock=None, base_lock=None) -> dict | None:
     """One pick's trade on its day's candles (pick["candles"]: t "HH:MM", o/h/l/c). None if it never triggered.
     With be_r (the breakeven book) it also books what the same trade made without the breakeven, and the difference."""
     side, entry, stop, target = pick.get("side"), pick.get("entry"), pick.get("stop"), pick.get("target")
@@ -144,7 +171,8 @@ def trade(pick: dict, equity: float, be_r: float | None = None) -> dict | None:
     risk = abs(entry - stop)
     if risk <= 0:
         return None
-    res = _sim_timed(o, h, l, c, side, entry, stop, target, be_r)
+    res = _sim_timed(o, h, l, c, side, entry, stop, target, be_r, lock)
+    locked_r = _sim_timed.locked_r
     if res is None:
         return None
     fin0, fout0, why, k_in, k_out, k_be = res
@@ -157,12 +185,13 @@ def trade(pick: dict, equity: float, be_r: float | None = None) -> dict | None:
     fin, fout, gross, cost = _money(side, fin0, fout0, qty, equity)
     out = {"sym": pick["symbol"], "side": side, "rvol": round(float(pick.get("rvol") or 0), 1), "qty": qty,
            "in_at": in_at, "out_at": out_at, "entry": round(fin, 2), "exit": round(fout, 2), "stop": round(stop, 2),
-           "target": round(target, 2) if target else None, "why": WHY.get(why, why),
+           "target": round(target, 2) if target else None, "why": _why(why, locked_r),
            "r": round(sgn * (fout - fin) / risk, 2), "gross": round(gross, 2), "charges": round(cost, 2), "net": round(gross - cost, 2)}
     if be_r:
-        base = _sim_timed(o, h, l, c, side, entry, stop, target)
+        base = _sim_timed(o, h, l, c, side, entry, stop, target, lock=base_lock)
         _, bout, bgross, bcost = _money(side, base[0], base[1], qty, equity)
-        out.update(be_at=None if k_be is None else bars[k_be]["t"], base_exit=round(bout, 2), base_why=WHY.get(base[2], base[2]),
+        out.update(be_at=None if k_be is None else bars[k_be]["t"], base_exit=round(bout, 2),
+                   base_why=_why(base[2], _sim_timed.locked_r),
                    base_out_at="15:15" if base[2] == "eod" else bars[base[4]]["t"],
                    base_net=round(bgross - bcost, 2), effect=round(gross - cost - (bgross - bcost), 2))
     return out
@@ -232,7 +261,8 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
         return st                                                     # the day isn't over in these candles yet
     equity = st["equity"]
     picks = (scan.get("picks") or [])[:SLOTS]
-    trades = [t for t in (trade(p, equity, _cfg(book).get("be_r")) for p in picks) if t]
+    cfg = _cfg(book)
+    trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock")) for p in picks) if t]
     net = round(sum(t["net"] for t in trades), 2)
     st["equity"] = round(equity + net, 2)
     st["days"].append({"day": day, "candidates": len(scan.get("picks") or []), "picked": [p["symbol"] for p in picks],
@@ -265,6 +295,22 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
                     x["be_at"] = bars[r[5]]["t"]                          # 1R reached: the stop now sits at the entry
                     if r[2] == "breakeven":
                         x["state"], x["status"] = "closed", f"breakeven {bars[r[4]]['t']}"
+        lock = _cfg(book).get("lock")
+        if lock and p.get("candles") and p.get("entry") and p.get("stop"):
+            # the scanner says "target hit … trade over" at 2R; a lock book keeps the trade, so say where its stop is
+            bars = [b for b in p["candles"] if OR_END <= b["t"] <= "15:10"]
+            if bars:
+                o, h, l, c = (np.array([b[k] for b in bars], float) for k in ("o", "h", "l", "c"))
+                r = _sim_timed(o, h, l, c, p.get("side"), p["entry"], p["stop"], p.get("target"), lock=lock)
+                lr = _sim_timed.locked_r
+                if r and lr is not None:
+                    risk = abs(p["entry"] - p["stop"])
+                    level = p["entry"] + lr * risk if p.get("side") == "LONG" else p["entry"] - lr * risk
+                    x["lock_r"] = lr
+                    if r[2] == "locked":
+                        x["state"], x["status"] = "closed", f"locked {lr:g}R at {bars[r[4]]['t']} (sold at ₹{r[1]:.2f})"
+                    else:
+                        x["state"], x["status"] = "triggered", f"past {lr:g}R: stop raised to ₹{level:.2f} ({lr:g}R), still running"
         plans.append(x)
     st["today"] = {"day": info.get("day"), "as_of": info.get("as_of"), "plans": plans}
     st["updated"] = now.strftime("%d %b %Y %H:%M")

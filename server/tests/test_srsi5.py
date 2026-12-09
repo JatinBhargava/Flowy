@@ -114,3 +114,21 @@ def test_lab_is_apart_from_the_watchlist(tmp_path, monkeypatch):
     lb.update()                                     # each experiment fails on its own; nothing raises
     v = lb.view()
     assert v["ok"] and "breakeven" in v and "nifty_orb" in v
+
+
+def test_lock_at_2r_steps_up():
+    """The ORB · RVOL ≥ 2 exit (user, 9 Dec 2026): no sale at 2R; the stop moves to 2R, then to each 0.5R reached."""
+    from aitrader import intraday5
+    bars = [{"t": t, "o": o, "h": h, "l": l, "c": c} for t, o, h, l, c in
+            [("09:30", 99.9, 100.4, 99.8, 100.3),       # fill at 100.0
+             ("09:35", 100.3, 102.1, 100.2, 102.0),     # 2.1R: stop → 2R (102.0) from the next candle
+             ("09:40", 102.0, 102.7, 102.1, 102.6),     # 2.7R: stop → 2.5R (102.5)
+             ("09:45", 102.6, 102.6, 102.3, 102.4)]]    # low 102.3 ≤ 102.5: locked at 2.5R
+    pick = {"symbol": "X", "side": "LONG", "entry": 100.0, "stop": 99.0, "target": 102.0, "candles": bars}
+    t = intraday5.trade(pick, 200_000, lock=intraday5.BOOKS["orb2"]["lock"])
+    assert t["why"] == "locked 2.5R" and t["out_at"] == "09:45" and abs(t["exit"] - 102.5 * (1 - intraday5.SLIP)) < 0.01
+    plain = intraday5.trade(pick, 200_000)                                  # the books without a lock: sold at 2R
+    assert plain["why"] == "target" and plain["out_at"] == "09:35"
+    for book in ("orb5", "orb5be"):                                         # only the RVOL 2 books lock
+        assert "lock" not in intraday5._cfg(book)
+    assert intraday5.LAB_BOOKS["orb2be"]["lock"] == intraday5.LAB_BOOKS["orb2be"]["base_lock"] == intraday5.BOOKS["orb2"]["lock"]
