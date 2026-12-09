@@ -97,18 +97,21 @@ export const placeOrder = (code: string) =>
   call<Placed>("/orders/place", json({ code }), 45_000);
 
 /** Automatic trading (server/aitrader/autotrade.py), on the order service only: shadow mode for now. */
-export interface AutoPick {
-  sym: string;
-  side: "LONG" | "SHORT";
+export interface AutoSide {
   entry: number;
   stop: number;
-  rvol: number;
   qty: number;
-  value: number;
   cut?: string | null;
+}
+export interface AutoPick {
+  sym: string;
+  rvol: number;
+  sides?: { LONG: AutoSide; SHORT: AutoSide };
   skip?: string | null;
-  state: "waiting" | "open" | "closed" | "skipped";
+  state: "waiting" | "pending" | "open" | "closed" | "done" | "skipped";
   status?: string;
+  side?: "LONG" | "SHORT";
+  qty?: number;
   fill?: number;
   in_at?: string;
   exit?: number;
@@ -118,23 +121,33 @@ export interface AutoPick {
   open_pnl?: number;
   net?: number;
   charges?: number;
+  lock_r?: number | null;
 }
 export interface AutoView {
   ok: boolean;
   error?: string | null;
   state: { strategy: string | null; mode: string };
   modes: string[];
+  market_hours?: boolean;
   strategies: { key: string; label: string; rule: string }[];
   today: {
     day: string;
     label: string;
+    mode?: string;
     planned_at: string;
     purse: number;
     mis_available: number | null;
-    caps: { max_value: number; max_per_day: number };
+    caps: { max_value: number; max_per_day: number; max_day_loss?: number };
     picks: AutoPick[];
-    events: { at: string; sym: string; event: string; would_send: string }[];
+    events: {
+      at: string;
+      sym: string;
+      event: string;
+      sent?: string;
+      reply?: unknown;
+    }[];
     net?: number;
+    halted?: string | null;
     updated?: string;
     note?: string;
   } | null;

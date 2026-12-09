@@ -1,26 +1,37 @@
-"""Automatic trading of one strategy on the owner's Groww account (user, 9 Dec 2026). SHADOW MODE ONLY for now.
+"""Automatic trading of one strategy on the owner's Groww account (user, 9 Dec 2026). Runs on the order server only.
 
-The owner marks one strategy "in use" (today: ORB · RVOL ≥ 2, as chosen) and a mode:
+The owner picks one strategy "in use" (ORB · RVOL ≥ 2 or ≥ 5, the Watchlist books in aitrader/intraday5.py) and a mode:
 
-    off      nothing
-    shadow   every trading morning, right after the 15-minute range (09:31), the order server runs the strategy's own
-             scan, reads the real Groww balance and sizes the day's picks the way the Watchlist book does, then follows
-             them on today's 5-minute candles with the book's exact rules (aitrader/intraday5.py: entry beyond the
-             range, stop at the other side, the 2R lock stepping 0.5R, out at 15:14). It logs what it would have sent.
-             NO ORDER IS SENT.
-    live     not built yet: it comes after the owner has reviewed some shadow days (it would place a stop-entry at the
-             breakout, then the stop and the lock, and square off by 15:14)
+    off      nothing new. Switching off during the day cancels waiting entries; trades already open are still closed
+             properly (their stop, the lock, the 15:14 square-off).
+    shadow   the day exactly as live, but no order is sent: what would have been sent is logged.
+    live     REAL ORDERS. Needs FLOWY_REAL_ORDERS=on. Turning shadow or live ON, or changing the strategy, is allowed only
+             outside market hours (before 09:05 or after 15:40, or at weekends); turning OFF is allowed any time.
 
-Sizing, as the Watchlist's ORB · RVOL ≥ 2 book, with the real balance in place of its ₹2L purse:
-    purse      Groww's clear_cash (cash in the account) at 09:31
-    each pick  risk 1 % of the purse; position value ≤ purse × 5 (MIS) ÷ 5 slots, and ≤ Groww's mis_balance_available
-    caps       FLOWY_MAX_ORDER_VALUE (a position's value) and FLOWY_MAX_ORDERS_PER_DAY (entries; exits never count)
-State and logs on the order server: runs/autotrade/state.json and runs/autotrade/YYYY-MM-DD.json.
+A trading day (both modes):
+    09:31      the strategy's own scan (the 15-minute range is complete), the real Groww cash, and up to 5 picks. Each
+               pick gets BOTH sides, as the book trades the side broken first: buy above the range high + 0.05, or sell
+               below the range low − 0.05, stop at the other side capped at 0.5 daily ATR. A side already past its entry
+               when the plan is ready is not chased.
+    sizing     as the book, with the real cash in place of its ₹2L purse: risk 1 % of the cash; value ≤ cash × 5 ÷ 5 slots
+               and ≤ Groww's intraday balance; then the owner's caps (FLOWY_MAX_ORDER_VALUE a position,
+               FLOWY_MAX_ORDERS_PER_DAY picks a day; exits never count)
+    entries    live: a stop-limit order for each side (trigger at the entry, limit 0.5 % beyond it, so a gap can't fill at
+               any price); when one fills the other is cancelled and the stop-loss goes in (stop-market; stop-limit with a
+               1 % buffer if Groww refuses it). Unfilled entries are cancelled at 15:05.
+    the lock   the book's exit (ORB · RVOL ≥ 2): no target; once the trade is 2R in profit the stop moves to 2R, then to
+               each further 0.5R reached (the stop order is modified)
+    15:14      square-off at market of anything still open
+    loss limit FLOWY_MAX_DAY_LOSS (₹, default 2 % of the cash): once the day's loss (closed + open) reaches it, waiting
+               entries are cancelled and no new ones are placed
+State and logs on the order server: runs/autotrade/state.json and runs/autotrade/YYYY-MM-DD.json (every order sent, every
+Groww reply). Tested against a fake broker (tests/test_autotrade.py).
 """
 from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
 import time as _time
 from datetime import datetime, time
@@ -33,12 +44,16 @@ from .config import IST
 log = logging.getLogger("autotrade")
 DIR = Path("runs/autotrade")
 STATE = DIR / "state.json"
-AUTOMATABLE = {"orb2": "ORB · RVOL ≥ 2", "orb5": "ORB · RVOL ≥ 5"}     # books in aitrader/intraday5.py
-MODES = ("off", "shadow")                                              # "live" after the shadow review
-PLAN_AT, STOP_AT = time(9, 31), time(15, 20)
-FOLLOW_EVERY = 120                                                     # seconds
+AUTOMATABLE = {"orb2": "ORB · RVOL ≥ 2", "orb5": "ORB · RVOL ≥ 5"}
+MODES = ("off", "shadow", "live")
+PLAN_AT, ENTRY_CUTOFF, SQUARE_OFF, STOP_AT = time(9, 31), time(15, 5), time(15, 14), time(15, 20)
+MARKET_OPEN, MARKET_CLOSE = time(9, 5), time(15, 40)                  # no switching on between these
+TICK = 0.05
+ENTRY_BUFFER, STOP_BUFFER = 0.005, 0.01
+LIVE_EVERY, SHADOW_EVERY = 20, 120                                     # seconds
 
 
+# ------------------------------------------------------------------------------------------------------ state / files
 def load_state() -> dict:
     try:
         return json.loads(STATE.read_text())
@@ -46,13 +61,29 @@ def load_state() -> dict:
         return {"strategy": None, "mode": "off"}
 
 
-def set_state(strategy: str | None, mode: str) -> dict:
+def in_market_hours(now: datetime) -> bool:
+    return now.weekday() < 5 and MARKET_OPEN <= now.time() <= MARKET_CLOSE
+
+
+def set_state(strategy: str | None, mode: str, now: datetime | None = None, real_orders_on: bool | None = None) -> dict:
+    now = now or datetime.now(IST)
     if mode not in MODES:
-        raise ValueError("mode must be off or shadow (live comes after the shadow review)")
-    if strategy is not None and strategy not in AUTOMATABLE:
-        raise ValueError("this strategy can't be automated yet")
-    st = {"strategy": strategy if mode != "off" else strategy, "mode": mode,
-          "changed": datetime.now(IST).isoformat(timespec="seconds")}
+        raise ValueError("mode must be off, shadow or live")
+    cur = load_state()
+    if mode != "off":
+        if strategy not in AUTOMATABLE:
+            raise ValueError("this strategy can't be automated yet")
+        if in_market_hours(now) and (mode != cur.get("mode") or strategy != cur.get("strategy")):
+            raise ValueError("shadow and live can only be switched on (or the strategy changed) outside market hours: "
+                             "before 09:05 or after 15:40, or at the weekend. Switching off works any time.")
+        if mode == "live":
+            if real_orders_on is None:
+                from .live_orders import settings
+                real_orders_on = settings()["enabled"]
+            if not real_orders_on:
+                raise ValueError("live needs FLOWY_REAL_ORDERS=on in the order server's settings")
+    st = {"strategy": strategy if mode != "off" else cur.get("strategy"), "mode": mode,
+          "changed": now.isoformat(timespec="seconds")}
     DIR.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(st, indent=1))
     return st
@@ -71,13 +102,32 @@ def load_day(day: str) -> dict | None:
 
 def save_day(rec: dict) -> None:
     DIR.mkdir(parents=True, exist_ok=True)
-    day_file(rec["day"]).write_text(json.dumps(rec, indent=1, default=str))
+    tmp = day_file(rec["day"]).with_suffix(".tmp")
+    tmp.write_text(json.dumps(rec, indent=1, default=str))
+    tmp.replace(day_file(rec["day"]))
 
 
-def size(pick: dict, purse: float, mis_available: float | None, caps: dict) -> tuple[int, str | None]:
-    """Shares for one pick, as the Watchlist book sizes them, then the owner's caps. (qty, why it was cut)."""
+def caps_now() -> dict:
+    from .live_orders import settings
+    s = settings()
+    return {"max_value": s["max_value"], "max_per_day": s["max_per_day"],
+            "max_day_loss": float(os.environ.get("FLOWY_MAX_DAY_LOSS") or 0)}
+
+
+# ------------------------------------------------------------------------------------------------------ the plan
+def sides(p: dict) -> dict:
+    """Both sides of an ORB pick, as scanner.plan builds them: entry beyond the range, stop at the other side ≤ 0.5 ATR."""
+    hi, lo = float(p["or_high"]), float(p["or_low"])
+    atr = float(p.get("atr_rs") or (float(p.get("atr_pct") or 0) * float(p.get("price") or hi) / 100))
+    le, se = round(hi + TICK, 2), round(lo - TICK, 2)
+    ls = round(max(lo, le - 0.5 * atr), 2) if atr else lo
+    ss = round(min(hi, se + 0.5 * atr), 2) if atr else hi
+    return {"LONG": {"entry": le, "stop": ls}, "SHORT": {"entry": se, "stop": ss}}
+
+
+def size(entry: float, stop: float, purse: float, mis_available: float | None, caps: dict) -> tuple[int, str | None]:
+    """Shares as the Watchlist book sizes them, then the owner's caps. (qty, what cut it)."""
     from .intraday5 import LEVERAGE, RISK_PCT, SLOTS
-    entry, stop = float(pick["entry"]), float(pick["stop"])
     risk = abs(entry - stop)
     if risk <= 0 or entry <= 0 or purse <= 0:
         return 0, "no risk or no cash"
@@ -90,141 +140,370 @@ def size(pick: dict, purse: float, mis_available: float | None, caps: dict) -> t
     return max(qty, 0), why
 
 
-def funds(g) -> tuple[float, float | None]:
-    r = g.get_available_margin_details(timeout=20) or {}
-    eq = r.get("equity_margin_details") or {}
-    return float(r.get("clear_cash") or 0), (float(eq["mis_balance_available"]) if eq.get("mis_balance_available") is not None else None)
+def funds(broker) -> tuple[float, float | None]:
+    return broker.funds()
 
 
-def plan_day(strategy: str, market, g, caps: dict, now: datetime, run_scan) -> dict:
-    """The day's picks for the strategy, sized from the real balance. Run once, after the range is complete."""
-    from .intraday5 import BOOKS, SLOTS
-    cfg = BOOKS[strategy]
-    scan = run_scan(market, {**cfg["payload"], "cached": False})
+def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode: str) -> dict:
+    from .intraday5 import SLOTS
     info = scan.get("info") or {}
-    purse, mis = funds(g)
-    picks, entries = [], 0
+    purse, mis = funds(broker)
+    if not caps.get("max_day_loss"):
+        caps = {**caps, "max_day_loss": round(0.02 * purse, 2)}
+    picks, n = [], 0
     for p in (scan.get("picks") or [])[:SLOTS]:
-        if not p.get("entry") or not p.get("stop") or p.get("side") not in ("LONG", "SHORT"):
+        if p.get("or_high") is None or p.get("or_low") is None:
             continue
-        qty, cut = size(p, purse, mis, caps)
+        sd = sides(p)
+        for side in ("LONG", "SHORT"):
+            q, cut = size(sd[side]["entry"], sd[side]["stop"], purse, mis, caps)
+            sd[side].update(qty=q, cut=cut)
         skip = None
-        if qty < 1:
-            skip = f"0 shares after {cut or 'sizing'}"
-        elif entries >= caps["max_per_day"]:
+        if max(sd["LONG"]["qty"], sd["SHORT"]["qty"]) < 1:
+            skip = "0 shares after sizing (the stop is wider than the risk allowed)"
+        elif n >= caps["max_per_day"]:
             skip = f"your limit of {caps['max_per_day']} entries a day"
         else:
-            entries += 1
-        picks.append({"sym": p["symbol"], "side": p["side"], "entry": p["entry"], "stop": p["stop"], "target": p.get("target"),
-                      "rvol": round(float(p.get("rvol") or 0), 1), "qty": 0 if skip else qty, "value": round((0 if skip else qty) * p["entry"], 2),
-                      "cut": cut, "skip": skip, "state": "skipped" if skip else "waiting"})
-    rec = {"day": now.date().isoformat(), "strategy": strategy, "label": AUTOMATABLE[strategy], "mode": "shadow",
-           "planned_at": now.strftime("%H:%M"), "scan_as_of": info.get("as_of"), "purse": round(purse, 2),
-           "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": []}
+            n += 1
+        picks.append({"sym": p["symbol"], "rvol": round(float(p.get("rvol") or 0), 1), "or_high": p["or_high"],
+                      "or_low": p["or_low"], "sides": sd, "skip": skip, "state": "skipped" if skip else "waiting",
+                      "orders": {}, "lock_r": None})
+    rec = {"day": now.date().isoformat(), "strategy": strategy, "label": AUTOMATABLE[strategy], "mode": mode,
+           "planned_at": now.strftime("%H:%M:%S"), "scan_as_of": info.get("as_of"), "purse": round(purse, 2),
+           "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": [],
+           "net": 0.0, "halted": None}
     if not picks:
         rec["note"] = "no pick passed the strategy's filters today"
     save_day(rec)
-    log.info("autotrade %s: %s picks planned, %s to trade (shadow)", strategy, len(picks), entries)
+    log.info("autotrade %s (%s): %s picks, %s to trade", strategy, mode, len(picks), n)
     return rec
 
 
-def follow(rec: dict, g, now: datetime, fetch=None) -> dict:
-    """Bring each traded pick up to date on today's 5-minute candles with the book's exact rules (shadow)."""
-    from .intraday5 import BOOKS, OR_END, _money, _sim_timed, _why
-    cfg = BOOKS[rec["strategy"]]
-    lock = cfg.get("lock")
+def _event(rec: dict, now: datetime, sym: str, what: str, sent: str = "", reply=None) -> None:
+    rec["events"].append({"at": now.strftime("%H:%M:%S"), "sym": sym, "event": what, "sent": sent,
+                          "reply": reply if reply is None or isinstance(reply, (str, int, float)) else json.loads(json.dumps(reply, default=str))})
+
+
+def _lock_level(bars: list[dict], side: str, entry: float, risk: float, in_at: str, lock) -> float | None:
+    """The lock level in R reached so far (2R, then each 0.5R), from candles after the entry (book: intraday5)."""
+    if not lock or risk <= 0:
+        return None
+    start, step = lock
+    best = None
+    for b in bars:
+        if b["t"] < in_at:
+            continue
+        g = ((b["h"] - entry) if side == "LONG" else (entry - b["l"])) / risk
+        best = g if best is None else max(best, g)
+    if best is None or best < start:
+        return None
+    return start + int((best - start) / step + 1e-9) * step
+
+
+# ------------------------------------------------------------------------------------------------------ a broker
+class GrowwBroker:
+    """The owner's Groww account through the SDK (NSE cash, intraday). Only the live mode uses its order methods."""
+
+    def __init__(self, g):
+        self.g = g
+
+    def funds(self) -> tuple[float, float | None]:
+        r = self.g.get_available_margin_details(timeout=20) or {}
+        eq = r.get("equity_margin_details") or {}
+        return float(r.get("clear_cash") or 0), (float(eq["mis_balance_available"]) if eq.get("mis_balance_available") is not None else None)
+
+    def _otype(self, kind: str):
+        g = self.g
+        return {"MKT": g.ORDER_TYPE_MARKET, "LMT": g.ORDER_TYPE_LIMIT, "SL": g.ORDER_TYPE_STOP_LOSS,
+                "SLM": g.ORDER_TYPE_STOP_LOSS_MARKET}[kind]
+
+    def place(self, sym: str, side: str, qty: int, kind: str, trigger=None, price=None, ref=None) -> tuple[str, dict]:
+        g = self.g
+        r = g.place_order(validity=g.VALIDITY_DAY, exchange=g.EXCHANGE_NSE, segment=g.SEGMENT_CASH, product=g.PRODUCT_MIS,
+                          order_type=self._otype(kind),
+                          transaction_type=g.TRANSACTION_TYPE_BUY if side == "BUY" else g.TRANSACTION_TYPE_SELL,
+                          quantity=qty, trading_symbol=sym, order_reference_id=ref, price=price or 0.0,
+                          trigger_price=trigger, timeout=20)
+        return str(r.get("groww_order_id")), r
+
+    def status(self, oid: str) -> dict:
+        g = self.g
+        r = g.get_order_status(segment=g.SEGMENT_CASH, groww_order_id=oid, timeout=15) or {}
+        filled = int(float(r.get("filled_quantity") or 0))
+        avg = None
+        if filled:
+            try:
+                d = g.get_order_detail(segment=g.SEGMENT_CASH, groww_order_id=oid, timeout=15) or {}
+                avg = float(d.get("average_fill_price") or 0) or None
+            except Exception:                                              # noqa: BLE001
+                pass
+        return {"state": str(r.get("order_status") or "").upper(), "filled": filled, "avg": avg, "raw": r}
+
+    def modify(self, oid: str, kind: str, qty: int, trigger=None, price=None) -> dict:
+        g = self.g
+        return g.modify_order(order_type=self._otype(kind), segment=g.SEGMENT_CASH, groww_order_id=oid, quantity=qty,
+                              price=price, trigger_price=trigger, timeout=15)
+
+    def cancel(self, oid: str) -> dict:
+        return self.g.cancel_order(groww_order_id=oid, segment=self.g.SEGMENT_CASH, timeout=15)
+
+    def ltp(self, syms: list[str]) -> dict[str, float]:
+        if not syms:
+            return {}
+        r = self.g.get_ltp(tuple(f"NSE_{s}" for s in syms), segment=self.g.SEGMENT_CASH, timeout=15) or {}
+        return {s: float(r[f"NSE_{s}"]) for s in syms if r.get(f"NSE_{s}")}
+
+    def bars(self, sym: str, now: datetime) -> list[dict]:
+        from .data.groww import candles
+        df = candles(self.g, f"NSE-{sym}", f"{now.date()} 09:15:00", now.strftime("%Y-%m-%d %H:%M:%S"), segment=self.g.SEGMENT_CASH)
+        if df is None or not len(df):
+            return []
+        if getattr(df.index, "tz", None) is not None:
+            df = df.tz_convert("Asia/Kolkata").tz_localize(None)
+        return [{"t": t.strftime("%H:%M"), "o": float(r.open), "h": float(r.high), "l": float(r.low), "c": float(r.close)}
+                for t, r in df.iterrows()]
+
+
+DONE = {"EXECUTED", "COMPLETED", "COMPLETE", "FILLED"}
+DEAD = {"CANCELLED", "REJECTED", "FAILED", "EXPIRED"}
+
+
+def _ref(rec: dict, sym: str, what: str) -> str:
+    """A Groww order reference: 'FL' + MMDD + symbol + a counter, letters and digits only, ≤ 20 characters."""
+    n = len(rec["events"]) + 1
+    base = "".join(ch for ch in sym if ch.isalnum())[:8]
+    return f"FL{rec['day'][5:7]}{rec['day'][8:10]}{base}{what[:1].upper()}{n:03d}"[:20]
+
+
+# ------------------------------------------------------------------------------------------------------ the day
+def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, lock=None) -> dict:
+    """One pass over the day's picks: place / check / move / close orders (live) or the same decisions logged (shadow).
+    wind_down: switched off during the day: cancel waiting entries, keep closing open trades."""
+    from .intraday5 import _money
+    t = now.time()
+    syms = [p["sym"] for p in rec["picks"] if p["state"] in ("waiting", "pending", "open")]
+    prices = broker.ltp(syms) if syms else {}
+    loss_hit = rec.get("halted") is not None
+    open_pnl = 0.0
+
     for p in rec["picks"]:
-        if p["skip"] or p["state"] in ("closed",):
+        if p["state"] in ("skipped", "closed", "done"):
             continue
-        bars = fetch(p["sym"]) if fetch else _today_bars(g, p["sym"], now)
-        bars = [b for b in bars if OR_END <= b["t"] <= "15:10"]
-        if not bars:
+        sym, px = p["sym"], prices.get(p["sym"])
+        o = p["orders"]
+
+        # ---- waiting: place both stop-entries (live) / start watching (shadow), unless late or already broken
+        if p["state"] == "waiting":
+            if wind_down or loss_hit or t >= ENTRY_CUTOFF:
+                p["state"], p["status"] = "done", "not entered (switched off, loss limit or too late)"
+                continue
+            placed = []
+            for side, bs in (("LONG", "BUY"), ("SHORT", "SELL")):
+                s = p["sides"][side]
+                if s["qty"] < 1:
+                    continue
+                if px is not None and ((px >= s["entry"]) if side == "LONG" else (px <= s["entry"])):
+                    _event(rec, now, sym, f"{side.lower()} side already past ₹{s['entry']:,.2f} at the plan: not chased")
+                    continue
+                lim = round(s["entry"] * (1 + ENTRY_BUFFER) if side == "LONG" else s["entry"] * (1 - ENTRY_BUFFER), 1)
+                desc = f"{bs} {s['qty']} {sym} stop-limit, trigger ₹{s['entry']:,.2f}, limit ₹{lim:,.2f} (entry)"
+                if live:
+                    try:
+                        oid, reply = broker.place(sym, bs, s["qty"], "SL", trigger=s["entry"], price=lim, ref=_ref(rec, sym, "e"))
+                        o[f"entry_{side}"] = oid
+                        _event(rec, now, sym, "entry order placed", desc, reply)
+                        placed.append(side)
+                    except Exception as exc:                                   # noqa: BLE001
+                        _event(rec, now, sym, "entry order REFUSED", desc, f"{type(exc).__name__}: {exc}")
+                else:
+                    o[f"entry_{side}"] = "shadow"
+                    _event(rec, now, sym, "would place entry", desc)
+                    placed.append(side)
+            p["state"] = "pending" if placed else "done"
+            p["status"] = "waiting for a breakout" if placed else "no side could be placed"
             continue
-        o, h, l, c = (np.array([b[k] for b in bars], float) for k in ("o", "h", "l", "c"))
-        target = None if lock else p.get("target")
-        r = _sim_timed(o, h, l, c, p["side"], p["entry"], p["stop"], target, lock=lock)
-        if r is None:
-            p.update(state="waiting", status=f"not triggered yet ({bars[-1]['t']})")
+
+        # ---- pending: did a side fill? (live: order status; shadow: the price crossed the entry)
+        if p["state"] == "pending":
+            filled_side, fill = None, None
+            for side in ("LONG", "SHORT"):
+                oid = o.get(f"entry_{side}")
+                if not oid:
+                    continue
+                if live:
+                    st = broker.status(oid)
+                    if st["filled"] > 0:
+                        filled_side, fill = side, st["avg"] or p["sides"][side]["entry"]
+                        p["sides"][side]["qty"] = st["filled"]
+                        break
+                    if st["state"] in DEAD:
+                        o[f"entry_{side}"] = None
+                elif px is not None and ((px >= p["sides"][side]["entry"]) if side == "LONG" else (px <= p["sides"][side]["entry"])):
+                    filled_side, fill = side, p["sides"][side]["entry"]
+                    break
+            if filled_side is None:
+                if wind_down or loss_hit or t >= ENTRY_CUTOFF:
+                    for side in ("LONG", "SHORT"):
+                        oid = o.get(f"entry_{side}")
+                        if oid and live:
+                            try:
+                                _event(rec, now, sym, "entry cancelled", f"cancel {oid}", broker.cancel(oid))
+                            except Exception as exc:                           # noqa: BLE001
+                                _event(rec, now, sym, "cancel REFUSED", f"cancel {oid}", str(exc))
+                    p["state"], p["status"] = "done", "entry cancelled (late, switched off or loss limit)"
+                elif not any(o.get(f"entry_{s}") for s in ("LONG", "SHORT")):
+                    p["state"], p["status"] = "done", "both entries ended without a fill"
+                continue
+            other = "SHORT" if filled_side == "LONG" else "LONG"
+            if o.get(f"entry_{other}"):
+                if live:
+                    try:
+                        _event(rec, now, sym, f"{other.lower()} entry cancelled", f"cancel {o[f'entry_{other}']}",
+                               broker.cancel(o[f"entry_{other}"]))
+                    except Exception as exc:                                   # noqa: BLE001
+                        _event(rec, now, sym, "cancel REFUSED", f"cancel {o[f'entry_{other}']}", str(exc))
+                else:
+                    _event(rec, now, sym, f"would cancel the {other.lower()} entry")
+                o[f"entry_{other}"] = None
+            s = p["sides"][filled_side]
+            p.update(side=filled_side, fill=round(float(fill), 2), in_at=now.strftime("%H:%M"), qty=s["qty"],
+                     entry=s["entry"], stop=s["stop"], cur_stop=s["stop"], state="open")
+            out = "SELL" if filled_side == "LONG" else "BUY"
+            desc = f"{out} {s['qty']} {sym} stop-loss at ₹{s['stop']:,.2f}"
+            if live:
+                try:
+                    oid, reply = broker.place(sym, out, s["qty"], "SLM", trigger=s["stop"], ref=_ref(rec, sym, "s"))
+                    p["stop_kind"] = "SLM"
+                except Exception as exc:                                       # noqa: BLE001
+                    _event(rec, now, sym, "stop-market refused, trying stop-limit", desc, str(exc))
+                    lim = round(s["stop"] * (1 - STOP_BUFFER) if out == "SELL" else s["stop"] * (1 + STOP_BUFFER), 1)
+                    oid, reply = broker.place(sym, out, s["qty"], "SL", trigger=s["stop"], price=lim, ref=_ref(rec, sym, "s"))
+                    p["stop_kind"], p["stop_limit_buffer"] = "SL", STOP_BUFFER
+                o["stop"] = oid
+                _event(rec, now, sym, f"entered {filled_side.lower()} at ₹{fill:,.2f}; stop-loss placed", desc, reply)
+            else:
+                o["stop"] = "shadow"
+                _event(rec, now, sym, f"would be in {filled_side.lower()} at ₹{fill:,.2f}", f"would place {desc}")
             continue
-        fill, out, why, k_in, k_out, _ = r
-        locked = _sim_timed.locked_r
-        ended = why != "eod" or now.time() >= time(15, 15)
-        before = p["state"]
-        p.update(fill=round(float(fill), 2), in_at=bars[k_in]["t"], locked_r=locked)
-        if ended:
-            fin, fout, gross, cost = _money(p["side"], float(fill), float(out), p["qty"], rec["purse"] or 1)
-            p.update(state="closed", exit=round(fout, 2), out_at="15:14" if why == "eod" else bars[k_out]["t"],
-                     why=_why(why, locked), gross=round(gross, 2), charges=round(cost, 2), net=round(gross - cost, 2))
-        else:
-            last = float(c[-1])
-            sg = 1 if p["side"] == "LONG" else -1
-            p.update(state="open", now=round(last, 2), open_pnl=round(sg * (last - float(fill)) * p["qty"], 2),
-                     status=f"in since {p['in_at']}" + (f", stop locked at {locked:g}R" if locked else ""))
-        if p["state"] != before:
-            rec["events"].append({"at": now.strftime("%H:%M"), "sym": p["sym"], "event": p["state"],
-                                  "would_send": _would_send(p, before)})
-    closed = [p for p in rec["picks"] if p["state"] == "closed"]
-    rec["net"] = round(sum(p.get("net", 0) for p in closed), 2)
-    rec["updated"] = now.strftime("%H:%M")
+
+        # ---- open: stopped out? lock moves? square-off?
+        if p["state"] == "open":
+            side, entry, qty = p["side"], p["entry"], p["qty"]
+            sg = 1 if side == "LONG" else -1
+            out_side = "SELL" if side == "LONG" else "BUY"
+            exit_px, why = None, None
+            if live:
+                st = broker.status(o["stop"])
+                if st["filled"] >= qty or st["state"] in DONE:
+                    exit_px, why = st["avg"] or p["cur_stop"], ("locked" if p.get("lock_r") else "stopped")
+            elif px is not None and ((px <= p["cur_stop"]) if side == "LONG" else (px >= p["cur_stop"])):
+                exit_px, why = p["cur_stop"], ("locked" if p.get("lock_r") else "stopped")
+            if exit_px is None and t >= SQUARE_OFF:
+                if live:
+                    try:
+                        _event(rec, now, sym, "stop cancelled for the square-off", f"cancel {o['stop']}", broker.cancel(o["stop"]))
+                        oid, reply = broker.place(sym, out_side, qty, "MKT", ref=_ref(rec, sym, "x"))
+                        o["exit"] = oid
+                        st = broker.status(oid)
+                        exit_px = st["avg"] or px or entry
+                        _event(rec, now, sym, "squared off at market", f"{out_side} {qty} {sym} market", reply)
+                    except Exception as exc:                                   # noqa: BLE001
+                        _event(rec, now, sym, "square-off FAILED: check Groww now", f"{out_side} {qty} {sym} market", str(exc))
+                        continue
+                else:
+                    exit_px = px or entry
+                    _event(rec, now, sym, "would square off at market", f"{out_side} {qty} {sym} market")
+                why = "squared off 15:14"
+            if exit_px is not None:
+                fin, fout, gross, cost = _money(side, float(p["fill"]), float(exit_px), qty, rec["purse"] or 1)
+                label = f"locked {p['lock_r']:g}R" if why == "locked" else why
+                p.update(state="closed", exit=round(float(exit_px), 2), out_at=now.strftime("%H:%M"), why=label,
+                         gross=round(gross, 2), charges=round(cost, 2), net=round(gross - cost, 2))
+                _event(rec, now, sym, f"closed: {label}, net ₹{p['net']:,.2f}")
+                continue
+            # the lock: move the stop to 2R, then each further 0.5R reached
+            if lock:
+                risk = abs(entry - p["stop"])
+                lvl = _lock_level(broker.bars(sym, now), side, entry, risk, p["in_at"], lock)
+                if lvl is not None and (p.get("lock_r") is None or lvl > p["lock_r"]):
+                    new = round(entry + sg * lvl * risk, 2)
+                    if live:
+                        try:
+                            kind = p.get("stop_kind", "SLM")
+                            lim = None if kind == "SLM" else round(new * (1 - STOP_BUFFER) if out_side == "SELL" else new * (1 + STOP_BUFFER), 1)
+                            reply = broker.modify(o["stop"], kind, qty, trigger=new, price=lim)
+                            _event(rec, now, sym, f"stop moved to {lvl:g}R", f"stop → ₹{new:,.2f}", reply)
+                        except Exception as exc:                               # noqa: BLE001
+                            _event(rec, now, sym, "stop move REFUSED", f"stop → ₹{new:,.2f}", str(exc))
+                            continue
+                    else:
+                        _event(rec, now, sym, f"would move the stop to {lvl:g}R", f"stop → ₹{new:,.2f}")
+                    p.update(lock_r=lvl, cur_stop=new)
+            if px is not None:
+                open_pnl += sg * (px - p["fill"]) * qty
+                p.update(now=round(px, 2), open_pnl=round(sg * (px - p["fill"]) * qty, 2),
+                         status=f"in since {p['in_at']}, stop ₹{p['cur_stop']:,.2f}" + (f" (locked {p['lock_r']:g}R)" if p.get("lock_r") else ""))
+
+    closed = sum(p.get("net", 0) for p in rec["picks"] if p["state"] == "closed")
+    rec["net"] = round(closed, 2)
+    day_pl = closed + open_pnl
+    if rec.get("halted") is None and day_pl <= -abs(rec["caps"].get("max_day_loss") or 1e18):
+        rec["halted"] = now.strftime("%H:%M")
+        _event(rec, now, "—", f"daily loss limit reached (₹{day_pl:,.0f}): no new entries today")
+    rec["updated"] = now.strftime("%H:%M:%S")
     save_day(rec)
     return rec
 
 
-def _would_send(p: dict, before: str) -> str:
-    side = "BUY" if p["side"] == "LONG" else "SELL"
-    back = "SELL" if side == "BUY" else "BUY"
-    if p["state"] == "open" and before == "waiting":
-        return f"{side} {p['qty']} {p['sym']} (stop-entry at ₹{p['entry']:,.2f}, filled ≈ ₹{p.get('fill', 0):,.2f}); stop-loss {back} at ₹{p['stop']:,.2f}"
-    if p["state"] == "closed":
-        return f"{back} {p['qty']} {p['sym']} ≈ ₹{p.get('exit', 0):,.2f} ({p.get('why')})"
-    return ""
-
-
-def _today_bars(g, sym: str, now: datetime) -> list[dict]:
-    from .data.groww import candles
-    df = candles(g, f"NSE-{sym}", f"{now.date()} 09:15:00", now.strftime("%Y-%m-%d %H:%M:%S"), segment=g.SEGMENT_CASH)
-    if df is None or not len(df):
-        return []
-    if getattr(df.index, "tz", None) is not None:
-        df = df.tz_convert("Asia/Kolkata").tz_localize(None)
-    return [{"t": t.strftime("%H:%M"), "o": float(r.open), "h": float(r.high), "l": float(r.low), "c": float(r.close)}
-            for t, r in df.iterrows()]
-
-
+# ------------------------------------------------------------------------------------------------------ the loop
 class Runner:
-    """The order server's background loop: plans once after 09:31, follows every 2 minutes until 15:20."""
+    """The order server's background loop: plans at 09:31, then steps every 20 s (live) / 2 min (shadow) to 15:20."""
 
     def __init__(self):
         self.market = None
         self.error: str | None = None
         self.last: str | None = None
 
-    def tick(self) -> None:
+    def tick(self) -> int:
         now = datetime.now(IST)
         st = load_state()
-        if st.get("mode") != "shadow" or not st.get("strategy") or now.weekday() >= 5 or not PLAN_AT <= now.time() <= STOP_AT:
-            return
-        from . import live_orders
+        today = now.date().isoformat()
+        rec = load_day(today)
+        if now.weekday() >= 5 or not PLAN_AT <= now.time() <= STOP_AT:
+            return SHADOW_EVERY
+        mode = st.get("mode")
+        wind_down = mode == "off"
+        if wind_down and not (rec and any(p["state"] in ("pending", "open") for p in rec["picks"])):
+            return SHADOW_EVERY                                            # off, and nothing of today's left to close
+        from . import intraday5
         from .scanner import _groww
-        caps = {k: live_orders.settings()[k] for k in ("max_value", "max_per_day")}
-        g = _groww()
-        rec = load_day(now.date().isoformat())
-        if rec is None or rec.get("strategy") != st["strategy"]:
+        broker = GrowwBroker(_groww())
+        if rec is None:
+            if wind_down or st.get("strategy") not in AUTOMATABLE:
+                return SHADOW_EVERY
             from .scanner_server import Market, run_scan
             self.market = self.market or Market()
-            rec = plan_day(st["strategy"], self.market, g, caps, now, run_scan)
-        follow(rec, g, now)
-        self.last = now.strftime("%H:%M")
+            scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "cached": False})
+            rec = plan_day(st["strategy"], scan, broker, caps_now(), datetime.now(IST), mode)
+        live = rec["mode"] == "live"
+        from .live_orders import settings
+        if live and not settings()["enabled"]:
+            wind_down = True                                                # real orders switched off mid-day
+        step(rec, broker, datetime.now(IST), live, wind_down, intraday5.BOOKS[rec["strategy"]].get("lock"))
+        self.last = now.strftime("%H:%M:%S")
+        return LIVE_EVERY if live else SHADOW_EVERY
 
     def loop(self) -> None:
         while True:
+            wait = SHADOW_EVERY
             try:
-                self.tick()
+                wait = self.tick()
                 self.error = None
             except Exception as exc:                                       # noqa: BLE001
                 log.exception("autotrade tick failed")
                 self.error = f"{type(exc).__name__}: {exc}"
-            _time.sleep(FOLLOW_EVERY)
+                wait = LIVE_EVERY
+            _time.sleep(wait)
 
     def start(self) -> None:
         threading.Thread(target=self.loop, daemon=True, name="autotrade").start()
@@ -232,8 +511,9 @@ class Runner:
 
 def view(runner: Runner | None = None) -> dict:
     from .intraday5 import BOOKS
+    now = datetime.now(IST)
     st = load_state()
-    today = datetime.now(IST).date().isoformat()
-    return {"ok": True, "state": st, "modes": list(MODES),
+    return {"ok": True, "state": st, "modes": list(MODES), "market_hours": in_market_hours(now),
             "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"]} for k, v in AUTOMATABLE.items()],
-            "today": load_day(today), "last_run": runner.last if runner else None, "error": runner.error if runner else None}
+            "today": load_day(now.date().isoformat()), "last_run": runner.last if runner else None,
+            "error": runner.error if runner else None}

@@ -1,31 +1,77 @@
-"""Automatic trading in shadow mode (aitrader/autotrade.py): sized from the real balance, the book's exact exits, no order."""
+"""Automatic trading (aitrader/autotrade.py) against a fake broker that fills stop orders when the price crosses them."""
 from datetime import datetime
 
 import pytest
 
 from aitrader import autotrade as A
-from aitrader import intraday5
 from aitrader.config import IST
 
-NOW = datetime(2026, 12, 10, 9, 31, tzinfo=IST)
-CAPS = {"max_value": 50_000, "max_per_day": 2}
+DAY = datetime(2026, 12, 10, tzinfo=IST)          # a Thursday
+CAPS = {"max_value": 50_000, "max_per_day": 2, "max_day_loss": 2_000}
+LOCK = (2.0, 0.5)
 
 
-class FakeGroww:
-    def __init__(self, cash=100_000.0, mis=500_000.0):
-        self.cash, self.mis, self.orders = cash, mis, []
-
-    def get_available_margin_details(self, timeout=None):
-        return {"clear_cash": self.cash, "equity_margin_details": {"mis_balance_available": self.mis}}
-
-    def place_order(self, **kw):                                          # must never be called in shadow
-        self.orders.append(kw)
+def at(h, m, s=0):
+    return DAY.replace(hour=h, minute=m, second=s)
 
 
-def scan(*a, **k):
-    mk = lambda s, side, e, st: {"symbol": s, "side": side, "entry": e, "stop": st, "target": None, "rvol": 3}  # noqa: E731
-    return {"info": {"as_of": "09:30"}, "picks": [mk("AAA", "LONG", 101.0, 100.0), mk("BBB", "SHORT", 50.0, 51.0),
-                                                  mk("CCC", "LONG", 200.0, 198.0)]}
+class FakeBroker:
+    """Orders fill at their trigger once the price crosses it; candles are built from the prices seen."""
+
+    def __init__(self, cash=100_000.0):
+        self.cash, self.px, self.orders, self.n, self.log, self.hist = cash, {}, {}, 0, [], {}
+
+    def funds(self):
+        return self.cash, 500_000.0
+
+    def place(self, sym, side, qty, kind, trigger=None, price=None, ref=None):
+        self.n += 1
+        oid = f"G{self.n}"
+        self.orders[oid] = {"sym": sym, "side": side, "qty": qty, "kind": kind, "trigger": trigger, "state": "OPEN",
+                            "filled": 0, "avg": None}
+        self.log.append(("place", sym, side, qty, kind, trigger))
+        if kind == "MKT":
+            self._fill(oid, self.px.get(sym))
+        return oid, {"groww_order_id": oid}
+
+    def _fill(self, oid, px):
+        o = self.orders[oid]
+        o.update(state="EXECUTED", filled=o["qty"], avg=px)
+
+    def move(self, sym, px, t):
+        """The market moves: record a candle and fill every live stop order the move crosses."""
+        self.px[sym] = px
+        b = self.hist.setdefault(sym, {})
+        c = b.setdefault(t, {"t": t, "o": px, "h": px, "l": px, "c": px})
+        c.update(h=max(c["h"], px), l=min(c["l"], px), c=px)
+        for oid, o in self.orders.items():
+            if o["sym"] == sym and o["state"] == "OPEN" and o["kind"] in ("SL", "SLM"):
+                if (o["side"] == "BUY" and px >= o["trigger"]) or (o["side"] == "SELL" and px <= o["trigger"]):
+                    self._fill(oid, o["trigger"])
+
+    def status(self, oid):
+        o = self.orders[oid]
+        return {"state": o["state"], "filled": o["filled"], "avg": o["avg"], "raw": {}}
+
+    def modify(self, oid, kind, qty, trigger=None, price=None):
+        self.orders[oid]["trigger"] = trigger
+        self.log.append(("modify", self.orders[oid]["sym"], trigger))
+        return {"ok": True}
+
+    def cancel(self, oid):
+        self.orders[oid]["state"] = "CANCELLED"
+        self.log.append(("cancel", self.orders[oid]["sym"]))
+        return {"ok": True}
+
+    def ltp(self, syms):
+        return {s: self.px[s] for s in syms if s in self.px}
+
+    def bars(self, sym, now):
+        return sorted(self.hist.get(sym, {}).values(), key=lambda b: b["t"])
+
+
+def pick(sym, hi, lo, atr=10.0, rvol=4):
+    return {"symbol": sym, "or_high": hi, "or_low": lo, "atr_rs": atr, "price": (hi + lo) / 2, "rvol": rvol}
 
 
 @pytest.fixture(autouse=True)
@@ -34,35 +80,102 @@ def tmp(tmp_path, monkeypatch):
     monkeypatch.setattr(A, "STATE", tmp_path / "state.json")
 
 
-def test_sizing_like_the_book_then_caps():
-    # 1% of ₹1L = ₹1,000 risk ÷ ₹1 = 1,000 shares; value cap ₹1L × 5 ÷ 5 ÷ ₹101 = 990 → 990; then the ₹50k cap → 495
-    qty, cut = A.size({"entry": 101.0, "stop": 100.0}, 100_000, 500_000, CAPS)
-    assert (qty, cut) == (495, "your ₹50,000 limit an order")
-    assert A.size({"entry": 101.0, "stop": 100.0}, 100_000, 10_000, CAPS) == (99, "Groww's intraday balance")
-
-
-def test_plan_follow_and_match_the_book():
-    g = FakeGroww()
-    rec = A.plan_day("orb2", None, g, CAPS, NOW, scan)
+def test_plan_both_sides_sized_like_the_book():
+    b = FakeBroker()
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99), pick("BBB", 50, 49), pick("CCC", 200, 198)]}, b, CAPS, at(9, 31), "live")
+    a = rec["picks"][0]["sides"]
+    assert a["LONG"]["entry"] == 101.05 and a["LONG"]["stop"] == 99.0 and a["SHORT"]["entry"] == 98.95 and a["SHORT"]["stop"] == 101.0
+    # 1% of ₹1L = ₹1,000 risk ÷ ₹2.05 = 487; value cap ₹1L × 5 ÷ 5 ÷ ₹101.05 = 989 → 487
+    assert a["LONG"]["qty"] == 487
     assert [p["state"] for p in rec["picks"]] == ["waiting", "waiting", "skipped"]          # 2 entries a day
-    assert "2 entries a day" in rec["picks"][2]["skip"] and rec["purse"] == 100_000
-    bars = [{"t": t, "o": o, "h": h, "l": l, "c": c} for t, o, h, l, c in
-            [("09:30", 100.5, 100.9, 100.4, 100.8), ("09:35", 100.8, 101.6, 100.7, 101.5),    # AAA fills at 101
-             ("09:40", 101.5, 103.4, 101.4, 103.2), ("09:45", 103.2, 103.3, 102.6, 102.7)]]   # 2R reached, then back
-    done = A.follow(rec, g, NOW.replace(hour=15, minute=20), fetch=lambda s: bars if s == "AAA" else [])
-    a = done["picks"][0]
-    book = intraday5.trade({"symbol": "AAA", "side": "LONG", "entry": 101.0, "stop": 100.0, "target": None, "candles": bars},
-                           100_000, lock=intraday5.BOOKS["orb2"]["lock"])
-    assert a["state"] == "closed" and a["why"] == book["why"] and a["exit"] == book["exit"]   # the same exit as the book
-    assert done["picks"][1]["state"] == "waiting"
-    assert g.orders == []                                                                    # shadow: nothing sent
-    assert any("would" not in e and e["event"] == "closed" for e in done["events"])
 
 
-def test_state_rules():
-    assert A.load_state()["mode"] == "off"
-    assert A.set_state("orb2", "shadow")["mode"] == "shadow"
+def run_day(live):
+    """AAA breaks up at 09:40, runs to 2.6R, falls back through the 2.5R lock; BBB never breaks."""
+    b = FakeBroker()
+    b.move("AAA", 100.0, "09:30"); b.move("BBB", 49.5, "09:30")
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99), pick("BBB", 50, 49)]}, b, CAPS, at(9, 31), "live" if live else "shadow")
+    A.step(rec, b, at(9, 31, 30), live, lock=LOCK)                                        # entries placed
+    b.move("AAA", 101.2, "09:40")                                                          # breaks up: long fills
+    A.step(rec, b, at(9, 41), live, lock=LOCK)
+    risk = 101.05 - 99.0
+    b.move("AAA", 101.05 + 2.6 * risk, "09:50")                                            # 2.6R: lock at 2.5R
+    A.step(rec, b, at(9, 51), live, lock=LOCK)
+    b.move("AAA", 101.05 + 2.4 * risk, "10:00")                                            # back through 2.5R: out
+    A.step(rec, b, at(10, 1), live, lock=LOCK)
+    return rec, b
+
+
+def test_live_day_orders_in_order():
+    rec, b = run_day(live=True)
+    a = rec["picks"][0]
+    assert a["state"] == "closed" and a["side"] == "LONG" and a["why"] == "locked 2.5R" and a["net"] > 0
+    kinds = [x[0] + ":" + (x[4] if x[0] == "place" else "") for x in b.log if x[1] == "AAA"]
+    assert kinds[:2] == ["place:SL", "place:SL"]                       # both stop-entries
+    assert "cancel:" in kinds                                          # the short entry cancelled on the long fill
+    assert "place:SLM" in kinds                                        # the stop-loss
+    assert any(x[0] == "modify" and abs(x[2] - (101.05 + 2.5 * 2.05)) < 0.01 for x in b.log)   # moved to 2.5R
+    assert rec["picks"][1]["state"] == "pending"                       # BBB still waiting
+
+
+def test_shadow_sends_nothing_but_decides_the_same():
+    rec, b = run_day(live=False)
+    assert b.log == [] and b.orders == {}
+    live, _ = run_day(live=True)
+    assert rec["picks"][0]["why"] == live["picks"][0]["why"] and rec["picks"][0]["exit"] == live["picks"][0]["exit"]
+
+
+def test_not_chased_cutoff_and_square_off():
+    b = FakeBroker()
+    b.move("AAA", 102.0, "09:30")                                      # already above the long entry at the plan
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99)]}, b, CAPS, at(9, 31), "live")
+    A.step(rec, b, at(9, 31, 30), True, lock=LOCK)
+    assert [x[2] for x in b.log if x[0] == "place"] == ["SELL"]        # only the short side is placed
+    b.move("AAA", 98.9, "10:00")                                       # short fills
+    A.step(rec, b, at(10, 1), True, lock=LOCK)
+    b.move("AAA", 98.5, "15:10")
+    A.step(rec, b, at(15, 14, 5), True, lock=LOCK)                     # square-off at market
+    a = rec["picks"][0]
+    assert a["state"] == "closed" and a["why"] == "squared off 15:14" and a["exit"] == 98.5
+    late = A.plan_day("orb2", {"picks": [pick("ZZZ", 101, 99)]}, FakeBroker(), CAPS, at(15, 6), "live")
+    A.step(late, FakeBroker(), at(15, 6), True, lock=LOCK)
+    assert late["picks"][0]["state"] == "done"                         # after 15:05: no new entries
+
+
+def test_switch_off_mid_day_cancels_entries_keeps_trades():
+    b = FakeBroker()
+    b.move("AAA", 100.0, "09:30"); b.move("BBB", 49.5, "09:30")
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99), pick("BBB", 50, 49)]}, b, CAPS, at(9, 31), "live")
+    A.step(rec, b, at(9, 31, 30), True, lock=LOCK)
+    b.move("AAA", 101.2, "09:40")
+    A.step(rec, b, at(9, 41), True, lock=LOCK)                         # AAA open
+    A.step(rec, b, at(10, 0), True, wind_down=True, lock=LOCK)         # switched off
+    assert rec["picks"][1]["state"] == "done" and rec["picks"][0]["state"] == "open"
+    b.move("AAA", 98.9, "10:10")                                       # AAA's stop still works
+    A.step(rec, b, at(10, 11), True, wind_down=True, lock=LOCK)
+    assert rec["picks"][0]["state"] == "closed" and rec["picks"][0]["why"] == "stopped"
+
+
+def test_daily_loss_limit_stops_new_entries():
+    b = FakeBroker()
+    b.move("AAA", 100.0, "09:30"); b.move("BBB", 49.5, "09:30")
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99), pick("BBB", 50, 49)]}, b, {**CAPS, "max_day_loss": 500}, at(9, 31), "live")
+    A.step(rec, b, at(9, 31, 30), True, lock=LOCK)
+    b.move("AAA", 101.2, "09:40"); A.step(rec, b, at(9, 41), True, lock=LOCK)
+    b.move("AAA", 98.9, "09:50"); A.step(rec, b, at(9, 51), True, lock=LOCK)     # stopped: −1% of ₹1L ≈ −₹1,000
+    assert rec["halted"] == "09:51"
+    A.step(rec, b, at(9, 52), True, lock=LOCK)
+    assert rec["picks"][1]["state"] == "done"                          # BBB's entries cancelled
+
+
+def test_switching_rules():
+    assert A.set_state("orb2", "shadow", at(8, 50))["mode"] == "shadow"                 # before the open
+    with pytest.raises(ValueError, match="outside market hours"):
+        A.set_state("orb2", "live", at(10, 0), real_orders_on=True)                     # not during the market
+    with pytest.raises(ValueError, match="FLOWY_REAL_ORDERS"):
+        A.set_state("orb2", "live", at(16, 0), real_orders_on=False)
+    assert A.set_state("orb2", "live", at(16, 0), real_orders_on=True)["mode"] == "live"
+    assert A.set_state(None, "off", at(11, 0))["mode"] == "off"                          # off works any time
+    assert A.set_state("orb2", "shadow", DAY.replace(day=12, hour=11))["mode"] == "shadow"   # Saturday
     with pytest.raises(ValueError):
-        A.set_state("orb2", "live")                                                          # not until reviewed
-    with pytest.raises(ValueError):
-        A.set_state("gfs15", "shadow")
+        A.set_state("gfs15", "shadow", at(16, 0))
