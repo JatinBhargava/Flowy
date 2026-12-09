@@ -64,6 +64,38 @@ function nextStep(mode: string, live: boolean): string {
   return tt("Day over: the next plan is at 09:31 on the next trading day.");
 }
 
+/** The 15-minute range's colour beside RVOL; struck through once the trade went against it (a buy after a red
+ *  range, a sell after a green one: about 0R in the 2020–26 backtest, against +0.09R for trades with the colour). */
+function RangeColour({
+  colour,
+  side,
+}: {
+  colour?: AutoPick["or_color"];
+  side?: AutoPick["side"];
+}) {
+  if (colour !== "red" && colour !== "green") return null;
+  const against = side ? (colour === "red") !== (side === "SHORT") : false;
+  return (
+    <span
+      className={cn("ml-1 whitespace-nowrap", against && "line-through")}
+      title={
+        against
+          ? tt("Against the range colour: about 0R a trade in the backtest")
+          : undefined
+      }
+    >
+      ·{" "}
+      <span
+        className={cn(
+          "inline-block size-1.5 rounded-full align-middle",
+          colour === "red" ? "bg-loss" : "bg-gain",
+        )}
+      />{" "}
+      {colour === "red" ? tt("red range") : tt("green range")}
+    </span>
+  );
+}
+
 const STATE_TONE: Record<string, string> = {
   waiting: "bg-[#eef1f5] text-[#475569]",
   pending: "bg-[#fff4dc] text-[#9a6700]",
@@ -414,6 +446,7 @@ export function AutoTrading() {
                         )}
                         <span className="block text-[0.65rem] text-muted-foreground">
                           RVOL {p.rvol}
+                          <RangeColour colour={p.or_color} side={p.side} />
                         </span>
                       </td>
                       <td>

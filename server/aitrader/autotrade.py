@@ -144,6 +144,18 @@ def funds(broker) -> tuple[float, float | None]:
     return broker.funds()
 
 
+def _or_color(p: dict) -> str | None:
+    """The 15-minute range's colour ("red", "green", "flat"; None if unknown), shown on the page beside the trade's side.
+    Shown only: the strategies trade both sides whatever the colour."""
+    if p.get("or_color") in ("red", "green", "flat"):
+        return p["or_color"]
+    o, c = p.get("or_open"), p.get("or_close")
+    if o is None or c is None:
+        return None
+    from .scanner import range_color
+    return range_color(float(o), float(c))
+
+
 def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode: str) -> dict:
     from .intraday5 import SLOTS
     info = scan.get("info") or {}
@@ -166,7 +178,7 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
         else:
             n += 1
         picks.append({"sym": p["symbol"], "rvol": round(float(p.get("rvol") or 0), 1), "or_high": p["or_high"],
-                      "or_low": p["or_low"], "sides": sd, "skip": skip, "state": "skipped" if skip else "waiting",
+                      "or_low": p["or_low"], "or_color": _or_color(p), "sides": sd, "skip": skip, "state": "skipped" if skip else "waiting",
                       "orders": {}, "lock_r": None})
     rec = {"day": now.date().isoformat(), "strategy": strategy, "label": AUTOMATABLE[strategy], "mode": mode,
            "planned_at": now.strftime("%H:%M:%S"), "scan_as_of": info.get("as_of"), "purse": round(purse, 2),

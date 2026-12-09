@@ -225,3 +225,11 @@ def test_no_extra_caps_means_the_wallet_decides(monkeypatch):
     assert [p["state"] for p in rec["picks"]].count("waiting") == 5
     monkeypatch.setenv("FLOWY_MAX_ORDER_VALUE", "")
     assert L.settings()["max_value"] == 25_000                                            # unset: the default cap
+
+
+def test_plan_keeps_the_range_colour():
+    """The page shows each pick's range colour: from the scan's or_color, else from the range's open and close."""
+    picks = [pick("AAA", 101, 99) | {"or_color": "red"}, pick("BBB", 50, 49) | {"or_open": 49.2, "or_close": 49.8},
+             pick("CCC", 200, 198)]
+    rec = A.plan_day("orb2", {"picks": picks}, FakeBroker(), CAPS, at(9, 31), "shadow")
+    assert [p["or_color"] for p in rec["picks"]] == ["red", "green", None]

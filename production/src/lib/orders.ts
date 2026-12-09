@@ -107,6 +107,7 @@ export interface AutoSide {
 export interface AutoPick {
   sym: string;
   rvol: number;
+  or_color?: "red" | "green" | "flat" | null; // the 15-minute range's close vs its open
   sides?: { LONG: AutoSide; SHORT: AutoSide };
   skip?: string | null;
   state: "waiting" | "pending" | "open" | "closed" | "done" | "skipped";
