@@ -3,6 +3,7 @@
     python3 supabase/apply_auth.py google   # Google provider on (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET), site + return URLs
     python3 supabase/apply_auth.py allow    # put FLOWY_ALLOWED_EMAILS (comma-separated) on the invite list (adds; never removes)
     python3 supabase/apply_auth.py lock     # supabase/auth.sql: data readable only by invited, signed-in accounts
+    python3 supabase/apply_auth.py users    # supabase/users.sql: each user's own paper account and holdings
     python3 supabase/apply_auth.py unlock   # supabase/unlock.sql: back to the open site
     python3 supabase/apply_auth.py status   # what is on (no secrets printed)
 
@@ -68,6 +69,9 @@ if __name__ == "__main__":
     elif what == "lock":
         sql((ROOT / "supabase" / "auth.sql").read_text())
         print("locked: the site's data now needs Google sign-in (any account; the home page stays public)")
+    elif what == "users":
+        sql((ROOT / "supabase" / "users.sql").read_text())
+        print("per-user paper accounts and holdings: tables and rules in place")
     elif what == "unlock":
         sql((ROOT / "supabase" / "unlock.sql").read_text())
         print("unlocked: the site is open again (invite list kept)")

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { useLocation } from "react-router";
+import { Link, useLocation } from "react-router";
 
 import { PublicHome } from "@/components/public-home";
 import { access, session, signIn, signOut, takeRedirect } from "@/lib/auth";
@@ -108,6 +108,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-3 left-3 z-40 flex items-center gap-2 rounded-full border border-border bg-card/95 py-1 pr-1 pl-3 text-[0.7rem] text-muted-foreground shadow-sm backdrop-blur">
         <span className="max-w-48 truncate">{session()?.email}</span>
+        <Link
+          to="/me"
+          className="rounded-full bg-foreground px-2.5 py-1 font-medium text-background hover:opacity-90"
+        >
+          {tt("My portfolio")}
+        </Link>
         <button
           onClick={signOut}
           className="rounded-full bg-muted px-2.5 py-1 font-medium text-foreground hover:bg-accent"
