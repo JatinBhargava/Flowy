@@ -23,7 +23,7 @@ timedatectl set-timezone Asia/Kolkata || true
 ufw allow OpenSSH >/dev/null; ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw --force enable >/dev/null
 
 id flowy >/dev/null 2>&1 || useradd --system --create-home --shell /usr/sbin/nologin flowy
-if [ ! -d /opt/flowy/.git ]; then git clone -q https://github.com/JatinBhargava/Flowy.git /opt/flowy; else git -C /opt/flowy pull -q; fi
+if [ ! -d /opt/flowy/.git ]; then git clone -q https://github.com/JatinBhargava/Flowy.git /opt/flowy; else sudo -u flowy -H git -C /opt/flowy pull -q; fi
 chown -R flowy:flowy /opt/flowy
 sudo -u flowy -H bash -c 'command -v ~/.local/bin/uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh >/dev/null'
 sudo -u flowy -H bash -c 'cd /opt/flowy/server && ~/.local/bin/uv sync --frozen --extra groww -q'
