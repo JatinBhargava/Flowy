@@ -287,6 +287,21 @@ it is against the trade). *More settings → Range colour → Must match* (`Scan
 red-range sells and green-range buys. If the other side breaks first, the stock is skipped for the day, and before a
 break the plan shows only the colour's side. Off by default.
 
+## 15. ORB · RVOL ≥ 2 book: range colour and slot refills (`runs/orb2_introspect.py`, `orb2_filters.py`, `orb2_refill_study.py`)
+
+**Tested**: the Watchlist / automatic book (RVOL ≥ 2, ATR 1.5–6 %, the 5 loudest a day, lock exit: no target, stop to
+2R at 2R then each 0.5R), ₹2L fixed sizing, Groww charges + 0.05 % slippage a fill, 2020–26. Rules as real books
+(filter first, then the 5 loudest), chosen on 2020–23, judged on 2024–26.
+
+**Result**: the live book makes +0.065R a trade before charges but only +0.015R after (charges are 77 % of the gross;
+2024–26 after charges −0.003R). Trades with the 15-minute range's colour make +0.088R (7/7 years), against it +0.005R
+(0/7). **Range colour must match**: +0.087R (95 % +0.056..+0.12), 2024–26 +0.021R after charges, ₹2L → ₹5.83L vs
+₹4.10L, worst fall −17.7 % vs −30.5 %, 7/7 years up vs 4/7, ₹1.9L less in charges. A higher ATR floor (2.5 %) did not
+hold once slots refill (−₹1.23L in 2025). **Refilling a freed slot** with the next valid stock by RVOL (rechecked
+every 5 minutes to 15:05) lost in every version: the refill trades make 0.00–0.03R before charges (lower RVOL, late
+breaks), so after charges they cost ₹44k–₹2.2L, and the worst fall deepens to −44…−80 %. **From 10 Dec 2026 the
+book and its automatic trading use the colour rule; freed slots stay empty** (the next 5 are only shown).
+
 ## 11. Hybrid: daily signal + intraday entry
 
 **Rules**: the daily double-bottom / RSI 60 / volume signal picks the stock; trade it intraday the next day

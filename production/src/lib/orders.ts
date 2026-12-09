@@ -143,7 +143,8 @@ export interface AutoView {
   state: { strategy: string | null; mode: string };
   modes: string[];
   market_hours?: boolean;
-  strategies: { key: string; label: string; rule: string }[];
+  /** colour: the strategy trades only the side its range's colour points to */
+  strategies: { key: string; label: string; rule: string; colour?: boolean }[];
   today: {
     day: string;
     label: string;

@@ -19,6 +19,9 @@ A trading day (both modes):
     entries    live: a stop-limit order for each side (trigger at the entry, limit 0.5 % beyond it, so a gap can't fill at
                any price); when one fills the other is cancelled and the stop-loss goes in (stop-market; stop-limit with a
                1 % buffer if Groww refuses it). Unfilled entries are cancelled at 15:05.
+    colour     the book's range-colour rule (ORB · RVOL ≥ 2, from 10 Dec 2026): only the side the 15-minute range's
+               colour points to gets an entry (buy after a green range, sell after a red one); a flat range is skipped;
+               if the price breaks the other side first, the waiting entry is cancelled and the stock is done for the day
     the lock   the book's exit (ORB · RVOL ≥ 2): no target; once the trade is 2R in profit the stop moves to 2R, then to
                each further 0.5R reached (the stop order is modified)
     15:14      square-off at market of anything still open
@@ -157,12 +160,13 @@ def _or_color(p: dict) -> str | None:
 
 
 def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode: str) -> dict:
-    from .intraday5 import SLOTS
+    from .intraday5 import BOOKS, SLOTS
     info = scan.get("info") or {}
     purse, mis = funds(broker)
     if not caps.get("max_day_loss"):
         caps = {**caps, "max_day_loss": round(0.02 * purse, 2)}
     picks, n = [], 0
+    colour = bool(BOOKS[strategy].get("colour")) if strategy in BOOKS else False
     for p in (scan.get("picks") or [])[:SLOTS]:
         if p.get("or_high") is None or p.get("or_low") is None:
             continue
@@ -170,17 +174,25 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
         for side in ("LONG", "SHORT"):
             q, cut = size(sd[side]["entry"], sd[side]["stop"], purse, mis, caps)
             sd[side].update(qty=q, cut=cut)
+        only, col = None, _or_color(p)
+        if colour:
+            only = {"green": "LONG", "red": "SHORT"}.get(col or "")
+            if only:
+                other = "SHORT" if only == "LONG" else "LONG"
+                sd[other].update(qty=0, cut=f"against the {col} range (colour rule)")
         skip = None
-        if max(sd["LONG"]["qty"], sd["SHORT"]["qty"]) < 1:
+        if colour and not only:
+            skip = "flat range: the colour rule has no side to trade"
+        elif max(sd["LONG"]["qty"], sd["SHORT"]["qty"]) < 1:
             skip = "0 shares after sizing (the stop is wider than the risk allowed)"
         elif caps.get("max_per_day") is not None and n >= caps["max_per_day"]:
             skip = f"your limit of {caps['max_per_day']} entries a day"
         else:
             n += 1
         picks.append({"sym": p["symbol"], "rvol": round(float(p.get("rvol") or 0), 1), "or_high": p["or_high"],
-                      "or_low": p["or_low"], "or_color": _or_color(p), "sides": sd, "skip": skip, "state": "skipped" if skip else "waiting",
+                      "or_low": p["or_low"], "or_color": col, "only": only, "sides": sd, "skip": skip, "state": "skipped" if skip else "waiting",
                       "orders": {}, "lock_r": None})
-    rec = {"day": now.date().isoformat(), "strategy": strategy, "label": AUTOMATABLE[strategy], "mode": mode,
+    rec = {"day": now.date().isoformat(), "strategy": strategy, "label": AUTOMATABLE[strategy], "mode": mode, "colour": colour,
            "planned_at": now.strftime("%H:%M:%S"), "scan_as_of": info.get("as_of"), "purse": round(purse, 2),
            "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": [],
            "net": 0.0, "halted": None}
@@ -312,6 +324,18 @@ def _shadow_cross(px, bars: list[dict], since: str, level: float, up: bool, limi
     return None
 
 
+def _against(p: dict, px: float) -> bool:
+    """The colour rule: the price is past the entry of the side the colour rules out."""
+    other = "SHORT" if p["only"] == "LONG" else "LONG"
+    lvl = p["sides"][other]["entry"]
+    return px >= lvl if other == "LONG" else px <= lvl
+
+
+def _against_note(p: dict) -> str:
+    way = "up" if p["only"] == "SHORT" else "down"
+    return f"broke {way} first, against the {p.get('or_color')} range: skipped for the day (colour rule)"
+
+
 DONE = {"EXECUTED", "COMPLETED", "COMPLETE", "FILLED"}
 DEAD = {"CANCELLED", "REJECTED", "FAILED", "EXPIRED"}
 
@@ -349,6 +373,10 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
             if wind_down or loss_hit or t >= ENTRY_CUTOFF:
                 p["state"], p["status"] = "done", "not entered (switched off, loss limit or too late)"
                 continue
+            if p.get("only") and px is not None and _against(p, px):
+                p["state"], p["status"] = "done", _against_note(p)
+                _event(rec, now, sym, p["status"])
+                continue
             placed = []
             for side, bs in (("LONG", "BUY"), ("SHORT", "SELL")):
                 s = p["sides"][side]
@@ -363,6 +391,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                     try:
                         oid, reply = broker.place(sym, bs, s["qty"], "SL", trigger=s["entry"], price=lim, ref=_ref(rec, sym, "e"))
                         o[f"entry_{side}"] = oid
+                        o["entry_at"] = now.strftime("%H:%M")
                         _event(rec, now, sym, "entry order placed", desc, reply)
                         placed.append(side)
                     except Exception as exc:                                   # noqa: BLE001
@@ -401,6 +430,24 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                     if got is not None:
                         filled_side, fill = side, got
                         break
+            if filled_side is None and p.get("only"):
+                other = "SHORT" if p["only"] == "LONG" else "LONG"
+                if bars is None:
+                    bars = broker.bars(sym, now)
+                if _shadow_cross(px, bars, o.get("entry_at") or rec.get("planned_at", "09:31")[:5],
+                                 p["sides"][other]["entry"], other == "LONG") is not None:
+                    oid = o.get(f"entry_{p['only']}")
+                    if oid and live:
+                        try:
+                            _event(rec, now, sym, "entry cancelled", f"cancel {oid}", broker.cancel(oid))
+                        except Exception as exc:                               # noqa: BLE001
+                            _event(rec, now, sym, "cancel REFUSED", f"cancel {oid}", str(exc))
+                    elif oid:
+                        _event(rec, now, sym, f"would cancel the {p['only'].lower()} entry")
+                    o[f"entry_{p['only']}"] = None
+                    p["state"], p["status"] = "done", _against_note(p)
+                    _event(rec, now, sym, p["status"])
+                    continue
             if filled_side is None:
                 if wind_down or loss_hit or t >= ENTRY_CUTOFF:
                     for side in ("LONG", "SHORT"):
@@ -580,6 +627,7 @@ def view(runner: Runner | None = None) -> dict:
     now = datetime.now(IST)
     st = load_state()
     return {"ok": True, "state": st, "modes": list(MODES), "market_hours": in_market_hours(now),
-            "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"]} for k, v in AUTOMATABLE.items()],
+            "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"], "colour": bool(BOOKS[k].get("colour"))}
+                           for k, v in AUTOMATABLE.items()],
             "today": load_day(now.date().isoformat()), "last_run": runner.last if runner else None,
             "error": runner.error if runner else None}

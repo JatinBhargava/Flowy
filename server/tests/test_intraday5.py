@@ -58,3 +58,37 @@ def test_books_keep_separate_purses(tmp_path, monkeypatch):
     I.settle(day, now=now, book="orb2")
     assert I.load("orb2")["days"] and not I.load("orb5")["days"]
     assert I.view("orb2")["label"] == "ORB · RVOL ≥ 2" and I.BOOKS["orb2"]["payload"]["min_rvol"] == 2
+
+
+def _c(pick, colour):
+    return pick | {"or_high": 101, "or_low": 99, "or_color": colour, "atr_rs": 10.0, "price": 100}
+
+
+def test_colour_rule_books_only_breaks_the_colours_way(tmp_path, monkeypatch):
+    """ORB · RVOL ≥ 2: a green range broken up is traded; a green range broken down first, a red range broken up first,
+    and a flat range are skipped (kept in the day's 'skipped'); its slot stays empty."""
+    monkeypatch.setitem(I.BOOKS["orb2"], "state", tmp_path / "b.json")
+    up = RANGE + [(101, 106, 101, 105.5)]
+    down_then_up = RANGE + [(99.5, 99.8, 98.5, 98.8), (98.8, 106, 98.7, 105.5)]
+    day = {"info": {"day": "2026-12-10", "as_of": "15:30", "market_open": False},
+           "picks": [_c(_pick("A", "LONG", 101.05, 99, 105.15, up), "green"),
+                     _c(_pick("B", "SHORT", 98.95, 101, 94.85, down_then_up), "green"),
+                     _c(_pick("C", "LONG", 101.05, 99, 105.15, up), "red"),
+                     _c(_pick("D", "LONG", 101.05, 99, 105.15, up), "flat")]}
+    st = I.settle(day, now=datetime(2026, 12, 10, 15, 40, tzinfo=IST), book="orb2")
+    d = st["days"][0]
+    assert [t["sym"] for t in d["trades"]] == ["A"]
+    assert set(d["skipped"]) == {"B", "C", "D"} and "against the green range" in d["skipped"]["B"]
+    assert "flat range" in d["skipped"]["D"]
+
+
+def test_colour_rule_today_shows_only_the_colours_side(tmp_path, monkeypatch):
+    monkeypatch.setitem(I.BOOKS["orb2"], "state", tmp_path / "b.json")
+    waiting = _c({"symbol": "R", "side": "LONG", "entry": 101.05, "stop": 99, "target": 105.15, "state": "wait",
+                  "rvol": 4.0, "candles": _bars(RANGE + [(100, 100.5, 99.5, 100.2)])}, "red")
+    wrong = _c(_pick("W", "LONG", 101.05, 99, 105.15, RANGE + [(101, 102, 100.9, 101.8)]), "red")
+    scan = {"info": {"day": "2026-12-10", "as_of": "09:40", "market_open": True}, "picks": [waiting, wrong]}
+    I.live(scan, now=datetime(2026, 12, 10, 9, 40, tzinfo=IST), book="orb2")
+    r, w = I.load("orb2")["today"]["plans"]
+    assert r["side"] == "SHORT" and r["entry"] == 98.95 and "only a sell below" in r["status"]
+    assert w["state"] == "skip" and "against the red range" in w["status"]

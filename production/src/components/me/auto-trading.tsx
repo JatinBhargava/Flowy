@@ -781,6 +781,13 @@ export function AutoTrading() {
                   "Entries: a stop order on each side, buy above the range high or sell below the low; the first to fill wins and the other is cancelled. A side already broken when the plan is ready is not chased.",
                 )}
               </li>
+              {v.strategies.find((s) => s.key === saved)?.colour && (
+                <li>
+                  {tt(
+                    "Range colour: only the side the 15-minute range's colour points to gets an entry, a buy after a green range, a sell after a red one. A flat range is skipped; if the price breaks the other side first, the entry is cancelled and the stock is done for the day.",
+                  )}
+                </li>
+              )}
               <li>
                 {tt(
                   "Stop-loss at the other side of the range (at most half a day's ATR away), placed as soon as the entry fills.",

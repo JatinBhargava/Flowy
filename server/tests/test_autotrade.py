@@ -77,6 +77,8 @@ def pick(sym, hi, lo, atr=10.0, rvol=4):
 
 @pytest.fixture(autouse=True)
 def tmp(tmp_path, monkeypatch):
+    from aitrader.intraday5 import BOOKS
+    monkeypatch.setitem(BOOKS["orb2"], "colour", False)      # the engine tests trade both sides; the colour tests turn it on
     monkeypatch.setattr(A, "DIR", tmp_path)
     monkeypatch.setattr(A, "STATE", tmp_path / "state.json")
 
@@ -248,3 +250,59 @@ def test_plan_keeps_the_next_five_shown_only():
     A.step(rec, b, at(9, 32), live=False, lock=LOCK)
     assert rec["bench"][0]["now"] == 102.0
     assert not b.log                                        # nothing placed for anyone in shadow, the bench included
+
+
+@pytest.fixture
+def colour_on(monkeypatch):
+    from aitrader.intraday5 import BOOKS
+    monkeypatch.setitem(BOOKS["orb2"], "colour", True)
+
+
+def test_colour_rule_plans_only_the_colours_side(colour_on):
+    """ORB · RVOL ≥ 2 (colour rule): a green range gets only the buy, a red one only the sell, a flat one nothing."""
+    picks = [pick("AAA", 101, 99) | {"or_color": "green"}, pick("BBB", 50, 49) | {"or_color": "red"},
+             pick("CCC", 200, 198) | {"or_color": "flat"}]
+    b = FakeBroker()
+    rec = A.plan_day("orb2", {"picks": picks}, b, {**CAPS, "max_per_day": None}, at(9, 31), "live")
+    a, bb, c = rec["picks"]
+    assert a["only"] == "LONG" and a["sides"]["SHORT"]["qty"] == 0 and a["sides"]["LONG"]["qty"] > 0
+    assert bb["only"] == "SHORT" and bb["sides"]["LONG"]["qty"] == 0
+    assert c["state"] == "skipped" and "flat range" in c["skip"]
+    b.px.update(AAA=100.0, BBB=49.5)
+    A.step(rec, b, at(9, 31, 20), live=True, lock=LOCK)
+    placed = [(x[1], x[2]) for x in b.log if x[0] == "place"]
+    assert placed == [("AAA", "BUY"), ("BBB", "SELL")]              # one entry each, the colour's side
+
+
+def test_colour_rule_skips_a_break_the_other_way_first(colour_on):
+    """Live: the green range breaks down first → the waiting buy is cancelled, the stock is done for the day, and a
+    later break up is not traded."""
+    b = FakeBroker()
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99) | {"or_color": "green"}]}, b, CAPS, at(9, 31), "live")
+    b.move("AAA", 100.0, "09:30")
+    A.step(rec, b, at(9, 31, 20), live=True, lock=LOCK)
+    assert rec["picks"][0]["state"] == "pending"
+    b.move("AAA", 98.5, "09:35")                                    # below the sell level: the wrong side first
+    A.step(rec, b, at(9, 36), live=True, lock=LOCK)
+    p = rec["picks"][0]
+    assert p["state"] == "done" and "against the green range" in p["status"]
+    assert ("cancel", "AAA") in b.log
+    b.move("AAA", 102.0, "09:40")
+    A.step(rec, b, at(9, 41), live=True, lock=LOCK)
+    assert rec["picks"][0]["state"] == "done" and not any(x[0] == "place" and x[2] == "SELL" for x in b.log)
+
+
+def test_colour_rule_trades_the_right_break(colour_on):
+    """Shadow: the green range breaks up → in the trade, long."""
+    b = FakeBroker()
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99) | {"or_color": "green"}]}, b, CAPS, at(9, 31), "shadow")
+    b.move("AAA", 100.0, "09:30")
+    A.step(rec, b, at(9, 31, 20), live=False, lock=LOCK)
+    b.move("AAA", 101.5, "09:35")
+    A.step(rec, b, at(9, 36), live=False, lock=LOCK)
+    assert rec["picks"][0]["state"] == "open" and rec["picks"][0]["side"] == "LONG"
+
+
+def test_orb5_has_no_colour_rule():
+    rec = A.plan_day("orb5", {"picks": [pick("AAA", 101, 99) | {"or_color": "green"}]}, FakeBroker(), CAPS, at(9, 31), "shadow")
+    assert rec["picks"][0]["only"] is None and rec["picks"][0]["sides"]["SHORT"]["qty"] > 0

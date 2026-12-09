@@ -40,13 +40,17 @@ BOOKS = {
              "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 5 and ATR 2.5–6%",
              "backtest": "5 a day on ₹2L, 2020–26: +₹2.90L net, worst fall −26%, 2022 lost ₹33k (3 a day: +₹3.18L)"},
     # exit (user, 9 Dec 2026): no selling at 2R; at 2R the stop moves to 2R, then up to each further 0.5R reached
+    # range colour (user, 9 Dec 2026, from 10 Dec): only the side the 15-minute range's colour points to; a first break
+    # the other way, or a flat range, skips the stock for the day (its slot stays empty). runs/orb2_filters.py: +0.087R
+    # a trade vs +0.065R, ₹2L → ₹5.83L vs ₹4.10L, worst fall −17.7% vs −30.5%, 7/7 years up vs 4/7
     "orb2": {"label": "ORB · RVOL ≥ 2", "state": Path("runs/paper/intraday5_rvol2.json"), "payload": payload(2, 1.5, 6),
-              "lock": (2.0, 0.5),
-              "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; exit: no sale at 2R, the stop "
-                      "moves to 2R there and up to each further 0.5R reached (from 9 Dec 2026)",
-              "backtest": "5 a day on ₹2L, 2020–26 (runs/orb_step2r_study.py): with this exit +0.065R a trade, ₹2L → ₹4.10L, "
-                          "worst fall −30.5%, 4 of 7 years up; selling at 2R: +0.061R, ₹3.76L, −34.9%. Charges take most of "
-                          "the gross (runs/intraday5_rvol2_backtest.py)"},
+              "lock": (2.0, 0.5), "colour": True,
+              "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; only the side the 15-minute "
+                      "range's colour points to (buy after a green range, sell after a red one; a break the other way first "
+                      "skips the stock, from 10 Dec 2026); exit: no sale at 2R, the stop moves to 2R there and up to each "
+                      "further 0.5R reached (from 9 Dec 2026)",
+              "backtest": "5 a day on ₹2L, 2020–26 (runs/orb2_filters.py): with the colour rule +0.087R a trade, ₹2L → "
+                          "₹5.83L, worst fall −17.7%, 7 of 7 years up; without it +0.065R, ₹4.10L, −30.5%, 4 of 7"},
 }
 # experiments on the Lab page (aitrader/lab.py), kept apart from the Watchlist's books: same engine, own state
 LAB_BOOKS = {
@@ -158,6 +162,36 @@ def _why(why: str, locked_r) -> str:
     return f"locked {locked_r:g}R" if why == "locked" and locked_r is not None else WHY.get(why, why)
 
 
+def first_break(pick: dict) -> str | None:
+    """The side the range broke first ("LONG" / "SHORT") from the pick's candles after the range, as scanner.plan
+    decides it (a high above the range high / a low below its low); None if not broken (or no candles)."""
+    hi, lo = pick.get("or_high"), pick.get("or_low")
+    if hi is None or lo is None:
+        return None
+    for b in pick.get("candles") or []:
+        if not OR_END <= b["t"] <= "15:10":
+            continue
+        up, dn = b["h"] > hi, b["l"] < lo
+        if up and dn:
+            return pick.get("side") if pick.get("side") in ("LONG", "SHORT") else None   # both in one candle: the scan's call
+        if up or dn:
+            return "LONG" if up else "SHORT"
+    return None
+
+
+def colour_skip(pick: dict) -> str | None:
+    """The colour rule: why this pick is not traded today, or None. Flat or unknown range: no side; a first break
+    against the range's colour: skipped for the day. A pick not broken yet passes (it may still break the right way)."""
+    col = pick.get("or_color")
+    if col not in ("red", "green"):
+        return "flat range: the colour rule has no side to trade"
+    want = "SHORT" if col == "red" else "LONG"
+    first = first_break(pick)
+    if first and first != want:
+        return f"broke {'up' if first == 'LONG' else 'down'} first, against the {col} range: skipped for the day"
+    return None
+
+
 def trade(pick: dict, equity: float, be_r: float | None = None, lock=None, base_lock=None) -> dict | None:
     """One pick's trade on its day's candles (pick["candles"]: t "HH:MM", o/h/l/c). None if it never triggered.
     With be_r (the breakeven book) it also books what the same trade made without the breakeven, and the difference."""
@@ -262,11 +296,14 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     equity = st["equity"]
     picks = (scan.get("picks") or [])[:SLOTS]
     cfg = _cfg(book)
-    trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock")) for p in picks) if t]
+    skipped = {p["symbol"]: why for p in picks if cfg.get("colour") and (why := colour_skip(p))}
+    trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"))
+                          for p in picks if p["symbol"] not in skipped) if t]
     net = round(sum(t["net"] for t in trades), 2)
     st["equity"] = round(equity + net, 2)
     st["days"].append({"day": day, "candidates": len(scan.get("picks") or []), "picked": [p["symbol"] for p in picks],
-                       "trades": trades, "net": net, "equity": st["equity"]})
+                       "trades": trades, "net": net, "equity": st["equity"],
+                       **({"skipped": skipped} if skipped else {})})
     st["today"] = None
     st["updated"] = now.strftime("%d %b %Y %H:%M")
     save(st, book)
@@ -291,6 +328,21 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
     plans = []
     for p in (scan.get("picks") or [])[:SLOTS]:
         x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol", "price")}
+        if _cfg(book).get("colour"):
+            why = colour_skip(p)
+            if why:
+                plans.append({**x, "state": "skip", "status": why})
+                continue
+            want = "SHORT" if p.get("or_color") == "red" else "LONG"
+            if first_break(p) is None and p.get("side") != want and p.get("or_high") is not None:
+                # not broken yet: show only the colour's side
+                from .autotrade import sides
+                s = sides(p)[want]
+                risk = abs(s["entry"] - s["stop"])
+                x.update(side=want, entry=s["entry"], stop=s["stop"],
+                         target=round(s["entry"] + (2 if want == "LONG" else -2) * risk, 2),
+                         status=f"inside the range, {p.get('or_color')}: only a {'buy above' if want == 'LONG' else 'sell below'} "
+                                f"₹{s['entry']:,.2f}; a break the other way first skips the day")
         be_r = _cfg(book).get("be_r")
         if be_r and p.get("candles") and p.get("entry") and p.get("stop"):
             bars = [b for b in p["candles"] if OR_END <= b["t"] <= "15:10"]
