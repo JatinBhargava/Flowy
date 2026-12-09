@@ -306,3 +306,20 @@ def test_colour_rule_trades_the_right_break(colour_on):
 def test_orb5_has_no_colour_rule():
     rec = A.plan_day("orb5", {"picks": [pick("AAA", 101, 99) | {"or_color": "green"}]}, FakeBroker(), CAPS, at(9, 31), "shadow")
     assert rec["picks"][0]["only"] is None and rec["picks"][0]["sides"]["SHORT"]["qty"] > 0
+
+
+def test_noon_cutoff_cancels_waiting_entries_keeps_open_trades():
+    """ORB · RVOL ≥ 2 (from 11 Dec 2026): no entry from 12:00. A waiting entry is cancelled at 12:00; a trade already
+    open keeps its stop and runs to its exit."""
+    from datetime import time
+    b = FakeBroker()
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99), pick("BBB", 201, 199)]}, b, CAPS, at(9, 31), "live")
+    A.step(rec, b, at(9, 31, 30), True, lock=LOCK, cutoff=time(12, 0))
+    b.move("AAA", 101.2, "10:00")                                          # AAA fills long; BBB never breaks
+    A.step(rec, b, at(10, 1), True, lock=LOCK, cutoff=time(12, 0))
+    A.step(rec, b, at(12, 0, 20), True, lock=LOCK, cutoff=time(12, 0))
+    a, bb = rec["picks"]
+    assert a["state"] == "open" and bb["state"] == "done" and "late" in bb["status"]
+    assert [x[1] for x in b.log if x[0] == "cancel"].count("BBB") == 2     # both of BBB's entries cancelled
+    from aitrader.intraday5 import BOOKS
+    assert BOOKS["orb2"]["last_entry"] == "12:00" and "last_entry" not in BOOKS["orb5"]

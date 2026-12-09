@@ -118,3 +118,21 @@ def test_order_book_records_entries_through_the_day_and_exits(tmp_path, monkeypa
     rows = I.orders("orb2", day)
     assert ("A", "EXIT", "15:14") in [(r["sym"], r["kind"], r["at"]) for r in rows] and len(rows) == 4
     assert I.view("orb2")["orders"] == rows and I.view("orb5")["orders"] is None
+
+
+def test_noon_cutoff_books_no_entry_from_12_00(tmp_path, monkeypatch):
+    """ORB · RVOL ≥ 2: a break in the 11:55 candle is traded, one in the 12:00 candle is not (paper book and plans)."""
+    monkeypatch.setitem(I.BOOKS["orb2"], "state", tmp_path / "b.json")
+    quiet = [(100, 100.8, 99.2, 100)] * 30                               # 09:30 … 11:55-ish: inside the range
+    early = _c(_pick("E", "LONG", 101.05, 99, 105.15, RANGE + quiet[:29] + [(100.5, 102, 100.4, 101.8)] * 3), "green")
+    late = _c(_pick("L", "LONG", 101.05, 99, 105.15, RANGE + quiet + [(100.5, 102, 100.4, 101.8)] * 3), "green")
+    assert [b["t"] for b in early["candles"] if b["h"] >= 101.05][0] == "11:55"
+    assert [b["t"] for b in late["candles"] if b["h"] >= 101.05][0] == "12:00"
+    day = {"info": {"day": "2026-12-11", "as_of": "15:30", "market_open": False}, "picks": [early, late]}
+    st = I.settle(day, now=datetime(2026, 12, 11, 15, 40, tzinfo=IST), book="orb2")
+    assert [t["sym"] for t in st["days"][0]["trades"]] == ["E"]
+    I.live({"info": {"day": "2026-12-12", "as_of": "12:10", "market_open": True},
+            "picks": [{**early, "state": "active"}, {**late, "state": "active"}]},
+           now=datetime(2026, 12, 12, 12, 10, tzinfo=IST), book="orb2")
+    e, l = I.load("orb2")["today"]["plans"]
+    assert e["state"] != "skip" and l["state"] == "skip" and "no entry from 12:00" in l["status"]

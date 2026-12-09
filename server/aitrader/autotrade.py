@@ -18,7 +18,8 @@ A trading day (both modes):
                FLOWY_MAX_ORDERS_PER_DAY picks a day; exits never count; 0 = no extra cap: the wallet and the 5 slots decide)
     entries    live: a stop-limit order for each side (trigger at the entry, limit 0.5 % beyond it, so a gap can't fill at
                any price); when one fills the other is cancelled and the stop-loss goes in (stop-market; stop-limit with a
-               1 % buffer if Groww refuses it). Unfilled entries are cancelled at 15:05.
+               1 % buffer if Groww refuses it). Unfilled entries are cancelled at the book's last entry time
+               (ORB · RVOL ≥ 2: 12:00, from 11 Dec 2026), else at 15:05.
     colour     the book's range-colour rule (ORB · RVOL ≥ 2, from 10 Dec 2026): only the side the 15-minute range's
                colour points to gets an entry (buy after a green range, sell after a red one); a flat range is skipped;
                if the price breaks the other side first, the waiting entry is cancelled and the stock is done for the day
@@ -348,7 +349,7 @@ def _ref(rec: dict, sym: str, what: str) -> str:
 
 
 # ------------------------------------------------------------------------------------------------------ the day
-def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, lock=None) -> dict:
+def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, lock=None, cutoff: time = ENTRY_CUTOFF) -> dict:
     """One pass over the day's picks: place / check / move / close orders (live) or the same decisions logged (shadow).
     wind_down: switched off during the day: cancel waiting entries, keep closing open trades."""
     from .intraday5 import _money
@@ -370,7 +371,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
 
         # ---- waiting: place both stop-entries (live) / start watching (shadow), unless late or already broken
         if p["state"] == "waiting":
-            if wind_down or loss_hit or t >= ENTRY_CUTOFF:
+            if wind_down or loss_hit or t >= cutoff:
                 p["state"], p["status"] = "done", "not entered (switched off, loss limit or too late)"
                 continue
             if p.get("only") and px is not None and _against(p, px):
@@ -449,7 +450,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                     _event(rec, now, sym, p["status"])
                     continue
             if filled_side is None:
-                if wind_down or loss_hit or t >= ENTRY_CUTOFF:
+                if wind_down or loss_hit or t >= cutoff:
                     for side in ("LONG", "SHORT"):
                         oid = o.get(f"entry_{side}")
                         if oid and live:
@@ -602,7 +603,9 @@ class Runner:
         from .live_orders import settings
         if live and not settings()["enabled"]:
             wind_down = True                                                # real orders switched off mid-day
-        step(rec, broker, datetime.now(IST), live, wind_down, intraday5.BOOKS[rec["strategy"]].get("lock"))
+        book = intraday5.BOOKS[rec["strategy"]]
+        cut = time.fromisoformat(book["last_entry"]) if book.get("last_entry") else ENTRY_CUTOFF
+        step(rec, broker, datetime.now(IST), live, wind_down, book.get("lock"), cut)
         self.last = now.strftime("%H:%M:%S")
         return LIVE_EVERY                                                  # shadow at live's pace, so the two match
 
@@ -627,7 +630,8 @@ def view(runner: Runner | None = None) -> dict:
     now = datetime.now(IST)
     st = load_state()
     return {"ok": True, "state": st, "modes": list(MODES), "market_hours": in_market_hours(now),
-            "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"], "colour": bool(BOOKS[k].get("colour"))}
+            "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"], "colour": bool(BOOKS[k].get("colour")),
+                            "last_entry": BOOKS[k].get("last_entry") or ENTRY_CUTOFF.strftime("%H:%M")}
                            for k, v in AUTOMATABLE.items()],
             "today": load_day(now.date().isoformat()), "last_run": runner.last if runner else None,
             "error": runner.error if runner else None}

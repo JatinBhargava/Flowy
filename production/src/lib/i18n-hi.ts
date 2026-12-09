@@ -1667,4 +1667,6 @@ export const HI: Record<string, string> = {
   "Bench": "बेंच",
   "Scored from the 09:45 check on.": "09:45 की जाँच से स्कोर होता है।",
   "score {0} · RVOL {1}": "स्कोर {0} · RVOL {1}",
+  "No new entries from {0}; open trades are managed to their exit and squared off at 15:14.": "{0} से कोई नई एंट्री नहीं; खुले ट्रेड अपने निकास तक चलते हैं और 15:14 पर स्क्वेयर-ऑफ़ होते हैं।",
+  "{0}: unfilled entries are cancelled, no new entry after it. 15:14: anything open is squared off at market.": "{0}: न भरी एंट्री रद्द होती हैं, उसके बाद कोई नई एंट्री नहीं। 15:14: जो भी खुला हो, मार्केट पर स्क्वेयर-ऑफ़ होता है।",
 }

@@ -62,6 +62,8 @@ Compiled 3 Dec 2026 from the backtests in this project. Paper research only: no 
 | 17 | ORB exits: breakeven at 1R on the whole position, 2R, 15:15 | same | ₹5,14,763 (sim) | — | −25% | Same as live (+0.092R), 5/7 years | Option, not adopted |
 | 18 | NIFTY ORB from a video (Trading with Groww): 60-min range, 1-min close beyond it, stop at the other side, out 15:29; all 12 range × entry versions | NIFTY spot, Groww 1-min 2020–2026, futures costs (`runs/nifty_orb_video.py`) | — | — | — | No: +0 to +10 pts a trade before costs, −1.5 to −8 after | — |
 | 18 | same, 60-min breakout, range > 0.5 % of the open, entry before 12:00 (the video's filters) | same, 665 trades | +₹1.67L on 1 lot (sim) | — | −₹1.87L | Thin: +3.3 pts a trade after costs, 95 % −5.7..+12.8; 2024–26 +1.0; 5/7 years; **half the profit from 12–13 Mar 2020** (+₹83k), +1.7 pts a trade without them | **Lab paper portfolio** |
+| 15 | ORB · RVOL ≥ 2 + colour, no entry from 12:00 | Groww 5-min 2020–2026 (`runs/orb2_cutoff_study.py`) | ₹6,18,207 (sim) | — | −15.8% | Yes: +0.093R; late trades −0.009R | **Live book from 11 Dec 2026** |
+| 15 | Dynamic rotation engine (score every 5 min, swaps 09:45–11:30, confirmed-close entries) | same (`runs/rotation_engine_study.py`) | lost the ₹2L | — | — | No: −0.013R before charges, rotated-in −0.042R | Not used |
 
 In one line: **only the intraday ORB scanner with very high relative volume (RVOL ≥ 5) shows an edge that holds in
 every year**, and it needs ₹2L or more because charges eat small accounts. Everything else matched or trailed simply
@@ -301,6 +303,22 @@ hold once slots refill (−₹1.23L in 2025). **Refilling a freed slot** with th
 every 5 minutes to 15:05) lost in every version: the refill trades make 0.00–0.03R before charges (lower RVOL, late
 breaks), so after charges they cost ₹44k–₹2.2L, and the worst fall deepens to −44…−80 %. **From 10 Dec 2026 the
 book and its automatic trading use the colour rule; freed slots stay empty** (the next 5 are only shown).
+
+**Entry cut-off** (`runs/orb2_cutoff_study.py`, the colour book): the 311 trades that filled at or after 12:00 made
+−0.009R before charges (−₹4.9k) and −₹34.8k after. No entry from 12:00: +0.093R a trade, ₹2L → ₹6.18L vs ₹5.83L,
+worst fall −15.8 % vs −17.7 %, 2024–26 +0.077R, but 6/7 years (2022 −₹0.4k vs +₹2.2k). Before 13:00 is about the
+same (₹6.18L, 7/7); before 11:00 or 10:30 cut good trades (₹5.34L, ₹4.70L). The gain is the charges of late trades
+that make nothing. **From 11 Dec 2026 the book, its Lab copy and its automatic trading take no entry from 12:00.**
+
+**Dynamic rotation engine** (`runs/rotation_engine_study.py`, user's design, 10 Dec 2026): a 100-point score every
+5-minute close (RVOL, RVOL persistence, VWAP side, confirmed close beyond the range, retest, NIFTY direction, volume
+expansion), entries only after a confirmed close (filled at the next open), swaps of stocks without an open trade from
+09:45 to 11:30 (score < 65 → a stock ≥ 75; else one ≥ 15 more, confirmed, VWAP-aligned, RVOL > 2; 5-minute cooldown;
+11:00–11:30 only ≥ 90). **Loses before charges**: −0.013R a trade, 9,143 trades, 5,836 swaps; the 5,182 rotated-in
+trades −0.042R. The confirmed-close entry alone (09:30 five, no rotation) is weaker than the stop entry (+0.043R vs
++0.065R, ₹1.48L vs ₹4.10L after charges). 15-minute checks, no reuse of finished slots, entries to 14:00 and stricter
+swaps all stay at or below 0R; 0.10 % slippage gives −0.086R. **Not used**; the Watchlist's Rotation book is a forward
+test of a simpler version.
 
 ## 11. Hybrid: daily signal + intraday entry
 

@@ -54,13 +54,13 @@ function istNow(): { hm: string; weekday: boolean } {
 }
 
 /** What the order server does next, from the clock and the mode. */
-function nextStep(mode: string, live: boolean): string {
+function nextStep(mode: string, live: boolean, cut = "15:05"): string {
   if (mode === "off") return tt("Nothing runs: choose a strategy and a mode.");
   const { hm, weekday } = istNow();
   if (!weekday) return tt("Weekend: the next plan is at 09:31 on Monday.");
   if (hm < "09:31")
     return tt("Waiting for the 15-minute range: the plan is made at 09:31.");
-  if (hm < "15:05")
+  if (hm < cut)
     return live
       ? tt("Watching breakouts and open trades every 20 seconds.")
       : tt(
@@ -68,7 +68,8 @@ function nextStep(mode: string, live: boolean): string {
         );
   if (hm < "15:14")
     return tt(
-      "No new entries after 15:05; open trades are squared off at 15:14.",
+      "No new entries from {0}; open trades are managed to their exit and squared off at 15:14.",
+      { 0: cut },
     );
   if (hm <= "15:20") return tt("Squaring off and closing the day.");
   return tt("Day over: the next plan is at 09:31 on the next trading day.");
@@ -510,7 +511,12 @@ export function AutoTrading() {
         />
       </div>
       <p className="-mt-1 text-xs text-muted-foreground">
-        <b className="text-foreground">{tt("Now")}:</b> {nextStep(mode, live)}{" "}
+        <b className="text-foreground">{tt("Now")}:</b>{" "}
+        {nextStep(
+          mode,
+          live,
+          v?.strategies.find((s) => s.key === saved)?.last_entry,
+        )}{" "}
         {v.last_run
           ? tt("Last check by the order server: {0}.", { 0: v.last_run })
           : ""}
@@ -800,7 +806,12 @@ export function AutoTrading() {
               </li>
               <li>
                 {tt(
-                  "15:05: unfilled entries are cancelled. 15:14: anything open is squared off at market.",
+                  "{0}: unfilled entries are cancelled, no new entry after it. 15:14: anything open is squared off at market.",
+                  {
+                    0:
+                      v.strategies.find((s) => s.key === saved)?.last_entry ??
+                      "15:05",
+                  },
                 )}
               </li>
               <li>

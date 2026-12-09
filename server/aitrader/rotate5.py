@@ -38,12 +38,13 @@ STATE = Path("runs/paper/rotate5.json")
 CHECKS = ["09:30", "09:45", "10:00", "10:15", "10:30", "10:45", "11:00", "11:15", "11:30"]
 LOCK = (2.0, 0.5)
 SWAP_GAP, MIN_IN, MAX_SWAPS, BENCH = 15.0, 40.0, 3, 5
+LAST_ENTRY = "12:00"                                    # no entry from 12:00, as ORB · RVOL ≥ 2 (from 11 Dec 2026)
 KEEP = ("symbol", "rvol", "price", "or_high", "or_low", "atr_rs", "atr_pct", "broke", "or_color")
 LABEL = "ORB · RVOL ≥ 2 · Rotation"
 RULE = ("Each trading day: the 5 F&O stocks with the highest RVOL at 09:30 that pass RVOL ≥ 2 and ATR 1.5–6% (no range "
         "colour rule); buy above / short below the 15-minute range on the first break, stop at the other side (≤ 0.5 ATR), "
-        "no target: the stop moves to 2R at 2R and up each further 0.5R, squared off at 15:14; 1% of the purse at risk a "
-        "trade. Every 15 minutes from 09:45 to 11:30 the weakest slot is swapped for the best waiting stock when it scores "
+        "no target: the stop moves to 2R at 2R and up each further 0.5R, squared off at 15:14; no entry from 12:00; 1% of the purse at "
+        "risk a trade. Every 15 minutes from 09:45 to 11:30 the weakest slot is swapped for the best waiting stock when it scores "
         "15 points more (a trade at 1R or past its lock is kept; at most 3 swaps a day).")
 BACKTEST = ("not backtested. The nearest study (STRATEGIES.md §15, refilling freed slots with the next stocks by RVOL) lost "
             "after charges in every version; this book tests the rotation forward")
@@ -84,8 +85,8 @@ def run_slot(cand: dict, bars: list[dict], start: str, end: str) -> dict:
     sd = sides(cand)
     le, se = sd["LONG"]["entry"], sd["SHORT"]["entry"]
     k0 = next((k for k, b in enumerate(bs) if b["h"] >= le or b["l"] <= se), None)
-    if k0 is None:
-        return out
+    if k0 is None or bs[k0]["t"] >= LAST_ENTRY:
+        return {**out, "late": k0 is not None or (bs[-1]["t"] >= LAST_ENTRY)}
     if bs[k0]["h"] >= le and bs[k0]["l"] <= se:
         return {**out, "state": "both"}
     side = "LONG" if bs[k0]["h"] >= le else "SHORT"
@@ -195,10 +196,11 @@ def simulate(checks: dict, bars_of, equity: float, upto: str, final: bool) -> di
                 "side": r.get("side") or "LONG", "entry": r.get("entry"), "stop": r.get("stop"), "target": None,
                 "since": s["start"], "score": s.get("score")}
         if r["state"] in ("waiting", "both"):
-            why = "broke both ways in one candle: not traded" if r["state"] == "both" else "waiting for a break of the range"
+            why = "broke both ways in one candle: not traded" if r["state"] == "both" else (
+                f"no entry from {LAST_ENTRY}: not traded today" if r.get("late") else "waiting for a break of the range")
             if swapped:
                 why = f"swapped out at {s['end']} before a break"
-            plans.append({**plan, "state": "skip" if (swapped or r["state"] == "both") else "wait", "status": why})
+            plans.append({**plan, "state": "skip" if (swapped or r["state"] == "both" or r.get("late")) else "wait", "status": why})
             continue
         risk = abs(r["entry"] - r["stop"])
         sgn = 1 if r["side"] == "LONG" else -1

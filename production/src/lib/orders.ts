@@ -144,7 +144,14 @@ export interface AutoView {
   modes: string[];
   market_hours?: boolean;
   /** colour: the strategy trades only the side its range's colour points to */
-  strategies: { key: string; label: string; rule: string; colour?: boolean }[];
+  strategies: {
+    key: string;
+    label: string;
+    rule: string;
+    colour?: boolean;
+    /** no new entry from this time (HH:MM): ORB · RVOL ≥ 2 12:00, else 15:05 */
+    last_entry?: string;
+  }[];
   today: {
     day: string;
     label: string;
