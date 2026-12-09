@@ -16,7 +16,8 @@ def at(h, m, s=0):
 
 
 class FakeBroker:
-    """Orders fill at their trigger once the price crosses it; candles are built from the prices seen."""
+    """Stop orders fill at the price that crosses their trigger (each move is a jump, as through a gap); candles are
+    built from the prices seen."""
 
     def __init__(self, cash=100_000.0):
         self.cash, self.px, self.orders, self.n, self.log, self.hist = cash, {}, {}, 0, [], {}
@@ -47,7 +48,7 @@ class FakeBroker:
         for oid, o in self.orders.items():
             if o["sym"] == sym and o["state"] == "OPEN" and o["kind"] in ("SL", "SLM"):
                 if (o["side"] == "BUY" and px >= o["trigger"]) or (o["side"] == "SELL" and px <= o["trigger"]):
-                    self._fill(oid, o["trigger"])
+                    self._fill(oid, px)                       # a move is a jump: a stop fills at the price it jumped to
 
     def status(self, oid):
         o = self.orders[oid]
@@ -118,11 +119,41 @@ def test_live_day_orders_in_order():
     assert rec["picks"][1]["state"] == "pending"                       # BBB still waiting
 
 
+SAME = ("state", "side", "fill", "in_at", "exit", "out_at", "why", "net", "lock_r")
+
+
 def test_shadow_sends_nothing_but_decides_the_same():
     rec, b = run_day(live=False)
     assert b.log == [] and b.orders == {}
     live, _ = run_day(live=True)
-    assert rec["picks"][0]["why"] == live["picks"][0]["why"] and rec["picks"][0]["exit"] == live["picks"][0]["exit"]
+    for k in SAME:                                                         # the same trade, field for field
+        assert rec["picks"][0].get(k) == live["picks"][0].get(k), k
+
+
+def spike_day(live):
+    """AAA trades up through its entry and back between two checks (09:45 candle), then fails through its stop on a jump."""
+    b = FakeBroker()
+    b.move("AAA", 100.0, "09:30"); b.move("BBB", 49.5, "09:30")
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99), pick("BBB", 50, 49)]}, b, CAPS, at(9, 31), "live" if live else "shadow")
+    A.step(rec, b, at(9, 31, 30), live, lock=LOCK)
+    b.move("AAA", 100.5, "09:45"); b.move("AAA", 101.05, "09:45")          # through the entry …
+    b.move("AAA", 101.6, "09:45"); b.move("AAA", 100.6, "09:45")           # … a spike, and back before the next check
+    A.step(rec, b, at(9, 46), live, lock=LOCK)
+    b.move("AAA", 98.7, "09:50")                                            # a jump through the 99.00 stop
+    A.step(rec, b, at(9, 51), live, lock=LOCK)
+    return rec
+
+
+def test_shadow_catches_moves_between_checks_like_a_resting_order():
+    sh, lv = spike_day(live=False), spike_day(live=True)
+    assert lv["picks"][0]["fill"] == 101.05 and lv["picks"][0]["exit"] == 98.7 and lv["picks"][0]["why"] == "stopped"
+    for k in SAME:
+        assert sh["picks"][0].get(k) == lv["picks"][0].get(k), k
+    assert sh["picks"][1]["state"] == lv["picks"][1]["state"] == "pending"
+
+
+def test_shadow_runs_at_live_pace():
+    assert A.LIVE_EVERY == 20
 
 
 def test_not_chased_cutoff_and_square_off():

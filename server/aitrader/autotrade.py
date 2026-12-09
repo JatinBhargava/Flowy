@@ -264,6 +264,36 @@ class GrowwBroker:
                 for t, r in df.iterrows()]
 
 
+def _bar_of(hhmm: str) -> str:
+    """The 5-minute candle a time falls in ("10:07" → "10:05")."""
+    return f"{hhmm[:3]}{int(hhmm[3:]) // 5 * 5:02d}"
+
+
+def _shadow_cross(px, bars: list[dict], since: str, level: float, up: bool, limit: float | None = None) -> float | None:
+    """Shadow's stand-in for a resting stop order at `level` placed at `since` (HH:MM): the fill price if the market
+    has crossed it, else None. Like Groww's order it sees every move, not only the price at each check: any 5-minute
+    candle that started after the one it was placed in counts, and a candle that opens beyond the level fills at its
+    open (a gap). With `limit` (a stop-limit entry) a gap beyond the limit does not fill, as at Groww."""
+    start = _bar_of(since)
+    for b in bars:
+        if b["t"] <= start:
+            continue
+        if (b["o"] >= level) if up else (b["o"] <= level):
+            fill = b["o"]
+        elif (b["h"] >= level) if up else (b["l"] <= level):
+            fill = level
+        else:
+            continue
+        if limit is not None and ((fill > limit) if up else (fill < limit)):
+            continue
+        return fill
+    if px is not None and ((px >= level) if up else (px <= level)):  # crossed inside the candle it was placed in
+        if limit is not None and ((px > limit) if up else (px < limit)):
+            return None                                                # past the limit: the order would still wait
+        return level                                                   # a resting stop fills as the level is crossed
+    return None
+
+
 DONE = {"EXECUTED", "COMPLETED", "COMPLETE", "FILLED"}
 DEAD = {"CANCELLED", "REJECTED", "FAILED", "EXPIRED"}
 
@@ -317,6 +347,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                         _event(rec, now, sym, "entry order REFUSED", desc, f"{type(exc).__name__}: {exc}")
                 else:
                     o[f"entry_{side}"] = "shadow"
+                    o["entry_at"] = now.strftime("%H:%M")
                     _event(rec, now, sym, "would place entry", desc)
                     placed.append(side)
             p["state"] = "pending" if placed else "done"
@@ -326,6 +357,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
         # ---- pending: did a side fill? (live: order status; shadow: the price crossed the entry)
         if p["state"] == "pending":
             filled_side, fill = None, None
+            bars = None                                                    # shadow: fetched once, if needed
             for side in ("LONG", "SHORT"):
                 oid = o.get(f"entry_{side}")
                 if not oid:
@@ -338,9 +370,15 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                         break
                     if st["state"] in DEAD:
                         o[f"entry_{side}"] = None
-                elif px is not None and ((px >= p["sides"][side]["entry"]) if side == "LONG" else (px <= p["sides"][side]["entry"])):
-                    filled_side, fill = side, p["sides"][side]["entry"]
-                    break
+                else:
+                    lvl = p["sides"][side]["entry"]
+                    lim = lvl * (1 + ENTRY_BUFFER) if side == "LONG" else lvl * (1 - ENTRY_BUFFER)
+                    if bars is None:
+                        bars = broker.bars(sym, now)
+                    got = _shadow_cross(px, bars, o.get("entry_at") or rec.get("planned") or "09:30", lvl, side == "LONG", lim)
+                    if got is not None:
+                        filled_side, fill = side, got
+                        break
             if filled_side is None:
                 if wind_down or loss_hit or t >= ENTRY_CUTOFF:
                     for side in ("LONG", "SHORT"):
@@ -382,7 +420,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                 o["stop"] = oid
                 _event(rec, now, sym, f"entered {filled_side.lower()} at ₹{fill:,.2f}; stop-loss placed", desc, reply)
             else:
-                o["stop"] = "shadow"
+                o["stop"], o["stop_at"] = "shadow", now.strftime("%H:%M")
                 _event(rec, now, sym, f"would be in {filled_side.lower()} at ₹{fill:,.2f}", f"would place {desc}")
             continue
 
@@ -396,8 +434,10 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                 st = broker.status(o["stop"])
                 if st["filled"] >= qty or st["state"] in DONE:
                     exit_px, why = st["avg"] or p["cur_stop"], ("locked" if p.get("lock_r") else "stopped")
-            elif px is not None and ((px <= p["cur_stop"]) if side == "LONG" else (px >= p["cur_stop"])):
-                exit_px, why = p["cur_stop"], ("locked" if p.get("lock_r") else "stopped")
+            else:
+                got = _shadow_cross(px, broker.bars(sym, now), o.get("stop_at") or p["in_at"], p["cur_stop"], side != "LONG")
+                if got is not None:
+                    exit_px, why = got, ("locked" if p.get("lock_r") else "stopped")
             if exit_px is None and t >= SQUARE_OFF:
                 if live:
                     try:
@@ -437,6 +477,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                             _event(rec, now, sym, "stop move REFUSED", f"stop → ₹{new:,.2f}", str(exc))
                             continue
                     else:
+                        o["stop_at"] = now.strftime("%H:%M")
                         _event(rec, now, sym, f"would move the stop to {lvl:g}R", f"stop → ₹{new:,.2f}")
                     p.update(lock_r=lvl, cur_stop=new)
             if px is not None:
@@ -457,7 +498,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
 
 # ------------------------------------------------------------------------------------------------------ the loop
 class Runner:
-    """The order server's background loop: plans at 09:31, then steps every 20 s (live) / 2 min (shadow) to 15:20."""
+    """The order server's background loop: plans at 09:31, then steps every 20 s (live and shadow alike) to 15:20."""
 
     def __init__(self):
         self.market = None
@@ -493,7 +534,7 @@ class Runner:
             wind_down = True                                                # real orders switched off mid-day
         step(rec, broker, datetime.now(IST), live, wind_down, intraday5.BOOKS[rec["strategy"]].get("lock"))
         self.last = now.strftime("%H:%M:%S")
-        return LIVE_EVERY if live else SHADOW_EVERY
+        return LIVE_EVERY                                                  # shadow at live's pace, so the two match
 
     def loop(self) -> None:
         while True:

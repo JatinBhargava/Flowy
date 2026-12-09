@@ -10,6 +10,7 @@ import { FRESH_MS } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { IntradayPanel } from "@/pages/picks";
 import { ExitTests } from "@/components/lab/exit-tests";
+import { OptionsTests } from "@/components/lab/options-tests";
 import { rupees } from "@/components/picks/trade-log";
 
 type Exp = "nifty" | "breakeven" | "breakeven2";
@@ -178,6 +179,9 @@ export function Lab() {
             { label: tt("ORB · RVOL 2 · Breakeven"), book: data?.breakeven2 },
           ]}
         />
+      </div>
+      <div className="mt-6">
+        <OptionsTests />
       </div>
     </>
   );

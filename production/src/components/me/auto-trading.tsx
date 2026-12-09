@@ -55,7 +55,7 @@ function nextStep(mode: string, live: boolean): string {
   if (hm < "15:05")
     return live
       ? tt("Watching breakouts and open trades every 20 seconds.")
-      : tt("Following the plan every 2 minutes (shadow).");
+      : tt("Watching breakouts and open trades every 20 seconds, as live (shadow: nothing is sent).");
   if (hm < "15:14")
     return tt(
       "No new entries after 15:05; open trades are squared off at 15:14.",
