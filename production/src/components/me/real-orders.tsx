@@ -103,7 +103,7 @@ export function RealOrders() {
   if (err)
     return (
       <Stillness>
-        {tt("The server on this computer isn't answering: {0}", { 0: err })}
+        {tt("The order service isn't answering: {0}", { 0: err })}
       </Stillness>
     );
   if (!st) return <Stillness>{tt("Loading…")}</Stillness>;
@@ -112,9 +112,7 @@ export function RealOrders() {
 
   return (
     <Panel
-      eyebrow={tt(
-        "Real money · your own Groww account · from this computer only",
-      )}
+      eyebrow={tt("Real money · your own Groww account · owner only")}
       title={tt("Real orders")}
       dot={on ? "tan" : "olive"}
       nav={false}
@@ -130,7 +128,7 @@ export function RealOrders() {
                 },
               )
             : tt(
-                "Switched off. To use it, add FLOWY_REAL_ORDERS=on to server/.env and restart the server. Groww needs this computer's static IP registered for API orders.",
+                "Switched off. To use it, set FLOWY_REAL_ORDERS=on in the order server's settings (server/.env) and restart it. Groww needs that server's static IP registered for API orders.",
               )}
         </p>
       }
@@ -287,7 +285,9 @@ export function RealOrders() {
           )}
         </div>
         <div className="text-xs">
-          <p className="eyebrow mb-1.5">{tt("Today's log on this computer")}</p>
+          <p className="eyebrow mb-1.5">
+            {tt("Today's log on the order server")}
+          </p>
           {!st.log.length ? (
             <p className="text-muted-foreground">{tt("Nothing yet.")}</p>
           ) : (

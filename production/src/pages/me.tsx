@@ -32,6 +32,7 @@ import {
   type PaperOrder,
 } from "@/lib/me";
 import { fetchCached, FRESH_MS } from "@/lib/store";
+import { ORDERS_AVAILABLE, orderStatus } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 interface Quote {
@@ -89,7 +90,15 @@ function Th({
 }
 
 export function Me() {
-  const [tab, setTab] = useState<"paper" | "holdings">("paper");
+  const [tab, setTab] = useState<"paper" | "holdings" | "real">("paper");
+  // the Real orders tab only for the owner: the order service answers 403 for everyone else
+  const [owner, setOwner] = useState(false);
+  useEffect(() => {
+    if (!PERSONAL || !ORDERS_AVAILABLE) return;
+    orderStatus()
+      .then((s) => setOwner(!!s.ok))
+      .catch(() => setOwner(false));
+  }, []);
   const { q, names } = useQuotes();
   if (!PERSONAL)
     return (
@@ -116,6 +125,7 @@ export function Me() {
           options={[
             ["paper", tt("Paper account")],
             ["holdings", tt("My holdings")],
+            ...(owner ? ([["real", tt("Real orders")]] as const) : []),
           ]}
         />
       </div>
@@ -128,6 +138,8 @@ export function Me() {
       </datalist>
       {tab === "paper" ? (
         <PaperAccount q={q} names={names} />
+      ) : tab === "real" && owner ? (
+        <RealOrders />
       ) : (
         <MyHoldings q={q} />
       )}

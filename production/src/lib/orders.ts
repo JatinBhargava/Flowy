@@ -1,8 +1,38 @@
 /*
- * The owner's real Groww orders (server: aitrader/live_orders.py). Local app only: these calls go to the server on this
- * computer, which refuses them from anywhere else; the website never makes them (CLOUD has no such route).
+ * The owner's real Groww orders (rules: server/aitrader/live_orders.py). Two ways in:
+ *   website   the order service on the owner's cloud server (aitrader/order_service.py, deploy/order-server/), at
+ *             VITE_ORDER_URL; it accepts only a signed-in owner's token and only Flowy's own site
+ *   local app the server on this computer (/api/orders…), which answers only this computer
  */
 import { fetchJson } from "@/lib/api";
+import { accessToken } from "@/lib/auth";
+import { CLOUD } from "@/lib/cloud";
+
+const ORDER_URL = (
+  import.meta.env.VITE_ORDER_URL as string | undefined
+)?.replace(/\/$/, "");
+/** Real orders can be offered here: the local app, or the website with an order service configured. */
+export const ORDERS_AVAILABLE = !CLOUD || !!ORDER_URL;
+
+async function call<T>(
+  path: string,
+  init: RequestInit,
+  ms: number,
+): Promise<T> {
+  if (!CLOUD) return fetchJson<T>(`/api${path}`, init, ms);
+  if (!ORDER_URL) throw new Error("No order service is set up for this site");
+  const token = await accessToken();
+  if (!token) throw new Error("Sign in first");
+  const r = await fetch(`${ORDER_URL}${path}`, {
+    ...init,
+    headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(ms),
+  });
+  const body = (await r.json().catch(() => ({}))) as T & { error?: string };
+  if (!r.ok && !(body && typeof body === "object" && "ok" in body))
+    throw new Error(body?.error ?? `Order service: ${r.status}`);
+  return body;
+}
 
 export interface RealOrder {
   sym: string;
@@ -60,8 +90,8 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 });
 
-export const orderStatus = () => fetchJson<Status>("/api/orders", {}, 30_000);
+export const orderStatus = () => call<Status>("/orders", {}, 30_000);
 export const previewOrder = (o: Partial<RealOrder>) =>
-  fetchJson<Preview>("/api/orders/preview", json(o), 30_000);
+  call<Preview>("/orders/preview", json(o), 30_000);
 export const placeOrder = (code: string) =>
-  fetchJson<Placed>("/api/orders/place", json({ code }), 45_000);
+  call<Placed>("/orders/place", json({ code }), 45_000);
