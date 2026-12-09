@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 
 import { Signed } from "@/components/dash/motion";
 import { Panel, Stillness } from "@/components/dash/panel";
-import { Segmented } from "@/components/mc";
 import { rupees } from "@/components/picks/trade-log";
 import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -77,59 +76,57 @@ export function AutoTrading() {
         </p>
       }
     >
-      <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-        {ALL.map((s) => {
-          const ok = can.has(s.key);
-          const on = inUse === s.key;
-          return (
-            <button
-              key={s.key}
-              disabled={!ok || busy}
-              onClick={() => choose(s.key, on ? "off" : "shadow")}
-              title={ok ? "" : tt("Not automatable yet")}
+      <div className="mb-2 flex flex-wrap items-end gap-x-5 gap-y-3">
+        <label className="flex flex-col gap-1.5">
+          <span className="eyebrow">{tt("Strategy in use")}</span>
+          <select
+            value={inUse ?? ""}
+            disabled={busy}
+            onChange={(e) =>
+              choose(e.target.value || null, e.target.value ? "shadow" : "off")
+            }
+            className="h-9 min-w-60 rounded-lg border border-border bg-card px-3 text-sm font-medium"
+          >
+            <option value="">{tt("None (off)")}</option>
+            {ALL.map((s) => (
+              <option key={s.key} value={s.key} disabled={!can.has(s.key)}>
+                {s.label}
+                {can.has(s.key) ? "" : ` · ${tt("not automatable yet")}`}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="flex flex-col gap-1.5">
+          <span className="eyebrow">{tt("Mode")}</span>
+          <span className="flex items-center gap-2">
+            <span
               className={cn(
-                "mc-card-sm flex flex-col items-start gap-0.5 px-3 py-2 text-left transition-colors",
-                on
+                "rounded-full px-3 py-1.5 text-xs font-semibold",
+                inUse
                   ? "bg-mustard text-[var(--on-mustard)]"
-                  : ok
-                    ? "bg-card hover:bg-accent"
-                    : "cursor-not-allowed bg-card opacity-50",
+                  : "bg-muted text-muted-foreground",
               )}
             >
-              <span className="font-heading text-sm font-bold">{s.label}</span>
-              <span className="text-[0.65rem] opacity-80">
-                {on
-                  ? tt("In use · shadow")
-                  : ok
-                    ? tt("Tap to use")
-                    : tt("Not automatable yet")}
-              </span>
-            </button>
-          );
-        })}
+              {inUse
+                ? tt("Shadow: decides and logs, sends nothing")
+                : tt("Off")}
+            </span>
+            <span
+              className="cursor-not-allowed rounded-full border border-dashed border-border px-3 py-1.5 text-xs text-muted-foreground"
+              title={tt(
+                "Live orders are built after you've checked some shadow days.",
+              )}
+            >
+              {tt("Live · not yet")}
+            </span>
+          </span>
+        </div>
       </div>
-      <div className="mb-4">
-        <Segmented
-          label={tt("Mode")}
-          value={v.state.mode === "shadow" ? "shadow" : "off"}
-          onChange={(m) =>
-            m !== "live" && choose(v.state.strategy ?? (inUse || null), m)
-          }
-          options={[
-            ["off", tt("Off")],
-            ["shadow", tt("Shadow")],
-            [
-              "live",
-              tt("Live (after review)"),
-              <span className="block max-w-56 text-xs whitespace-normal">
-                {tt(
-                  "Live orders are built after you've checked some shadow days.",
-                )}
-              </span>,
-            ],
-          ]}
-        />
-      </div>
+      <p className="mb-4 text-[0.7rem] text-muted-foreground">
+        {tt(
+          "Live isn't switched on and can't be from here yet: it is built after you've reviewed a few shadow days. Until then nothing is ever sent to Groww automatically.",
+        )}
+      </p>
 
       {!day ? (
         <p className="text-xs text-muted-foreground">
