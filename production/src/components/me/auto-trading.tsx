@@ -55,7 +55,9 @@ function nextStep(mode: string, live: boolean): string {
   if (hm < "15:05")
     return live
       ? tt("Watching breakouts and open trades every 20 seconds.")
-      : tt("Watching breakouts and open trades every 20 seconds, as live (shadow: nothing is sent).");
+      : tt(
+          "Watching breakouts and open trades every 20 seconds, as live (shadow: nothing is sent).",
+        );
   if (hm < "15:14")
     return tt(
       "No new entries after 15:05; open trades are squared off at 15:14.",
@@ -397,151 +399,150 @@ export function AutoTrading() {
         dot={live ? "tan" : "mustard"}
         nav={false}
       >
-        {!day ? (
-          <p className="text-xs text-muted-foreground">
-            {mode !== "off"
-              ? tt("Today's plan appears at 09:31 on a trading day.")
-              : tt("Choose a strategy and a mode to start.")}
-          </p>
-        ) : !picks.length ? (
-          <p className="text-xs text-muted-foreground">
-            {day.note ?? tt("No pick today.")}
-          </p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs tabular-nums">
-              <thead className="text-muted-foreground">
-                <tr className="[&>th]:py-1.5 [&>th]:pr-3 [&>th]:font-medium [&>th]:whitespace-nowrap">
-                  <th>{tt("Stock")}</th>
-                  <th>{tt("Status")}</th>
-                  <th className="text-right">{tt("Qty")}</th>
-                  <th className="text-right">{tt("Value")}</th>
-                  <th>{tt("Entry")}</th>
-                  <th>{tt("Stop now")}</th>
-                  <th className="text-right">{tt("Price now")}</th>
-                  <th>{tt("In → out")}</th>
-                  <th className="text-right">{tt("P&L")}</th>
+        {/* the column labels stay even with no stock: the empty state is a row under them */}
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs tabular-nums">
+            <thead className="text-muted-foreground">
+              <tr className="[&>th]:py-1.5 [&>th]:pr-3 [&>th]:font-medium [&>th]:whitespace-nowrap">
+                <th>{tt("Stock")}</th>
+                <th>{tt("Status")}</th>
+                <th className="text-right">{tt("Qty")}</th>
+                <th className="text-right">{tt("Value")}</th>
+                <th>{tt("Entry")}</th>
+                <th>{tt("Stop now")}</th>
+                <th className="text-right">{tt("Price now")}</th>
+                <th>{tt("In → out")}</th>
+                <th className="text-right">{tt("P&L")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {!picks.length && (
+                <tr className="border-t border-border">
+                  <td
+                    colSpan={9}
+                    className="py-3 text-center text-muted-foreground"
+                  >
+                    {!day
+                      ? mode !== "off"
+                        ? tt("Today's plan appears at 09:31 on a trading day.")
+                        : tt("Choose a strategy and a mode to start.")
+                      : (day.note ?? tt("No pick today."))}
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {picks.map((p: AutoPick) => {
-                  const entry = p.side ? p.sides?.[p.side].entry : undefined;
-                  const value = p.qty && p.fill ? p.qty * p.fill : null;
-                  return (
-                    <tr
-                      key={p.sym}
-                      className="border-t border-border align-top [&>td]:py-2 [&>td]:pr-3"
-                    >
-                      <td className="whitespace-nowrap">
-                        <b>{p.sym}</b>
-                        {p.side && (
-                          <span
-                            className={cn(
-                              "ml-1 font-semibold",
-                              p.side === "SHORT" ? "text-loss" : "text-gain",
-                            )}
-                          >
-                            {p.side === "SHORT" ? tt("Sell") : tt("Buy")}
-                          </span>
-                        )}
-                        <span className="block text-[0.65rem] text-muted-foreground">
-                          RVOL {p.rvol}
-                          <RangeColour colour={p.or_color} side={p.side} />
-                        </span>
-                      </td>
-                      <td>
+              )}
+              {picks.map((p: AutoPick) => {
+                const entry = p.side ? p.sides?.[p.side].entry : undefined;
+                const value = p.qty && p.fill ? p.qty * p.fill : null;
+                return (
+                  <tr
+                    key={p.sym}
+                    className="border-t border-border align-top [&>td]:py-2 [&>td]:pr-3"
+                  >
+                    <td className="whitespace-nowrap">
+                      <b>{p.sym}</b>
+                      {p.side && (
                         <span
                           className={cn(
-                            "rounded-full px-2 py-0.5 text-[0.68rem] font-semibold whitespace-nowrap",
-                            STATE_TONE[p.state],
+                            "ml-1 font-semibold",
+                            p.side === "SHORT" ? "text-loss" : "text-gain",
                           )}
                         >
-                          {tt(STATE_LABEL[p.state] ?? p.state)}
+                          {p.side === "SHORT" ? tt("Sell") : tt("Buy")}
                         </span>
-                        <span className="mt-0.5 block max-w-56 text-[0.65rem] text-muted-foreground">
-                          {p.skip ?? p.why ?? p.status ?? ""}
-                        </span>
-                      </td>
-                      <td className="text-right">
-                        {p.qty ??
-                          (p.sides
-                            ? `${p.sides.LONG.qty} / ${p.sides.SHORT.qty}`
-                            : "—")}
-                      </td>
-                      <td className="text-right">
-                        {value ? rupees(value) : "—"}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        {p.fill ? (
-                          <>
-                            {price(p.fill)}
-                            <span className="block text-[0.65rem] text-muted-foreground">
-                              {tt("level {0}", { 0: price(entry) })}
-                            </span>
-                          </>
-                        ) : p.sides ? (
-                          <>
-                            <span className="text-gain">
-                              ↑ {price(p.sides.LONG.entry)}
-                            </span>
-                            <span className="block text-loss">
-                              ↓ {price(p.sides.SHORT.entry)}
-                            </span>
-                          </>
-                        ) : (
-                          "—"
+                      )}
+                      <span className="block text-[0.65rem] text-muted-foreground">
+                        RVOL {p.rvol}
+                        <RangeColour colour={p.or_color} side={p.side} />
+                      </span>
+                    </td>
+                    <td>
+                      <span
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[0.68rem] font-semibold whitespace-nowrap",
+                          STATE_TONE[p.state],
                         )}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        {p.cur_stop != null ? (
-                          <>
-                            <span className="text-loss">
-                              {price(p.cur_stop)}
-                            </span>
-                            {p.lock_r ? (
-                              <span className="block text-[0.65rem] text-gain">
-                                {tt("locked {0}R", { 0: p.lock_r })}
-                              </span>
-                            ) : null}
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="text-right">
-                        {p.now != null
-                          ? price(p.now)
-                          : p.exit != null
-                            ? price(p.exit)
-                            : "—"}
-                      </td>
-                      <td className="whitespace-nowrap">
-                        {p.in_at ?? "—"} →{" "}
-                        {p.out_at ?? (p.state === "open" ? tt("open") : "—")}
-                      </td>
-                      <td className="text-right font-semibold">
-                        {p.net != null ? (
-                          <Signed value={p.net}>{rupees(p.net)}</Signed>
-                        ) : p.open_pnl != null ? (
-                          <Signed value={p.open_pnl}>
-                            {rupees(p.open_pnl)}
-                          </Signed>
-                        ) : (
-                          "—"
-                        )}
-                        {p.charges != null && (
-                          <span className="block text-[0.65rem] font-normal text-muted-foreground">
-                            {tt("charges {0}", { 0: rupees(p.charges) })}
+                      >
+                        {tt(STATE_LABEL[p.state] ?? p.state)}
+                      </span>
+                      <span className="mt-0.5 block max-w-56 text-[0.65rem] text-muted-foreground">
+                        {p.skip ?? p.why ?? p.status ?? ""}
+                      </span>
+                    </td>
+                    <td className="text-right">
+                      {p.qty ??
+                        (p.sides
+                          ? `${p.sides.LONG.qty} / ${p.sides.SHORT.qty}`
+                          : "—")}
+                    </td>
+                    <td className="text-right">
+                      {value ? rupees(value) : "—"}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {p.fill ? (
+                        <>
+                          {price(p.fill)}
+                          <span className="block text-[0.65rem] text-muted-foreground">
+                            {tt("level {0}", { 0: price(entry) })}
                           </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                        </>
+                      ) : p.sides ? (
+                        <>
+                          <span className="text-gain">
+                            ↑ {price(p.sides.LONG.entry)}
+                          </span>
+                          <span className="block text-loss">
+                            ↓ {price(p.sides.SHORT.entry)}
+                          </span>
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {p.cur_stop != null ? (
+                        <>
+                          <span className="text-loss">{price(p.cur_stop)}</span>
+                          {p.lock_r ? (
+                            <span className="block text-[0.65rem] text-gain">
+                              {tt("locked {0}R", { 0: p.lock_r })}
+                            </span>
+                          ) : null}
+                        </>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="text-right">
+                      {p.now != null
+                        ? price(p.now)
+                        : p.exit != null
+                          ? price(p.exit)
+                          : "—"}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {p.in_at ?? "—"} →{" "}
+                      {p.out_at ?? (p.state === "open" ? tt("open") : "—")}
+                    </td>
+                    <td className="text-right font-semibold">
+                      {p.net != null ? (
+                        <Signed value={p.net}>{rupees(p.net)}</Signed>
+                      ) : p.open_pnl != null ? (
+                        <Signed value={p.open_pnl}>{rupees(p.open_pnl)}</Signed>
+                      ) : (
+                        "—"
+                      )}
+                      {p.charges != null && (
+                        <span className="block text-[0.65rem] font-normal text-muted-foreground">
+                          {tt("charges {0}", { 0: rupees(p.charges) })}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
