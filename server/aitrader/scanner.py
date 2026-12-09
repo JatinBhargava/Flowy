@@ -18,6 +18,8 @@ from __future__ import annotations
 import io
 import logging
 import math
+import os
+import threading as _threading
 import time as _time
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -267,18 +269,42 @@ def fetch_intraday(symbols: list[str], sessions: int, period: str | None = None,
     return data
 
 
+# The day caches below are read, extended and rewritten by several threads at once (the order server, the cloud job's
+# four follow-up workers): one lock for the whole read-download-write, and atomic writes, so no thread ever reads a
+# half-written file ("pickle data was truncated").
+_CACHE_LOCK = _threading.RLock()
+
+
+def _read_cache(path) -> dict:
+    """A day cache, or an empty one if it's missing or damaged (it's rebuilt from the download)."""
+    if not path.exists():
+        return {"_requested": []}
+    try:
+        return pd.read_pickle(path)
+    except Exception as exc:                                                # noqa: BLE001
+        log.warning("cache %s unreadable (%s): starting it again", path.name, type(exc).__name__)
+        return {"_requested": []}
+
+
+def _write_cache(obj: dict, path) -> None:
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.{_threading.get_ident()}.tmp")
+    pd.to_pickle(obj, tmp)
+    os.replace(tmp, path)                                                   # atomic: readers see old or new, never half
+
+
 def fetch_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
     """Daily candles (for ATR and yesterday's close), cached for the day."""
     CACHE.mkdir(parents=True, exist_ok=True)
     path = CACHE / f"daily-{datetime.now(IST):%Y%m%d}.pkl"
-    cached = pd.read_pickle(path) if path.exists() else {"_requested": []}
-    missing = [s for s in symbols if s not in set(cached.get("_requested", []))]
-    if missing:                                          # e.g. stocks just added to the F&O list: fetch only those
-        data = _batch(missing, period="6mo", interval="1d")
-        for d in data.values():
-            d.index = pd.to_datetime(d.index.date)
-        cached = {**cached, **data, "_requested": list(cached.get("_requested", [])) + missing}
-        pd.to_pickle(cached, path)
+    with _CACHE_LOCK:
+        cached = _read_cache(path)
+        missing = [s for s in symbols if s not in set(cached.get("_requested", []))]
+        if missing:                                      # e.g. stocks just added to the F&O list: fetch only those
+            data = _batch(missing, period="6mo", interval="1d")
+            for d in data.values():
+                d.index = pd.to_datetime(d.index.date)
+            cached = {**cached, **data, "_requested": list(cached.get("_requested", [])) + missing}
+            _write_cache(cached, path)
     return {s: cached[s] for s in symbols if s in cached}
 
 
@@ -288,15 +314,17 @@ def load_intraday(symbols: list[str], sessions: int, source: str = "yahoo") -> d
     today = datetime.now(IST).date()
     src = resolve_source(source)
     path = CACHE / f"intra-hist-{today:%Y%m%d}{'-groww' if src == 'groww' else ''}.pkl"
-    hist = pd.read_pickle(path) if path.exists() else {"_requested": []}
-    have = set(hist.get("_requested", []))
-    missing = [s for s in symbols if s not in have]
+    with _CACHE_LOCK:
+        hist = _read_cache(path)
+        have = set(hist.get("_requested", []))
+        missing = [s for s in symbols if s not in have]
+        if missing:
+            full = fetch_intraday(missing, sessions, source=src)      # only the stocks not cached today
+            hist = {**hist, **{s: d[d.index.date < today] for s, d in full.items()},
+                    "_requested": list(have) + [s for s in missing if s in full]}  # a failed download is retried next time
+            _write_cache(hist, path)
     if not missing:
         return refresh_intraday({s: hist[s] for s in symbols if s in hist}, symbols, src)
-    full = fetch_intraday(missing, sessions, source=src)  # only the stocks not cached today
-    hist = {**hist, **{s: d[d.index.date < today] for s, d in full.items()},
-            "_requested": list(have) + [s for s in missing if s in full]}      # a failed download is retried next time
-    pd.to_pickle(hist, path)
     known = [s for s in symbols if s in have]
     out = refresh_intraday({s: hist[s] for s in known if s in hist}, known, src) if known else {}
     return {**out, **full}
