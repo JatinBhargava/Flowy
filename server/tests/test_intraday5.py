@@ -92,3 +92,29 @@ def test_colour_rule_today_shows_only_the_colours_side(tmp_path, monkeypatch):
     r, w = I.load("orb2")["today"]["plans"]
     assert r["side"] == "SHORT" and r["entry"] == 98.95 and "only a sell below" in r["status"]
     assert w["state"] == "skip" and "against the red range" in w["status"]
+
+
+def test_order_book_records_entries_through_the_day_and_exits(tmp_path, monkeypatch):
+    """ORB · RVOL ≥ 2's order book: an entry is written by the first run that sees it (with that run's time), an exit once
+    the trade is out; the square-off only after the close. A skipped stock writes nothing."""
+    monkeypatch.setitem(I.BOOKS["orb2"], "state", tmp_path / "b.json")
+    morning = RANGE + [(100.5, 101.5, 100.4, 101.2), (101.2, 101.6, 101, 101.4)]          # A filled 09:30, still running
+    a = _c(_pick("A", "LONG", 101.05, 99, 105.15, morning), "green")
+    b = _c(_pick("B", "SHORT", 98.95, 101, 94.85, RANGE + [(99.2, 99.3, 98.8, 99), (99, 101.5, 98.9, 101.2)]), "red")
+    skip = _c(_pick("S", "LONG", 101.05, 99, 105.15, RANGE + [(101, 102, 100.9, 101.8)]), "red")
+    day = "2026-12-10"
+    I.live({"info": {"day": day, "as_of": "09:40", "market_open": True}, "picks": [a, b, skip]},
+           now=datetime(2026, 12, 10, 9, 41, tzinfo=IST), book="orb2")
+    rows = I.orders("orb2")
+    assert [(r["sym"], r["kind"], r["side"], r["at"]) for r in rows] == [
+        ("A", "ENTRY", "BUY", "09:30"), ("B", "ENTRY", "SELL", "09:30"), ("B", "EXIT", "BUY", "09:35")]
+    assert rows[0]["seen_at"].startswith("2026-12-10T09:41") and rows[0]["qty"] > 0 and rows[2]["reason"] == "stopped"
+    # later: the same entries again (seen_at kept), then after the close A is squared off
+    I.live({"info": {"day": day, "as_of": "11:00", "market_open": True}, "picks": [a, b, skip]},
+           now=datetime(2026, 12, 10, 11, 0, tzinfo=IST), book="orb2")
+    assert len(I.orders("orb2")) == 3 and I.orders("orb2")[0]["seen_at"].startswith("2026-12-10T09:41")
+    I.settle({"info": {"day": day, "as_of": "15:30", "market_open": False}, "picks": [a, b, skip]},
+             now=datetime(2026, 12, 10, 15, 40, tzinfo=IST), book="orb2")
+    rows = I.orders("orb2", day)
+    assert ("A", "EXIT", "15:14") in [(r["sym"], r["kind"], r["at"]) for r in rows] and len(rows) == 4
+    assert I.view("orb2")["orders"] == rows and I.view("orb5")["orders"] is None

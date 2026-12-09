@@ -232,9 +232,33 @@ export interface Intraday5 {
   rule: string;
   label?: string;
   backtest?: string;
+  /** the order book (ORB · RVOL ≥ 2): its latest day's entries and exits as they happened, oldest first */
+  orders?: BookOrder[] | null;
   /** the breakeven book: its R and the summed effect of the breakeven against the live exit */
   be_r?: number | null;
   effect?: number | null;
+}
+
+/** One order of a paper book's order book (aitrader/intraday5.py record_orders; table paper_book_orders). */
+export interface BookOrder {
+  book: string;
+  day: string;
+  sym: string;
+  kind: "ENTRY" | "EXIT";
+  side: "BUY" | "SELL";
+  trade: "LONG" | "SHORT";
+  /** the 5-minute candle it filled in (IST) */
+  at: string;
+  price: number;
+  qty: number;
+  stop: number;
+  target: number | null;
+  rvol: number | null;
+  reason?: string;
+  r?: number;
+  net?: number;
+  /** when a run first saw it (ISO, IST) */
+  seen_at: string;
 }
 
 /** The monthly 5-stock paper portfolio (aitrader/portfolio5.py): ₹2L, rebalanced at the first close of each month. */

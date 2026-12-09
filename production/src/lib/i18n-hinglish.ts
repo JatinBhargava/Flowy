@@ -1650,4 +1650,11 @@ export const HINGLISH: Record<string, string> = {
   "Switched on. Up to {0} an order, {1} orders a day ({2} placed today). NSE stocks only, market hours only.": "On hai. Har order {0} tak, roz {1} orders (aaj {2} lage). Sirf NSE stocks, sirf market hours mein.",
   "Switched off. To use it, set FLOWY_REAL_ORDERS=on in the order server's settings (server/.env) and restart it. Groww needs that server's static IP registered for API orders.": "Off hai. Use karne ke liye order server ki settings (server/.env) mein FLOWY_REAL_ORDERS=on karo aur use restart karo. API orders ke liye Groww mein us server ka static IP registered hona chahiye.",
   "On this computer, My portfolio sends real orders to your own Groww account, one at a time, after a preview. Your paper account and holdings live on the website: sign in there with Google.": "Is computer par, My portfolio preview ke baad ek-ek karke aapke apne Groww account mein asli orders bhejta hai. Aapka paper account aur holdings website par hain: wahan Google se sign in karo.",
+  "Order": "Order",
+  "Seen at": "Dikha",
+  "exit": "exit",
+  "RVOL {0}": "RVOL {0}",
+  "Order book": "Order book",
+  "Order book · {0}": "Order book · {0}",
+  "No entry yet today: each fill shows here from the morning on.": "Aaj abhi koi entry nahi: har fill subah se yahan dikhti hai.",
 }

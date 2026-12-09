@@ -4,6 +4,7 @@
     python3 supabase/apply_auth.py allow    # put FLOWY_ALLOWED_EMAILS (comma-separated) on the invite list (adds; never removes)
     python3 supabase/apply_auth.py lock     # supabase/auth.sql: data readable only by invited, signed-in accounts
     python3 supabase/apply_auth.py users    # supabase/users.sql: each user's own paper account and holdings
+    python3 supabase/apply_auth.py orders   # supabase/orders.sql: the paper books' order book (paper_book_orders)
     python3 supabase/apply_auth.py unlock   # supabase/unlock.sql: back to the open site
     python3 supabase/apply_auth.py status   # what is on (no secrets printed)
 
@@ -72,6 +73,9 @@ if __name__ == "__main__":
     elif what == "users":
         sql((ROOT / "supabase" / "users.sql").read_text())
         print("per-user paper accounts and holdings: tables and rules in place")
+    elif what == "orders":
+        sql((ROOT / "supabase" / "orders.sql").read_text())
+        print("paper book order book: table paper_book_orders and its read rule in place")
     elif what == "unlock":
         sql((ROOT / "supabase" / "unlock.sql").read_text())
         print("unlocked: the site is open again (invite list kept)")

@@ -186,6 +186,31 @@ class Supabase:
                    {"Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"})
         return len(raw)
 
+    def put_orders(self, rows: list[dict]) -> int:
+        """The paper books' order book into table paper_book_orders (supabase/orders.sql): one row per (book, day,
+        stock, ENTRY / EXIT), replaced with its latest values on every run. Returns the rows sent."""
+        cols = ("book", "day", "sym", "kind", "side", "trade", "at", "price", "qty", "stop", "target", "rvol", "reason",
+                "r", "gross", "charges", "net", "seen_at")
+        body = [{c: r.get(c) for c in cols} for r in rows]
+        if body:
+            self._send("POST", "/rest/v1/paper_book_orders?on_conflict=book,day,sym,kind", json.dumps(body).encode(),
+                       {"Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"})
+        return len(body)
+
+
+def push_orders(sb: "Supabase | None") -> None:
+    """Every paper book with an order book (intraday5 BOOKS with "orders"): its kept rows to the database."""
+    from . import intraday5
+    for book, cfg in intraday5.BOOKS.items():
+        if not cfg.get("orders"):
+            continue
+        rows = intraday5.orders(book)
+        try:
+            n = 0 if sb is None else sb.put_orders(rows)
+            log.info("order book %s: %s rows saved", book, n)
+        except Exception:                                    # noqa: BLE001
+            log.exception("order book %s not saved (is supabase/orders.sql applied?)", book)
+
 
 def qs(params: dict) -> str:
     """A query string written the way the browser's URLSearchParams writes it: the site looks answers up by it."""
@@ -307,6 +332,7 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
                         market.picker.build_today(cached=True)   # also the ORB and RSI Reversal books
                         market.picker.update_gfs5()              # the MTF Pullback book (from the board this run loaded)
                     log.info("picks rebuilt (%ss)", round(time.time() - t0))
+                    push_orders(sb)                              # the ORB · RVOL ≥ 2 order book, entries since the morning
                 except Exception:                                # noqa: BLE001
                     failed += 1
                     log.exception("picks rebuild failed")

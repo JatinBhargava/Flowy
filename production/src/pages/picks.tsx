@@ -24,6 +24,7 @@ import {
   type Portfolio,
   type Intraday5,
   type Gfs5,
+  type BookOrder,
 } from "@/lib/picks";
 import { cn } from "@/lib/utils";
 import { FRESH_MS } from "@/lib/store";
@@ -503,6 +504,7 @@ export function IntradayPanel({
             )
           }
         />
+        {p.orders && <OrderBook rows={p.orders} />}
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="eyebrow">{tt("Booked trades by day")}</p>
@@ -646,6 +648,77 @@ export function IntradayPanel({
         {p.backtest}.
       </p>
     </Panel>
+  );
+}
+
+/** The book's order book: each entry and exit as it happened today, written to the database on every run. */
+function OrderBook({ rows }: { rows: BookOrder[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="eyebrow">
+        {rows.length
+          ? tt("Order book · {0}", { 0: dayShort(rows[0].day) })
+          : tt("Order book")}
+      </p>
+      <Table className="tabular-nums text-xs">
+        <TableHeader>
+          <TableRow>
+            <TableHead>{tt("Time")}</TableHead>
+            <TableHead>{tt("Stock")}</TableHead>
+            <TableHead>{tt("Order")}</TableHead>
+            <TableHead className="text-right">{tt("Qty")}</TableHead>
+            <TableHead className="text-right">{tt("Price")}</TableHead>
+            <TableHead className="text-right">{tt("Stop")}</TableHead>
+            <TableHead>{tt("Why")}</TableHead>
+            <TableHead className="text-right">{tt("P&L")}</TableHead>
+            <TableHead className="text-right">{tt("Seen at")}</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={9} className="text-muted-foreground">
+                {tt("No entry yet today: each fill shows here from the morning on.")}
+              </TableCell>
+            </TableRow>
+          )}
+          {rows.map((o) => (
+            <TableRow key={`${o.day}|${o.sym}|${o.kind}`}>
+              <TableCell>{o.at}</TableCell>
+              <TableCell>
+                <StockLink sym={o.sym} />
+              </TableCell>
+              <TableCell
+                className={cn(
+                  "font-semibold",
+                  o.side === "BUY" ? "text-gain" : "text-loss",
+                )}
+              >
+                {o.side} · {o.kind === "ENTRY" ? tt("entry") : tt("exit")}
+              </TableCell>
+              <TableCell className="text-right">{o.qty}</TableCell>
+              <TableCell className="text-right">{price(o.price)}</TableCell>
+              <TableCell className="text-right">{price(o.stop)}</TableCell>
+              <TableCell className="text-muted-foreground">
+                {o.kind === "ENTRY"
+                  ? tt("RVOL {0}", { 0: o.rvol ?? "—" })
+                  : o.reason}
+              </TableCell>
+              <TableCell className="text-right">
+                {o.net == null ? (
+                  "—"
+                ) : (
+                  <Signed value={o.net}>{rupees(o.net)}</Signed>
+                )}
+              </TableCell>
+              <TableCell className="text-right text-muted-foreground">
+                {o.seen_at.slice(11, 16)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
   );
 }
 

@@ -44,7 +44,7 @@ BOOKS = {
     # the other way, or a flat range, skips the stock for the day (its slot stays empty). runs/orb2_filters.py: +0.087R
     # a trade vs +0.065R, ₹2L → ₹5.83L vs ₹4.10L, worst fall −17.7% vs −30.5%, 7/7 years up vs 4/7
     "orb2": {"label": "ORB · RVOL ≥ 2", "state": Path("runs/paper/intraday5_rvol2.json"), "payload": payload(2, 1.5, 6),
-              "lock": (2.0, 0.5), "colour": True,
+              "lock": (2.0, 0.5), "colour": True, "orders": True,
               "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; only the side the 15-minute "
                       "range's colour points to (buy after a green range, sell after a red one; a break the other way first "
                       "skips the stock, from 10 Dec 2026); exit: no sale at 2R, the stop moves to 2R there and up to each "
@@ -160,6 +160,46 @@ WHY = {"stop": "stopped", "target": "target", "eod": "squared off 15:14", "break
 def _why(why: str, locked_r) -> str:
     """The label of an exit; a lock shows the level it sold at ("locked 2.5R")."""
     return f"locked {locked_r:g}R" if why == "locked" and locked_r is not None else WHY.get(why, why)
+
+
+ORDER_DAYS = 30                        # days of the order book kept in the state file (the database keeps them all)
+
+
+def record_orders(st: dict, book: str, day: str, trades: list[dict], now: datetime, final: bool = False) -> int:
+    """The order book (user, 9 Dec 2026): each entry and exit the paper book takes, as it happens through the day.
+    One row per (day, stock, ENTRY / EXIT); a row's values follow the latest candles, but seen_at stays the time a run
+    first saw it. An exit is written once the trade is out (stop, lock, target) or, after the close (final), the 15:14
+    square-off. A row is never removed: a stock that leaves the 5 later keeps its orders. Returns rows added."""
+    if not _cfg(book).get("orders") or not day:
+        return 0
+    rows = st.setdefault("orders", [])
+    have = {(r["day"], r["sym"], r["kind"]): r for r in rows}
+    seen, added = now.isoformat(timespec="seconds"), 0
+    for t in trades:
+        buy = t["side"] == "LONG"
+        want = [("ENTRY", {"side": "BUY" if buy else "SELL", "at": t["in_at"], "price": t["entry"]})]
+        if final or not t["why"].startswith("squared off"):
+            want.append(("EXIT", {"side": "SELL" if buy else "BUY", "at": t["out_at"], "price": t["exit"], "reason": t["why"],
+                                  "r": t["r"], "gross": t["gross"], "charges": t["charges"], "net": t["net"]}))
+        for kind, v in want:
+            row = {"book": book, "day": day, "sym": t["sym"], "kind": kind, "trade": t["side"], "qty": t["qty"],
+                   "stop": t["stop"], "target": t.get("target"), "rvol": t.get("rvol"), **v}
+            old = have.get((day, t["sym"], kind))
+            if old is None:
+                row["seen_at"] = seen
+                rows.append(row)
+                have[(day, t["sym"], kind)] = row
+                added += 1
+            else:
+                old.update(row)
+    days = sorted({r["day"] for r in rows})[-ORDER_DAYS:]
+    st["orders"] = sorted((r for r in rows if r["day"] in days), key=lambda r: (r["day"], r["at"], r["kind"] == "EXIT", r["sym"]))
+    return added
+
+
+def orders(book: str = "orb2", day: str | None = None) -> list[dict]:
+    """The order book's rows (all kept days, or one day), oldest first."""
+    return [r for r in load(book).get("orders") or [] if day is None or r["day"] == day]
 
 
 def first_break(pick: dict) -> str | None:
@@ -299,6 +339,7 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     skipped = {p["symbol"]: why for p in picks if cfg.get("colour") and (why := colour_skip(p))}
     trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"))
                           for p in picks if p["symbol"] not in skipped) if t]
+    record_orders(st, book, day, trades, now, final=True)
     net = round(sum(t["net"] for t in trades), 2)
     st["equity"] = round(equity + net, 2)
     st["days"].append({"day": day, "candidates": len(scan.get("picks") or []), "picked": [p["symbol"] for p in picks],
@@ -325,8 +366,15 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
         st["updated"] = now.strftime("%d %b %Y %H:%M")
         save(st, book)
         return
+    picks = (scan.get("picks") or [])[:SLOTS]
+    if _cfg(book).get("orders"):
+        # the order book: what has been filled (and closed) so far today, on the same rules settle() books with
+        cfg = _cfg(book)
+        done = [t for t in (trade(p, st["equity"], cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"))
+                            for p in picks if not (cfg.get("colour") and colour_skip(p))) if t]
+        record_orders(st, book, info.get("day"), done, now)
     plans = []
-    for p in (scan.get("picks") or [])[:SLOTS]:
+    for p in picks:
         x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol", "price")}
         if _cfg(book).get("colour"):
             why = colour_skip(p)
@@ -375,6 +423,13 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
     save(st, book)
 
 
+def _recent_orders(st: dict) -> list[dict]:
+    """The order book's latest day (today's while the market is open), for the page."""
+    rows = st.get("orders") or []
+    last = max((r["day"] for r in rows), default=None)
+    return [r for r in rows if r["day"] == last]
+
+
 def view(book: str = "orb5") -> dict:
     st = load(book)
     days = st["days"]
@@ -390,6 +445,7 @@ def view(book: str = "orb5") -> dict:
             "avg_r": round(float(np.mean([t["r"] for t in trades])), 3) if trades else None,
             "charges": round(sum(t["charges"] for t in trades), 2), "max_dd": round(100 * dd, 2),
             "recent": days[-10:][::-1], "today": st.get("today"), "updated": st.get("updated"),
+            "orders": _recent_orders(st) if _cfg(book).get("orders") else None,
             "book": book, "label": _cfg(book)["label"], "backtest": _cfg(book)["backtest"], "be_r": _cfg(book).get("be_r"),
             "effect": round(sum(t.get("effect") or 0 for t in trades), 2) if _cfg(book).get("be_r") else None,
             "rule": f"Each trading day: {_cfg(book)['rule']}; buy above / short below "

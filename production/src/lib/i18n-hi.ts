@@ -1650,4 +1650,11 @@ export const HI: Record<string, string> = {
   "Switched on. Up to {0} an order, {1} orders a day ({2} placed today). NSE stocks only, market hours only.": "चालू। हर ऑर्डर {0} तक, रोज़ {1} ऑर्डर (आज {2} लगे)। सिर्फ़ NSE शेयर, सिर्फ़ बाज़ार के समय।",
   "Switched off. To use it, set FLOWY_REAL_ORDERS=on in the order server's settings (server/.env) and restart it. Groww needs that server's static IP registered for API orders.": "बंद। इस्तेमाल के लिए ऑर्डर सर्वर की सेटिंग (server/.env) में FLOWY_REAL_ORDERS=on करें और उसे दोबारा चालू करें। API ऑर्डर के लिए Groww में उस सर्वर का स्टैटिक IP रजिस्टर होना चाहिए।",
   "On this computer, My portfolio sends real orders to your own Groww account, one at a time, after a preview. Your paper account and holdings live on the website: sign in there with Google.": "इस कंप्यूटर पर, मेरा पोर्टफ़ोलियो प्रीव्यू के बाद एक-एक करके आपके अपने Groww अकाउंट में असली ऑर्डर भेजता है। आपका पेपर अकाउंट और होल्डिंग वेबसाइट पर हैं: वहाँ Google से साइन इन करें।",
+  "Order": "ऑर्डर",
+  "Seen at": "दिखा",
+  "exit": "निकास",
+  "RVOL {0}": "RVOL {0}",
+  "Order book": "ऑर्डर बुक",
+  "Order book · {0}": "ऑर्डर बुक · {0}",
+  "No entry yet today: each fill shows here from the morning on.": "आज अभी कोई एंट्री नहीं: हर फ़िल सुबह से यहाँ दिखती है।",
 }
