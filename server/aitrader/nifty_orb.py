@@ -34,7 +34,8 @@ RULE = ("Each trading day: NIFTY 50's 09:15–10:15 range; skip if it is 0.5% of
         "one trade a day, 1 lot of NIFTY futures.")
 BACKTEST = ("665 trades 2020–26 (runs/nifty_orb_video.py, Groww 1-minute candles): +11.4 points a trade before costs, "
             "+3.3 after (95% range −5.7 to +12.8; 2020–23 +4.8, 2024–26 +1.0), +₹1.67L on one lot, worst fall −₹1.87L, "
-            "5 of 7 years up; the video's filters were chosen on the same years")
+            "5 of 7 years up. Half of it came from two COVID-crash days (12–13 Mar 2020, +₹83k): the other 663 trades made "
+            "+1.7 points a trade (≈ ₹12k a year). The video's filters were chosen on the same years")
 
 
 def cost_frac(day: str) -> float:
