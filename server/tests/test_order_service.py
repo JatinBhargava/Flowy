@@ -27,3 +27,14 @@ def test_token_answers_are_cached_briefly():
     S.email_for("t1", CFG, lambda t: calls.append(t) or "owner@gmail.com")
     S.email_for("t1", CFG, lambda t: calls.append(t) or "owner@gmail.com")
     assert calls == ["t1"]
+
+
+def test_wallet_is_cached_briefly():
+    S._funds.update(t=0.0, v=None)
+    calls = []
+    def fetch():
+        calls.append(1)
+        return {"clear_cash": 5000.0, "net_margin_used": 0.0, "equity_margin_details": {"mis_balance_available": 25000.0}}
+    a = S.wallet(fetch)
+    b = S.wallet(fetch)
+    assert a["cash"] == 5000.0 and a["mis_available"] == 25000.0 and b is a and calls == [1]

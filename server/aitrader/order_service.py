@@ -85,6 +85,30 @@ def authorise(headers, cfg: dict, ask=None) -> tuple[bool, str]:
     return True, email
 
 
+_funds: dict = {"t": 0.0, "v": None}
+_funds_lock = threading.Lock()
+
+
+def wallet(fetch=None, max_age: float = 15.0) -> dict:
+    """The owner's Groww cash for the website's wallet chip, asked of Groww at most every 15 seconds."""
+    with _funds_lock:
+        if _funds["v"] is not None and time.time() - _funds["t"] < max_age:
+            return _funds["v"]
+        if fetch is None:
+            from .scanner import _groww
+            g = _groww()
+            fetch = lambda: g.get_available_margin_details(timeout=15) or {}       # noqa: E731
+        r = fetch()
+        eq = r.get("equity_margin_details") or {}
+        from datetime import datetime
+        from .config import IST
+        v = {"ok": True, "cash": float(r.get("clear_cash") or 0), "used": float(r.get("net_margin_used") or 0),
+             "mis_available": float(eq.get("mis_balance_available") or 0), "cnc_available": float(eq.get("cnc_balance_available") or 0),
+             "at": datetime.now(IST).strftime("%H:%M:%S")}
+        _funds.update(t=time.time(), v=v)
+        return v
+
+
 def make_handler(cfg: dict, runner=None):
     from . import autotrade, live_orders
 
@@ -123,6 +147,13 @@ def make_handler(cfg: dict, runner=None):
         def do_GET(self):  # noqa: N802
             if self.path.rstrip("/") == "/health":
                 return self._send(200, {"ok": True})
+            if self.path.rstrip("/") == "/orders/funds":                # the owner's Groww cash (wallet chip)
+                if self._gate():
+                    try:
+                        self._send(200, wallet())
+                    except Exception as exc:                              # noqa: BLE001
+                        self._send(200, {"ok": False, "error": f"Groww didn't answer: {exc}"})
+                return
             if self.path.rstrip("/") == "/orders/auto":                 # automatic trading: state + today's log
                 if self._gate():
                     self._send(200, autotrade.view(runner))

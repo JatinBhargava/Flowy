@@ -161,3 +161,15 @@ export interface AutoView {
 export const autoStatus = () => call<AutoView>("/orders/auto", {}, 30_000);
 export const setAuto = (strategy: string | null, mode: string) =>
   call<AutoView>("/orders/auto", json({ strategy, mode }), 30_000);
+
+/** The owner's Groww cash (order service /orders/funds; refused for anyone else). */
+export interface Funds {
+  ok: boolean;
+  error?: string;
+  cash?: number;
+  used?: number;
+  mis_available?: number;
+  cnc_available?: number;
+  at?: string;
+}
+export const walletFunds = () => call<Funds>("/orders/funds", {}, 20_000);
