@@ -69,3 +69,67 @@ class Lab:
         return {"ok": True, "breakeven": intraday5.view("orb5be"), "breakeven2": intraday5.view("orb2be"),
                 "nifty_orb": nifty_orb.view(),
                 "errors": self.errors, "updated": self.last.strftime("%d %b %Y %H:%M") if self.last else None}
+
+
+# ---------------------------------------------------------------------------------------------- exit / trailing tests
+# Two backtests on the same 3,379 ORB · RVOL ≥ 5 trades (5 a day, ₹2L, Groww 5-minute 2020–26, charges + slippage), only
+# the exit changing: runs/orb_trail_study.py (trailing stops, 7 Dec 2026) and runs/orb_partial_study.py (the user's plan:
+# half at T1, breakeven, ATR trail; 9 Dec 2026). Built on this computer; published with `aitrader cloud results`.
+TRAIL_NAMES = {
+    "fixed (live)": None,
+    "ATR 0.25 trail + 2R": "Trail ¼ daily ATR behind the best price, 2R target",
+    "ATR 0.5 trail + 2R": "Trail ½ daily ATR, 2R target",
+    "ATR 0.75 trail + 2R": "Trail ¾ daily ATR, 2R target",
+    "ATR 0.25 trail, no target": "Trail ¼ daily ATR, no target",
+    "ATR 0.5 trail, no target": "Trail ½ daily ATR, no target",
+    "ATR 0.75 trail, no target": "Trail ¾ daily ATR, no target",
+    "1R trail + 2R": "Trail 1R behind the best price, 2R target",
+    "1R trail, no target": "Trail 1R, no target",
+    "step: BE at 1R, lock +1R at 2R…, no target": "Step: breakeven at 1R, lock +1R at 2R…, no target",
+    "step + 3R target": "Step trail, 3R target",
+}
+PARTIAL_NAMES = {
+    "live: stop / 2R / 15:15": None,
+    "YOUR PLAN: ½ at 1R, BE, ATR×2 trail, T2 2R": "Your plan: ½ at 1R, breakeven, trail 2 × 5-min ATR, T2 2R",
+    "your plan, T2 3R": "Your plan with T2 3R",
+    "your plan, no T2 (trail to 15:15)": "Your plan, no T2 (trail until 15:15)",
+    "your plan, trail moved every 15 min": "Your plan, trail moved every 15 minutes",
+    "your plan, ATR×1.5": "Your plan, trail 1.5 × ATR",
+    "your plan, ATR×3": "Your plan, trail 3 × ATR",
+    "your plan, ATR×3, T2 3R": "Your plan, trail 3 × ATR, T2 3R",
+    "your plan, T1 1.5R": "Your plan with T1 at 1.5R",
+    "½ at 1R, BE, rest at 2R (no trail)": "½ at 1R, breakeven, rest at 2R (no trail)",
+    "½ at 1R, rest keeps its stop, 2R (no BE)": "½ at 1R, rest keeps its stop (no breakeven)",
+    "all: BE at 1R, 2R (no partial)": "Breakeven at 1R, 2R target (the Lab's ORB · Breakeven)",
+}
+
+
+def exit_results(runs=None) -> dict:
+    """Both exit studies as one table for the Lab page, the live exit first."""
+    import json
+    from pathlib import Path
+    runs = Path(runs or "runs")
+    out, base = [], None
+    for fname, names, group in (("orb_partial_study.json", PARTIAL_NAMES, "Partial booking, breakeven and ATR trail"),
+                                ("orb_trail_study.json", TRAIL_NAMES, "Trailing stops")):
+        try:
+            res = json.loads((runs / fname).read_text())
+        except (OSError, ValueError):
+            continue
+        for key, label in names.items():
+            r = res.get(key)
+            if not r:
+                continue
+            row = {"name": label or "Live exit: stop at the other side, 2R target, out at 15:15", "group": group,
+                   "live": label is None, "trades": r["trades"], "avg_r": r["avg_r"], "train_r": r.get("train_r"),
+                   "test_r": r.get("test_r"), "end": r.get("end", round(200_000 + r["net"])), "max_dd": r["max_dd"],
+                   "pos_years": r["pos_years"], "win": r.get("win"), "exits": r.get("exits")}
+            if label is None:
+                base = base or row
+                continue
+            out.append(row)
+    if base is None:
+        return {"ok": False, "error": "The exit studies have not been run on this computer"}
+    out.sort(key=lambda x: -x["end"])
+    return {"ok": True, "base": base, "rows": out, "trades": base["trades"], "capital": 200_000,
+            "period": "2020–2026", "source": "Groww 5-minute candles, Groww charges and 0.05% slippage a fill"}

@@ -517,6 +517,9 @@ def make_handler(market: Market, board: Board | None = None):
                     return self._send(400, json.dumps({"ok": False, "error": "unknown index"}).encode())
                 tf = parse_qs(urlparse(self.path).query).get("tf", ["15"])[0]
                 return self._send(200, json.dumps(market.indices.chart(name, tf=5 if tf == "5" else 15), default=str).encode())
+            if path == "/api/lab/exits":              # the stop-loss / trailing tests on the ORB trades (aitrader/lab.py)
+                from .lab import exit_results
+                return self._send(200, json.dumps(exit_results(), default=str).encode())
             if path == "/api/lab":                    # the Lab page's experiments (aitrader/lab.py), apart from the picks
                 try:
                     market.lab.update()

@@ -9,11 +9,16 @@ import type { LabResponse } from "@/lib/picks";
 import { FRESH_MS } from "@/lib/store";
 import { cn } from "@/lib/utils";
 import { IntradayPanel } from "@/pages/picks";
+import { ExitTests } from "@/components/lab/exit-tests";
 import { rupees } from "@/components/picks/trade-log";
 
 type Exp = "nifty" | "breakeven" | "breakeven2";
 const EXPS: Exp[] = ["nifty", "breakeven", "breakeven2"];
-const ERR_KEY: Record<Exp, string> = { nifty: "nifty_orb", breakeven: "breakeven", breakeven2: "breakeven2" };
+const ERR_KEY: Record<Exp, string> = {
+  nifty: "nifty_orb",
+  breakeven: "breakeven",
+  breakeven2: "breakeven2",
+};
 
 /**
  * The Lab: paper experiments kept apart from the Watchlist (server: aitrader/lab.py, GET /api/lab). Nothing here feeds
@@ -142,7 +147,9 @@ export function Lab() {
           <IntradayPanel
             p={data.breakeven2}
             be
-            title={tt("ORB · RVOL 2 · Breakeven · the ORB · RVOL 2 trades, stop at entry after 1R")}
+            title={tt(
+              "ORB · RVOL 2 · Breakeven · the ORB · RVOL 2 trades, stop at entry after 1R",
+            )}
             empty={tt(
               "No plan yet: the same 5 as ORB · RVOL 2, chosen after the opening range (from 09:35 on trading days).",
             )}
@@ -164,6 +171,14 @@ export function Lab() {
       ) : (
         <Stillness>{tt("Starts with the first trading session.")}</Stillness>
       )}
+      <div className="mt-6">
+        <ExitTests
+          live={[
+            { label: tt("ORB · Breakeven"), book: data?.breakeven },
+            { label: tt("ORB · RVOL 2 · Breakeven"), book: data?.breakeven2 },
+          ]}
+        />
+      </div>
     </>
   );
 }
