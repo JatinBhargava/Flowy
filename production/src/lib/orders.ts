@@ -123,6 +123,7 @@ export interface AutoPick {
   net?: number;
   charges?: number;
   lock_r?: number | null;
+  cur_stop?: number;
 }
 export interface AutoView {
   ok: boolean;

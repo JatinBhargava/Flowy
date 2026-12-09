@@ -142,7 +142,14 @@ export function Me() {
       ) : tab === "real" && owner ? (
         <div className="flex flex-col gap-4">
           <AutoTrading />
-          <RealOrders />
+          <details className="mc-card px-4 py-3">
+            <summary className="cursor-pointer text-sm font-semibold">
+              {tt("Place an order by hand")}
+            </summary>
+            <div className="mt-3">
+              <RealOrders />
+            </div>
+          </details>
         </div>
       ) : (
         <MyHoldings q={q} />

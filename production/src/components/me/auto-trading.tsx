@@ -1,11 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { Signed } from "@/components/dash/motion";
 import { Panel, Stillness } from "@/components/dash/panel";
 import { rupees } from "@/components/picks/trade-log";
 import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { autoStatus, setAuto, type AutoView } from "@/lib/orders";
+import {
+  autoStatus,
+  setAuto,
+  walletFunds,
+  type AutoPick,
+  type AutoView,
+  type Funds,
+} from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 /** Every Watchlist strategy; the order server says which ones it can run automatically. */
@@ -22,17 +29,101 @@ const MODE_LABEL: Record<string, string> = {
   live: "Live",
 };
 
+/** India time now as "HH:MM" and whether it's a weekday (the order server runs on IST). */
+function istNow(): { hm: string; weekday: boolean } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    weekday: "short",
+    hour12: false,
+  }).formatToParts(new Date());
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? "";
+  return {
+    hm: `${get("hour")}:${get("minute")}`,
+    weekday: !["Sat", "Sun"].includes(get("weekday")),
+  };
+}
+
+/** What the order server does next, from the clock and the mode. */
+function nextStep(mode: string, live: boolean): string {
+  if (mode === "off") return tt("Nothing runs: choose a strategy and a mode.");
+  const { hm, weekday } = istNow();
+  if (!weekday) return tt("Weekend: the next plan is at 09:31 on Monday.");
+  if (hm < "09:31")
+    return tt("Waiting for the 15-minute range: the plan is made at 09:31.");
+  if (hm < "15:05")
+    return live
+      ? tt("Watching breakouts and open trades every 20 seconds.")
+      : tt("Following the plan every 2 minutes (shadow).");
+  if (hm < "15:14")
+    return tt(
+      "No new entries after 15:05; open trades are squared off at 15:14.",
+    );
+  if (hm <= "15:20") return tt("Squaring off and closing the day.");
+  return tt("Day over: the next plan is at 09:31 on the next trading day.");
+}
+
+const STATE_TONE: Record<string, string> = {
+  waiting: "bg-[#eef1f5] text-[#475569]",
+  pending: "bg-[#fff4dc] text-[#9a6700]",
+  open: "bg-[#e8f1ff] text-[#1d4ed8]",
+  closed: "bg-[#e7f6ec] text-[#15803d]",
+  done: "bg-[#eef1f5] text-[#64748b]",
+  skipped: "bg-[#eef1f5] text-[#94a3b8]",
+};
+const STATE_LABEL: Record<string, string> = {
+  waiting: "Planned",
+  pending: "Entries placed",
+  open: "In the trade",
+  closed: "Closed",
+  done: "Not entered",
+  skipped: "Skipped",
+};
+
+function Fact({
+  label,
+  value,
+  note,
+  tone,
+}: {
+  label: string;
+  value: ReactNode;
+  note?: ReactNode;
+  tone?: string;
+}) {
+  return (
+    <div className="mc-card flex min-w-0 flex-col gap-0.5 px-3.5 py-2.5">
+      <span className="eyebrow">{label}</span>
+      <span
+        className={cn(
+          "font-heading text-xl leading-tight font-bold tabular-nums",
+          tone,
+        )}
+      >
+        {value}
+      </span>
+      {note && (
+        <span className="truncate text-[0.68rem] text-muted-foreground">
+          {note}
+        </span>
+      )}
+    </div>
+  );
+}
+
 /**
- * Automatic trading of one strategy on the owner's Groww account (server: aitrader/autotrade.py). Shadow decides and
- * logs without sending; Live sends real orders. Switching on (or changing the strategy) only outside market hours;
- * switching off any time.
+ * Automatic trading of one strategy on the owner's Groww account (server: aitrader/autotrade.py): the controls, what is
+ * happening now, today's trades, the activity log and the rules. Refreshes every 20 seconds.
  */
 export function AutoTrading() {
   const [v, setV] = useState<AutoView>();
+  const [cash, setCash] = useState<Funds | null>(null);
   const [err, setErr] = useState<string>();
   const [msg, setMsg] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [strategy, setStrategy] = useState<string>("");
+  const [, tick] = useState(0);
   const load = useCallback(() => {
     autoStatus()
       .then((x) => {
@@ -41,10 +132,14 @@ export function AutoTrading() {
         setErr(undefined);
       })
       .catch((e) => setErr(String(e.message ?? e)));
+    walletFunds()
+      .then((f) => setCash(f.ok ? f : null))
+      .catch(() => setCash(null));
+    tick((n) => n + 1);
   }, []);
   useEffect(() => {
     load();
-    const t = window.setInterval(load, 30_000);
+    const t = window.setInterval(load, 20_000);
     return () => window.clearInterval(t);
   }, [load]);
   const saved = v?.state.strategy ?? "";
@@ -86,241 +181,435 @@ export function AutoTrading() {
   if (!v) return <Stillness>{tt("Loading…")}</Stillness>;
   const can = new Set(v.strategies.map((s) => s.key));
   const mode = v.state.mode;
+  const live = mode === "live";
   const locked = !!v.market_hours;
   const day = v.today;
-  const live = mode === "live";
+  const picks = day?.picks ?? [];
+  const count = (s: string) => picks.filter((p) => p.state === s).length;
+  const open = picks.filter((p) => p.state === "open");
+  const openPnl = open.reduce((a, p) => a + (p.open_pnl ?? 0), 0);
+  const net = day?.net ?? 0;
+  const dayPnl = net + openPnl;
+  const limit = day?.caps.max_day_loss ?? null;
+  const modeTone = live
+    ? "text-[#c2410c]"
+    : mode === "shadow"
+      ? "text-[#9a6700]"
+      : "text-muted-foreground";
+  const events = [...(day?.events ?? [])].reverse();
 
   return (
-    <Panel
-      eyebrow={
-        live
-          ? tt("LIVE · real orders on your Groww account")
-          : tt("Your Groww account · automatic trading")
-      }
-      title={tt("Automatic trading")}
-      dot={live ? "tan" : mode === "shadow" ? "mustard" : "olive"}
-      nav={false}
-      aside={
-        <p className="max-w-md text-right text-[0.68rem] text-muted-foreground">
-          {tt(
-            "At 09:31 on trading days the order server runs the strategy in use, sizes its picks from your Groww cash the way the Watchlist book does (1% risk, up to 5× intraday over 5 slots) within your limits, places a stop-entry on each side, then the stop-loss and the 2R lock, and squares off at 15:14. Shadow does all of it without sending anything.",
-          )}
-        </p>
-      }
-    >
-      <div className="mb-2 flex flex-wrap items-end gap-x-5 gap-y-3">
-        <label className="flex flex-col gap-1.5">
-          <span className="eyebrow">{tt("Strategy")}</span>
-          <select
-            value={strategy}
-            disabled={busy || locked}
-            onChange={(e) => setStrategy(e.target.value)}
-            className="h-9 min-w-60 rounded-lg border border-border bg-card px-3 text-sm font-medium disabled:opacity-60"
-          >
-            <option value="">{tt("Choose…")}</option>
-            {ALL.map((s) => (
-              <option key={s.key} value={s.key} disabled={!can.has(s.key)}>
-                {s.label}
-                {can.has(s.key) ? "" : ` · ${tt("not automatable yet")}`}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex flex-col gap-1.5">
-          <span className="eyebrow">{tt("Mode")}</span>
-          <div className="flex h-9 items-center rounded-full bg-[#eceff3] p-0.5 dark:bg-white/[0.06]">
-            {(["off", "shadow", "live"] as const).map((m) => {
-              const on = mode === m;
-              const blocked = m !== "off" && (locked || !strategy);
-              return (
-                <button
-                  key={m}
-                  disabled={busy || on || blocked}
-                  onClick={() => choose(m)}
-                  title={
-                    blocked
-                      ? locked
-                        ? tt(
-                            "Only outside market hours (before 09:05 or after 15:40)",
-                          )
-                        : tt("Choose a strategy first")
-                      : ""
-                  }
-                  className={cn(
-                    "h-8 rounded-full px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed",
-                    on
-                      ? m === "live"
-                        ? "bg-[#c2410c] text-white"
-                        : m === "shadow"
-                          ? "bg-mustard text-[var(--on-mustard)]"
-                          : "bg-white text-foreground shadow-sm dark:bg-white/[0.12]"
-                      : blocked
-                        ? "text-muted-foreground/50"
-                        : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {tt(MODE_LABEL[m])}
-                </button>
-              );
-            })}
+    <div className="flex flex-col gap-4">
+      {/* controls */}
+      <div className="mc-card flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-4 py-3">
+        <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
+          <label className="flex flex-col gap-1.5">
+            <span className="eyebrow">{tt("Strategy")}</span>
+            <select
+              value={strategy}
+              disabled={busy || locked}
+              onChange={(e) => setStrategy(e.target.value)}
+              className="h-9 min-w-56 rounded-lg border border-border bg-card px-3 text-sm font-medium disabled:opacity-60"
+            >
+              <option value="">{tt("Choose…")}</option>
+              {ALL.map((s) => (
+                <option key={s.key} value={s.key} disabled={!can.has(s.key)}>
+                  {s.label}
+                  {can.has(s.key) ? "" : ` · ${tt("not automatable yet")}`}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex flex-col gap-1.5">
+            <span className="eyebrow">{tt("Mode")}</span>
+            <div className="flex h-9 items-center rounded-full bg-[#eceff3] p-0.5 dark:bg-white/[0.06]">
+              {(["off", "shadow", "live"] as const).map((m) => {
+                const on = mode === m;
+                const blocked = m !== "off" && (locked || !strategy);
+                return (
+                  <button
+                    key={m}
+                    disabled={busy || on || blocked}
+                    onClick={() => choose(m)}
+                    title={
+                      blocked
+                        ? locked
+                          ? tt(
+                              "Only outside market hours (before 09:05 or after 15:40)",
+                            )
+                          : tt("Choose a strategy first")
+                        : ""
+                    }
+                    className={cn(
+                      "h-8 rounded-full px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed",
+                      on
+                        ? m === "live"
+                          ? "bg-[#c2410c] text-white"
+                          : m === "shadow"
+                            ? "bg-mustard text-[var(--on-mustard)]"
+                            : "bg-white text-foreground shadow-sm dark:bg-white/[0.12]"
+                        : blocked
+                          ? "text-muted-foreground/50"
+                          : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    {tt(MODE_LABEL[m])}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
-      </div>
-      <p className="mb-1 text-[0.7rem] text-muted-foreground">
-        {live
-          ? tt(
-              "Live: real orders are placed on trading days. Switch Off any time: waiting entries are cancelled and open trades are still closed properly.",
-            )
-          : mode === "shadow"
+        <p className="max-w-md text-[0.7rem] text-muted-foreground">
+          {locked
             ? tt(
-                "Shadow: every decision is made and logged; nothing is sent to Groww.",
+                "Market hours: only Off can be chosen now. Switching on or changing the strategy waits until after 15:40.",
               )
-            : tt("Off: nothing runs.")}{" "}
-        {locked
-          ? tt(
-              "Market hours: only Off can be chosen now; switching on or changing the strategy waits until after 15:40.",
-            )
-          : tt(
-              "Outside market hours: you can switch on or change the strategy now.",
-            )}
-      </p>
-      {msg && <p className="mb-2 text-xs text-loss">{msg}</p>}
-
-      {!day ? (
-        <p className="mt-3 text-xs text-muted-foreground">
-          {mode !== "off"
-            ? tt("Today's plan appears at 09:31 on a trading day.")
-            : tt("Choose a strategy and a mode to start.")}
+            : tt(
+                "Outside market hours: you can switch on or change the strategy now.",
+              )}
         </p>
-      ) : (
-        <div className="mt-3 text-xs">
-          <p className="eyebrow mb-1.5">
-            {tt(
-              "{0} · {1} · {2} · planned {3} · your cash {4} · limits {5} an order, {6} entries a day, stop after {7} loss",
-              {
+        {msg && <p className="w-full text-xs text-loss">{msg}</p>}
+      </div>
+
+      {/* what is happening now */}
+      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <Fact
+          label={tt("Mode")}
+          value={tt(MODE_LABEL[mode] ?? mode)}
+          tone={modeTone}
+          note={
+            live
+              ? tt("real orders")
+              : mode === "shadow"
+                ? tt("decides, sends nothing")
+                : tt("nothing runs")
+          }
+        />
+        <Fact
+          label={tt("Strategy")}
+          value={
+            v.strategies.find((s) => s.key === v.state.strategy)?.label ?? "—"
+          }
+          note={
+            day
+              ? tt("planned {0}", { 0: day.planned_at })
+              : tt("no plan yet today")
+          }
+        />
+        <Fact
+          label={tt("Groww cash")}
+          value={cash?.cash != null ? rupees(cash.cash) : "—"}
+          note={
+            cash?.mis_available != null
+              ? tt("intraday {0} · {1}", {
+                  0: rupees(cash.mis_available),
+                  1: cash.at ?? "",
+                })
+              : tt("not available")
+          }
+        />
+        <Fact
+          label={tt("Today's P&L")}
+          value={<Signed value={dayPnl}>{rupees(dayPnl)}</Signed>}
+          note={tt("closed {0} · open {1}", {
+            0: rupees(net),
+            1: rupees(openPnl),
+          })}
+        />
+        <Fact
+          label={tt("Trades")}
+          value={`${open.length} / ${count("closed")}`}
+          note={tt("open / closed · {0} waiting", {
+            0: count("pending") + count("waiting"),
+          })}
+        />
+        <Fact
+          label={tt("Loss limit")}
+          value={day?.halted ? tt("Reached") : limit ? rupees(limit) : "—"}
+          tone={day?.halted ? "text-loss" : undefined}
+          note={
+            day?.halted
+              ? tt("no new entries since {0}", { 0: day.halted })
+              : limit
+                ? tt("used {0}", { 0: rupees(Math.max(0, -dayPnl)) })
+                : tt("set when the day is planned")
+          }
+        />
+      </div>
+      <p className="-mt-1 text-xs text-muted-foreground">
+        <b className="text-foreground">{tt("Now")}:</b> {nextStep(mode, live)}{" "}
+        {v.last_run
+          ? tt("Last check by the order server: {0}.", { 0: v.last_run })
+          : ""}
+        {v.error ? (
+          <span className="text-loss">
+            {" "}
+            {tt("Last run failed: {0}", { 0: v.error })}
+          </span>
+        ) : null}
+      </p>
+
+      {/* today's trades */}
+      <Panel
+        eyebrow={
+          day
+            ? tt("{0} · {1} · {2}", {
                 0: day.day,
                 1: day.label,
                 2: tt(MODE_LABEL[day.mode ?? "shadow"]),
-                3: day.planned_at,
-                4: rupees(day.purse),
-                5:
-                  day.caps.max_value == null
-                    ? tt("no limit")
-                    : rupees(day.caps.max_value),
-                6: day.caps.max_per_day ?? tt("up to 5"),
-                7: rupees(day.caps.max_day_loss ?? 0),
-              },
-            )}
+              })
+            : tt("Today")
+        }
+        title={tt("Today's trades")}
+        dot={live ? "tan" : "mustard"}
+        nav={false}
+      >
+        {!day ? (
+          <p className="text-xs text-muted-foreground">
+            {mode !== "off"
+              ? tt("Today's plan appears at 09:31 on a trading day.")
+              : tt("Choose a strategy and a mode to start.")}
           </p>
-          {day.halted && (
-            <p className="mb-2 font-semibold text-loss">
-              {tt("Daily loss limit reached at {0}: no new entries today.", {
-                0: day.halted,
-              })}
-            </p>
-          )}
-          {day.note && <p className="mb-2 text-muted-foreground">{day.note}</p>}
+        ) : !picks.length ? (
+          <p className="text-xs text-muted-foreground">
+            {day.note ?? tt("No pick today.")}
+          </p>
+        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left tabular-nums">
+            <table className="w-full text-left text-xs tabular-nums">
               <thead className="text-muted-foreground">
-                <tr className="[&>th]:py-1 [&>th]:pr-3 [&>th]:font-medium">
+                <tr className="[&>th]:py-1.5 [&>th]:pr-3 [&>th]:font-medium [&>th]:whitespace-nowrap">
                   <th>{tt("Stock")}</th>
-                  <th>{tt("Buy above · sell below")}</th>
+                  <th>{tt("Status")}</th>
                   <th className="text-right">{tt("Qty")}</th>
-                  <th>{tt("In")}</th>
-                  <th>{tt("Out")}</th>
-                  <th>{tt("State")}</th>
+                  <th className="text-right">{tt("Value")}</th>
+                  <th>{tt("Entry")}</th>
+                  <th>{tt("Stop now")}</th>
+                  <th className="text-right">{tt("Price now")}</th>
+                  <th>{tt("In → out")}</th>
                   <th className="text-right">{tt("P&L")}</th>
                 </tr>
               </thead>
               <tbody>
-                {day.picks.map((p) => (
-                  <tr
-                    key={p.sym}
-                    className="border-t border-border [&>td]:py-1.5 [&>td]:pr-3"
-                  >
-                    <td>
-                      <b>{p.sym}</b>
-                      {p.side && (
+                {picks.map((p: AutoPick) => {
+                  const entry = p.side ? p.sides?.[p.side].entry : undefined;
+                  const value = p.qty && p.fill ? p.qty * p.fill : null;
+                  return (
+                    <tr
+                      key={p.sym}
+                      className="border-t border-border align-top [&>td]:py-2 [&>td]:pr-3"
+                    >
+                      <td className="whitespace-nowrap">
+                        <b>{p.sym}</b>
+                        {p.side && (
+                          <span
+                            className={cn(
+                              "ml-1 font-semibold",
+                              p.side === "SHORT" ? "text-loss" : "text-gain",
+                            )}
+                          >
+                            {p.side === "SHORT" ? tt("Sell") : tt("Buy")}
+                          </span>
+                        )}
+                        <span className="block text-[0.65rem] text-muted-foreground">
+                          RVOL {p.rvol}
+                        </span>
+                      </td>
+                      <td>
                         <span
                           className={cn(
-                            "ml-1",
-                            p.side === "SHORT" ? "text-loss" : "text-gain",
+                            "rounded-full px-2 py-0.5 text-[0.68rem] font-semibold whitespace-nowrap",
+                            STATE_TONE[p.state],
                           )}
                         >
-                          {p.side === "SHORT" ? tt("Sell") : tt("Buy")}
+                          {tt(STATE_LABEL[p.state] ?? p.state)}
                         </span>
-                      )}
-                      <span className="block text-[0.65rem] text-muted-foreground">
-                        RVOL {p.rvol}
-                      </span>
-                    </td>
-                    <td>
-                      {price(p.sides?.LONG.entry)} ({p.sides?.LONG.qty ?? 0}) ·{" "}
-                      {price(p.sides?.SHORT.entry)} ({p.sides?.SHORT.qty ?? 0})
-                    </td>
-                    <td className="text-right">{p.qty ?? "—"}</td>
-                    <td>{p.in_at ? `${p.in_at} @ ${price(p.fill)}` : "—"}</td>
-                    <td>{p.out_at ? `${p.out_at} @ ${price(p.exit)}` : "—"}</td>
-                    <td className="text-muted-foreground">
-                      {p.skip
-                        ? tt("skipped: {0}", { 0: p.skip })
-                        : (p.why ?? p.status ?? p.state)}
-                    </td>
-                    <td className="text-right font-semibold">
-                      {p.net != null ? (
-                        <Signed value={p.net}>{rupees(p.net)}</Signed>
-                      ) : p.open_pnl != null ? (
-                        <Signed
-                          value={p.open_pnl}
-                        >{`${rupees(p.open_pnl)} ${tt("open")}`}</Signed>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  </tr>
-                ))}
+                        <span className="mt-0.5 block max-w-56 text-[0.65rem] text-muted-foreground">
+                          {p.skip ?? p.why ?? p.status ?? ""}
+                        </span>
+                      </td>
+                      <td className="text-right">
+                        {p.qty ??
+                          (p.sides
+                            ? `${p.sides.LONG.qty} / ${p.sides.SHORT.qty}`
+                            : "—")}
+                      </td>
+                      <td className="text-right">
+                        {value ? rupees(value) : "—"}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {p.fill ? (
+                          <>
+                            {price(p.fill)}
+                            <span className="block text-[0.65rem] text-muted-foreground">
+                              {tt("level {0}", { 0: price(entry) })}
+                            </span>
+                          </>
+                        ) : p.sides ? (
+                          <>
+                            <span className="text-gain">
+                              ↑ {price(p.sides.LONG.entry)}
+                            </span>
+                            <span className="block text-loss">
+                              ↓ {price(p.sides.SHORT.entry)}
+                            </span>
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {p.cur_stop != null ? (
+                          <>
+                            <span className="text-loss">
+                              {price(p.cur_stop)}
+                            </span>
+                            {p.lock_r ? (
+                              <span className="block text-[0.65rem] text-gain">
+                                {tt("locked {0}R", { 0: p.lock_r })}
+                              </span>
+                            ) : null}
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="text-right">
+                        {p.now != null
+                          ? price(p.now)
+                          : p.exit != null
+                            ? price(p.exit)
+                            : "—"}
+                      </td>
+                      <td className="whitespace-nowrap">
+                        {p.in_at ?? "—"} →{" "}
+                        {p.out_at ?? (p.state === "open" ? tt("open") : "—")}
+                      </td>
+                      <td className="text-right font-semibold">
+                        {p.net != null ? (
+                          <Signed value={p.net}>{rupees(p.net)}</Signed>
+                        ) : p.open_pnl != null ? (
+                          <Signed value={p.open_pnl}>
+                            {rupees(p.open_pnl)}
+                          </Signed>
+                        ) : (
+                          "—"
+                        )}
+                        {p.charges != null && (
+                          <span className="block text-[0.65rem] font-normal text-muted-foreground">
+                            {tt("charges {0}", { 0: rupees(p.charges) })}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-          {day.events.length > 0 && (
-            <details className="mt-3" open={live}>
-              <summary className="eyebrow cursor-pointer">
-                {day.mode === "live"
-                  ? tt("Orders sent and Groww's replies ({0})", {
-                      0: day.events.length,
-                    })
-                  : tt(
-                      "What it would have sent ({0}, shadow: nothing was sent)",
-                      { 0: day.events.length },
-                    )}
-              </summary>
-              <ul className="mt-1 space-y-0.5 text-muted-foreground">
-                {day.events.map((e, i) => (
-                  <li key={i}>
-                    <span className="tabular-nums">{e.at}</span>{" "}
-                    <b className="text-foreground">{e.sym}</b> {e.event}
-                    {e.sent ? (
-                      <span className="block pl-14 text-[0.68rem]">
-                        {e.sent}
-                      </span>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </details>
+        )}
+      </Panel>
+
+      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
+        {/* activity */}
+        <Panel
+          eyebrow={
+            day?.mode === "live"
+              ? tt("Orders sent and Groww's replies, newest first")
+              : tt("Decisions, newest first (shadow: nothing was sent)")
+          }
+          title={tt("Activity")}
+          dot="olive"
+          nav={false}
+        >
+          {!events.length ? (
+            <p className="text-xs text-muted-foreground">
+              {tt("Nothing yet today.")}
+            </p>
+          ) : (
+            <ul className="max-h-96 space-y-1.5 overflow-y-auto pr-1 text-xs">
+              {events.map((e, i) => (
+                <li
+                  key={i}
+                  className="border-b border-border pb-1.5 last:border-0"
+                >
+                  <span className="text-muted-foreground tabular-nums">
+                    {e.at}
+                  </span>{" "}
+                  <b>{e.sym}</b> {e.event}
+                  {e.sent ? (
+                    <span className="block text-[0.68rem] text-muted-foreground">
+                      {e.sent}
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
           )}
-          <p className="mt-2 font-semibold">
-            {tt("Closed trades today, after charges:")}{" "}
-            <Signed value={day.net ?? 0}>{rupees(day.net ?? 0)}</Signed>
-          </p>
-        </div>
-      )}
-      {v.error && (
-        <p className="mt-2 text-xs text-loss">
-          {tt("Last run failed: {0}", { 0: v.error })}
-        </p>
-      )}
-    </Panel>
+        </Panel>
+
+        {/* the rules */}
+        <Panel
+          eyebrow={tt("What the order server does")}
+          title={tt("Rules")}
+          dot="mustard"
+          nav={false}
+        >
+          <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed">
+            <li>
+              {tt(
+                "09:31: runs the strategy's scan (the 15-minute range is complete) and reads your Groww cash.",
+              )}
+            </li>
+            <li>
+              {tt(
+                "Sizing: risk 1% of your cash a trade; a position is worth at most cash × 5 ÷ 5 (intraday) and what Groww allows; then your limits: {0} per position, {1} trades a day.",
+                {
+                  0:
+                    day?.caps.max_value == null
+                      ? tt("no limit")
+                      : rupees(day.caps.max_value),
+                  1: day?.caps.max_per_day ?? tt("up to 5"),
+                },
+              )}
+            </li>
+            <li>
+              {tt(
+                "Entries: a stop order on each side, buy above the range high or sell below the low; the first to fill wins and the other is cancelled. A side already broken when the plan is ready is not chased.",
+              )}
+            </li>
+            <li>
+              {tt(
+                "Stop-loss at the other side of the range (at most half a day's ATR away), placed as soon as the entry fills.",
+              )}
+            </li>
+            <li>
+              {tt(
+                "The lock: no target; at 2R in profit the stop moves to 2R, then up 0.5R at a time.",
+              )}
+            </li>
+            <li>
+              {tt(
+                "15:05: unfilled entries are cancelled. 15:14: anything open is squared off at market.",
+              )}
+            </li>
+            <li>
+              {tt(
+                "Daily loss limit: once the day is down {0} (closed + open), no new entries that day.",
+                {
+                  0: limit ? rupees(limit) : tt("2% of your cash"),
+                },
+              )}
+            </li>
+            <li>
+              {tt(
+                "Switching on or changing the strategy only before 09:05 or after 15:40; switching off any time (waiting entries are cancelled, open trades still closed properly).",
+              )}
+            </li>
+          </ol>
+        </Panel>
+      </div>
+    </div>
   );
 }
