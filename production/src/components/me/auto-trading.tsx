@@ -203,8 +203,11 @@ export function AutoTrading() {
                 2: tt(MODE_LABEL[day.mode ?? "shadow"]),
                 3: day.planned_at,
                 4: rupees(day.purse),
-                5: rupees(day.caps.max_value),
-                6: day.caps.max_per_day,
+                5:
+                  day.caps.max_value == null
+                    ? tt("no limit")
+                    : rupees(day.caps.max_value),
+                6: day.caps.max_per_day ?? tt("up to 5"),
                 7: rupees(day.caps.max_day_loss ?? 0),
               },
             )}

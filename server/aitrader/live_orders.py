@@ -36,12 +36,24 @@ _pending: dict[str, dict] = {}
 _lock = threading.Lock()
 
 
+def _cap(name: str, default: float) -> float | None:
+    """An owner's cap from server/.env: unset = the default; 0 (or none / off) = no extra cap (None)."""
+    raw = (os.environ.get(name) or "").strip().lower()
+    if raw == "":
+        return default
+    if raw in ("0", "none", "off", "no"):
+        return None
+    return float(raw)
+
+
 def settings() -> dict:
+    """FLOWY_MAX_ORDER_VALUE (₹ a position) and FLOWY_MAX_ORDERS_PER_DAY are extra caps on top of the sizing:
+    unset = ₹25,000 and 10; 0 = no extra cap (the Groww balance and the strategy's own rules decide)."""
     from .secrets import load_env
     load_env()
+    mpd = _cap("FLOWY_MAX_ORDERS_PER_DAY", 10)
     return {"enabled": os.environ.get("FLOWY_REAL_ORDERS", "").strip().lower() == "on",
-            "max_value": float(os.environ.get("FLOWY_MAX_ORDER_VALUE") or 25_000),
-            "max_per_day": int(os.environ.get("FLOWY_MAX_ORDERS_PER_DAY") or 10)}
+            "max_value": _cap("FLOWY_MAX_ORDER_VALUE", 25_000), "max_per_day": None if mpd is None else int(mpd)}
 
 
 def _log(kind: str, rec: dict, now: datetime | None = None) -> None:
@@ -96,9 +108,9 @@ def check(o: dict, ltp: float | None, cfg: dict, now: datetime, placed: int) -> 
         if abs(price / ltp - 1) > LIMIT_BAND:
             return None, f"Limit ₹{price:,.2f} is more than 10% from the last price ₹{ltp:,.2f}: check for a typo"
     est = qty * (price if otype == "LIMIT" else ltp)
-    if est > cfg["max_value"]:
+    if cfg["max_value"] is not None and est > cfg["max_value"]:
         return None, f"About ₹{est:,.0f}: above the ₹{cfg['max_value']:,.0f} limit per order (FLOWY_MAX_ORDER_VALUE)"
-    if placed >= cfg["max_per_day"]:
+    if cfg["max_per_day"] is not None and placed >= cfg["max_per_day"]:
         return None, f"Already {placed} real orders today: the limit is {cfg['max_per_day']} (FLOWY_MAX_ORDERS_PER_DAY)"
     return {"sym": sym, "side": side, "qty": qty, "product": product, "order_type": otype,
             "price": round(price, 2) if otype == "LIMIT" else None, "ltp": round(ltp, 2), "value": round(est, 2)}, None

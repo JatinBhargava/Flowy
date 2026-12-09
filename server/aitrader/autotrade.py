@@ -15,7 +15,7 @@ A trading day (both modes):
                when the plan is ready is not chased.
     sizing     as the book, with the real cash in place of its ₹2L purse: risk 1 % of the cash; value ≤ cash × 5 ÷ 5 slots
                and ≤ Groww's intraday balance; then the owner's caps (FLOWY_MAX_ORDER_VALUE a position,
-               FLOWY_MAX_ORDERS_PER_DAY picks a day; exits never count)
+               FLOWY_MAX_ORDERS_PER_DAY picks a day; exits never count; 0 = no extra cap: the wallet and the 5 slots decide)
     entries    live: a stop-limit order for each side (trigger at the entry, limit 0.5 % beyond it, so a gap can't fill at
                any price); when one fills the other is cancelled and the stop-loss goes in (stop-market; stop-limit with a
                1 % buffer if Groww refuses it). Unfilled entries are cancelled at 15:05.
@@ -135,7 +135,7 @@ def size(entry: float, stop: float, purse: float, mis_available: float | None, c
     why = None
     if mis_available is not None and qty * entry > mis_available:
         qty, why = int(mis_available / entry), "Groww's intraday balance"
-    if qty * entry > caps["max_value"]:
+    if caps.get("max_value") is not None and qty * entry > caps["max_value"]:
         qty, why = int(caps["max_value"] / entry), f"your ₹{caps['max_value']:,.0f} limit an order"
     return max(qty, 0), why
 
@@ -161,7 +161,7 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
         skip = None
         if max(sd["LONG"]["qty"], sd["SHORT"]["qty"]) < 1:
             skip = "0 shares after sizing (the stop is wider than the risk allowed)"
-        elif n >= caps["max_per_day"]:
+        elif caps.get("max_per_day") is not None and n >= caps["max_per_day"]:
             skip = f"your limit of {caps['max_per_day']} entries a day"
         else:
             n += 1

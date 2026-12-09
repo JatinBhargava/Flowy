@@ -46,8 +46,9 @@ export interface RealOrder {
 }
 export interface Settings {
   enabled: boolean;
-  max_value: number;
-  max_per_day: number;
+  /** null: no extra cap (0 in server/.env) */
+  max_value: number | null;
+  max_per_day: number | null;
 }
 export interface Preview {
   ok: boolean;
@@ -137,7 +138,11 @@ export interface AutoView {
     planned_at: string;
     purse: number;
     mis_available: number | null;
-    caps: { max_value: number; max_per_day: number; max_day_loss?: number };
+    caps: {
+      max_value: number | null;
+      max_per_day: number | null;
+      max_day_loss?: number;
+    };
     picks: AutoPick[];
     events: {
       at: string;

@@ -179,3 +179,18 @@ def test_switching_rules():
     assert A.set_state("orb2", "shadow", DAY.replace(day=12, hour=11))["mode"] == "shadow"   # Saturday
     with pytest.raises(ValueError):
         A.set_state("gfs15", "shadow", at(16, 0))
+
+
+def test_no_extra_caps_means_the_wallet_decides(monkeypatch):
+    from aitrader import live_orders as L
+    for k, v in {"FLOWY_MAX_ORDER_VALUE": "0", "FLOWY_MAX_ORDERS_PER_DAY": "0", "FLOWY_REAL_ORDERS": "on"}.items():
+        monkeypatch.setenv(k, v)
+    s = L.settings()
+    assert s["max_value"] is None and s["max_per_day"] is None
+    # ₹1L cash: 1% risk ÷ ₹2.05 = 487 shares, value ≤ ₹1L — no ₹ cap; all 5 picks taken (the book's 5 slots)
+    caps = {"max_value": None, "max_per_day": None, "max_day_loss": 2000}
+    assert A.size(101.05, 99.0, 100_000, 500_000, caps) == (487, None)
+    rec = A.plan_day("orb2", {"picks": [pick(f"S{i}", 101, 99) for i in range(7)]}, FakeBroker(), caps, at(9, 31), "shadow")
+    assert [p["state"] for p in rec["picks"]].count("waiting") == 5
+    monkeypatch.setenv("FLOWY_MAX_ORDER_VALUE", "")
+    assert L.settings()["max_value"] == 25_000                                            # unset: the default cap
