@@ -6,7 +6,7 @@ This is the one place in Flowy that can place a real order. It runs only in the 
     off by default     nothing is sent unless server/.env has FLOWY_REAL_ORDERS=on
     two steps          preview() checks the order and returns a one-time code valid for 60 seconds; place() sends the
                        previewed order only with that code (another website can't read the code, so it can't place)
-    limits             FLOWY_MAX_ORDER_VALUE (₹, default 25,000) a order, FLOWY_MAX_ORDERS_PER_DAY (default 10)
+    limits             FLOWY_MAX_ORDER_VALUE (₹, default 25,000) per order, FLOWY_MAX_ORDERS_PER_DAY (default 10)
     scope              NSE stocks (cash segment) only; delivery (CNC) or intraday (MIS); market or limit, valid for the
                        day; market hours 09:15–15:30 on weekdays; a limit price within 10 % of the last price
     audit              every preview, order and Groww reply in runs/orders/YYYY-MM-DD.jsonl (kept on this computer)
@@ -97,7 +97,7 @@ def check(o: dict, ltp: float | None, cfg: dict, now: datetime, placed: int) -> 
             return None, f"Limit ₹{price:,.2f} is more than 10% from the last price ₹{ltp:,.2f}: check for a typo"
     est = qty * (price if otype == "LIMIT" else ltp)
     if est > cfg["max_value"]:
-        return None, f"About ₹{est:,.0f}: above the ₹{cfg['max_value']:,.0f} limit a order (FLOWY_MAX_ORDER_VALUE)"
+        return None, f"About ₹{est:,.0f}: above the ₹{cfg['max_value']:,.0f} limit per order (FLOWY_MAX_ORDER_VALUE)"
     if placed >= cfg["max_per_day"]:
         return None, f"Already {placed} real orders today: the limit is {cfg['max_per_day']} (FLOWY_MAX_ORDERS_PER_DAY)"
     return {"sym": sym, "side": side, "qty": qty, "product": product, "order_type": otype,

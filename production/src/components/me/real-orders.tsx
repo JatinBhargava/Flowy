@@ -120,7 +120,7 @@ export function RealOrders() {
         <p className="max-w-md text-right text-[0.68rem] text-muted-foreground">
           {on
             ? tt(
-                "Switched on. Up to {0} a order, {1} orders a day ({2} placed today). NSE stocks only, market hours only.",
+                "Switched on. Up to {0} an order, {1} orders a day ({2} placed today). NSE stocks only, market hours only.",
                 {
                   0: rupees(st.settings.max_value),
                   1: st.settings.max_per_day,
