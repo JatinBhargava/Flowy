@@ -1590,4 +1590,6 @@ export const HINGLISH: Record<string, string> = {
   // Order limits: 0 = no extra cap
   "no limit": "koi limit nahi",
   "up to 5": "5 tak",
+  // Header wallet chip: the owner's real Groww cash
+  "Your Groww cash · intraday available {0} · updated {1}": "Aapka Groww cash · intraday available {0} · update {1}",
 }

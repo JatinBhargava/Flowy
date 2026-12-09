@@ -1590,4 +1590,6 @@ export const HI: Record<string, string> = {
   // Order limits: 0 = no extra cap
   "no limit": "कोई सीमा नहीं",
   "up to 5": "5 तक",
+  // Header wallet chip: the owner's real Groww cash
+  "Your Groww cash · intraday available {0} · updated {1}": "आपका Groww कैश · इंट्राडे के लिए उपलब्ध {0} · अपडेट {1}",
 }
