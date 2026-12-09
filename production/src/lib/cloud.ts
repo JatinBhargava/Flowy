@@ -6,6 +6,8 @@
  * Watchlist days: cloud.py follow_ups); only answers built from your own input (Holdings) need the local server.
  */
 
+import { tt } from "./i18n"
+
 const BASE = (import.meta.env.VITE_SUPABASE_URL as string | undefined)?.replace(/\/$/, "")
 const ANON = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined
 
@@ -14,18 +16,39 @@ export const CLOUD = !!(BASE && ANON)
 export const LOCAL_ONLY =
   "The website saves this only for the stocks and settings its scheduled jobs cover, and this one isn't among them yet. It works when AITrader runs on your computer."
 
-/** The snapshot key for a request: same as server/aitrader/cloud.py snapshot_key, minus cache-busting parameters. */
-export function snapshotKey(url: string, method = "GET"): string {
+// the ORB page's default filters; a scan with others is saved under a key that names them (server/aitrader/cloud.py)
+const SCAN_DEFAULT = { min_rvol: 5, atr_min: 2.5, atr_max: 6 } as const
+
+/**
+ * The snapshot key for a request: same as server/aitrader/cloud.py snapshot_key, minus cache-busting parameters. An ORB
+ * scan with other volume / range filters than the default carries them in its key, so the website answers each setting
+ * with the scan run for it (or says it has none), never with the default scan.
+ */
+export function snapshotKey(url: string, method = "GET", body?: BodyInit | null): string {
   const u = new URL(url, "http://x")
   for (const p of ["n", "force"]) u.searchParams.delete(p)
   const path = u.pathname + (u.searchParams.size ? `?${u.searchParams.toString()}` : "")
-  return method.toUpperCase() === "POST" ? `POST ${path}` : path
+  if (method.toUpperCase() !== "POST") return path
+  if (path === "/api/scan" && typeof body === "string") {
+    let b: Record<string, unknown> = {}
+    try {
+      b = JSON.parse(body)
+    } catch {
+      /* not JSON: the plain key */
+    }
+    const f = (Object.keys(SCAN_DEFAULT) as (keyof typeof SCAN_DEFAULT)[]).map((k) => [k, Number(b[k] ?? SCAN_DEFAULT[k])] as const)
+    if (f.some(([k, v]) => v !== SCAN_DEFAULT[k])) return `POST ${path}?` + f.map(([k, v]) => `${k}=${String(v)}`).join("&")
+  }
+  return `POST ${path}`
 }
+
+/** Settings the website has a saved ORB scan for: the default, volume 2 with the default range, and the RVOL ≥ 2 book's. */
+export const SCAN_SAVED_FOR = "volume at least 5× or 2×, with a daily range of 2.5–6% (and 1.5–6% at 2×)"
 
 /** What the page asked for, from Supabase. Throws LOCAL_ONLY when no job saves it. */
 export async function cloudFetch<T>(url: string, init: RequestInit = {}, ms = 30_000): Promise<T> {
   const method = (init.method ?? "GET").toUpperCase()
-  const key = snapshotKey(url, method)
+  const key = snapshotKey(url, method, init.body)
   const headers = { apikey: ANON! }
   const q = `${BASE}/rest/v1/snapshots?select=data,built_at&key=eq.${encodeURIComponent(key)}`
   let res: Response
@@ -36,7 +59,12 @@ export async function cloudFetch<T>(url: string, init: RequestInit = {}, ms = 30
   }
   if (!res.ok) throw new Error(`Data store: ${res.status} ${res.statusText}`)
   const rows = (await res.json()) as { data: unknown; built_at: string }[]
-  if (!rows.length) throw new Error(LOCAL_ONLY)
+  if (!rows.length)
+    throw new Error(
+      key.startsWith("POST /api/scan?")
+        ? tt("The website saves the ORB scan only for {0}. Choose one of those, or run AITrader on your computer for other settings.", { 0: tt(SCAN_SAVED_FOR) })
+        : LOCAL_ONLY,
+    )
   const data = rows[0].data as { $file?: string } | null
   if (data && typeof data === "object" && "$file" in data && data.$file) {
     const f = await fetch(`${BASE}/storage/v1/object/public/flowy/${data.$file}`, { signal: AbortSignal.timeout(Math.max(ms, 90_000)) })

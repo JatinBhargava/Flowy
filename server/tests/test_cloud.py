@@ -5,6 +5,11 @@ from aitrader import cloud
 
 def test_snapshot_key_and_building():
     assert cloud.snapshot_key("POST", "/api/scan") == "POST /api/scan"
+    assert cloud.snapshot_key("POST", "/api/scan", cloud.ORB_DEFAULT) == "POST /api/scan"
+    assert cloud.snapshot_key("POST", "/api/scan", cloud.ORB_RVOL2) == "POST /api/scan?min_rvol=2&atr_min=1.5&atr_max=6"
+    assert cloud.snapshot_key("POST", "/api/scan", cloud.ORB_RVOL2_DEFAULT_RANGE) == "POST /api/scan?min_rvol=2&atr_min=2.5&atr_max=6"
+    assert cloud.snapshot_key("POST", "/api/scan", {**cloud.ORB_DEFAULT, "min_rvol": 2.0, "atr_min": "1.5"}) == \
+        "POST /api/scan?min_rvol=2&atr_min=1.5&atr_max=6"                 # 2.0, "1.5": written the way the page writes them
     assert cloud.snapshot_key("GET", "/api/top") == "/api/top"
     assert cloud.still_building({"ok": False, "loading": True})
     assert cloud.still_building({"status": "scanning"})

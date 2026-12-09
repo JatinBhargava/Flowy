@@ -1426,4 +1426,7 @@ export const HI: Record<string, string> = {
   "ORB · RVOL 2 with the stop at entry after 1R": "ORB · RVOL 2, 1R के बाद स्टॉप एंट्री पर",
   "ORB · RVOL 2 · Breakeven · the ORB · RVOL 2 trades, stop at entry after 1R": "ORB · RVOL 2 · ब्रेकईवन · ORB · RVOL 2 वाले ट्रेड, 1R के बाद स्टॉप एंट्री पर",
   "No plan yet: the same 5 as ORB · RVOL 2, chosen after the opening range (from 09:35 on trading days).": "अभी कोई प्लान नहीं: वही 5 जो ORB · RVOL 2 में हैं, ओपनिंग रेंज के बाद चुने जाते हैं (ट्रेडिंग दिनों में 09:35 से)।",
+  // ORB page on the website: saved scans for volume 5 and 2
+  "The website saves the ORB scan only for {0}. Choose one of those, or run AITrader on your computer for other settings.": "वेबसाइट ORB स्कैन सिर्फ़ इन सेटिंग के लिए सेव करती है: {0}। इनमें से कोई चुनें, या दूसरी सेटिंग के लिए AITrader अपने कंप्यूटर पर चलाएँ।",
+  "volume at least 5× or 2×, with a daily range of 2.5–6% (and 1.5–6% at 2×)": "वॉल्यूम कम से कम 5× या 2×, रोज़ की रेंज 2.5–6% (और 2× पर 1.5–6%)",
 }

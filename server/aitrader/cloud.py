@@ -42,6 +42,10 @@ STATE_DIRS = ("runs/paper", "runs/picks")
 ORB_DEFAULT = {"universe": "fno", "min_rvol": 5, "atr_min": 2.5, "atr_max": 6, "top": 0, "capital": 200_000, "risk_pct": 1,
                "target_r": 2, "ema_filter": "off", "ema_tf": "15m", "min_gap": 0, "min_price": 100, "range_color": "off",
                "range_to": "", "sides": "mixed", "states": ""}
+# the same scan at volume ≥ 2: with the default range (the page's "Volume at least" set to 2) and with the ORB · RVOL ≥ 2
+# book's range (intraday5.BOOKS["orb2"]); each is saved under a key naming its filters (snapshot_key)
+ORB_RVOL2 = {**ORB_DEFAULT, "min_rvol": 2, "atr_min": 1.5, "atr_max": 6}
+ORB_RVOL2_DEFAULT_RANGE = {**ORB_DEFAULT, "min_rvol": 2}
 # the EMA scan page's three presets (production/src/pages/emascan.tsx PRESETS, same key order as its qsOf)
 EMA_PRESETS = [
     {"tf": "60", "side": "long", "rule": "B", "ma": "sma9", "window": 3, "age": 3, "mkt": 1, "minrisk": 1.5},
@@ -56,7 +60,8 @@ FOLLOW_BUDGET = {"live": 240, "daily": 1500}   # seconds a run may spend on foll
 PICK_DAYS = 10                                  # past days of the Watchlist kept on the site
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
-    "live": [("POST", "/api/scan", ORB_DEFAULT), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
+    "live": [("POST", "/api/scan", ORB_DEFAULT), ("POST", "/api/scan", ORB_RVOL2),
+             ("POST", "/api/scan", ORB_RVOL2_DEFAULT_RANGE), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None)]
     + [("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS]
@@ -70,9 +75,22 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
 }
 
 
-def snapshot_key(method: str, url: str) -> str:
-    """The row key for a request; the website computes the same (production/src/lib/cloud.ts)."""
-    return f"POST {url}" if method == "POST" else url
+def _num(v) -> str:
+    """A number as the website writes it (JavaScript String(Number(v))): 2, 1.5, 6."""
+    return f"{float(v):g}"
+
+
+def snapshot_key(method: str, url: str, body: dict | None = None) -> str:
+    """The row key for a request; the website computes the same (production/src/lib/cloud.ts snapshotKey).
+    A scan with other volume / range filters than the page's default gets them in its key, so each saved scan is found
+    only by the settings it was run with (the default keeps the plain key)."""
+    if method != "POST":
+        return url
+    if url == "/api/scan" and body:
+        f = [(k, body.get(k, ORB_DEFAULT[k])) for k in ("min_rvol", "atr_min", "atr_max")]
+        if any(float(v) != float(ORB_DEFAULT[k]) for k, v in f):
+            return f"POST {url}?" + "&".join(f"{k}={_num(v)}" for k, v in f)
+    return f"POST {url}"
 
 
 CLOSED_KEY = "clock:closed"              # {"day": "YYYY-MM-DD"}: the clock (cloudflare/) starts nothing more that day
@@ -307,7 +325,7 @@ def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
                 err = (v or {}).get("error") if isinstance(v, dict) else None
                 log.warning("%s %s → %s %s (%ss): not saved, the site keeps the last good one", method, url, code, err or "", secs)
                 continue
-            key = snapshot_key(method, url)
+            key = snapshot_key(method, url, body)
             answers[key] = v
             size = 0 if sb is None else sb.put(key, v)
             log.info("%s → saved (%s KB, %ss)", key, round(size / 1024), secs)
