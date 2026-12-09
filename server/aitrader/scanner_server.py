@@ -517,6 +517,15 @@ def make_handler(market: Market, board: Board | None = None):
                     return self._send(400, json.dumps({"ok": False, "error": "unknown index"}).encode())
                 tf = parse_qs(urlparse(self.path).query).get("tf", ["15"])[0]
                 return self._send(200, json.dumps(market.indices.chart(name, tf=5 if tf == "5" else 15), default=str).encode())
+            if path == "/api/orders":                  # the owner's real orders today (aitrader/live_orders.py)
+                bad = self._local_only()
+                if bad:
+                    return self._send(403, json.dumps({"ok": False, "error": bad}).encode())
+                from . import live_orders
+                return self._send(200, json.dumps(live_orders.status(), default=str).encode())
+            if path == "/api/lab/options":            # the options rules with OI, every variant (aitrader/lab.py)
+                from .lab import options_results
+                return self._send(200, json.dumps(options_results(), default=str).encode())
             if path == "/api/lab/exits":              # the stop-loss / trailing tests on the ORB trades (aitrader/lab.py)
                 from .lab import exit_results
                 return self._send(200, json.dumps(exit_results(), default=str).encode())
@@ -655,7 +664,32 @@ def make_handler(market: Market, board: Board | None = None):
                     return self._send(500, f"{type(exc).__name__}: {exc}".encode(), "text/plain; charset=utf-8")
             self._send(404, b'{"error": "not found"}')
 
+        def _local_only(self) -> str | None:
+            """Real-order routes: only this computer, only JSON, only from a local page (no other website)."""
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return "real orders only from this computer"
+            origin = self.headers.get("Origin") or ""
+            if origin and not re.match(r"^https?://(localhost|127\.0\.0\.1)(:\d+)?$", origin):
+                return "real orders only from a page served by this computer"
+            if self.command == "POST" and "application/json" not in (self.headers.get("Content-Type") or ""):
+                return "send JSON"
+            return None
+
         def do_POST(self):  # noqa: N802
+            if urlparse(self.path).path in ("/api/orders/preview", "/api/orders/place"):   # the owner's real orders
+                from . import live_orders
+                bad = self._local_only()
+                if bad:
+                    return self._send(403, json.dumps({"ok": False, "error": bad}).encode())
+                try:
+                    n = int(self.headers.get("Content-Length") or 0)
+                    payload = json.loads(self.rfile.read(n) or b"{}")
+                    out = (live_orders.preview(payload) if self.path.endswith("/preview")
+                           else live_orders.place(payload.get("code")))
+                    return self._send(200, json.dumps(out, default=str).encode())
+                except Exception as exc:
+                    log.exception("real order route failed")
+                    return self._send(500, json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}).encode())
             if urlparse(self.path).path == "/api/picks/run":          # rebuild today's picks now, in the background
                 def _run():
                     with market.picker.lock:

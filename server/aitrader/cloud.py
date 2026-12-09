@@ -55,7 +55,8 @@ EMA_PRESETS = [
 
 # Backtest results (/api/gfs15/results, /api/emascan/backtest) are built on your computer (runs/), so the runner can't
 # make them: publish them from there with `uv run aitrader cloud results` after a new backtest.
-RESULTS = [("GET", "/api/gfs15/results", None), ("GET", "/api/emascan/backtest", None), ("GET", "/api/lab/exits", None)]
+RESULTS = [("GET", "/api/gfs15/results", None), ("GET", "/api/emascan/backtest", None), ("GET", "/api/lab/exits", None),
+           ("GET", "/api/lab/options", None)]
 FOLLOW_BUDGET = {"live": 240, "daily": 1500}   # seconds a run may spend on follow-up answers (charts, Analysis)
 PICK_DAYS = 10                                  # past days of the Watchlist kept on the site
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close

@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Signed } from "@/components/dash/motion";
 import { Panel, Stillness } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
+import { RealOrders } from "@/components/me/real-orders";
 import { Segmented, StockLink, Tile } from "@/components/mc";
 import { rupees } from "@/components/picks/trade-log";
 import { Input } from "@/components/ui/input";
@@ -93,12 +94,12 @@ export function Me() {
   if (!PERSONAL)
     return (
       <>
-        <Hero bold={tt("Your portfolio,")} light={tt("on paper.")} />
-        <Stillness>
+        <Hero bold={tt("Your orders,")} light={tt("for real.")}>
           {tt(
-            "Your own paper account and holdings live on the website: sign in there with Google.",
+            "On this computer, My portfolio sends real orders to your own Groww account, one at a time, after a preview. Your paper account and holdings live on the website: sign in there with Google.",
           )}
-        </Stillness>
+        </Hero>
+        <RealOrders />
       </>
     );
   return (

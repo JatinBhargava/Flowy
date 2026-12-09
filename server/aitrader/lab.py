@@ -133,3 +133,18 @@ def exit_results(runs=None) -> dict:
     out.sort(key=lambda x: -x["end"])
     return {"ok": True, "base": base, "rows": out, "trades": base["trades"], "capital": 200_000,
             "period": "2020–2026", "source": "Groww 5-minute candles, Groww charges and 0.05% slippage a fill"}
+
+
+# ------------------------------------------------------------------------------------------ options ORB with OI rules
+def options_results(runs=None) -> dict:
+    """runs/nifty_oi_orb.py: the user's options rules (9 Dec 2026), every variant, for the Lab page."""
+    import json
+    from pathlib import Path
+    try:
+        res = json.loads((Path(runs or "runs") / "nifty_oi_orb.json").read_text())
+    except (OSError, ValueError):
+        return {"ok": False, "error": "The options test has not been run on this computer yet"}
+    return {"ok": True, "built": res.get("built"), "rows": res.get("rows", []), "lot": 75, "period": "2020–2026",
+            "source": "Groww 1-minute NIFTY and option candles with open interest; buyer's charges + 0.3 pts slippage a side",
+            "exits": {"A": "spot closes back beyond the other side of the range, else 15:15",
+                      "B": "premium −30% stop / +60% target, else 15:15"}}

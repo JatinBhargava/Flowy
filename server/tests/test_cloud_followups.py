@@ -27,5 +27,6 @@ def test_live_follow_ups_cover_what_a_click_opens():
 
 
 def test_results_job_is_separate():
-    assert [u for _, u, _ in JOBS["results"]] == ["/api/gfs15/results", "/api/emascan/backtest", "/api/lab/exits"]
+    assert [u for _, u, _ in JOBS["results"]] == ["/api/gfs15/results", "/api/emascan/backtest", "/api/lab/exits",
+                                                  "/api/lab/options"]
     assert all(u not in [x for _, x, _ in JOBS["daily"] + JOBS["live"]] for _, u, _ in JOBS["results"])
