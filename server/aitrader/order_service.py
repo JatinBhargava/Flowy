@@ -166,7 +166,7 @@ def make_handler(cfg: dict, runner=None):
 
         def do_POST(self):  # noqa: N802
             if self.path not in ("/orders/preview", "/orders/place", "/orders/auto", "/orders/auto/loss",
-                                 "/orders/auto/resume"):
+                                 "/orders/auto/resume", "/orders/auto/refill"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -176,6 +176,13 @@ def make_handler(cfg: dict, runner=None):
             try:
                 n = min(int(self.headers.get("Content-Length") or 0), 10_000)
                 body = json.loads(self.rfile.read(n) or b"{}")
+                if self.path == "/orders/auto/refill":                      # opt-in: refill freed slots
+                    try:
+                        autotrade.set_refill(bool(body.get("on")), int(body.get("max") or 3))
+                    except (ValueError, TypeError) as exc:
+                        return self._send(400, {"ok": False, "error": str(exc)})
+                    log.info("autotrade refill set to %s / %s by %s", body.get("on"), body.get("max"), who)
+                    return self._send(200, autotrade.view(runner))
                 if self.path == "/orders/auto/resume":                      # shadow: lift today's reached limit
                     try:
                         autotrade.request_resume()

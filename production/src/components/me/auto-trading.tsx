@@ -18,6 +18,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import {
@@ -25,6 +26,7 @@ import {
   setAuto,
   resumeToday,
   setLossLimit,
+  setRefill,
   walletFunds,
   type AutoPick,
   type AutoView,
@@ -483,6 +485,102 @@ function LossLimit({
 }
 
 /**
+ * Opt-in: a slot freed before the last entry time (its trade closed, or its entry ended unfilled) goes to the top
+ * next-in-line stock whose range is still untouched, at most N a day. Switching on (or raising N) only outside market
+ * hours, like the mode; off any time.
+ */
+function RefillSlots({
+  v,
+  locked,
+  onSaved,
+}: {
+  v: AutoView;
+  locked: boolean;
+  onSaved: (x: AutoView) => void;
+}) {
+  const cur = v.state.refill;
+  const on = !!cur?.on;
+  const most = cur?.max ?? 3;
+  const top = v.refill_max ?? 5;
+  const used = v.today?.refill?.on ? v.today.refill : null;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string>();
+  async function save(nextOn: boolean, nextMax: number) {
+    if (
+      nextOn &&
+      !on &&
+      !confirm(
+        tt(
+          "Switch on refills? A freed slot goes to the next stock in line, up to {0} a day. The backtests found refills lose money: the later, quieter breakouts make about nothing and add charges.",
+          { 0: nextMax },
+        ),
+      )
+    )
+      return;
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      const x = await setRefill(nextOn, nextMax);
+      if (x.ok) onSaved(x);
+      else setMsg(x.error ?? "");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex w-full flex-col gap-1.5 sm:w-auto">
+      <span className="eyebrow">{tt("Refill freed slots")}</span>
+      <div className="flex h-9 items-center gap-3">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <Switch
+            checked={on}
+            disabled={busy || (!on && locked)}
+            onCheckedChange={(x) => save(x, most)}
+            aria-label={tt("Refill freed slots")}
+          />
+          {on ? tt("On") : tt("Off")}
+        </label>
+        <Select
+          value={String(most)}
+          disabled={busy || !on}
+          onValueChange={(x) => save(true, Number(x))}
+        >
+          <SelectTrigger
+            className={cn(FIELD, "w-36 px-3")}
+            aria-label={tt("Refills a day")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" className="min-w-36">
+            {Array.from({ length: top }, (_, i) => i + 1).map((n) => (
+              <SelectItem
+                key={n}
+                value={String(n)}
+                disabled={locked && n > most}
+                className="py-1.5"
+              >
+                {tt("up to {0} a day", { 0: n })}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <span className="text-[0.7rem] text-muted-foreground">
+        {used
+          ? tt("today: {0} of {1} used · ", { 0: used.used, 1: used.max })
+          : ""}
+        {locked && !on
+          ? tt("switch on after 15:40")
+          : tt("backtests: refills lose money")}
+      </span>
+      {msg && <span className="text-xs text-loss">{msg}</span>}
+    </div>
+  );
+}
+
+/**
  * Shadow only: the day stopped at its loss limit; lift it for the rest of the day. The order server's loop does it at
  * its next check. Stocks that broke out while stopped are not chased; the rest go back on watch until the cut-off.
  */
@@ -702,6 +800,7 @@ export function AutoTrading() {
             </div>
           </div>
           <LossLimit v={v} cash={cash?.cash ?? null} onSaved={setV} />
+          <RefillSlots v={v} locked={locked} onSaved={setV} />
         </div>
         <p className="max-w-md text-[0.7rem] text-muted-foreground">
           {locked
@@ -884,6 +983,16 @@ export function AutoTrading() {
                   >
                     <TableCell className="whitespace-nowrap">
                       <b>{p.sym}</b>
+                      {p.refill && (
+                        <span
+                          className="ml-1.5 rounded bg-mustard/25 px-1 text-[0.6rem] font-semibold text-[#9a6700]"
+                          title={tt("Added by refill (rank {0})", {
+                            0: p.rank ?? "—",
+                          })}
+                        >
+                          {tt("refill")}
+                        </span>
+                      )}
                       {p.side && (
                         <span
                           className={cn(
@@ -1104,6 +1213,21 @@ export function AutoTrading() {
                       "15:05",
                   },
                 )}
+              </li>
+              <li>
+                {v.state.refill?.on
+                  ? tt(
+                      "Refill (on, up to {0} a day): a slot freed before {1} (trade closed, or entry ended unfilled) goes to the top next-in-line stock whose range is still untouched, sized like the first five. Backtests found refills lose money.",
+                      {
+                        0: v.state.refill.max,
+                        1:
+                          v.strategies.find((s) => s.key === saved)
+                            ?.last_entry ?? "15:05",
+                      },
+                    )
+                  : tt(
+                      "Refill is off: a stopped-out slot stays empty, as in the backtests (refills lost money there).",
+                    )}
               </li>
               <li>
                 {tt(

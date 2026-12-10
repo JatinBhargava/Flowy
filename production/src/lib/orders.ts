@@ -106,6 +106,9 @@ export interface AutoSide {
 }
 export interface AutoPick {
   sym: string;
+  /** added by the opt-in refill, from next in line (its rank) */
+  refill?: boolean;
+  rank?: number;
   rvol: number;
   or_color?: "red" | "green" | "flat" | null; // the 15-minute range's close vs its open
   sides?: { LONG: AutoSide; SHORT: AutoSide };
@@ -145,7 +148,10 @@ export interface AutoView {
     mode: string;
     loss?: LossSetting | null;
     resume?: { day: string; at: string };
+    /** opt-in: a freed slot goes to the top next-in-line stock, at most `max` a day */
+    refill?: { on: boolean; max: number };
   };
+  refill_max?: number;
   /** the limit when the page sets none: the server's ₹ setting if any, else pct % of the cash */
   loss_default?: { pct: number; server_rs: number | null };
   modes: string[];
@@ -181,6 +187,8 @@ export interface AutoView {
     bench?: AutoBench[];
     /** the 5-minute candle of the last refresh (HH:MM), and how many of ranks 6–25 have left their range */
     bench_at?: string;
+    /** the refill setting the day was planned with, and how many were used */
+    refill?: { on: boolean; max: number; used: number };
     bench_out?: number;
     events: {
       at: string;
@@ -207,6 +215,9 @@ export const setLossLimit = (loss: LossSetting | null) =>
 /** Shadow only: lift today's reached loss limit (the loop does it at its next check, ≤ 20 s). */
 export const resumeToday = () =>
   call<AutoView>("/orders/auto/resume", json({}), 30_000);
+/** The opt-in refill of freed slots: on only outside market hours; off (or a lower cap) any time. */
+export const setRefill = (on: boolean, max: number) =>
+  call<AutoView>("/orders/auto/refill", json({ on, max }), 30_000);
 export const autoStatus = () => call<AutoView>("/orders/auto", {}, 30_000);
 export const setAuto = (strategy: string | null, mode: string) =>
   call<AutoView>("/orders/auto", json({ strategy, mode }), 30_000);

@@ -472,3 +472,45 @@ def test_next_in_line_moves_up_at_each_5_minute_close():
     assert not A.refresh_bench(rec, b, at(9, 52), time(12, 0))       # once per candle
     assert not A.refresh_bench(rec, b, at(12, 0, 5), time(12, 0))    # not after the last entry time
     assert not b.log                                                   # shown only: nothing placed
+
+
+def test_refill_is_opt_in_and_fills_a_freed_slot_from_next_in_line():
+    b = FakeBroker()
+    ps = [pick(f"S{k}", 101, 99, rvol=20 - k) for k in range(9)]
+    for p_ in ps:
+        b.move(p_["symbol"], 100.0, "09:25")
+    off = A.plan_day("orb5", {"picks": ps}, b, {**CAPS, "max_per_day": None}, at(9, 31), "shadow")
+    assert off["refill"] == {"on": False, "max": 0, "used": 0}
+    rec = A.plan_day("orb5", {"picks": ps}, b, {**CAPS, "max_per_day": None, "refill": {"on": True, "max": 1}},
+                     at(9, 31), "shadow")
+    A.step(rec, b, at(9, 31, 30), False, lock=LOCK)
+    assert not A.refill_slot(rec, b, at(9, 35), time(12, 0))           # all five slots busy
+    b.move("S0", 101.2, "09:40"); A.step(rec, b, at(9, 41), False, lock=LOCK)
+    b.move("S0", 98.9, "09:45"); A.step(rec, b, at(9, 46), False, lock=LOCK)   # S0 stopped out: a slot frees
+    assert rec["picks"][0]["state"] == "closed"
+    b.move("S5", 101.3, "09:45")                                       # S5 (rank 6) already broke: skipped
+    assert not A.refill_slot(off, b, at(9, 47), time(12, 0))           # off: nothing
+    assert A.refill_slot(rec, b, at(9, 47), time(12, 0))
+    new = rec["picks"][-1]
+    assert new["sym"] == "S6" and new["refill"] and new["state"] == "waiting" and new["sides"]["LONG"]["qty"] > 0
+    assert rec["picks"][0]["freed"] and rec["refill"]["used"] == 1
+    assert [x["sym"] for x in rec["bench"]][:1] == ["S7"]
+    A.step(rec, b, at(9, 47, 30), False, lock=LOCK)
+    assert rec["picks"][-1]["state"] == "pending"                      # its entries are watched like the others
+    b.move("S1", 101.2, "09:50"); A.step(rec, b, at(9, 51), False, lock=LOCK)
+    b.move("S1", 98.9, "09:55"); A.step(rec, b, at(9, 56), False, lock=LOCK)
+    assert not A.refill_slot(rec, b, at(9, 57), time(12, 0))           # the day's cap (1) is used
+    rec["refill"]["max"] = 3
+    assert not A.refill_slot(rec, b, at(12, 0), time(12, 0))           # not from the last entry time
+
+
+def test_refill_switching_rules():
+    with pytest.raises(ValueError, match="outside market hours"):
+        A.set_refill(True, 3, now=at(10, 0))
+    assert A.set_refill(True, 3, now=at(8, 0))["refill"] == {"on": True, "max": 3}
+    with pytest.raises(ValueError, match="outside market hours"):
+        A.set_refill(True, 5, now=at(10, 0))                           # raising the cap waits too
+    assert A.set_refill(True, 2, now=at(10, 0))["refill"]["max"] == 2  # lowering it works any time
+    assert "refill" not in A.set_refill(False, now=at(10, 0))          # off any time
+    with pytest.raises(ValueError):
+        A.set_refill(True, 9, now=at(8, 0))
