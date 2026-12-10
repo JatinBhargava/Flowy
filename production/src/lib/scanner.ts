@@ -71,6 +71,10 @@ export interface Plan {
   side: "LONG" | "SHORT" | string
   status: string
   state: PlanState
+  /** When the stock joined the list: the 5-minute close at which its RVOL first reached the scan's bar ("10:10"). */
+  listed_at?: string | null
+  /** The 5-minute candle that first crossed the range ("10:20"): when the trade started. */
+  break_at?: string | null
   entry: number
   stop: number
   target: number

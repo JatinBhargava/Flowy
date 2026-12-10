@@ -1738,4 +1738,8 @@ export const HINGLISH: Record<string, string> = {
   "{0} a day": "roz {0}",
   "today: {0} · {1} from the next plan (09:31)": "aaj: {0} · agle plan (09:31) se {1}",
   "the loudest at 09:31 · applies from the next plan": "09:31 par sabse zyada volume wale · agle plan se lagu",
+  "Listed {0}": "{0} se list mein",
+  "Broke out {0}": "{0} par breakout",
+  "When its RVOL first reached the scan's bar, at a 5-minute close": "Jab iska RVOL pehli baar scan ki seema tak pahuncha, 5-minute candle band hone par",
+  "The 5-minute candle that first crossed the range: when the trade started": "Woh 5-minute candle jisne pehli baar range paar ki: trade yahin se shuru hua",
 }

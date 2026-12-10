@@ -241,3 +241,22 @@ def test_rvol_window_is_validated_from_the_payload():
     from aitrader.scanner_server import config_from
     assert config_from({"rvol_window": "or"}).rvol_window == "or"
     assert config_from({"rvol_window": "x"}).rvol_window == "now" and config_from({}).rvol_window == "now"
+
+
+def test_cards_show_when_the_stock_joined_the_list_and_when_it_broke_out():
+    """A stock quiet in its range (RVOL 1) that gets loud from 10:00: it joins an RVOL ≥ 2 list at the 10:10 close
+    (cumulative 29,000 vs 11,000 usual = 2.6) and an RVOL ≥ 5 list at 10:40; it broke above its range in the 09:30
+    candle. The curve's last point is the RVOL the scan shows."""
+    intra, _ = _intra(today_mult=1.0)
+    day = intra.index[-1].date()
+    loud = (intra.index.date == day) & (intra.index.time >= time(10, 0))
+    intra.loc[loud, "volume"] *= 10
+    now = datetime.combine(day, time(11, 0), IST)
+    r = analyse("T", intra, _daily(day), day, now, ScanConfig())
+    assert r["_rv"][0] == ("09:30", 1.0) and abs(r["_rv"][-1][1] - r["rvol"]) < 0.01
+    p2 = plan(r, ScanConfig(min_rvol=2))
+    assert p2["listed_at"] == "10:10" and p2["break_at"] == "09:30" and p2["side"] == "LONG"
+    assert plan(r, ScanConfig(min_rvol=5))["listed_at"] == "10:40"
+    assert plan(r, ScanConfig(min_rvol=50))["listed_at"] is None        # never reached the bar
+    quiet = analyse("T", _intra(today_mult=3.0)[0], _daily(day), day, now, ScanConfig())
+    assert plan(quiet, ScanConfig(min_rvol=2))["listed_at"] == "09:30"   # loud from the open: listed when the range ends

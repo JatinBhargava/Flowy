@@ -148,6 +148,23 @@ export function PlanCard({
         {plan.status}
       </p>
 
+      {(plan.listed_at || plan.break_at) && (
+        <p className="-mt-1.5 flex items-center gap-1.5 text-[0.7rem] text-muted-foreground tabular-nums">
+          <Clock aria-hidden className="size-3 shrink-0" />
+          {!ix && plan.listed_at && (
+            <span title={tt("When its RVOL first reached the scan's bar, at a 5-minute close")}>
+              {tt("Listed {0}", { 0: plan.listed_at })}
+            </span>
+          )}
+          {!ix && plan.listed_at && plan.break_at && <span aria-hidden>·</span>}
+          {plan.break_at && (
+            <span title={tt("The 5-minute candle that first crossed the range: when the trade started")}>
+              {tt("Broke out {0}", { 0: plan.break_at })}
+            </span>
+          )}
+        </p>
+      )}
+
       {/* the ticket: entry / stop / target in one strip */}
       <dl className="grid grid-cols-3 gap-px overflow-hidden rounded-lg border border-[var(--outline)] bg-[var(--outline)] text-center">
         {[

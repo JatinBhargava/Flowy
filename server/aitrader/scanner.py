@@ -15,6 +15,7 @@ entry just beyond the OR, stop at the other side of the OR (capped at ``stop_atr
 """
 from __future__ import annotations
 
+import bisect
 import io
 import logging
 import math
@@ -456,6 +457,7 @@ def analyse(sym: str, intra: pd.DataFrame, daily: pd.DataFrame | None, day: date
     per_day = past["volume"].groupby(np.asarray(past.index.date)).sum()
     base_avg = float(per_day.reindex(prev_days, fill_value=0.0).mean())
     rvol = vol_now / base_avg if base_avg > 0 else float("nan")
+    rv_curve = [] if anchor else _rvol_curve(closed, dates, prev_days, upto, day, cfg)
 
     prev_close = None
     if daily is not None and not daily.empty:
@@ -498,7 +500,32 @@ def analyse(sym: str, intra: pd.DataFrame, daily: pd.DataFrame | None, day: date
         "rng": f"{cfg.range_to} range" if anchor else "OR",
         "_hi": hi_l, "_lo": lo_l, "_t": [t.strftime("%H:%M") for t in after.index] if or_done else [],
         "_c": after["close"].tolist() if or_done else [],
+        "_rv": rv_curve,
     }
+
+
+def _rvol_curve(closed: pd.DataFrame, dates: np.ndarray, prev_days: list, upto: pd.DataFrame, day: date,
+                cfg: ScanConfig) -> list[tuple[str, float]]:
+    """RVOL at each 5-minute close from the opening range's end: [("09:30", 3.1), ("09:35", 3.4), …], the same measure as
+    analyse()'s RVOL at that moment (today's volume to that candle vs the 20-day mean to the same time). plan() reads
+    the first close at which it reached the scan's RVOL bar: when the stock joined the list (user, 11 Dec 2026)."""
+    past = closed[np.isin(dates, prev_days)]
+    if past.empty or upto.empty:
+        return []
+    by = past["volume"].groupby([np.asarray(past.index.date), np.asarray(past.index.time)]).sum().unstack(fill_value=0.0)
+    base = by.reindex(prev_days, fill_value=0.0).cumsum(axis=1).mean(axis=0)     # mean volume to each candle time
+    times, vals = list(base.index), base.to_numpy(float)
+    or_end = datetime.combine(day, OPEN, IST) + timedelta(minutes=cfg.or_minutes)
+    out = []
+    for ts, cum in upto["volume"].cumsum().items():
+        end = ts + timedelta(minutes=5)
+        if end < or_end:
+            continue
+        k = bisect.bisect_right(times, ts.time()) - 1                  # the last past candle at or before this one
+        b = vals[k] if k >= 0 else 0.0
+        if b > 0:
+            out.append((end.strftime("%H:%M"), round(float(cum) / b, 2)))
+    return out
 
 
 RANGE_COLORS = ("off", "match")
@@ -617,6 +644,9 @@ def plan(r: dict, cfg: ScanConfig, lot: int | None = None) -> dict:
     hi, lo = r.get("_hi", []), r.get("_lo", [])
     first_up = next((k for k, h in enumerate(hi) if h > r["or_high"]), None)
     first_dn = next((k for k, l in enumerate(lo) if l < r["or_low"]), None)
+    # when the stock joined the list (its RVOL first at the scan's bar, at a 5-minute close) and when it broke out
+    # (the candle that first crossed the range): the card shows both (user, 11 Dec 2026)
+    listed_at = next((t for t, v in r.get("_rv") or [] if v >= cfg.min_rvol), None)
     if first_up is not None and (first_dn is None or first_up <= first_dn):
         side = "LONG"
     elif first_dn is not None:
@@ -680,13 +710,16 @@ def plan(r: dict, cfg: ScanConfig, lot: int | None = None) -> dict:
             status = f"broke {word} · already {moved:.1f}R past entry: too late, don't chase"
         else:
             status = f"broke {word} · in progress, now {moved:+.1f}R from entry"
+    k_break = first_up if side == "LONG" else first_dn
+    t_all = r.get("_t") or []
+    break_at = t_all[k_break] if k_break is not None and k_break < len(t_all) else None
     qty = 0
     if risk > 0 and not math.isnan(risk):
         qty = int(cfg.capital * cfg.risk_pct / 100 / risk)
         qty = min(qty, int(cfg.capital * cfg.max_leverage / entry))
     return {"side": side, "status": status, "state": plan_state(status), "entry": round(entry, 2), "stop": round(stop, 2), "target": round(target, 2),
             "risk_per_share": round(risk, 2), "qty": max(qty, 0), "lot": lot or 0,
-            "max_loss": round(qty * risk, 0) if qty else 0.0}
+            "max_loss": round(qty * risk, 0) if qty else 0.0, "listed_at": listed_at, "break_at": break_at}
 
 
 def scan(cfg: ScanConfig, at: datetime | None = None, data: tuple | None = None) -> tuple[pd.DataFrame, pd.DataFrame, dict]:

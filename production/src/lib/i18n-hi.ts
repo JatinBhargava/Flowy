@@ -1738,4 +1738,8 @@ export const HI: Record<string, string> = {
   "{0} a day": "रोज़ {0}",
   "today: {0} · {1} from the next plan (09:31)": "आज: {0} · अगले प्लान (09:31) से {1}",
   "the loudest at 09:31 · applies from the next plan": "09:31 पर सबसे ज़्यादा वॉल्यूम वाले · अगले प्लान से लागू",
+  "Listed {0}": "{0} से सूची में",
+  "Broke out {0}": "{0} पर ब्रेकआउट",
+  "When its RVOL first reached the scan's bar, at a 5-minute close": "जब इसका RVOL पहली बार स्कैन की सीमा तक पहुँचा, 5 मिनट की कैंडल बंद होने पर",
+  "The 5-minute candle that first crossed the range: when the trade started": "5 मिनट की वह कैंडल जिसने पहली बार रेंज पार की: ट्रेड यहीं से शुरू हुआ",
 }
