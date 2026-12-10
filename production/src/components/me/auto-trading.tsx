@@ -1215,6 +1215,20 @@ export function AutoTrading() {
                   )}
                 </li>
               )}
+              {v.strategies.find((s) => s.key === saved)?.red_close != null && (
+                <li>
+                  {tt(
+                    "Strong red only: a sell needs the red range to have closed in its lowest {0}%. A red range that closed off its low (buyers already in by 09:30) is skipped for the day.",
+                    {
+                      0: Math.round(
+                        100 *
+                          (v.strategies.find((s) => s.key === saved)
+                            ?.red_close ?? 0),
+                      ),
+                    },
+                  )}
+                </li>
+              )}
               <li>
                 {tt(
                   "Stop-loss at the other side of the range (at most half a day's ATR away), placed as soon as the entry fills.",

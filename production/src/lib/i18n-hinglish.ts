@@ -944,6 +944,7 @@ export const HINGLISH: Record<string, string> = {
   "below the range": "range ke neeche",
   "inside the range": "range ke andar",
   "Range colour: only the side the 15-minute range's colour points to gets an entry, a buy after a green range, a sell after a red one. A flat range is skipped; if the price breaks the other side first, the entry is cancelled and the stock is done for the day.": "Range colour: entry sirf us side lagti hai jidhar 15 minute ki range ka colour ishara kare, green range ke baad buy, red range ke baad sell. Flat range chhod di jaati hai; agar price pehle doosri side toote, to entry cancel aur woh stock us din ke liye bahar.",
+  "Strong red only: a sell needs the red range to have closed in its lowest {0}%. A red range that closed off its low (buyers already in by 09:30) is skipped for the day.": "Sirf strong red: sell ke liye red range ka apne sabse neeche ke {0}% mein close hona zaroori hai. Jo red range apne low se upar close hui (09:30 tak buyers aa chuke) woh us din ke liye chhod di jaati hai.",
   "red range": "red range",
   "green range": "green range",
   "Against the range colour: about 0R a trade in the backtest": "Range ke colour ke ulat: backtest mein lagbhag 0R per trade",

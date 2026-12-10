@@ -944,6 +944,7 @@ export const HI: Record<string, string> = {
   "below the range": "रेंज के नीचे",
   "inside the range": "रेंज के अंदर",
   "Range colour: only the side the 15-minute range's colour points to gets an entry, a buy after a green range, a sell after a red one. A flat range is skipped; if the price breaks the other side first, the entry is cancelled and the stock is done for the day.": "रेंज का रंग: सिर्फ़ उस तरफ़ एंट्री लगती है जिधर 15 मिनट की रेंज का रंग इशारा करे, हरी रेंज के बाद ख़रीद, लाल रेंज के बाद सेल। सपाट रेंज छोड़ दी जाती है; अगर भाव पहले दूसरी तरफ़ टूटे, तो एंट्री रद्द और वह स्टॉक उस दिन के लिए बाहर।",
+  "Strong red only: a sell needs the red range to have closed in its lowest {0}%. A red range that closed off its low (buyers already in by 09:30) is skipped for the day.": "केवल मज़बूत लाल: सेल के लिए लाल रेंज का अपने सबसे निचले {0}% में बंद होना ज़रूरी है। जो लाल रेंज अपने निचले स्तर से ऊपर बंद हुई (09:30 तक ख़रीदार आ चुके) वह उस दिन के लिए छोड़ दी जाती है।",
   "red range": "लाल रेंज",
   "green range": "हरी रेंज",
   "Against the range colour: about 0R a trade in the backtest": "रेंज के रंग के उलट: बैकटेस्ट में लगभग 0R प्रति ट्रेड",

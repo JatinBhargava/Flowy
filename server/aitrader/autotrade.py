@@ -22,7 +22,8 @@ A trading day (both modes):
                (ORB · RVOL ≥ 2: 12:00, from 11 Dec 2026), else at 15:05.
     colour     the book's range-colour rule (ORB · RVOL ≥ 2, from 10 Dec 2026): only the side the 15-minute range's
                colour points to gets an entry (buy after a green range, sell after a red one); a flat range is skipped;
-               if the price breaks the other side first, the waiting entry is cancelled and the stock is done for the day
+               if the price breaks the other side first, the waiting entry is cancelled and the stock is done for the day;
+               a sell also needs a strong red range, one that closed in its lowest 30 % (from 11 Dec 2026), else skipped
     the lock   the book's exit (ORB · RVOL ≥ 2): no target; once the trade is 2R in profit the stop moves to 2R, then to
                each further 0.5R reached (the stop order is modified)
     refill     opt-in (off by default; switched on only outside market hours): when a slot frees up (its trade closed or
@@ -315,7 +316,7 @@ def _or_color(p: dict) -> str | None:
 
 
 def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode: str) -> dict:
-    from .intraday5 import BOOKS, SLOTS
+    from .intraday5 import BOOKS, SLOTS, red_close_skip
     info = scan.get("info") or {}
     purse, mis = funds(broker)
     rs, why = day_loss(purse, caps.get("loss"), caps.get("max_day_loss") or 0)
@@ -324,6 +325,7 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
             "loss_set": caps.get("loss") or None}
     picks, n = [], 0
     colour = bool(BOOKS[strategy].get("colour")) if strategy in BOOKS else False
+    red_close = BOOKS[strategy].get("red_close") if colour else None
     for p in (scan.get("picks") or [])[:SLOTS]:
         if p.get("or_high") is None or p.get("or_low") is None:
             continue
@@ -337,9 +339,11 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
             if only:
                 other = "SHORT" if only == "LONG" else "LONG"
                 sd[other].update(qty=0, cut=f"against the {col} range (colour rule)")
-        skip = None
+        skip, weak = None, red_close_skip(p, red_close)
         if colour and not only:
             skip = "flat range: the colour rule has no side to trade"
+        elif weak:
+            skip = weak
         elif max(sd["LONG"]["qty"], sd["SHORT"]["qty"]) < 1:
             skip = "0 shares after sizing (the stop is wider than the risk allowed)"
         elif caps.get("max_per_day") is not None and n >= caps["max_per_day"]:
@@ -364,10 +368,10 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
         col = _or_color(p)
         only = {"green": "LONG", "red": "SHORT"}.get(col or "") if colour else None
         flat = colour and not only
+        out = "flat range: the colour rule has no side" if flat else red_close_skip(p, red_close)
         rec["pool"].append({"sym": p["symbol"], "rank": k, "rvol": round(float(p.get("rvol") or 0), 1), "or_color": col,
                             "or_high": p["or_high"], "or_low": p["or_low"],
-                            "only": only, "sides": sides(p), "state": "out" if flat else "waiting",
-                            "why": "flat range: the colour rule has no side" if flat else None})
+                            "only": only, "sides": sides(p), "state": "out" if out else "waiting", "why": out})
     _set_bench(rec)
     if not picks:
         rec["note"] = "no pick passed the strategy's filters today"
@@ -945,6 +949,7 @@ def view(runner: Runner | None = None) -> dict:
     st = load_state()
     return {"ok": True, "state": st, "modes": list(MODES), "market_hours": in_market_hours(now),
             "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"], "colour": bool(BOOKS[k].get("colour")),
+                            "red_close": BOOKS[k].get("red_close"),
                             "last_entry": BOOKS[k].get("last_entry") or ENTRY_CUTOFF.strftime("%H:%M")}
                            for k, v in AUTOMATABLE.items()],
             "loss_default": {"pct": LOSS_PCT, "server_rs": env_loss() or None}, "refill_max": REFILL_MAX,

@@ -303,6 +303,23 @@ def test_colour_rule_trades_the_right_break(colour_on):
     assert rec["picks"][0]["state"] == "open" and rec["picks"][0]["side"] == "LONG"
 
 
+def test_strong_red_rule_skips_a_red_range_that_closed_off_its_low(colour_on):
+    """ORB · RVOL ≥ 2: a sell needs the red range to close in its lowest 30 %; one that closed higher is skipped (and
+    left out of next in line); a green range is not touched by it; an unknown close passes."""
+    strong = pick("AAA", 101, 99) | {"or_color": "red", "or_open": 100.8, "or_close": 99.4}       # 20 % up the range
+    weak = pick("BBB", 101, 99) | {"or_color": "red", "or_open": 100.9, "or_close": 99.8}         # 40 % up
+    green = pick("CCC", 101, 99) | {"or_color": "green", "or_open": 99.1, "or_close": 99.5}
+    unknown = pick("DDD", 101, 99) | {"or_color": "red"}
+    bench = [pick(f"S{i}", 101, 99, rvol=1) | {"or_color": "red", "or_open": 100.9, "or_close": 99.9} for i in range(2)]
+    rec = A.plan_day("orb2", {"picks": [strong, weak, green, unknown, pick("EEE", 101, 99) | {"or_color": "green"}] + bench},
+                     FakeBroker(), {**CAPS, "max_per_day": None}, at(9, 31), "shadow")
+    a, b, c, d, _ = rec["picks"]
+    assert a["state"] == "waiting" and a["only"] == "SHORT"
+    assert b["state"] == "skipped" and "closed off its low" in b["skip"] and "40%" in b["skip"]
+    assert c["state"] == "waiting" and d["state"] == "waiting"
+    assert not rec["bench"] and all("closed off its low" in x["why"] for x in rec["pool"])
+
+
 def test_orb5_has_no_colour_rule():
     rec = A.plan_day("orb5", {"picks": [pick("AAA", 101, 99) | {"or_color": "green"}]}, FakeBroker(), CAPS, at(9, 31), "shadow")
     assert rec["picks"][0]["only"] is None and rec["picks"][0]["sides"]["SHORT"]["qty"] > 0

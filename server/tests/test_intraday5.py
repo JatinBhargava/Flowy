@@ -82,6 +82,20 @@ def test_colour_rule_books_only_breaks_the_colours_way(tmp_path, monkeypatch):
     assert "flat range" in d["skipped"]["D"]
 
 
+def test_strong_red_rule_books_no_sell_after_a_weak_red_range(tmp_path, monkeypatch):
+    """ORB · RVOL ≥ 2: a red range that closed off its low (above its lowest 30 %) books no sell, even on a clean
+    break down; a strong one does."""
+    monkeypatch.setitem(I.BOOKS["orb2"], "state", tmp_path / "b.json")
+    down = RANGE + [(99.5, 99.8, 98.5, 98.8)]
+    strong = _c(_pick("S", "SHORT", 98.95, 101, 94.85, down), "red") | {"or_open": 100.8, "or_close": 99.3}
+    weak = _c(_pick("W", "SHORT", 98.95, 101, 94.85, down), "red") | {"or_open": 100.8, "or_close": 100.2}
+    day = {"info": {"day": "2026-12-11", "as_of": "15:30", "market_open": False}, "picks": [strong, weak]}
+    d = I.settle(day, now=datetime(2026, 12, 11, 15, 40, tzinfo=IST), book="orb2")["days"][0]
+    assert [t["sym"] for t in d["trades"]] == ["S"]
+    assert "closed off its low (60% up the range" in d["skipped"]["W"]
+    assert I.red_close_skip(weak, None) is None and I.red_close_skip(_c({}, "green") | {"or_close": 101}, 0.3) is None
+
+
 def test_colour_rule_today_shows_only_the_colours_side(tmp_path, monkeypatch):
     monkeypatch.setitem(I.BOOKS["orb2"], "state", tmp_path / "b.json")
     waiting = _c({"symbol": "R", "side": "LONG", "entry": 101.05, "stop": 99, "target": 105.15, "state": "wait",

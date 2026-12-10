@@ -43,15 +43,21 @@ BOOKS = {
     # range colour (user, 9 Dec 2026, from 10 Dec): only the side the 15-minute range's colour points to; a first break
     # the other way, or a flat range, skips the stock for the day (its slot stays empty). runs/orb2_filters.py: +0.087R
     # a trade vs +0.065R, ₹2L → ₹5.83L vs ₹4.10L, worst fall −17.7% vs −30.5%, 7/7 years up vs 4/7
+    # strong red (user, 10 Dec 2026, from 11 Dec): a sell needs the red range to have closed in its lowest 30 %; one that
+    # closed off its low (buyers already in by 09:30) is skipped. runs/orb2_short_study.py, orb2_short_rules.py: those
+    # shorts made about 0R before charges; the book +0.104R a trade vs +0.093R, ₹2L → ₹6.79L vs ₹6.18L, worst fall
+    # −12.5 % vs −15.8 %, 7/7 years up vs 6/7 (found by slicing the same data: expect less)
     "orb2": {"label": "ORB · RVOL ≥ 2", "state": Path("runs/paper/intraday5_rvol2.json"), "payload": payload(2, 1.5, 6),
-              "lock": (2.0, 0.5), "colour": True, "orders": True, "last_entry": "12:00",
+              "lock": (2.0, 0.5), "colour": True, "red_close": 0.3, "orders": True, "last_entry": "12:00",
               "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; only the side the 15-minute "
                       "range's colour points to (buy after a green range, sell after a red one; a break the other way first "
                       "skips the stock, from 10 Dec 2026); exit: no sale at 2R, the stop moves to 2R there and up to each "
                       "further 0.5R reached (from 9 Dec 2026); no entry from 12:00: a break after 11:55 is not traded "
-                      "(from 11 Dec 2026)",
-              "backtest": "5 a day on ₹2L, 2020–26 (runs/orb2_filters.py, orb2_cutoff_study.py): with the colour rule and no "
-                          "entry from 12:00 +0.093R a trade, ₹2L → ₹6.18L, worst fall −15.8%, 6 of 7 years up (2022 flat); "
+                      "(from 11 Dec 2026); a sell only after a strong red range, one that closed in its lowest 30% (from "
+                      "11 Dec 2026)",
+              "backtest": "5 a day on ₹2L, 2020–26 (runs/orb2_filters.py, orb2_cutoff_study.py, orb2_short_rules.py): with "
+                          "all three rules +0.104R a trade, ₹2L → ₹6.79L, worst fall −12.5%, 7 of 7 years up; with the colour "
+                          "rule and no entry from 12:00 +0.093R a trade, ₹2L → ₹6.18L, worst fall −15.8%, 6 of 7 years up (2022 flat); "
                           "colour rule only +0.087R, ₹5.83L, −17.7%, 7 of 7; neither +0.065R, ₹4.10L, −30.5%, 4 of 7"},
 }
 # experiments on the Lab page (aitrader/lab.py), kept apart from the Watchlist's books: same engine, own state
@@ -225,12 +231,30 @@ def first_break(pick: dict) -> str | None:
     return None
 
 
-def colour_skip(pick: dict) -> str | None:
-    """The colour rule: why this pick is not traded today, or None. Flat or unknown range: no side; a first break
-    against the range's colour: skipped for the day. A pick not broken yet passes (it may still break the right way)."""
+def red_close_skip(pick: dict, most: float | None) -> str | None:
+    """The strong-red rule: a sell needs the red range to have closed in its lowest `most` part (0.3: the lowest 30 %).
+    Why a red pick is skipped, or None (a green pick, the rule off, or the range's close unknown)."""
+    if not most or pick.get("or_color") != "red":
+        return None
+    hi, lo, c = pick.get("or_high"), pick.get("or_low"), pick.get("or_close")
+    if hi is None or lo is None or c is None or c != c or hi <= lo:
+        return None
+    pos = (float(c) - float(lo)) / (float(hi) - float(lo))
+    if pos <= most + 1e-9:
+        return None
+    return (f"red range closed off its low ({pos:.0%} up the range; a sell needs it in the lowest {most:.0%}): "
+            f"skipped for the day")
+
+
+def colour_skip(pick: dict, red_close: float | None = None) -> str | None:
+    """The colour rule: why this pick is not traded today, or None. Flat or unknown range: no side; a red range that
+    closed off its low (with red_close): no sell; a first break against the range's colour: skipped for the day. A pick
+    not broken yet passes (it may still break the right way)."""
     col = pick.get("or_color")
     if col not in ("red", "green"):
         return "flat range: the colour rule has no side to trade"
+    if why := red_close_skip(pick, red_close):
+        return why
     want = "SHORT" if col == "red" else "LONG"
     first = first_break(pick)
     if first and first != want:
@@ -345,7 +369,7 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     equity = st["equity"]
     picks = (scan.get("picks") or [])[:SLOTS]
     cfg = _cfg(book)
-    skipped = {p["symbol"]: why for p in picks if cfg.get("colour") and (why := colour_skip(p))}
+    skipped = {p["symbol"]: why for p in picks if cfg.get("colour") and (why := colour_skip(p, cfg.get("red_close")))}
     trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), cfg.get("last_entry"))
                           for p in picks if p["symbol"] not in skipped) if t]
     record_orders(st, book, day, trades, now, final=True)
@@ -380,13 +404,13 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
         # the order book: what has been filled (and closed) so far today, on the same rules settle() books with
         cfg = _cfg(book)
         done = [t for t in (trade(p, st["equity"], cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), cfg.get("last_entry"))
-                            for p in picks if not (cfg.get("colour") and colour_skip(p))) if t]
+                            for p in picks if not (cfg.get("colour") and colour_skip(p, cfg.get("red_close")))) if t]
         record_orders(st, book, info.get("day"), done, now)
     plans = []
     for p in picks:
         x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol", "price")}
         if _cfg(book).get("colour"):
-            why = colour_skip(p)
+            why = colour_skip(p, _cfg(book).get("red_close"))
             if why:
                 plans.append({**x, "state": "skip", "status": why})
                 continue

@@ -327,6 +327,21 @@ trades −0.042R. The confirmed-close entry alone (09:30 five, no rotation) is w
 swaps all stay at or below 0R; 0.10 % slippage gives −0.086R. **Not used**; the Watchlist's Rotation book is a forward
 test of a simpler version.
 
+**Shorts: why they stop out, and the strong-red rule** (`runs/orb2_short_study.py`, `orb2_short_rules.py`, user,
+10 Dec 2026). Over 2020–26 the shorts are not the weak side: 2,282 shorts +0.089R (stopped 33 %) vs 2,973 longs
++0.085R (40 %); 2024–26 shorts +0.111R vs longs +0.041R. They lost in Jun and Aug 2026 (−0.30R, −0.22R), then won
+Sep–Nov. Stops are real misses, not noise: 69 % of stopped shorts never reached 0.5R in favour, 16 % stopped within
+10 minutes. As whole books (longs unchanged; a dropped short leaves its slot empty): stop 0.75 / 1.0 / 0.35 ATR
+₹4.88L / ₹4.07L / ₹5.28L vs ₹5.90L; entry 0.1 / 0.2 ATR below the low ₹4.40L / ₹4.15L; lock from 1.5R / 1R ₹5.62L /
+₹5.01L; shorts only when NIFTY's 09:15–09:30 is red ₹4.63L, only when NIFTY is below yesterday's close ₹4.43L; no
+shorts ₹4.09L. Breakeven at 1R for shorts ₹6.29L (small, not used). **A red range that closed off its low** (above its
+lowest 30 % at 09:30: buyers already in) gives shorts of about 0R before charges, negative in 4 of 7 years; sells only
+after a strong red range: shorts +0.118R (2020–23 +0.091, 2024–26 +0.150), 20–40 % cut-offs all better. With the
+colour rule and the 12:00 cut-off: +0.104R a trade vs +0.093R, ₹2L → ₹6.79L vs ₹6.18L, worst fall −12.5 % vs
+−15.8 %, 7/7 years vs 6/7 (2026 to 26 Nov ₹23k vs ₹45k). The same rule for longs (a green range closed in its top
+30 %) is worse (₹4.39L), and the cut-off was found on the same data, so expect less. **From 11 Dec 2026 the book, its
+automatic trading and next in line sell only after a strong red range.**
+
 ## 11. Hybrid: daily signal + intraday entry
 
 **Rules**: the daily double-bottom / RSI 60 / volume signal picks the stock; trade it intraday the next day
