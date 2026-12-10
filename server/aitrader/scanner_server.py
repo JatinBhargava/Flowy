@@ -148,6 +148,7 @@ def config_from(payload: dict) -> ScanConfig:
     cfg.ema_fresh = max(0, min(cfg.ema_fresh, 500))
     cfg.source = cfg.source if cfg.source in SOURCES else "auto"
     cfg.sides = cfg.sides if cfg.sides in SIDES else "mixed"
+    cfg.rvol_window = cfg.rvol_window if cfg.rvol_window in ("now", "or") else "now"
     cfg.states = ",".join(s for s in str(cfg.states).split(",") if s in STATES)
     rt = str(cfg.range_to or "").strip()[:5]
     cfg.range_to = rt if re.fullmatch(r"\d\d:\d\d", rt) and "09:20" <= rt <= "15:00" and int(rt[3:]) % 5 == 0 else ""
@@ -380,6 +381,7 @@ def make_handler(market: Market, board: Board | None = None):
         return fetch_today()
     market.picker = Picker(board=lambda: board.get() or board.data, scan=lambda cached: run_scan(market, {**ORB_PAYLOAD, "cached": cached}),
                            gfs15=_g15_rows, nifty=_nifty, books={k: _book_scan(b["payload"]) for k, b in INTRA_BOOKS.items()},
+                           books_now={k: _book_scan({**b["payload"], "rvol_window": "now"}) for k, b in INTRA_BOOKS.items()},
                            gfs15_live=_g15_live, srsi=lambda: market.srsi.get(),
                            intra=lambda: market.get("fno", 20)[1],
                            frames=lambda: market.get("fno", 20, source=resolve_source("auto"), cached=True)[1:3])

@@ -402,9 +402,10 @@ class Picker:
     gfs15() → list of live rows | None, nifty() → close Series | None, indices() → index views."""
 
     def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None, srsi=None,
-                 intra=None, frames=None):
+                 intra=None, frames=None, books_now=None):
         self.board, self.scan, self.gfs15, self.nifty, self.indices = board, scan, gfs15, nifty, indices
         self.books = books or {}               # book → scan(cached): the ORB scans for the intraday paper books (aitrader/intraday5.py)
+        self.books_now = books_now or {}       # book → scan(cached) on today's volume so far: the books' late movers (shown only)
         self.gfs15_live = gfs15_live           # () → the live GFS 15m board rows, refreshed when stale (for aitrader/gfs5.py)
         self.srsi = srsi                       # () → the RSI Reversal board the server last built (for aitrader/srsi5.py)
         self.intra = intra                     # () → {sym: 5-minute candles} the ORB scan loaded (to time older trades)
@@ -450,7 +451,13 @@ class Picker:
                 if after_close:
                     intraday5.settle(s5, book=book)
                 else:
-                    intraday5.live(s5, book=book)
+                    now_scan = None
+                    if book in self.books_now:
+                        try:
+                            now_scan = self.books_now[book](True)      # the candles just loaded: no Groww request
+                        except Exception:
+                            log.exception("intraday book %s: late movers failed", book)
+                    intraday5.live(s5, book=book, now_scan=now_scan)
             except Exception:
                 log.exception("intraday book %s failed", book)
         if self.frames:

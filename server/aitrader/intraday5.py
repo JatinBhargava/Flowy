@@ -30,8 +30,14 @@ OR_END = "09:30"
 
 
 def payload(min_rvol: float, atr_min: float, atr_max: float) -> dict:
+    # rvol_window "or" (user, 10 Dec 2026): RVOL from the opening range only, as the backtests and the 09:31 real-order
+    # plan rank, so the 5 are fixed at 09:30. Ranking on today's volume so far let a stock that got loud after its
+    # breakout (JSWENERGY, 10 Dec) into the paper book later in the day: look-ahead the real orders can't have
     return {"universe": "fno", "min_rvol": min_rvol, "atr_min": atr_min, "atr_max": atr_max, "top": SLOTS, "sides": "mixed",
-            "capital": CAPITAL, "risk_pct": RISK_PCT}
+            "capital": CAPITAL, "risk_pct": RISK_PCT, "rvol_window": "or"}
+
+
+LATE = 5          # late movers shown a book: pass its rules on today's volume so far but not on the opening range's
 
 
 # the books on the Picks page: same engine, different selection
@@ -376,8 +382,11 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     record_orders(st, book, day, trades, now, final=True)
     net = round(sum(t["net"] for t in trades), 2)
     st["equity"] = round(equity + net, 2)
+    prev = st.get("today") if (st.get("today") or {}).get("day") == day else {}
+    frozen = (prev or {}).get("list") or ranked(scan)
     st["days"].append({"day": day, "candidates": len(scan.get("picks") or []), "picked": [p["symbol"] for p in picks],
-                       "trades": trades, "net": net, "equity": st["equity"],
+                       "trades": trades, "net": net, "equity": st["equity"], "list": frozen,
+                       **({"late": prev["late"]} if (prev or {}).get("late") else {}),
                        **({"skipped": skipped} if skipped else {})})
     st["today"] = None
     st["updated"] = now.strftime("%d %b %Y %H:%M")
@@ -385,8 +394,30 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     return st
 
 
-def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
-    """Keep today's plans for the page while the market is open (nothing is booked until the close)."""
+def ranked(scan: dict) -> list[dict]:
+    """The book's 5 as the scan ranks them (by opening-range RVOL): what the 09:31 plan saw, kept for the day's record."""
+    return [{"rank": k + 1, "symbol": p["symbol"], "rvol": round(float(p.get("rvol") or 0), 2),
+             "atr_pct": round(float(p.get("atr_pct") or 0), 2), "or_color": p.get("or_color")}
+            for k, p in enumerate((scan.get("picks") or [])[:SLOTS])]
+
+
+def late_movers(now_scan: dict | None, frozen: list[dict]) -> list[dict]:
+    """Stocks the book's rules pick on today's volume so far but not on the opening range's: loud only after 09:30,
+    usually because they already broke out. Shown, never traded (the backtests can't trade them either)."""
+    have = {x["symbol"] for x in frozen}
+    out = []
+    for p in (now_scan or {}).get("picks") or []:
+        if p["symbol"] in have:
+            continue
+        out.append({k: p.get(k) for k in ("symbol", "side", "price", "status")} | {"rvol": round(float(p.get("rvol") or 0), 2)})
+        if len(out) == LATE:
+            break
+    return out
+
+
+def live(scan: dict, now: datetime | None = None, book: str = "orb5", now_scan: dict | None = None) -> None:
+    """Keep today's plans for the page while the market is open (nothing is booked until the close).
+    now_scan: the same rules on today's volume so far (rvol_window "now"), for the late movers; optional."""
     now = now or datetime.now(IST)
     st = load(book)
     info = scan.get("info") or {}
@@ -457,7 +488,10 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5") -> None:
                     else:
                         x["state"], x["status"] = "triggered", f"past {lr:g}R: stop raised to ₹{level:.2f} ({lr:g}R), still running"
         plans.append(x)
-    st["today"] = {"day": info.get("day"), "as_of": info.get("as_of"), "plans": plans}
+    prev = st.get("today") if (st.get("today") or {}).get("day") == info.get("day") else {}
+    frozen = (prev or {}).get("list") or ranked(scan)                 # set once, at the first run after the range
+    st["today"] = {"day": info.get("day"), "as_of": info.get("as_of"), "plans": plans, "list": frozen,
+                   "late": late_movers(now_scan, frozen) if now_scan is not None else (prev or {}).get("late", [])}
     st["updated"] = now.strftime("%d %b %Y %H:%M")
     save(st, book)
 

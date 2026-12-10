@@ -218,3 +218,26 @@ def test_analysis_cache_matches_a_fresh_analysis_and_returns_copies():
     c = sc.analyse_cached("T", intra, _daily(day), day, datetime.combine(day, time(10, 36), IST), ScanConfig())  # a new candle closed
     assert sc._ANALYSED["T"][0][-5] == pd.Timestamp(datetime.combine(day, time(10, 35), IST))
     assert c is not None
+
+
+def test_rvol_window_or_ranks_on_the_opening_range_and_never_changes_later():
+    """rvol_window "or": the opening range's volume vs the same window of past days, as the backtests rank. Volume that
+    comes after 09:30 (a stock that got loud after its breakout) moves "now" but not "or"."""
+    import aitrader.scanner as sc
+    intra, _ = _intra(today_mult=2.0)                                # today: 2x the usual volume in every candle
+    day = intra.index[-1].date()
+    late = (intra.index.date == day) & (intra.index.time >= time(10, 0))
+    intra.loc[late, "volume"] *= 10                                  # very loud from 10:00 on
+    sc._ANALYSED.clear()
+    at = lambda h, m, w: sc.analyse_cached("T", intra, _daily(day), day, datetime.combine(day, time(h, m), IST),
+                                           ScanConfig(rvol_window=w))
+    assert abs(at(9, 31, "or")["rvol"] - 2.0) < 1e-9
+    assert abs(at(13, 0, "or")["rvol"] - 2.0) < 1e-9                 # fixed once the range is done
+    assert at(13, 0, "now")["rvol"] > 10                             # the same stock on volume so far: loud
+    assert abs(at(13, 0, "or")["rvol"] - 2.0) < 1e-9                 # its own cache slot: no mix-up after a "now" scan
+
+
+def test_rvol_window_is_validated_from_the_payload():
+    from aitrader.scanner_server import config_from
+    assert config_from({"rvol_window": "or"}).rvol_window == "or"
+    assert config_from({"rvol_window": "x"}).rvol_window == "now" and config_from({}).rvol_window == "now"

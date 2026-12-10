@@ -150,3 +150,30 @@ def test_noon_cutoff_books_no_entry_from_12_00(tmp_path, monkeypatch):
            now=datetime(2026, 12, 12, 12, 10, tzinfo=IST), book="orb2")
     e, l = I.load("orb2")["today"]["plans"]
     assert e["state"] != "skip" and l["state"] == "skip" and "no entry from 12:00" in l["status"]
+
+
+def test_books_rank_on_the_opening_range_like_real_orders():
+    for b in (*I.BOOKS.values(), *I.LAB_BOOKS.values()):
+        assert b["payload"]["rvol_window"] == "or"
+
+
+def test_the_days_list_is_fixed_at_the_first_run_and_late_movers_are_shown_not_traded(tmp_path, monkeypatch):
+    monkeypatch.setattr(I, "STATE", tmp_path / "i5.json")
+    a = {**_pick("A", "LONG", 101.05, 99, 105.15, RANGE + [(101, 106, 101, 105.5)]), "or_color": "green", "atr_pct": 3.0}
+    b = {**_pick("B", "SHORT", 98.95, 101, 94.85, RANGE + [(99, 99.2, 98.8, 99)]), "or_color": "red", "atr_pct": 2.0}
+    late = {**_pick("L", "SHORT", 49.95, 51, 47.85, RANGE), "rvol": 12.0, "status": "broke below OR low"}
+    info = {"day": "2026-12-11", "as_of": "09:35", "market_open": True}
+    I.live({"info": info, "picks": [a, b]}, now=datetime(2026, 12, 11, 9, 36, tzinfo=IST),
+           now_scan={"picks": [late, a]})
+    t = I.load()["today"]
+    assert [x["symbol"] for x in t["list"]] == ["A", "B"] and t["list"][0]["rank"] == 1
+    assert [x["symbol"] for x in t["late"]] == ["L"] and t["late"][0]["rvol"] == 12.0
+    # a later run sees another order (it can't with rvol_window "or", but the record must not move either way)
+    I.live({"info": {**info, "as_of": "11:00"}, "picks": [b, a]}, now=datetime(2026, 12, 11, 11, 1, tzinfo=IST))
+    t = I.load()["today"]
+    assert [x["symbol"] for x in t["list"]] == ["A", "B"] and [x["symbol"] for x in t["late"]] == ["L"]
+    st = I.settle({"info": {**info, "as_of": "15:30", "market_open": False}, "picks": [a, b]},
+                  now=datetime(2026, 12, 11, 15, 40, tzinfo=IST))
+    d = st["days"][-1]
+    assert [x["symbol"] for x in d["list"]] == ["A", "B"] and d["late"][0]["symbol"] == "L"
+    assert {t["sym"] for t in d["trades"]} <= {"A", "B"}             # a late mover is never booked

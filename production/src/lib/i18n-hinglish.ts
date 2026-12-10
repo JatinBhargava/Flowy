@@ -1307,6 +1307,9 @@ export const HINGLISH: Record<string, string> = {
   "{0} candidates": "{0} candidates",
   "Holding now": "Abhi holding",
   // Watchlist booked trades by day (7b9cb28)
+  "Late movers · loud only after 09:30 · not traded": "Late movers · sirf 09:30 ke baad tez · trade nahi",
+  "RVOL now {0}": "Abhi RVOL {0}",
+  "The 5 are ranked by the opening range's volume, as the backtests and real orders rank. These stocks passed only on volume that came after 09:30, usually after their breakout.": "5 stocks opening range ke volume se chune jaate hain, jaise backtest aur real orders chunte hain. Ye stocks sirf 09:30 ke baad aaye volume se pass hue, aksar apne breakout ke baad.",
   "Booked trades by day": "Din ke hisaab se booked trades",
   "Booked day": "Booked din",
   "{0} trades · purse after {1}": "{0} trades · baad mein purse {1}",

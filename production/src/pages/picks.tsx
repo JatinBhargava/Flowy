@@ -507,6 +507,28 @@ export function IntradayPanel({
             )
           }
         />
+        {(p.today?.late?.length ?? 0) > 0 && (
+          <div className="flex flex-col gap-2">
+            <p className="eyebrow">
+              {tt("Late movers · loud only after 09:30 · not traded")}
+            </p>
+            <ul className="flex flex-col gap-1 text-xs tabular-nums">
+              {p.today!.late!.map((x) => (
+                <li key={x.symbol} className="flex justify-between gap-3">
+                  <StockLink sym={x.symbol} />
+                  <span className="truncate text-muted-foreground">
+                    {tt("RVOL now {0}", { 0: x.rvol.toFixed(1) })} · {x.status}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="text-[0.68rem] text-muted-foreground">
+              {tt(
+                "The 5 are ranked by the opening range's volume, as the backtests and real orders rank. These stocks passed only on volume that came after 09:30, usually after their breakout.",
+              )}
+            </p>
+          </div>
+        )}
         {(orderBook || p.orders) && <OrderBook rows={p.orders ?? []} />}
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-2">

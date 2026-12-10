@@ -352,6 +352,13 @@ colour rule and the 12:00 cut-off: +0.104R a trade vs +0.093R, ₹2L → ₹6.79
 30 %) is worse (₹4.39L), and the cut-off was found on the same data, so expect less. **From 11 Dec 2026 the book, its
 automatic trading and next in line sell only after a strong red range.**
 
+**Ranking (10 Dec 2026)**: the Watchlist's ORB books ranked on today's volume *so far* (`scanner` RVOL), so a stock
+that got loud after its breakout joined a book later in the day (JSWENERGY on 10 Dec: #1 at 13:00, never in the 09:31
+real-order list). That is the look-ahead that turns the 7-year RVOL ≥ 2 result from ₹1.63L into ₹66L. The books now
+rank on the opening range's volume (`rvol_window: "or"`), as the backtests and the real-order plan do, so the 5 are
+fixed at 09:30; each day keeps its 09:31 list, and stocks loud only later are shown as late movers, never traded.
+Paper days before 11 Dec were booked with the old ranking: read them as inflated.
+
 ## 16. Judge at the close, trade the next open (`runs/eod_next_open_study.py`; book `aitrader/gapsell5.py`)
 
 **Tested** (user, 10 Dec 2026): signals known after day D's close (F&O, ATR 1.5–6 %, day volume ≥ 2× its 20-day

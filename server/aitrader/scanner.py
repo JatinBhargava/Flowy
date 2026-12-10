@@ -50,6 +50,11 @@ class ScanConfig:
     range_to: str = ""               # "" = the opening range; "HH:MM" = the day's high / low up to this check time
                                      # (RVOL judged at that time too). Backtest RVOL ≥ 5: works to ~11:30, loses after 13:00
     lookback: int = 20               # sessions for the RVOL baseline
+    # "now" = today's volume so far vs the usual by this time (the ORB page); "or" = the opening range's volume vs the
+    # same window of the past sessions, as the backtests rank (scan_backtest.build_features). With "or" the ranking is
+    # fixed once the range is done (09:30), so a stock that gets loud after its breakout can't join the list later in
+    # the day: ranking on volume so far was look-ahead (the paper books, found 9 Dec 2026; frozen from 10 Dec 2026)
+    rvol_window: str = "now"
     top: int = 0                     # 0 = every stock that passes (with sides="split": top N on EACH side)
     sides: str = "mixed"             # mixed (one list by RVOL) | split (top longs + top shorts) | long | short
     states: str = ""                 # keep only these plan states, comma-separated (empty = all): see STATES
@@ -437,6 +442,8 @@ def analyse(sym: str, intra: pd.DataFrame, daily: pd.DataFrame | None, day: date
         hh, mm = (int(x) for x in cfg.range_to.split(":"))
         anchor = datetime.combine(day, time(hh, mm), IST)
     upto = today[today.index + bar <= min(now, anchor)] if anchor else today
+    if cfg.rvol_window == "or" and not anchor:                        # RVOL on the opening range only
+        upto = upto[upto.index < datetime.combine(day, OPEN, IST) + timedelta(minutes=cfg.or_minutes)]
     if upto.empty:
         return None
     t_cut = upto.index[-1].time()
@@ -521,19 +528,21 @@ def color_ok(r: dict, cfg: ScanConfig) -> bool:
 # analyse() costs ~70 ms a stock (pandas time-zone work): ~15 s for the F&O list. Its result depends only on the candles,
 # the moment (to the last finished 5-minute candle) and four settings, not on the filters (RVOL, ATR, gap, price, side,
 # EMA filter, range colour, states, top N) — so a filter change re-uses it and returns in about a second.
-_ANALYSED: dict[str, tuple] = {}
+_ANALYSED: dict[object, tuple] = {}        # sym (or (sym, rvol_window)) → (key, analysis)
 
 
 def analyse_cached(sym: str, intra: pd.DataFrame, daily: pd.DataFrame | None, day: date, now: datetime,
                    cfg: ScanConfig) -> dict | None:
     mark = pd.Timestamp(now).floor("5min")
-    key = (len(intra), intra.index[-1] if len(intra) else None, None if daily is None or daily.empty else daily.index[-1],
+    key = (cfg.rvol_window, len(intra), intra.index[-1] if len(intra) else None,
+           None if daily is None or daily.empty else daily.index[-1],
            day, mark, cfg.or_minutes, cfg.range_to, cfg.ema_tf, cfg.lookback)
-    hit = _ANALYSED.get(sym)
+    slot = sym if cfg.rvol_window == "now" else (sym, cfg.rvol_window)   # one entry per window: the books scan both
+    hit = _ANALYSED.get(slot)
     if hit is not None and hit[0] == key:
         return None if hit[1] is None else dict(hit[1])      # a copy: scan() adds fields to it
     r = analyse(sym, intra, daily, day, now, cfg)
-    _ANALYSED[sym] = (key, r)
+    _ANALYSED[slot] = (key, r)
     return None if r is None else dict(r)
 
 

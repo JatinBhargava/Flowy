@@ -228,6 +228,10 @@ export interface Intraday5 {
       /** the last price the server saw for it (live plans) */
       price?: number | null;
     }[];
+    /** the book's 5 as ranked by opening-range RVOL, fixed at the first run after 09:30 */
+    list?: { rank: number; symbol: string; rvol: number; atr_pct: number; or_color: string | null }[];
+    /** loud only after 09:30 (pass on today's volume so far, not on the opening range's): shown, never traded */
+    late?: { symbol: string; rvol: number; side: string; price: number | null; status: string }[];
     /** NIFTY ORB: the day's state before an entry, and its opening range */
     status?: string;
     range?: { hi?: number; lo?: number; range_pct?: number };

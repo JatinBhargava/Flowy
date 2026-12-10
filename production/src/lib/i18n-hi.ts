@@ -1307,6 +1307,9 @@ export const HI: Record<string, string> = {
   "{0} candidates": "{0} उम्मीदवार",
   "Holding now": "अभी होल्ड",
   // Watchlist booked trades by day (7b9cb28)
+  "Late movers · loud only after 09:30 · not traded": "लेट मूवर्स · 09:30 के बाद ही तेज़ · ट्रेड नहीं",
+  "RVOL now {0}": "अभी RVOL {0}",
+  "The 5 are ranked by the opening range's volume, as the backtests and real orders rank. These stocks passed only on volume that came after 09:30, usually after their breakout.": "5 स्टॉक ओपनिंग रेंज के वॉल्यूम से चुने जाते हैं, जैसे बैकटेस्ट और असली ऑर्डर चुनते हैं। ये स्टॉक सिर्फ़ 09:30 के बाद आए वॉल्यूम से पास हुए, आमतौर पर अपने ब्रेकआउट के बाद।",
   "Booked trades by day": "दिन के हिसाब से बुक हुए ट्रेड",
   "Booked day": "बुकिंग का दिन",
   "{0} trades · purse after {1}": "{0} ट्रेड · बाद में पूँजी {1}",
