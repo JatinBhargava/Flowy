@@ -16,13 +16,14 @@ create or replace function public.auth_required() returns boolean language sql s
 grant execute on function public.is_allowed() to anon, authenticated;
 grant execute on function public.auth_required() to anon, authenticated;
 
--- snapshots: any signed-in account; the Cloudflare clock (public key) still reads its one "closed today" mark
+-- snapshots: any signed-in account; the Cloudflare clock (public key) still reads its two marks: "closed today" and the
+-- droplet publisher's heartbeat (a time, the last job and its failure count: nothing else)
 drop policy if exists "read snapshots" on public.snapshots;
 drop policy if exists "read snapshots: invited accounts" on public.snapshots;
 drop policy if exists "read snapshots: signed-in accounts" on public.snapshots;
 drop policy if exists "read clock mark" on public.snapshots;
 create policy "read snapshots: signed-in accounts" on public.snapshots for select to authenticated using (true);
-create policy "read clock mark" on public.snapshots for select to anon using (key = 'clock:closed');
+create policy "read clock mark" on public.snapshots for select to anon using (key in ('clock:closed', 'clock:publisher'));
 
 -- large answers in the "flowy" bucket: private, any signed-in account
 update storage.buckets set public = false where id = 'flowy';
