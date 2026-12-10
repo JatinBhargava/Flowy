@@ -17,10 +17,24 @@ fi
 TOKEN=/home/flowy/.flowy/groww-token.json
 install -d -o flowy -g flowy -m 700 /home/flowy/.flowy
 
+# Memory (1 GB droplet, 10 Dec 2026: the publisher's 16:30 board build left 35 MB free): a 2 GB swap file, so a peak
+# slows the box down instead of killing a process; and if memory still runs out, the kernel ends the publisher (the
+# cloud job covers the website) and never the order service.
+if ! swapon --show=NAME --noheadings | grep -q .; then
+  [ -f /swapfile ] || { fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null; }
+  swapon /swapfile
+  grep -q '^/swapfile ' /etc/fstab || echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+echo 'vm.swappiness=10' > /etc/sysctl.d/99-flowy-swap.conf && sysctl -q -p /etc/sysctl.d/99-flowy-swap.conf
+
 mkdir -p /etc/systemd/system/flowy-orders.service.d
 cat > /etc/systemd/system/flowy-orders.service.d/token.conf <<CONF
 [Service]
 Environment=GROWW_TOKEN_FILE=$TOKEN
+CONF
+cat > /etc/systemd/system/flowy-orders.service.d/memory.conf <<CONF
+[Service]
+OOMScoreAdjust=-900
 CONF
 
 cat > /etc/systemd/system/flowy-publisher.service <<UNIT
@@ -37,6 +51,7 @@ ExecStart=/home/flowy/.local/bin/uv run --frozen python -m aitrader.publisher
 Restart=always
 RestartSec=30
 Nice=5
+OOMScoreAdjust=500
 NoNewPrivileges=true
 ProtectSystem=full
 PrivateTmp=true
@@ -50,6 +65,7 @@ systemctl enable --now flowy-publisher >/dev/null 2>&1
 systemctl restart flowy-publisher
 sleep 3
 systemctl --no-pager --lines=8 status flowy-publisher || true
+free -m; swapon --show
 cat <<DONE
 
 == Publisher installed. Logs: journalctl -u flowy-publisher -n 50

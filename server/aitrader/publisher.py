@@ -13,7 +13,8 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
 After every job the paper state goes to Supabase as the cloud job leaves it, so the cloud job can take over at any time.
 A heartbeat (snapshot "clock:publisher", every 5 minutes) tells the Cloudflare clock to start nothing while this runs;
 if this stops, the clock starts the cloud job again within 15 minutes (cloudflare/src/index.js).
-Once a day it also deletes old candle caches (data/scanner keeps a full 20-session copy per day) and scan files.
+After the daily job it exits and systemd starts a fresh one: the board build leaves most of a 1 GB droplet held,
+and the order service must have room at 09:31. Once a day it also deletes old candle caches (data/scanner keeps a full 20-session copy per day) and scan files.
 
 Needs SUPABASE_URL and SUPABASE_SERVICE_KEY in .env (the write key). Run: python -m aitrader.publisher
 """
@@ -157,6 +158,10 @@ def main() -> None:
                 beat(s.sb, job, failed)
                 last_beat = _time.time()
                 log.info("%s (%s) done in %ss, %s not saved", job, slot, round(_time.time() - t0), failed)
+                if job == "daily":                                       # the board build leaves ~900 MB held on a
+                    s.close()                                            # 1 GB droplet: exit, systemd starts a small
+                    log.info("exiting after the daily job: a fresh process for tomorrow")   # one (the state is saved)
+                    return
                 continue
         except Exception:                                                # noqa: BLE001
             log.exception("publisher loop")
@@ -165,3 +170,6 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+    logging.shutdown()
+    import os
+    os._exit(0)                                   # a leftover worker thread must not keep the old process alive
