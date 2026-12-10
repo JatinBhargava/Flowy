@@ -317,6 +317,16 @@ charges, −₹68.5k after); 2: ₹5.36L, −20.4 % (715, −0.012R, −₹82.7k
 5: ₹5.48L, −20.1 % (904, +0.008R, −₹70.0k). Every cap ends lower with a deeper fall; refill trades are near 0R
 before charges (2024–26 +0.02–0.04R, still below their charges). **Refill stays opt-in and off by default.**
 
+**Refills re-ranked by RVOL up to now** (`runs/orb2_rerank_study.py`, `orb2_rerank_sweep.py`, user, 10 Dec 2026): when a
+slot frees at time T, rank the waiting stocks by cumulative volume to T over the 20-day mean to the same candle, and
+take the best one with that RVOL ≥ a threshold. Same book as above (before the strong-red rule), no refill ₹6.18L.
+RVOL-now ≥ 2: ₹5.67–5.87L (refills +0.01–0.02R, −₹31k to −₹51k); 2.5: ₹6.13–6.28L (−₹6k to +₹10k; 2020–23 negative);
+3: ₹6.31–6.38L (+₹13k to +₹20k; 2020–23 negative); **3.5: ₹6.75–6.96L, −13.6–14.1 %, 7/7, +0.16–0.17R, both halves
+positive**; 4: ₹6.11–6.25L (−₹8k to +₹6k); 5: ₹6.31–6.43L (+₹13k to +₹24k). Re-ranking cuts the loss of a 09:30-rank
+refill, but the gain is a lone peak at 3.5 between two near-flat neighbours, and 2025 loses at every threshold:
+the mean over all 15 cells is about +₹21k in 7 years (+₹9k without 3.5). **Not built**: a live 5-minute rescan is not
+worth a gain this close to noise.
+
 **Dynamic rotation engine** (`runs/rotation_engine_study.py`, user's design, 10 Dec 2026): a 100-point score every
 5-minute close (RVOL, RVOL persistence, VWAP side, confirmed close beyond the range, retest, NIFTY direction, volume
 expansion), entries only after a confirmed close (filled at the next open), swaps of stocks without an open trade from
