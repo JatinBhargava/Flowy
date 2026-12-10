@@ -1742,4 +1742,5 @@ export const HI: Record<string, string> = {
   "Broke out {0}": "{0} पर ब्रेकआउट",
   "When its RVOL first reached the scan's bar, at a 5-minute close": "जब इसका RVOL पहली बार स्कैन की सीमा तक पहुँचा, 5 मिनट की कैंडल बंद होने पर",
   "The 5-minute candle that first crossed the range: when the trade started": "5 मिनट की वह कैंडल जिसने पहली बार रेंज पार की: ट्रेड यहीं से शुरू हुआ",
+  "Today's open against yesterday's close": "आज का ओपन बनाम कल का क्लोज़",
 }

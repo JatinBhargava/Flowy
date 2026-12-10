@@ -148,9 +148,18 @@ export function PlanCard({
         {plan.status}
       </p>
 
-      {(plan.listed_at || plan.break_at) && (
-        <p className="-mt-1.5 flex items-center gap-1.5 text-[0.7rem] text-muted-foreground tabular-nums">
+      {(plan.gap_pct != null || plan.listed_at || plan.break_at) && (
+        <p className="-mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[0.7rem] text-muted-foreground tabular-nums">
           <Clock aria-hidden className="size-3 shrink-0" />
+          {plan.gap_pct != null && (
+            <span title={tt("Today's open against yesterday's close")}>
+              {tt("Gap")}{" "}
+              <span className={cn("font-medium", plan.gap_pct > 0.005 ? "text-gain" : plan.gap_pct < -0.005 ? "text-loss" : "text-foreground")}>
+                {pct(plan.gap_pct, 1)}
+              </span>
+            </span>
+          )}
+          {plan.gap_pct != null && ((!ix && plan.listed_at) || plan.break_at) && <span aria-hidden>·</span>}
           {!ix && plan.listed_at && (
             <span title={tt("When its RVOL first reached the scan's bar, at a 5-minute close")}>
               {tt("Listed {0}", { 0: plan.listed_at })}

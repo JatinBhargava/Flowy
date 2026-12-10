@@ -1742,4 +1742,5 @@ export const HINGLISH: Record<string, string> = {
   "Broke out {0}": "{0} par breakout",
   "When its RVOL first reached the scan's bar, at a 5-minute close": "Jab iska RVOL pehli baar scan ki seema tak pahuncha, 5-minute candle band hone par",
   "The 5-minute candle that first crossed the range: when the trade started": "Woh 5-minute candle jisne pehli baar range paar ki: trade yahin se shuru hua",
+  "Today's open against yesterday's close": "Aaj ka open vs kal ka close",
 }
