@@ -310,6 +310,13 @@ worst fall −15.8 % vs −17.7 %, 2024–26 +0.077R, but 6/7 years (2022 −₹
 same (₹6.18L, 7/7); before 11:00 or 10:30 cut good trades (₹5.34L, ₹4.70L). The gain is the charges of late trades
 that make nothing. **From 11 Dec 2026 the book, its Lab copy and its automatic trading take no entry from 12:00.**
 
+**Refills with the 12:00 cut-off** (`runs/orb2_refill_noon_study.py`, user, 10 Dec 2026; the order server's opt-in
+refill): a slot freed before 12:00 goes to the next stock by RVOL (ranks ≤ 25) whose range is still untouched, at most
+N a day. No refill: ₹2L → ₹6.18L, worst fall −15.8 %. Up to 1 a day: ₹5.50L, −18.4 % (458 refills, −0.030R before
+charges, −₹68.5k after); 2: ₹5.36L, −20.4 % (715, −0.012R, −₹82.7k); 3: ₹5.18L, −21.9 % (831, −0.014R, −₹1.00L);
+5: ₹5.48L, −20.1 % (904, +0.008R, −₹70.0k). Every cap ends lower with a deeper fall; refill trades are near 0R
+before charges (2024–26 +0.02–0.04R, still below their charges). **Refill stays opt-in and off by default.**
+
 **Dynamic rotation engine** (`runs/rotation_engine_study.py`, user's design, 10 Dec 2026): a 100-point score every
 5-minute close (RVOL, RVOL persistence, VWAP side, confirmed close beyond the range, retest, NIFTY direction, volume
 expansion), entries only after a confirmed close (filled at the next open), swaps of stocks without an open trade from
