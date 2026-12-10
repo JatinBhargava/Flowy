@@ -1694,4 +1694,6 @@ export const HINGLISH: Record<string, string> = {
   "Shadow only: resume to keep testing until {0}. Stocks that broke out meanwhile are not chased; the rest go back on watch. Set a higher limit or No limit first.": "Sirf shadow: {0} tak test jaari rakhne ke liye resume karein. Is beech breakout hue stocks chase nahi honge; baaki phir watch par. Pehle badi limit ya No limit chunein.",
   "Resuming… (≤ 20 s)": "Resume ho raha hai… (≤ 20 sec)",
   "Resume today": "Aaj resume karein",
+  "Next 5 by RVOL still in their range · checked {0} · shown only": "RVOL se agle 5 jo abhi range mein hain · {0} par check · sirf dikhane ke liye",
+  "{0} of ranks 6–25 already left their range (a later entry would chase), so the list moved up.": "Rank 6–25 mein se {0} apni range se nikal chuke (baad ki entry chase hogi), isliye list upar khiski.",
 }

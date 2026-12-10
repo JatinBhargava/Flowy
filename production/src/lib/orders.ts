@@ -176,8 +176,12 @@ export interface AutoView {
       loss_set?: LossSetting | null;
     };
     picks: AutoPick[];
-    /** ranks 6–10 by RVOL: shown only, never traded */
+    /** the next 5 by RVOL still inside their range (from ranks 6–25), refreshed at each 5-minute close until the
+     *  last entry time: shown only, never traded */
     bench?: AutoBench[];
+    /** the 5-minute candle of the last refresh (HH:MM), and how many of ranks 6–25 have left their range */
+    bench_at?: string;
+    bench_out?: number;
     events: {
       at: string;
       sym: string;

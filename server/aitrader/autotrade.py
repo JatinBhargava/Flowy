@@ -57,6 +57,7 @@ MARKET_OPEN, MARKET_CLOSE = time(9, 5), time(15, 40)                  # no switc
 TICK = 0.05
 ENTRY_BUFFER, STOP_BUFFER = 0.005, 0.01
 LIVE_EVERY, SHADOW_EVERY = 20, 120                                     # seconds
+POOL = 25                       # the 09:31 scan keeps this many by RVOL: 5 to trade, the rest for the next-in-line list
 
 
 # ------------------------------------------------------------------------------------------------------ state / files
@@ -323,17 +324,61 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
            "planned_at": now.strftime("%H:%M:%S"), "scan_as_of": info.get("as_of"), "purse": round(purse, 2),
            "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": [],
            "net": 0.0, "halted": None}
-    # the next 5 by RVOL (ranks 6–10): shown on the page as the stocks next in line, never traded (a stopped-out
-    # slot stays empty, as in the book and its backtests)
-    rec["bench"] = [{"sym": p["symbol"], "rank": k, "rvol": round(float(p.get("rvol") or 0), 1), "or_color": _or_color(p),
-                     "sides": sides(p)}
-                    for k, p in enumerate((scan.get("picks") or [])[SLOTS:2 * SLOTS], SLOTS + 1)
-                    if p.get("or_high") is not None and p.get("or_low") is not None]
+    # every other stock that passed (ranks 6–25): the next 5 still inside their range are shown on the page as next
+    # in line, refreshed at each 5-minute close until the last entry time; never traded (a stopped-out slot stays
+    # empty, as in the book and its backtests)
+    rec["pool"] = []
+    for k, p in enumerate((scan.get("picks") or [])[SLOTS:POOL], SLOTS + 1):
+        if p.get("or_high") is None or p.get("or_low") is None:
+            continue
+        col = _or_color(p)
+        only = {"green": "LONG", "red": "SHORT"}.get(col or "") if colour else None
+        flat = colour and not only
+        rec["pool"].append({"sym": p["symbol"], "rank": k, "rvol": round(float(p.get("rvol") or 0), 1), "or_color": col,
+                            "only": only, "sides": sides(p), "state": "out" if flat else "waiting",
+                            "why": "flat range: the colour rule has no side" if flat else None})
+    _set_bench(rec)
     if not picks:
         rec["note"] = "no pick passed the strategy's filters today"
     save_day(rec)
     log.info("autotrade %s (%s): %s picks, %s to trade", strategy, mode, len(picks), n)
     return rec
+
+
+def _set_bench(rec: dict) -> None:
+    old = {b["sym"]: b.get("now") for b in rec.get("bench") or []}
+    rec["bench"] = [{**{k: b[k] for k in ("sym", "rank", "rvol", "or_color", "sides")},
+                     **({"now": old[b["sym"]]} if old.get(b["sym"]) is not None else {})}
+                    for b in rec.get("pool") or [] if b["state"] == "waiting"][:5]
+    rec["bench_out"] = sum(1 for b in rec.get("pool") or [] if b["state"] != "waiting")
+
+
+def refresh_bench(rec: dict, broker, now: datetime, cutoff: time) -> bool:
+    """At each 5-minute close until the last entry time: drop from the next-in-line list every stock whose price has
+    left its range (either side, so a later entry would be a chase), and move the next ones up. Shown only."""
+    pool = rec.get("pool")
+    if not pool or now.time() >= cutoff:
+        return False
+    cur = _bar_of(now.strftime("%H:%M"))                               # the candle forming now
+    if rec.get("bench_at") == cur:
+        return False
+    rec["bench_at"] = cur
+    for b in pool:
+        if b["state"] != "waiting":
+            continue
+        hi, lo = b["sides"]["LONG"]["entry"], b["sides"]["SHORT"]["entry"]
+        for x in broker.bars(b["sym"], now):
+            if x["t"] < "09:30":
+                continue                                               # the opening range itself
+            up, dn = x["h"] >= hi, x["l"] <= lo
+            if up or dn:
+                b["state"] = "out"
+                b["why"] = (f"broke {'both ways' if up and dn else 'above' if up else 'below'} the range at {x['t']}"
+                            + (" (against the colour)" if b.get("only") and not (up and dn)
+                               and (("LONG" if up else "SHORT") != b["only"]) else ""))
+                break
+    _set_bench(rec)
+    return True
 
 
 def _event(rec: dict, now: datetime, sym: str, what: str, sent: str = "", reply=None) -> None:
@@ -757,8 +802,8 @@ class Runner:
             if got and got[0] == today and got[1] == st["strategy"]:
                 scan = got[2]                                              # the plan failed after the scan: no second scan
             else:
-                scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "top": 2 * intraday5.SLOTS,
-                                               "cached": False})   # 5 to trade + the 5 next in line (shown only)
+                scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "top": POOL,
+                                               "cached": False})   # 5 to trade + the rest for next in line (shown only)
                 if any(not p.get("or_done", True) for p in scan.get("picks") or []):
                     return LIVE_EVERY                                      # the range's last candle isn't in yet: retry
                 self.day_scan = (today, st["strategy"], scan)
@@ -777,6 +822,11 @@ class Runner:
             save_day(rec)                                                  # the owner changed the limit on the page
         book = intraday5.BOOKS[rec["strategy"]]
         cut = time.fromisoformat(book["last_entry"]) if book.get("last_entry") else ENTRY_CUTOFF
+        if not wind_down:
+            try:
+                refresh_bench(rec, broker, datetime.now(IST), cut)     # shown only; saved by the step below
+            except Exception:                                          # noqa: BLE001
+                log.exception("next-in-line refresh failed")          # never let it stop the trading step
         step(rec, broker, datetime.now(IST), live, wind_down, book.get("lock"), cut)
         self.last = now.strftime("%H:%M:%S")
         return LIVE_EVERY                                                  # shadow at live's pace, so the two match

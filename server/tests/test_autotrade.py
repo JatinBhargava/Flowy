@@ -1,5 +1,5 @@
 """Automatic trading (aitrader/autotrade.py) against a fake broker that fills stop orders when the price crosses them."""
-from datetime import datetime
+from datetime import datetime, time
 
 import pytest
 
@@ -453,3 +453,22 @@ def test_resume_a_stopped_shadow_day():
     assert rec["picks"][1]["state"] == "open"
     with pytest.raises(ValueError, match="hasn't been reached"):
         A.request_resume(now)
+
+
+def test_next_in_line_moves_up_at_each_5_minute_close():
+    b = FakeBroker()
+    ps = [pick(f"S{k}", 101, 99, rvol=20 - k) for k in range(12)]          # S5…S11 are next in line, by RVOL
+    for p_ in ps:
+        b.move(p_["symbol"], 100.0, "09:25")
+    rec = A.plan_day("orb5", {"picks": ps}, b, CAPS, at(9, 31), "shadow")
+    assert [x["sym"] for x in rec["bench"]] == ["S5", "S6", "S7", "S8", "S9"] and rec["bench_out"] == 0
+    b.move("S6", 101.3, "09:40")                                       # S6 breaks above, S8 below
+    b.move("S8", 98.8, "09:45")
+    assert A.refresh_bench(rec, b, at(9, 50, 5), time(12, 0))
+    assert [x["sym"] for x in rec["bench"]] == ["S5", "S7", "S9", "S10", "S11"]
+    assert rec["bench_out"] == 2 and rec["bench_at"] == "09:50"
+    assert [x["why"] for x in rec["pool"] if x["state"] == "out"] == ["broke above the range at 09:40",
+                                                                      "broke below the range at 09:45"]
+    assert not A.refresh_bench(rec, b, at(9, 52), time(12, 0))       # once per candle
+    assert not A.refresh_bench(rec, b, at(12, 0, 5), time(12, 0))    # not after the last entry time
+    assert not b.log                                                   # shown only: nothing placed

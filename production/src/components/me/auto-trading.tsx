@@ -200,13 +200,23 @@ function Fact({
   );
 }
 
-/** Ranks 6–10 by RVOL from the day's scan: the stocks next in line. Shown only: a stopped-out slot stays empty
+/** The stocks next in line: the next 5 by RVOL from the day's scan (ranks 6–25) still inside their range, refreshed by
+ *  the order server at each 5-minute close until the last entry time. Shown only: a stopped-out slot stays empty
  *  (the book and its backtests never refill one), so nothing here is ever traded. */
 function NextInLine({ day }: { day: AutoView["today"] }) {
   const bench = day?.bench ?? [];
   return (
     <Panel
-      eyebrow={tt("Ranks 6–10 by RVOL · shown only, not traded")}
+      eyebrow={
+        day?.bench_at
+          ? tt(
+              "Next 5 by RVOL still in their range · checked {0} · shown only",
+              {
+                0: day.bench_at,
+              },
+            )
+          : tt("Ranks 6–10 by RVOL · shown only, not traded")
+      }
       title={tt("Next in line")}
       dot="olive"
       nav={false}
@@ -218,78 +228,88 @@ function NextInLine({ day }: { day: AutoView["today"] }) {
             : tt("Appears with the plan at 09:31.")}
         </p>
       ) : (
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              {(
-                [
-                  ["#"],
-                  ["Stock"],
-                  ["Buy above", "text-right"],
-                  ["Sell below", "text-right"],
-                  ["Now", "text-right"],
-                ] as [string, string?][]
-              ).map(([h, cls]) => (
-                <TableHead
-                  key={h}
-                  className={cn("eyebrow h-7 whitespace-nowrap", cls)}
-                >
-                  {tt(h)}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {bench.map((b) => {
-              const up = b.now != null && b.now >= b.sides.LONG.entry;
-              const dn = b.now != null && b.now <= b.sides.SHORT.entry;
-              return (
-                <TableRow
-                  key={b.sym}
-                  className="align-top text-xs tabular-nums"
-                >
-                  <TableCell className="text-muted-foreground">
-                    {b.rank}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    <b>{b.sym}</b>
-                    <span className="block text-[0.65rem] text-muted-foreground">
-                      RVOL {b.rvol}
-                      <RangeColour colour={b.or_color} />
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-right text-gain">
-                    {price(b.sides.LONG.entry)}
-                  </TableCell>
-                  <TableCell className="text-right text-loss">
-                    {price(b.sides.SHORT.entry)}
-                  </TableCell>
-                  <TableCell className="text-right whitespace-nowrap">
-                    {b.now != null ? price(b.now) : "—"}
-                    {b.now != null && (
-                      <span
-                        className={cn(
-                          "block text-[0.65rem]",
-                          up
-                            ? "text-gain"
-                            : dn
-                              ? "text-loss"
-                              : "text-muted-foreground",
-                        )}
-                      >
-                        {up
-                          ? tt("above the range")
-                          : dn
-                            ? tt("below the range")
-                            : tt("inside the range")}
+        <>
+          {day?.bench_out ? (
+            <p className="mb-2 text-[0.7rem] text-muted-foreground">
+              {tt(
+                "{0} of ranks 6–25 already left their range (a later entry would chase), so the list moved up.",
+                { 0: day.bench_out },
+              )}
+            </p>
+          ) : null}
+          <Table>
+            <TableHeader>
+              <TableRow className="hover:bg-transparent">
+                {(
+                  [
+                    ["#"],
+                    ["Stock"],
+                    ["Buy above", "text-right"],
+                    ["Sell below", "text-right"],
+                    ["Now", "text-right"],
+                  ] as [string, string?][]
+                ).map(([h, cls]) => (
+                  <TableHead
+                    key={h}
+                    className={cn("eyebrow h-7 whitespace-nowrap", cls)}
+                  >
+                    {tt(h)}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {bench.map((b) => {
+                const up = b.now != null && b.now >= b.sides.LONG.entry;
+                const dn = b.now != null && b.now <= b.sides.SHORT.entry;
+                return (
+                  <TableRow
+                    key={b.sym}
+                    className="align-top text-xs tabular-nums"
+                  >
+                    <TableCell className="text-muted-foreground">
+                      {b.rank}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <b>{b.sym}</b>
+                      <span className="block text-[0.65rem] text-muted-foreground">
+                        RVOL {b.rvol}
+                        <RangeColour colour={b.or_color} />
                       </span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              );
-            })}
-          </TableBody>
-        </Table>
+                    </TableCell>
+                    <TableCell className="text-right text-gain">
+                      {price(b.sides.LONG.entry)}
+                    </TableCell>
+                    <TableCell className="text-right text-loss">
+                      {price(b.sides.SHORT.entry)}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap">
+                      {b.now != null ? price(b.now) : "—"}
+                      {b.now != null && (
+                        <span
+                          className={cn(
+                            "block text-[0.65rem]",
+                            up
+                              ? "text-gain"
+                              : dn
+                                ? "text-loss"
+                                : "text-muted-foreground",
+                          )}
+                        >
+                          {up
+                            ? tt("above the range")
+                            : dn
+                              ? tt("below the range")
+                              : tt("inside the range")}
+                        </span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </>
       )}
     </Panel>
   );
@@ -416,9 +436,7 @@ function LossLimit({
               "flex w-24 shrink-0 items-center gap-1.5 px-3 sm:w-32 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
             )}
           >
-            {unit === "rs" && (
-              <span className="text-muted-foreground">₹</span>
-            )}
+            {unit === "rs" && <span className="text-muted-foreground">₹</span>}
             <input
               type="number"
               inputMode="decimal"
@@ -433,9 +451,7 @@ function LossLimit({
               aria-label={unit === "rs" ? tt("Amount (₹)") : tt("% of cash")}
               className="w-full min-w-0 bg-transparent tabular-nums outline-none [appearance:textfield] placeholder:text-muted-foreground/60 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
             />
-            {unit === "pct" && (
-              <span className="text-muted-foreground">%</span>
-            )}
+            {unit === "pct" && <span className="text-muted-foreground">%</span>}
           </label>
         )}
         <button
@@ -781,9 +797,7 @@ export function AutoTrading() {
             v.state.resume?.day === day.day &&
             v.state.resume.at !== day.resumed_at
           }
-          cut={
-            v.strategies.find((s) => s.key === saved)?.last_entry ?? "15:05"
-          }
+          cut={v.strategies.find((s) => s.key === saved)?.last_entry ?? "15:05"}
           onDone={setV}
         />
       )}
