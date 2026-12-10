@@ -299,77 +299,97 @@ def _ask(port: int, method: str, url: str, body: dict | None, timeout: float):
             return e.code, None
 
 
-def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
-    """Run one job; returns the number of answers that could not be saved."""
-    from .scanner_server import Market, make_handler
-    from .signal_board import Board
+class Session:
+    """What a run works with: Supabase, the candles (Market), the daily board and the local server that answers the
+    pages' requests. The scheduled cloud job makes one per run; the droplet's publisher (aitrader/publisher.py) keeps
+    one for the day, so the candles already loaded are reused and each run downloads only today's."""
 
+    def __init__(self, dry: bool = False, pull: bool = False):
+        from .scanner_server import Market, make_handler
+        from .signal_board import Board
+        self.sb = None if dry else Supabase()
+        if self.sb is not None and pull:
+            self.sb.pull_state()                     # before anything reads runs/
+        self.market, self.board = Market(), Board()
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(self.market, self.board))
+        self.port = self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def close(self) -> None:
+        self.srv.shutdown()
+
+
+def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
+    """One job's answers to Supabase. Returns (answers that could not be saved, whether today turned out closed)."""
     from .signal_board import STOCKS
 
-    sb = None if dry else Supabase()
-    sync = job in ("live", "daily")              # "results" runs on your computer: never swap its journals with the cloud's
-    if sb is not None and sync:
-        sb.pull_state()
-    market, board = Market(), Board()
+    sb, market, board, port = s.sb, s.market, s.board, s.port
+    sync = job in ("live", "daily")
     if job == "daily" or (sync and not any(STOCKS.glob("*.csv"))):     # today's daily candles (or the first ever download)
         t0 = time.time()
         board.refresh()
         while board.status != "idle" and time.time() - t0 < 1800:
             time.sleep(5)
         log.info("daily candles + board: %s (%ss)", board.error or "ok", round(time.time() - t0))
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(market, board))
-    port = srv.server_address[1]
-    threading.Thread(target=srv.serve_forever, daemon=True).start()
-    failed = 0
+    failed, closed = 0, False
     answers: dict = {}
-    try:
-        for method, url, body in JOBS[job]:
-            t0 = time.time()
-            if method == "RUN":                                  # rebuild today's picks from what this run loaded
-                try:
-                    with market.picker.lock:
-                        market.picker.build_daily(force=True)
-                        market.picker.build_today(cached=True)   # also the ORB and RSI Reversal books
-                        market.picker.update_gfs5()              # the MTF Pullback book (from the board this run loaded)
-                    log.info("picks rebuilt (%ss)", round(time.time() - t0))
-                    push_orders(sb)                              # the order books (ORB · RVOL ≥ 2, Rotation), entries since the morning
-                except Exception:                                # noqa: BLE001
-                    failed += 1
-                    log.exception("picks rebuild failed")
-                continue
-            while True:
-                try:
-                    code, v = _ask(port, method, url, body, timeout=wait_s)
-                except Exception as exc:                       # noqa: BLE001
-                    code, v = 0, {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
-                if code < 500 and still_building(v) and time.time() - t0 < wait_s:
-                    time.sleep(10)                               # a background build: ask again
-                    continue
-                break
-            secs = round(time.time() - t0)
-            if code != 200 or v is None or (isinstance(v, dict) and (v.get("ok") is False or v.get("error"))):
-                failed += 1
-                err = (v or {}).get("error") if isinstance(v, dict) else None
-                log.warning("%s %s → %s %s (%ss): not saved, the site keeps the last good one", method, url, code, err or "", secs)
-                continue
-            key = snapshot_key(method, url, body)
-            answers[key] = v
-            size = 0 if sb is None else sb.put(key, v)
-            log.info("%s → saved (%s KB, %ss)", key, round(size / 1024), secs)
-        if job in FOLLOW_BUDGET:
+    for method, url, body in JOBS[job]:
+        t0 = time.time()
+        if method == "RUN":                                  # rebuild today's picks from what this run loaded
             try:
-                save_follow_ups(job, answers, port, sb)
-            except Exception:                                                # noqa: BLE001
-                log.exception("follow-ups failed")                           # the main answers are already saved
-        now = datetime.now(IST)
-        if job == "live" and session_closed(answers, now):
-            log.info("no candles from today by %s: market closed today, the clock stops for the day", now.strftime("%H:%M"))
-            if sb is not None:
-                sb.put(CLOSED_KEY, {"day": now.date().isoformat()})
+                with market.picker.lock:
+                    market.picker.build_daily(force=True)
+                    market.picker.build_today(cached=True)   # also the ORB and RSI Reversal books
+                    market.picker.update_gfs5()              # the MTF Pullback book (from the board this run loaded)
+                log.info("picks rebuilt (%ss)", round(time.time() - t0))
+                push_orders(sb)                              # the order books (ORB · RVOL ≥ 2, Rotation), entries since the morning
+            except Exception:                                # noqa: BLE001
+                failed += 1
+                log.exception("picks rebuild failed")
+            continue
+        while True:
+            try:
+                code, v = _ask(port, method, url, body, timeout=wait_s)
+            except Exception as exc:                       # noqa: BLE001
+                code, v = 0, {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            if code < 500 and still_building(v) and time.time() - t0 < wait_s:
+                time.sleep(10)                               # a background build: ask again
+                continue
+            break
+        secs = round(time.time() - t0)
+        if code != 200 or v is None or (isinstance(v, dict) and (v.get("ok") is False or v.get("error"))):
+            failed += 1
+            err = (v or {}).get("error") if isinstance(v, dict) else None
+            log.warning("%s %s → %s %s (%ss): not saved, the site keeps the last good one", method, url, code, err or "", secs)
+            continue
+        key = snapshot_key(method, url, body)
+        answers[key] = v
+        size = 0 if sb is None else sb.put(key, v)
+        log.info("%s → saved (%s KB, %ss)", key, round(size / 1024), secs)
+    if job in FOLLOW_BUDGET:
+        try:
+            save_follow_ups(job, answers, port, sb)
+        except Exception:                                                # noqa: BLE001
+            log.exception("follow-ups failed")                           # the main answers are already saved
+    now = datetime.now(IST)
+    if job == "live" and session_closed(answers, now):
+        closed = True
+        log.info("no candles from today by %s: market closed today, the clock stops for the day", now.strftime("%H:%M"))
+        if sb is not None:
+            sb.put(CLOSED_KEY, {"day": now.date().isoformat()})
+    return failed, closed
+
+
+def run(job: str, dry: bool = False, wait_s: float = 900.0) -> int:
+    """Run one job once (the scheduled cloud job); returns the number of answers that could not be saved."""
+    sync = job in ("live", "daily")              # "results" runs on your computer: never swap its journals with the cloud's
+    s = Session(dry, pull=sync)
+    try:
+        failed, _ = run_job(s, job, wait_s)
     finally:
-        srv.shutdown()
-        if sb is not None and sync:
-            sb.push_state()
+        s.close()
+        if s.sb is not None and sync:
+            s.sb.push_state()
     return failed
 
 

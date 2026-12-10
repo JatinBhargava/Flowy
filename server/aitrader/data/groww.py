@@ -16,10 +16,60 @@ from .sources import normalize_ohlcv
 INDEX_SYMBOL = "NSE-NIFTY"
 
 
-def connect():
+def _token_file():
+    """GROWW_TOKEN_FILE (set on the droplet only): one login a day shared by the programs on this machine (the order
+    service and the publisher), since a new login can invalidate the other's token. Unset: each program logs in."""
+    from pathlib import Path
+    p = os.environ.get("GROWW_TOKEN_FILE", "").strip()
+    return Path(p) if p else None
+
+
+def _saved_token() -> str | None:
+    import json
+    from datetime import datetime
+    from ..config import IST
+    path = _token_file()
+    try:
+        d = json.loads(path.read_text()) if path and path.exists() else {}
+    except (OSError, ValueError):
+        return None
+    return d.get("token") if d.get("day") == datetime.now(IST).date().isoformat() else None
+
+
+def _save_token(token: str) -> None:
+    import json
+    from datetime import datetime
+    from ..config import IST
+    path = _token_file()
+    if not path:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)        # readable by the service's user only
+    with os.fdopen(fd, "w") as f:
+        json.dump({"day": datetime.now(IST).date().isoformat(), "token": token}, f)
+    os.replace(tmp, path)
+
+
+def _api(token: str):
+    from growwapi import GrowwAPI
+    g = GrowwAPI(token)
+    try:
+        g._flowy_token = token                    # which token this client holds (connect(reject=...))
+    except AttributeError:
+        pass
+    return g
+
+
+def connect(reject: str | None = None):
+    """A logged-in Groww client. With GROWW_TOKEN_FILE, today's token saved by another program here is used first;
+    reject = a token Groww just refused (never reused: log in again and save the new one)."""
     from growwapi import GrowwAPI
 
     load_env()
+    saved = _saved_token()
+    if saved and saved != reject:
+        return _api(saved)
     key = require("GROWW_API_KEY")["GROWW_API_KEY"]
     totp_secret = os.environ.get("GROWW_TOTP_SECRET", "").replace(" ", "").upper()
     if totp_secret and not re.fullmatch(r"[A-Z2-7]+=*", totp_secret):
@@ -42,7 +92,8 @@ def connect():
         token = GrowwAPI.get_access_token(api_key=key, secret=secret)
     if token is None:
         raise SystemExit("Add GROWW_TOTP_SECRET (recommended) or GROWW_API_SECRET to .env")
-    return GrowwAPI(token)
+    _save_token(token)
+    return _api(token)
 
 
 def candles(groww, groww_symbol: str, start: str, end: str, segment: str | None = None,

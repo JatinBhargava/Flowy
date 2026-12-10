@@ -4,6 +4,8 @@
 // It only asks GitHub to run .github/workflows/jobs.yml; the work happens there.
 // Nothing runs on weekends, on the NSE holidays below, or after a job marked today closed (no candles by 09:45:
 // a holiday this list missed; server/aitrader/cloud.py session_closed).
+// Nothing runs either while the droplet's publisher (server/aitrader/publisher.py) is alive: it does the same jobs
+// every 5 minutes and saves a heartbeat every 5. If its heartbeat is older than 15 minutes, this clock takes over.
 
 // NSE equity trading holidays on weekdays (IST dates). 2027: only the dates every published list agrees on; add the
 // rest from NSE's official circular (nseindia.com → Holidays) when it is out, usually in December.
@@ -57,6 +59,28 @@ async function closedToday(env, date) {
   }
 }
 
+export const BEAT_FRESH_MS = 15 * 60_000
+
+/** True when the publisher's heartbeat ("clock:publisher") is under 15 minutes old at `date`. */
+export function beatFresh(at, date) {
+  const t = Date.parse(at ?? "")
+  return Number.isFinite(t) && date.getTime() - t >= -60_000 && date.getTime() - t < BEAT_FRESH_MS
+}
+
+/** The droplet's publisher is running. Any failure → false (the cloud job runs: better twice than not at all). */
+async function publisherAlive(env, date) {
+  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) return false
+  try {
+    const r = await fetch(`${env.SUPABASE_URL}/rest/v1/snapshots?select=data&key=eq.clock:publisher`, {
+      headers: { apikey: env.SUPABASE_ANON_KEY },
+    })
+    const rows = r.ok ? await r.json() : []
+    return beatFresh(rows[0]?.data?.at, date)
+  } catch {
+    return false
+  }
+}
+
 export default {
   async scheduled(event, env, ctx) {
     const when = new Date(event.scheduledTime)
@@ -65,6 +89,7 @@ export default {
     ctx.waitUntil(
       (async () => {
         if (!env.FORCE_JOB && (await closedToday(env, when))) return
+        if (!env.FORCE_JOB && (await publisherAlive(env, when))) return // the droplet does it
         await dispatch(env, job)
       })(),
     )

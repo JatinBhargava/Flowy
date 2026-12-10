@@ -170,7 +170,8 @@ def _groww(relogin: bool = False):
             from .data.groww import connect
             if stale:
                 log.info("Groww token rejected: logging in again")
-            _GROWW.update(g=connect(), day=today, t=_t.time())
+            held = getattr(_GROWW["g"], "_flowy_token", None) if stale else None
+            _GROWW.update(g=connect(reject=held), day=today, t=_t.time())   # with GROWW_TOKEN_FILE: another program's newer token first
         return _GROWW["g"]
 
 

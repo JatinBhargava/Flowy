@@ -42,6 +42,7 @@ main() {
   $G reset -q --hard "$old"
   sudo -u flowy -H bash -c 'cd /opt/flowy/server && ~/.local/bin/uv sync --frozen --extra groww -q'
   systemctl restart flowy-orders
+  if systemctl is-enabled --quiet flowy-publisher 2>/dev/null; then systemctl restart flowy-publisher; fi
   return 1
 }
 

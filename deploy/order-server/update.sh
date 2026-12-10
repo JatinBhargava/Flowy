@@ -5,3 +5,4 @@ sudo -u flowy -H git -C /opt/flowy pull -q          # as the service's user: it 
 chown -R flowy:flowy /opt/flowy
 sudo -u flowy -H bash -c 'cd /opt/flowy/server && ~/.local/bin/uv sync --frozen --extra groww -q'
 systemctl restart flowy-orders && sleep 2 && systemctl --no-pager --lines=5 status flowy-orders
+if systemctl is-enabled --quiet flowy-publisher 2>/dev/null; then systemctl restart flowy-publisher; fi   # install-publisher.sh
