@@ -397,6 +397,7 @@ def test_loss_limit_from_the_page(tmp_path, monkeypatch):
         with pytest.raises(ValueError):
             A.set_loss(bad)
     assert "loss" not in A.set_loss(None)
+    assert A.set_loss({"off": True})["loss"] == {"off": True} and A.day_loss(100_000, {"off": True})[0] == 0
     # planned with the page's limit; a change mid-day applies at the next check, until the limit is reached
     b = FakeBroker()
     rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99)]}, b, {**CAPS, "loss": {"rs": 1_000}}, at(9, 31), "shadow")
@@ -406,3 +407,16 @@ def test_loss_limit_from_the_page(tmp_path, monkeypatch):
     assert "loss limit changed" in rec["events"][-1]["event"]
     rec["halted"] = "10:30"
     assert not A.apply_loss(rec, {"rs": 9_000}, 0, at(11, 0)) and rec["caps"]["max_day_loss"] == 4_000
+
+
+def test_no_loss_limit_never_halts():
+    b = FakeBroker()
+    b.move("AAA", 100.0, "09:30"); b.move("BBB", 49.5, "09:30")
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99), pick("BBB", 50, 49)]}, b,
+                     {**CAPS, "loss": {"off": True}}, at(9, 31), "live")
+    assert rec["caps"]["max_day_loss"] == 0
+    A.step(rec, b, at(9, 31, 30), True, lock=LOCK)
+    b.move("AAA", 101.2, "09:40"); A.step(rec, b, at(9, 41), True, lock=LOCK)
+    b.move("AAA", 98.9, "09:50"); A.step(rec, b, at(9, 51), True, lock=LOCK)     # the same loss halts at ₹500
+    A.step(rec, b, at(9, 52), True, lock=LOCK)
+    assert rec["halted"] is None and rec["picks"][1]["state"] != "done"   # BBB still waiting

@@ -21,6 +21,7 @@ import {
   type AutoPick,
   type AutoView,
   type Funds,
+  type LossSetting,
 } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
@@ -287,9 +288,15 @@ function NextInLine({ day }: { day: AutoView["today"] }) {
 }
 
 /**
- * The daily loss limit: ₹, % of the cash, or the default (the server's setting, else 2% of the cash). Saved on the
+ * The daily loss limit: ₹, % of the cash, the default (the server's setting, else 2% of the cash) or none. Saved on the
  * order server; can be changed any time, mid-day it applies at the next check. Once reached the day stays stopped.
+ * Each trade's own stop-loss is not affected.
  */
+type LossUnit = "default" | "rs" | "pct" | "off";
+const unitOf = (x?: LossSetting | null): LossUnit =>
+  x?.off ? "off" : x?.rs ? "rs" : x?.pct ? "pct" : "default";
+const valOf = (x?: LossSetting | null) => String(x?.rs ?? x?.pct ?? "");
+
 function LossLimit({
   v,
   cash,
@@ -300,40 +307,57 @@ function LossLimit({
   onSaved: (x: AutoView) => void;
 }) {
   const set = v.state.loss ?? null;
-  const unitOf = (x: typeof set) => (x?.rs ? "rs" : x?.pct ? "pct" : "default");
-  const valOf = (x: typeof set) => String(x?.rs ?? x?.pct ?? "");
-  const [unit, setUnit] = useState<"rs" | "pct" | "default">(unitOf(set));
+  const [unit, setUnit] = useState<LossUnit>(unitOf(set));
   const [val, setVal] = useState(valOf(set));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string>();
-  const key = JSON.stringify(set);
+  const [rs, pc, off] = [set?.rs, set?.pct, set?.off];
   useEffect(() => {
-    setUnit(unitOf(set));
-    setVal(valOf(set));
-  }, [key]);
+    // the saved setting changed (saved here or elsewhere): show it; the 20-second refresh alone leaves edits alone
+    setUnit(unitOf({ rs, pct: pc, off }));
+    setVal(valOf({ rs, pct: pc }));
+  }, [rs, pc, off]);
   const def = v.loss_default;
+  const pct = def?.pct ?? 2;
   const n = Number(val);
-  const ok = unit === "default" || (val !== "" && Number.isFinite(n) && n > 0);
-  const changed = unit !== unitOf(set) || (unit !== "default" && val !== valOf(set));
+  const amount = unit === "rs" || unit === "pct";
+  const ok = !amount || (val !== "" && Number.isFinite(n) && n > 0);
+  const changed = unit !== unitOf(set) || (amount && val !== valOf(set));
+  const defLabel = def?.server_rs
+    ? tt("Default ({0})", { 0: rupees(def.server_rs) })
+    : tt("Default ({0}% of cash)", { 0: pct });
   const preview =
-    unit === "rs" && ok
-      ? rupees(n)
-      : unit === "pct" && ok && cash != null
-        ? rupees((cash * n) / 100)
-        : unit === "default"
-          ? def?.server_rs
-            ? rupees(def.server_rs)
-            : cash != null
-              ? rupees((cash * (def?.pct ?? 2)) / 100)
-              : tt("{0}% of your cash", { 0: def?.pct ?? 2 })
-          : null;
+    unit === "off"
+      ? tt("no daily limit: only each trade's stop-loss")
+      : unit === "rs" && ok
+        ? `≈ ${rupees(n)}`
+        : unit === "pct" && ok && cash != null
+          ? `≈ ${rupees((cash * n) / 100)}`
+          : unit === "default" && cash != null && !def?.server_rs
+            ? `≈ ${rupees((cash * pct) / 100)}`
+            : null;
 
   async function save() {
+    if (
+      unit === "off" &&
+      !confirm(
+        tt(
+          "Turn off the daily loss limit? Entries keep being placed however much the day is down (each trade still has its stop-loss).",
+        ),
+      )
+    )
+      return;
     setBusy(true);
     setMsg(undefined);
     try {
       const x = await setLossLimit(
-        unit === "default" ? null : unit === "rs" ? { rs: n } : { pct: n },
+        unit === "default"
+          ? null
+          : unit === "off"
+            ? { off: true }
+            : unit === "rs"
+              ? { rs: n }
+              : { pct: n },
       );
       if (x.ok) onSaved(x);
       else setMsg(x.error ?? "");
@@ -347,43 +371,62 @@ function LossLimit({
   return (
     <div className="flex flex-col gap-1.5">
       <span className="eyebrow">{tt("Daily loss limit")}</span>
-      <div className="flex items-center gap-1.5">
-        <select
-          value={unit}
-          disabled={busy}
-          onChange={(e) => setUnit(e.target.value as typeof unit)}
-          className="h-9 rounded-lg border border-border bg-card px-2 text-sm font-medium disabled:opacity-60"
-        >
-          <option value="default">{tt("Default")}</option>
-          <option value="rs">₹</option>
-          <option value="pct">{tt("% of cash")}</option>
-        </select>
-        {unit !== "default" && (
-          <input
-            type="number"
-            inputMode="decimal"
-            min={unit === "rs" ? 100 : 0.25}
-            max={unit === "rs" ? 1000000 : 10}
-            step={unit === "rs" ? 100 : 0.25}
-            value={val}
+      <div className="flex h-9 items-stretch gap-2">
+        <div className="flex h-9 overflow-hidden rounded-lg border border-border bg-card focus-within:ring-2 focus-within:ring-ring/40">
+          <select
+            value={unit}
             disabled={busy}
-            onChange={(e) => setVal(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && ok && changed && save()}
-            placeholder={unit === "rs" ? "2000" : "2"}
-            className="h-9 w-24 rounded-lg border border-border bg-card px-2 text-sm tabular-nums disabled:opacity-60"
-          />
-        )}
+            onChange={(e) => setUnit(e.target.value as LossUnit)}
+            className={cn(
+              "h-full min-w-44 bg-transparent px-3 text-sm font-medium outline-none disabled:opacity-60",
+              amount && "border-r border-border",
+            )}
+          >
+            <option value="default">{defLabel}</option>
+            <option value="rs">{tt("Amount (₹)")}</option>
+            <option value="pct">{tt("% of cash")}</option>
+            <option value="off">{tt("No limit")}</option>
+          </select>
+          {amount && (
+            <div className="flex items-center gap-1 px-2.5">
+              {unit === "rs" && (
+                <span className="text-sm text-muted-foreground">₹</span>
+              )}
+              <input
+                type="number"
+                inputMode="decimal"
+                min={unit === "rs" ? 100 : 0.25}
+                max={unit === "rs" ? 1000000 : 10}
+                step={unit === "rs" ? 100 : 0.25}
+                value={val}
+                disabled={busy}
+                onChange={(e) => setVal(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && ok && changed && save()}
+                placeholder={unit === "rs" ? "2000" : "2"}
+                className="w-20 bg-transparent text-sm tabular-nums outline-none [appearance:textfield] disabled:opacity-60 [&::-webkit-inner-spin-button]:appearance-none"
+              />
+              {unit === "pct" && (
+                <span className="text-sm text-muted-foreground">%</span>
+              )}
+            </div>
+          )}
+        </div>
         <button
           disabled={busy || !ok || !changed}
           onClick={save}
-          className="h-9 rounded-lg bg-foreground px-3 text-xs font-semibold text-background disabled:cursor-not-allowed disabled:opacity-40"
+          className="rounded-lg bg-foreground px-4 text-xs font-semibold text-background disabled:cursor-not-allowed disabled:opacity-40"
         >
           {tt("Save")}
         </button>
       </div>
-      <span className="text-[0.7rem] text-muted-foreground">
-        {preview && <>≈ {preview} · </>}
-        {tt("can be changed any time; mid-day it applies within 20 s")}
+      <span
+        className={cn(
+          "text-[0.7rem]",
+          unit === "off" ? "text-loss" : "text-muted-foreground",
+        )}
+      >
+        {preview && <>{preview} · </>}
+        {tt("any time; mid-day it applies within 20 s")}
       </span>
       {msg && <span className="text-xs text-loss">{msg}</span>}
     </div>
@@ -480,7 +523,7 @@ export function AutoTrading() {
     <div className="flex flex-col gap-4">
       {/* controls */}
       <div className="mc-card flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-4 py-3">
-        <div className="flex flex-wrap items-end gap-x-5 gap-y-3">
+        <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
           <label className="flex flex-col gap-1.5">
             <span className="eyebrow">{tt("Strategy")}</span>
             <select
@@ -605,14 +648,24 @@ export function AutoTrading() {
         />
         <Fact
           label={tt("Loss limit")}
-          value={day?.halted ? tt("Reached") : limit ? rupees(limit) : "—"}
+          value={
+            day?.halted
+              ? tt("Reached")
+              : day?.caps.loss_set?.off
+                ? tt("No limit")
+                : limit
+                  ? rupees(limit)
+                  : "—"
+          }
           tone={day?.halted ? "text-loss" : undefined}
           note={
             day?.halted
               ? tt("no new entries since {0}", { 0: day.halted })
               : limit
                 ? `${tt("used {0}", { 0: rupees(Math.max(0, -dayPnl)) })}${day?.caps.loss_basis ? ` · ${tt(day.caps.loss_basis)}` : ""}`
-                : tt("set when the day is planned")
+                : day?.caps.loss_set?.off
+                  ? tt("turned off on the page")
+                  : tt("set when the day is planned")
           }
         />
       </div>

@@ -26,7 +26,7 @@ A trading day (both modes):
     the lock   the book's exit (ORB · RVOL ≥ 2): no target; once the trade is 2R in profit the stop moves to 2R, then to
                each further 0.5R reached (the stop order is modified)
     15:14      square-off at market of anything still open
-    loss limit set on the Real orders page (₹, or % of the cash read at 09:31), else FLOWY_MAX_DAY_LOSS (₹), else 2 % of
+    loss limit set on the Real orders page (₹, % of the cash read at 09:31, or none), else FLOWY_MAX_DAY_LOSS (₹), else 2 % of
                the cash: once the day's loss (closed + open) reaches it, waiting entries are cancelled and no new ones are
                placed; open trades keep their stop, lock and 15:14 square-off. A change on the page applies at the next
                check (within 20 s), mid-day too; once reached the day stays stopped, even if the limit is raised
@@ -101,9 +101,12 @@ LOSS_PCT = 2.0                                                        # the defa
 
 
 def set_loss(loss: dict | None) -> dict:
-    """The owner's daily loss limit from the page: {"rs": ₹} or {"pct": % of the cash}; None = the default. Any time."""
+    """The owner's daily loss limit from the page: {"rs": ₹}, {"pct": % of the cash} or {"off": true} (no daily limit;
+    each trade keeps its stop-loss); None = the default. Any time."""
     if loss:
-        if "rs" in loss and loss["rs"] not in (None, ""):
+        if loss.get("off") is True:
+            loss = {"off": True}
+        elif "rs" in loss and loss["rs"] not in (None, ""):
             rs = float(loss["rs"])
             if not 100 <= rs <= 10_00_000:
                 raise ValueError("the loss limit in ₹ must be between ₹100 and ₹10,00,000")
@@ -114,7 +117,7 @@ def set_loss(loss: dict | None) -> dict:
                 raise ValueError("the loss limit in % must be between 0.25% and 10% of the cash")
             loss = {"pct": round(pct, 2)}
         else:
-            raise ValueError("send the loss limit as {rs: ₹} or {pct: %}, or null for the default")
+            raise ValueError("send the loss limit as {rs: ₹}, {pct: %} or {off: true}, or null for the default")
     cur = load_state()
     st = {k: v for k, v in cur.items() if k != "loss"}
     if loss:
@@ -132,7 +135,10 @@ def env_loss() -> float:
 
 
 def day_loss(purse: float, loss: dict | None = None, env: float = 0.0) -> tuple[float, str]:
-    """The day's loss limit in ₹ and where it comes from: the page's setting, else the server's, else 2 % of the cash."""
+    """The day's loss limit in ₹ (0 = none) and where it comes from: the page's setting, else the server's, else 2 % of
+    the cash."""
+    if loss and loss.get("off"):
+        return 0.0, "no limit, set on the page"
     if loss and loss.get("rs"):
         return round(float(loss["rs"]), 2), "set on the page"
     if loss and loss.get("pct"):
@@ -643,7 +649,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
     closed = sum(p.get("net", 0) for p in rec["picks"] if p["state"] == "closed")
     rec["net"] = round(closed, 2)
     day_pl = closed + open_pnl
-    if rec.get("halted") is None and day_pl <= -abs(rec["caps"].get("max_day_loss") or 1e18):
+    if rec.get("halted") is None and (rec["caps"].get("max_day_loss") or 0) > 0 and day_pl <= -rec["caps"]["max_day_loss"]:
         rec["halted"] = now.strftime("%H:%M")
         _event(rec, now, "—", f"daily loss limit reached (₹{day_pl:,.0f}): no new entries today")
     rec["updated"] = now.strftime("%H:%M:%S")

@@ -167,6 +167,8 @@ export interface AutoView {
       max_day_loss?: number;
       /** where today's limit came from, e.g. "2% of the cash (default)" */
       loss_basis?: string;
+      /** the page's setting the day was planned (or last changed) with */
+      loss_set?: LossSetting | null;
     };
     picks: AutoPick[];
     /** ranks 6–10 by RVOL: shown only, never traded */
@@ -185,8 +187,8 @@ export interface AutoView {
   } | null;
   last_run: string | null;
 }
-/** The daily loss limit set on the page: ₹ or % of the cash read at 09:31. */
-export type LossSetting = { rs?: number; pct?: number };
+/** The daily loss limit set on the page: ₹, % of the cash read at 09:31, or off (no daily limit). */
+export type LossSetting = { rs?: number; pct?: number; off?: boolean };
 /** Set the daily loss limit (null = the default). Any time; mid-day it applies at the next check (≤ 20 s). */
 export const setLossLimit = (loss: LossSetting | null) =>
   call<AutoView>("/orders/auto/loss", json({ loss }), 30_000);

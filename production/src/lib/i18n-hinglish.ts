@@ -1678,4 +1678,13 @@ export const HINGLISH: Record<string, string> = {
   "the order server's setting": "order server ki setting",
   "2% of the cash (default)": "cash ka 2% (default)",
   "Daily loss limit: once the day is down {0} (closed + open), waiting entries are cancelled and no new ones are placed that day; open trades keep their stop, lock and 15:14 square-off. Change it above any time: mid-day it applies at the next check; once reached the day stays stopped, even if you raise it.": "Daily loss limit: din {0} neeche jaate hi (closed + open), waiting entries cancel aur us din koi nayi entry nahi; open trades apna stop, lock aur 15:14 square-off rakhte hain. Upar kabhi bhi badlein: din ke beech agle check par lagu; ek baar pahunchne par din ruka rehta hai, limit badhane par bhi.",
+  "Default ({0})": "Default ({0})",
+  "Default ({0}% of cash)": "Default (cash ka {0}%)",
+  "Amount (₹)": "Amount (₹)",
+  "No limit": "Koi limit nahi",
+  "no daily limit: only each trade's stop-loss": "koi daily limit nahi: sirf har trade ka stop-loss",
+  "any time; mid-day it applies within 20 s": "kabhi bhi; din ke beech 20 sec mein lagu",
+  "Turn off the daily loss limit? Entries keep being placed however much the day is down (each trade still has its stop-loss).": "Daily loss limit band karein? Din kitna bhi neeche ho, entries hoti rahengi (har trade ka stop-loss rahega).",
+  "turned off on the page": "page par band kiya",
+  "no limit, set on the page": "koi limit nahi, page par set",
 }

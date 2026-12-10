@@ -1678,4 +1678,13 @@ export const HI: Record<string, string> = {
   "the order server's setting": "ऑर्डर सर्वर की सेटिंग",
   "2% of the cash (default)": "कैश का 2% (डिफ़ॉल्ट)",
   "Daily loss limit: once the day is down {0} (closed + open), waiting entries are cancelled and no new ones are placed that day; open trades keep their stop, lock and 15:14 square-off. Change it above any time: mid-day it applies at the next check; once reached the day stays stopped, even if you raise it.": "रोज़ की घाटे की सीमा: दिन {0} नीचे जाते ही (बंद + खुले), इंतज़ार वाली एंट्री रद्द और उस दिन कोई नई एंट्री नहीं; खुले ट्रेड अपना स्टॉप, लॉक और 15:14 स्क्वेयर-ऑफ़ रखते हैं। ऊपर कभी भी बदलें: दिन के बीच अगली जाँच पर लागू; एक बार पहुँचने पर दिन रुका रहता है, सीमा बढ़ाने पर भी।",
+  "Default ({0})": "डिफ़ॉल्ट ({0})",
+  "Default ({0}% of cash)": "डिफ़ॉल्ट (कैश का {0}%)",
+  "Amount (₹)": "रक़म (₹)",
+  "No limit": "कोई सीमा नहीं",
+  "no daily limit: only each trade's stop-loss": "कोई रोज़ की सीमा नहीं: सिर्फ़ हर ट्रेड का स्टॉप-लॉस",
+  "any time; mid-day it applies within 20 s": "कभी भी; दिन के बीच 20 सेकंड में लागू",
+  "Turn off the daily loss limit? Entries keep being placed however much the day is down (each trade still has its stop-loss).": "रोज़ की घाटे की सीमा बंद करें? दिन कितना भी नीचे हो, एंट्री होती रहेंगी (हर ट्रेड का स्टॉप-लॉस रहेगा)।",
+  "turned off on the page": "पेज पर बंद किया",
+  "no limit, set on the page": "कोई सीमा नहीं, पेज पर तय",
 }
