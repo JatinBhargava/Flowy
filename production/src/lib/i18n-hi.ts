@@ -1688,4 +1688,6 @@ export const HI: Record<string, string> = {
   "turned off on the page": "पेज पर बंद किया",
   "no limit, set on the page": "कोई सीमा नहीं, पेज पर तय",
   "Saving…": "सेव हो रहा है…",
+  "not saved yet: press Save": "अभी सेव नहीं: Save दबाएँ",
+  "saved; mid-day it applies within 20 s": "सेव हो गया; दिन के बीच 20 सेकंड में लागू",
 }

@@ -1688,4 +1688,6 @@ export const HINGLISH: Record<string, string> = {
   "turned off on the page": "page par band kiya",
   "no limit, set on the page": "koi limit nahi, page par set",
   "Saving…": "Save ho raha hai…",
+  "not saved yet: press Save": "abhi save nahi: Save dabayein",
+  "saved; mid-day it applies within 20 s": "save ho gaya; din ke beech 20 sec mein lagu",
 }

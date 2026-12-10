@@ -448,11 +448,17 @@ function LossLimit({
       <span
         className={cn(
           "text-[0.7rem]",
-          unit === "off" ? "text-loss" : "text-muted-foreground",
+          changed
+            ? "font-medium text-[#9a6700]"
+            : unit === "off"
+              ? "text-loss"
+              : "text-muted-foreground",
         )}
       >
         {preview && <>{preview} · </>}
-        {tt("any time; mid-day it applies within 20 s")}
+        {changed
+          ? tt("not saved yet: press Save")
+          : tt("saved; mid-day it applies within 20 s")}
       </span>
       {msg && <span className="text-xs text-loss">{msg}</span>}
     </div>
