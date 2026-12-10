@@ -37,3 +37,11 @@ def test_the_ema_scans_are_off_in_the_live_job():
     urls = [u for _, u, _ in JOBS["live"]]
     assert not EMA_SCAN and not any(u.startswith("/api/emascan?") or u == "/api/emascan/journal" for u in urls)
     assert ("RUN", "picks", None) in JOBS["live"]                     # the Watchlist still runs
+
+
+def test_the_daily_job_reloads_the_final_candles_then_the_rsi_board_before_the_picks():
+    steps = [(m, u) for m, u, _ in JOBS["daily"]]
+    close, srsi, picks = steps.index(("RUN", "close")), steps.index(("GET", "/api/srsi/live")), steps.index(("RUN", "picks"))
+    assert close < srsi < picks                                         # the book settles on the final board
+    assert ("GET", "/api/srsi/charts") in steps and ("GET", "/api/movers") in steps
+    assert ("RUN", "close") not in [(m, u) for m, u, _ in JOBS["live"]]  # live runs keep their own refresh
