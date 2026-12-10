@@ -585,3 +585,76 @@ def test_runner_rescans_in_the_background_after_each_5_minute_close(monkeypatch)
     clock[0] = at(12, 0, 40)
     r._rerank(rec, DAY.date().isoformat(), time(12, 0))
     assert len(calls) == 1                                             # none from the last entry time
+
+
+def test_next_in_line_check_is_one_batch_request_with_candles_as_fallback():
+    class Batch(FakeBroker):
+        def __init__(self):
+            super().__init__()
+            self.batches, self.bar_calls, self.fail = [], [], False
+
+        def day_ranges(self, syms):                                    # Groww get_ohlc: today's high and low
+            self.batches.append(list(syms))
+            if self.fail:
+                raise RuntimeError("Rate limit has breached")
+            return {s: (max(c["h"] for c in self.hist[s].values()), min(c["l"] for c in self.hist[s].values()))
+                    for s in syms if s in self.hist and s != "S9"}         # S9 missing from the answer
+
+        def bars(self, sym, now):
+            self.bar_calls.append(sym)
+            return super().bars(sym, now)
+
+    b = Batch()
+    ps = [pick(f"S{k}", 101, 99, rvol=20 - k) for k in range(12)]
+    for p_ in ps:
+        b.move(p_["symbol"], 100.0, "09:25")
+        b.move(p_["symbol"], 100.9, "09:20")                         # the range's own candles never reach an entry
+    b.move("S6", 101.3, "09:40")
+    b.move("S8", 98.8, "09:45")
+    rec = A.plan_day("orb5", {"picks": ps}, b, CAPS, at(9, 31), "shadow")
+    b.bar_calls.clear()
+    assert A.refresh_bench(rec, b, at(9, 50, 5), time(12, 0))
+    assert len(b.batches) == 1 and b.bar_calls == ["S9"]              # one request; candles only for the missing one
+    assert [x["sym"] for x in rec["bench"]] == ["S5", "S7", "S9", "S10", "S11"]
+    assert [x["why"] for x in rec["pool"] if x["state"] == "out"] == ["broke above the range by 09:50",
+                                                                      "broke below the range by 09:50"]
+    b.fail, b.bar_calls = True, []
+    b.move("S7", 98.5, "09:55")
+    assert A.refresh_bench(rec, b, at(9, 55, 5), time(12, 0))         # the batch failed: candles, same answer
+    assert "S7" in b.bar_calls and [x["sym"] for x in rec["bench"]][:2] == ["S5", "S9"]
+
+
+class FakeGroww:
+    SEGMENT_CASH, EXCHANGE_NSE, CANDLE_INTERVAL_MIN_5 = "CASH", "NSE", "5"
+
+    def __init__(self, ohlc=None):
+        self.candle_calls, self.ohlc_calls, self.ohlc = [], [], ohlc or {}
+
+    def get_historical_candles(self, exchange, segment, sym, start, end, interval):
+        self.candle_calls.append(sym)
+        return {"candles": [[1765338300, 100, 101, 99, 100.5, 1000]]}  # 10 Dec 2026 09:15 IST
+
+    def get_ohlc(self, syms, segment, timeout=None):
+        self.ohlc_calls.append(list(syms))
+        return {k: v for k, v in self.ohlc.items() if k in syms}
+
+
+def test_groww_broker_fetches_a_stocks_candles_once_per_check():
+    g = FakeGroww()
+    br = A.GrowwBroker(g)
+    first = br.bars("SAIL", at(9, 40))
+    assert br.bars("SAIL", at(9, 40, 3)) == first and br.bars("HAL", at(9, 40)) and g.candle_calls == ["NSE-SAIL", "NSE-HAL"]
+    assert first[0]["t"] == "09:15" and first[0]["h"] == 101
+    assert A.GrowwBroker(g).bars("SAIL", at(9, 40, 20)) and g.candle_calls.count("NSE-SAIL") == 2   # next check: fresh
+
+
+def test_groww_broker_day_ranges_reads_both_answer_forms_50_a_request():
+    syms = [f"S{k}" for k in range(60)]
+    ohlc = {f"NSE_S{k}": {"open": 100, "high": 102.5, "low": 98, "close": 101} for k in range(59)}
+    ohlc["NSE_S0"] = "{open: 100.0, high: 103.25, low: 97.5, close: 101.0}"   # the text form
+    ohlc["NSE_S1"] = {"open": 0, "high": 0, "low": 0, "close": 0}             # no trade yet: left out
+    g = FakeGroww(ohlc)
+    got = A.GrowwBroker(g).day_ranges(syms)
+    assert [len(c) for c in g.ohlc_calls] == [50, 10] and g.ohlc_calls[0][0] == "NSE_S0"
+    assert got["S0"] == (103.25, 97.5) and got["S2"] == (102.5, 98.0)
+    assert "S1" not in got and "S59" not in got and len(got) == 58

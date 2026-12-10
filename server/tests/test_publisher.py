@@ -97,3 +97,20 @@ def test_groww_token_file_shares_todays_login_and_never_reuses_a_rejected_one(tm
     monkeypatch.delenv("GROWW_TOKEN_FILE")
     assert G.connect().token == "tok3"                                 # unset: each program logs in, as before
     assert os.path.exists(path)
+
+
+def test_the_first_scan_after_the_range_waits_for_the_real_order_plan(tmp_path):
+    import json
+    st, day = tmp_path / "state.json", tmp_path / "2026-12-11.json"
+    assert not P.plan_pending(_at(9, 37), tmp_path)                    # no order service state: never waits
+    st.write_text(json.dumps({"mode": "shadow", "strategy": "orb2"}))
+    assert P.plan_pending(_at(9, 37), tmp_path)                        # no record for today yet
+    day.write_text(json.dumps({"day": "2026-12-11"}))
+    assert P.plan_pending(_at(9, 44, 59), tmp_path)                    # record, but not planned
+    assert not P.plan_pending(_at(9, 45), tmp_path)                    # waits at most to 09:45
+    assert not P.plan_pending(_at(9, 21), tmp_path)                    # before the range: the early runs go ahead
+    day.write_text(json.dumps({"day": "2026-12-11", "planned_at": "09:31:40"}))
+    assert not P.plan_pending(_at(9, 37), tmp_path)
+    day.unlink()
+    st.write_text(json.dumps({"mode": "off", "strategy": "orb2"}))
+    assert not P.plan_pending(_at(9, 37), tmp_path)                    # off: nothing to wait for

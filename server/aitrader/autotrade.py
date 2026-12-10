@@ -434,14 +434,41 @@ def refresh_bench(rec: dict, broker, now: datetime, cutoff: time) -> bool:
     if rec.get("bench_at") == cur:
         return False
     rec["bench_at"] = cur
-    for b in pool:
-        if b["state"] != "waiting":
-            continue
-        why = _broken(b, broker.bars(b["sym"], now), None)            # the opening range itself is not counted
+    waiting = [b for b in pool if b["state"] == "waiting"]
+    days = _day_ranges(broker, [b["sym"] for b in waiting])          # one batch request, not one per stock
+    for b in waiting:
+        got = days.get(b["sym"])
+        why = (_broken_day(b, *got, cur) if got else
+               _broken(b, broker.bars(b["sym"], now), None))           # the opening range itself is not counted
         if why:
             b["state"], b["why"] = "out", why
     _set_bench(rec)
     return True
+
+
+def _day_ranges(broker, syms: list[str]) -> dict[str, tuple[float, float]]:
+    """Today's high and low for many stocks in one request (Groww get_ohlc, up to 50 a call), so the next-in-line
+    check costs 1 request every 5 minutes instead of one candle request per waiting stock (10 Dec 2026: the order
+    service was refused by Groww's rate limit from 09:38). Empty if the broker has no such call or it fails: the
+    caller falls back to candles."""
+    fn = getattr(broker, "day_ranges", None)
+    if not syms or fn is None:
+        return {}
+    try:
+        return fn(syms) or {}
+    except Exception:                                                  # noqa: BLE001
+        log.warning("day high/low request failed: candles instead", exc_info=True)
+        return {}
+
+
+def _broken_day(b: dict, high: float, low: float, cur: str) -> str | None:
+    """_broken from the day's high and low. The range's own candles never reach an entry (0.05 beyond the range), so
+    a day high at or above the buy entry means the price left the range after 09:30; same for the low."""
+    hi, lo = b["sides"]["LONG"]["entry"], b["sides"]["SHORT"]["entry"]
+    up, dn = high >= hi, low <= lo
+    if up or dn:
+        return f"broke {'both ways' if up and dn else 'above' if up else 'below'} the range by {cur}"
+    return None
 
 
 def _broken(b: dict, bars: list[dict], px) -> str | None:
@@ -551,12 +578,27 @@ def _retry(fn, *args, tries: int = 5, **kw):
             _time.sleep(2 ** (i + 1))
 
 
+def _high_low(v) -> tuple[float, float] | None:
+    """(high, low) from one get_ohlc entry: a dict, or the text form "{open: 1, high: 2, low: 0.5, close: 1}"."""
+    import re
+    if isinstance(v, str):
+        v = {k: x for k, x in re.findall(r"(high|low)\W*\s*([0-9.]+)", v)}
+    if not isinstance(v, dict):
+        return None
+    try:
+        h, lo = float(v["high"]), float(v["low"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return (h, lo) if h > 0 and lo > 0 else None
+
+
 class GrowwBroker:
     """The owner's Groww account through the SDK (NSE cash, intraday). Only the live mode uses its order methods.
     Every call goes through _retry (rate limits)."""
 
     def __init__(self, g):
         self.g = g
+        self._bars: dict[str, list[dict]] = {}   # one candle request per stock per check: a broker lives one check
 
     def funds(self) -> tuple[float, float | None]:
         r = _retry(self.g.get_available_margin_details, timeout=20) or {}
@@ -604,7 +646,26 @@ class GrowwBroker:
         r = _retry(self.g.get_ltp, tuple(f"NSE_{s}" for s in syms), segment=self.g.SEGMENT_CASH, timeout=15) or {}
         return {s: float(r[f"NSE_{s}"]) for s in syms if r.get(f"NSE_{s}")}
 
+    def day_ranges(self, syms: list[str]) -> dict[str, tuple[float, float]]:
+        """{sym: (today's high, today's low)}, 50 stocks a request."""
+        out: dict[str, tuple[float, float]] = {}
+        for i in range(0, len(syms), 50):
+            part = syms[i:i + 50]
+            r = _retry(self.g.get_ohlc, tuple(f"NSE_{s}" for s in part), segment=self.g.SEGMENT_CASH, timeout=15) or {}
+            for s in part:
+                hl = _high_low(r.get(f"NSE_{s}"))
+                if hl:
+                    out[s] = hl
+        return out
+
     def bars(self, sym: str, now: datetime) -> list[dict]:
+        """Today's 5-minute candles to now. Asked once per check: the entry, stop and lock checks of the same stock
+        reuse them (they were up to three requests a stock every 20 s)."""
+        if sym not in self._bars:
+            self._bars[sym] = self._fetch_bars(sym, now)
+        return self._bars[sym]
+
+    def _fetch_bars(self, sym: str, now: datetime) -> list[dict]:
         from .data.groww import candles
         df = _retry(candles, self.g, f"NSE-{sym}", f"{now.date()} 09:15:00", now.strftime("%Y-%m-%d %H:%M:%S"),
                     segment=self.g.SEGMENT_CASH)

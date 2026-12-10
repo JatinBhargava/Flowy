@@ -35,11 +35,14 @@ HEARTBEAT_KEY = "clock:publisher"
 EVERY_MIN, OFFSET_S = 5, 60                      # a live run 60 s after each 5-minute close
 FIRST, LAST = time(9, 15), time(15, 20)          # 5-minute marks with a live run (09:16 … 15:21)
 QUIET = (time(9, 24), time(9, 36))               # no run starts here: the real-order plan scans at 09:31 (a run
-                                                 # takes ~2–4 minutes, so one starting at 09:26 would still be fetching)
+                                                 # takes ~2–4 minutes, so one starting at 09:26 would still be fetching; and none
+                                                 # until the plan is made, see plan_pending)
 DAILY_AT = time(16, 30)
 BEAT_S = 300
 KEEP_CACHE_FILES = 3                             # newest data/scanner day caches kept per kind (each holds 20 sessions)
 KEEP_SCAN_DAYS = 30
+ORDERS = Path("runs/autotrade")                  # the order service's state and day records (same working directory)
+PLAN_WAIT_UNTIL = time(9, 45)                    # after the quiet window, wait for the real-order plan until here
 
 
 def due(now: datetime, st: dict) -> tuple[str, str] | None:
@@ -61,6 +64,25 @@ def due(now: datetime, st: dict) -> tuple[str, str] | None:
         return None
     slot = mark.strftime("%H:%M")
     return None if slot in done else ("live", slot)
+
+
+def plan_pending(now: datetime, base: Path = ORDERS) -> bool:
+    """True while the order service (shadow or live) has not made today's 09:31 plan yet, from the end of the quiet
+    window to PLAN_WAIT_UNTIL: a live run then would scan Groww at the same time as the plan (10 Dec 2026: the plan
+    slipped to 09:36 under another scan). Off, or past PLAN_WAIT_UNTIL: never waits."""
+    if not QUIET[1] <= now.time() < PLAN_WAIT_UNTIL:
+        return False
+    try:
+        st = json.loads((base / "state.json").read_text())
+    except (OSError, ValueError):
+        return False
+    if st.get("mode") not in ("shadow", "live") or st.get("strategy") not in ("orb2", "orb5"):
+        return False
+    try:
+        rec = json.loads((base / f"{now.date().isoformat()}.json").read_text())
+    except (OSError, ValueError):
+        return True
+    return not rec.get("planned_at")
 
 
 def load_state(day: str) -> dict:
@@ -119,7 +141,7 @@ def main() -> None:
         _time.sleep(600)
         return                                                           # systemd starts it again
     s, s_day, last_beat, kept = None, None, 0.0, None
-    pulled = False
+    pulled, waited = False, None
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()
@@ -138,6 +160,11 @@ def main() -> None:
                 last_beat = _time.time()
             st = load_state(today)
             got = due(now, st)
+            if got and got[0] == "live" and plan_pending(now):
+                if waited != today:
+                    log.info("waiting for the real-order plan before the first scan after the range")
+                    waited = today
+                got = None
             if got:
                 job, slot = got
                 t0 = _time.time()
