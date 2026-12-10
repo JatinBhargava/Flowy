@@ -1687,4 +1687,5 @@ export const HINGLISH: Record<string, string> = {
   "Turn off the daily loss limit? Entries keep being placed however much the day is down (each trade still has its stop-loss).": "Daily loss limit band karein? Din kitna bhi neeche ho, entries hoti rahengi (har trade ka stop-loss rahega).",
   "turned off on the page": "page par band kiya",
   "no limit, set on the page": "koi limit nahi, page par set",
+  "Saving…": "Save ho raha hai…",
 }

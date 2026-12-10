@@ -1687,4 +1687,5 @@ export const HI: Record<string, string> = {
   "Turn off the daily loss limit? Entries keep being placed however much the day is down (each trade still has its stop-loss).": "रोज़ की घाटे की सीमा बंद करें? दिन कितना भी नीचे हो, एंट्री होती रहेंगी (हर ट्रेड का स्टॉप-लॉस रहेगा)।",
   "turned off on the page": "पेज पर बंद किया",
   "no limit, set on the page": "कोई सीमा नहीं, पेज पर तय",
+  "Saving…": "सेव हो रहा है…",
 }

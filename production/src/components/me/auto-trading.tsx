@@ -11,6 +11,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import {
@@ -293,6 +300,9 @@ function NextInLine({ day }: { day: AutoView["today"] }) {
  * Each trade's own stop-loss is not affected.
  */
 type LossUnit = "default" | "rs" | "pct" | "off";
+/** one look for the page's fields: Strategy, the loss limit and its amount */
+const FIELD =
+  "h-9 data-[size=default]:h-9 rounded-lg border border-border bg-card text-sm font-medium shadow-none transition-colors hover:border-foreground/25 disabled:opacity-60";
 const unitOf = (x?: LossSetting | null): LossUnit =>
   x?.off ? "off" : x?.rs ? "rs" : x?.pct ? "pct" : "default";
 const valOf = (x?: LossSetting | null) => String(x?.rs ?? x?.pct ?? "");
@@ -369,54 +379,70 @@ function LossLimit({
   }
 
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex w-full flex-col gap-1.5 sm:w-auto">
       <span className="eyebrow">{tt("Daily loss limit")}</span>
-      <div className="flex h-9 items-stretch gap-2">
-        <div className="flex h-9 overflow-hidden rounded-lg border border-border bg-card focus-within:ring-2 focus-within:ring-ring/40">
-          <select
-            value={unit}
-            disabled={busy}
-            onChange={(e) => setUnit(e.target.value as LossUnit)}
+      <div className="flex items-center gap-2">
+        <Select
+          value={unit}
+          disabled={busy}
+          onValueChange={(x) => setUnit(x as LossUnit)}
+        >
+          <SelectTrigger
+            className={cn(FIELD, "min-w-0 flex-1 px-3 sm:w-52 sm:flex-none")}
+            aria-label={tt("Daily loss limit")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" className="min-w-52">
+            <SelectItem value="default" className="py-1.5">
+              {defLabel}
+            </SelectItem>
+            <SelectItem value="rs" className="py-1.5">
+              {tt("Amount (₹)")}
+            </SelectItem>
+            <SelectItem value="pct" className="py-1.5">
+              {tt("% of cash")}
+            </SelectItem>
+            <SelectItem value="off" className="py-1.5 text-loss">
+              {tt("No limit")}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        {amount && (
+          <label
             className={cn(
-              "h-full min-w-44 bg-transparent px-3 text-sm font-medium outline-none disabled:opacity-60",
-              amount && "border-r border-border",
+              FIELD,
+              "flex w-24 shrink-0 items-center gap-1.5 px-3 sm:w-32 focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
             )}
           >
-            <option value="default">{defLabel}</option>
-            <option value="rs">{tt("Amount (₹)")}</option>
-            <option value="pct">{tt("% of cash")}</option>
-            <option value="off">{tt("No limit")}</option>
-          </select>
-          {amount && (
-            <div className="flex items-center gap-1 px-2.5">
-              {unit === "rs" && (
-                <span className="text-sm text-muted-foreground">₹</span>
-              )}
-              <input
-                type="number"
-                inputMode="decimal"
-                min={unit === "rs" ? 100 : 0.25}
-                max={unit === "rs" ? 1000000 : 10}
-                step={unit === "rs" ? 100 : 0.25}
-                value={val}
-                disabled={busy}
-                onChange={(e) => setVal(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && ok && changed && save()}
-                placeholder={unit === "rs" ? "2000" : "2"}
-                className="w-20 bg-transparent text-sm tabular-nums outline-none [appearance:textfield] disabled:opacity-60 [&::-webkit-inner-spin-button]:appearance-none"
-              />
-              {unit === "pct" && (
-                <span className="text-sm text-muted-foreground">%</span>
-              )}
-            </div>
-          )}
-        </div>
+            {unit === "rs" && (
+              <span className="text-muted-foreground">₹</span>
+            )}
+            <input
+              type="number"
+              inputMode="decimal"
+              min={unit === "rs" ? 100 : 0.25}
+              max={unit === "rs" ? 1000000 : 10}
+              step={unit === "rs" ? 100 : 0.25}
+              value={val}
+              disabled={busy}
+              onChange={(e) => setVal(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && ok && changed && save()}
+              placeholder={unit === "rs" ? "2000" : "2"}
+              aria-label={unit === "rs" ? tt("Amount (₹)") : tt("% of cash")}
+              className="w-full min-w-0 bg-transparent tabular-nums outline-none [appearance:textfield] placeholder:text-muted-foreground/60 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+            />
+            {unit === "pct" && (
+              <span className="text-muted-foreground">%</span>
+            )}
+          </label>
+        )}
         <button
           disabled={busy || !ok || !changed}
           onClick={save}
-          className="rounded-lg bg-foreground px-4 text-xs font-semibold text-background disabled:cursor-not-allowed disabled:opacity-40"
+          className="h-9 shrink-0 rounded-lg bg-foreground px-4 text-xs font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-30"
         >
-          {tt("Save")}
+          {busy ? tt("Saving…") : tt("Save")}
         </button>
       </div>
       <span
@@ -523,24 +549,35 @@ export function AutoTrading() {
     <div className="flex flex-col gap-4">
       {/* controls */}
       <div className="mc-card flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-4 py-3">
-        <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-          <label className="flex flex-col gap-1.5">
+        <div className="flex flex-wrap items-start gap-x-6 gap-y-4">
+          <div className="flex w-full flex-col gap-1.5 sm:w-auto">
             <span className="eyebrow">{tt("Strategy")}</span>
-            <select
+            <Select
               value={strategy}
               disabled={busy || locked}
-              onChange={(e) => setStrategy(e.target.value)}
-              className="h-9 min-w-56 rounded-lg border border-border bg-card px-3 text-sm font-medium disabled:opacity-60"
+              onValueChange={setStrategy}
             >
-              <option value="">{tt("Choose…")}</option>
-              {ALL.map((s) => (
-                <option key={s.key} value={s.key} disabled={!can.has(s.key)}>
-                  {s.label}
-                  {can.has(s.key) ? "" : ` · ${tt("not automatable yet")}`}
-                </option>
-              ))}
-            </select>
-          </label>
+              <SelectTrigger
+                className={cn(FIELD, "w-full px-3 sm:w-64")}
+                aria-label={tt("Strategy")}
+              >
+                <SelectValue placeholder={tt("Choose…")} />
+              </SelectTrigger>
+              <SelectContent position="popper" className="min-w-64">
+                {ALL.map((s) => (
+                  <SelectItem
+                    key={s.key}
+                    value={s.key}
+                    disabled={!can.has(s.key)}
+                    className="py-1.5"
+                  >
+                    {s.label}
+                    {can.has(s.key) ? "" : ` · ${tt("not automatable yet")}`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
           <div className="flex flex-col gap-1.5">
             <span className="eyebrow">{tt("Mode")}</span>
             <div className="flex h-9 items-center rounded-full bg-[#eceff3] p-0.5 dark:bg-white/[0.06]">
