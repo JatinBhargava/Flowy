@@ -323,3 +323,58 @@ def test_noon_cutoff_cancels_waiting_entries_keeps_open_trades():
     assert [x[1] for x in b.log if x[0] == "cancel"].count("BBB") == 2     # both of BBB's entries cancelled
     from aitrader.intraday5 import BOOKS
     assert BOOKS["orb2"]["last_entry"] == "12:00" and "last_entry" not in BOOKS["orb5"]
+
+
+def test_groww_rate_limit_waits_and_retries_other_errors_raise(monkeypatch):
+    """Groww's 'Rate limit has breached' is waited out and retried; any other error (an order refused) is not retried."""
+    monkeypatch.setattr(A._time, "sleep", lambda s: None)
+
+    class GrowwAPIException(Exception):
+        pass
+
+    calls = []
+
+    def flaky(x):
+        calls.append(x)
+        if len(calls) < 3:
+            raise GrowwAPIException("Rate limit has breached for your request. Please try again later.")
+        return {"ok": x}
+
+    assert A._retry(flaky, 7) == {"ok": 7} and len(calls) == 3
+
+    def refused():
+        calls.append("r")
+        raise GrowwAPIException("Order rejected: insufficient margin")
+
+    calls.clear()
+    with pytest.raises(GrowwAPIException):
+        A._retry(refused)
+    assert calls == ["r"]                                                  # never sent twice
+
+
+def test_a_failed_check_reuses_the_days_scan(monkeypatch):
+    """The 09:31 scan is kept: when the plan fails after it (rate limit on the cash call), the next check plans from the
+    same scan instead of downloading ~220 stocks again."""
+    import aitrader.scanner as SC
+    import aitrader.scanner_server as SS
+    monkeypatch.setattr(A, "load_state", lambda: {"mode": "shadow", "strategy": "orb2"})
+    monkeypatch.setattr(A, "caps_now", lambda: CAPS)
+    monkeypatch.setattr(SC, "_groww", lambda *a, **k: None)
+    scans = []
+    monkeypatch.setattr(SS, "run_scan", lambda m, p: scans.append(1) or {"picks": [pick("AAA", 101, 99)], "info": {}})
+    monkeypatch.setattr(SS, "Market", lambda: object())
+    fails = [True]
+
+    class B(FakeBroker):
+        def funds(self):
+            if fails and fails.pop():
+                raise RuntimeError("Rate limit has breached")
+            return super().funds()
+
+    monkeypatch.setattr(A, "GrowwBroker", lambda g: B())
+    monkeypatch.setattr(A, "datetime", type("D", (), {"now": staticmethod(lambda tz=None: at(9, 32))}))
+    r = A.Runner()
+    with pytest.raises(RuntimeError):
+        r.tick()
+    r.tick()
+    assert len(scans) == 1 and A.load_day(at(9, 32).date().isoformat())["picks"][0]["sym"] == "AAA"

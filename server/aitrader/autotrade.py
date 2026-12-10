@@ -232,14 +232,34 @@ def _lock_level(bars: list[dict], side: str, entry: float, risk: float, in_at: s
 
 
 # ------------------------------------------------------------------------------------------------------ a broker
+def _rate_limited(exc: Exception) -> bool:
+    s = f"{type(exc).__name__} {exc}".lower()
+    return "rate limit" in s or "ratelimit" in s or "too many requests" in s or " 429" in s
+
+
+def _retry(fn, *args, tries: int = 5, **kw):
+    """A Groww call that waits and tries again when Groww says its rate limit is reached (2, 4, 8, 16 s), instead of
+    failing the whole check. Only that error is retried: a refused or timed-out order is never sent twice, and a rate-
+    limited request was not accepted by Groww. The 09:30 cloud job uses the same key, so 09:31 is Groww's busiest minute."""
+    for i in range(tries):
+        try:
+            return fn(*args, **kw)
+        except Exception as exc:                                           # noqa: BLE001
+            if i == tries - 1 or not _rate_limited(exc):
+                raise
+            log.info("Groww rate limit: waiting %ss", 2 ** (i + 1))
+            _time.sleep(2 ** (i + 1))
+
+
 class GrowwBroker:
-    """The owner's Groww account through the SDK (NSE cash, intraday). Only the live mode uses its order methods."""
+    """The owner's Groww account through the SDK (NSE cash, intraday). Only the live mode uses its order methods.
+    Every call goes through _retry (rate limits)."""
 
     def __init__(self, g):
         self.g = g
 
     def funds(self) -> tuple[float, float | None]:
-        r = self.g.get_available_margin_details(timeout=20) or {}
+        r = _retry(self.g.get_available_margin_details, timeout=20) or {}
         eq = r.get("equity_margin_details") or {}
         return float(r.get("clear_cash") or 0), (float(eq["mis_balance_available"]) if eq.get("mis_balance_available") is not None else None)
 
@@ -250,7 +270,7 @@ class GrowwBroker:
 
     def place(self, sym: str, side: str, qty: int, kind: str, trigger=None, price=None, ref=None) -> tuple[str, dict]:
         g = self.g
-        r = g.place_order(validity=g.VALIDITY_DAY, exchange=g.EXCHANGE_NSE, segment=g.SEGMENT_CASH, product=g.PRODUCT_MIS,
+        r = _retry(g.place_order, validity=g.VALIDITY_DAY, exchange=g.EXCHANGE_NSE, segment=g.SEGMENT_CASH, product=g.PRODUCT_MIS,
                           order_type=self._otype(kind),
                           transaction_type=g.TRANSACTION_TYPE_BUY if side == "BUY" else g.TRANSACTION_TYPE_SELL,
                           quantity=qty, trading_symbol=sym, order_reference_id=ref, price=price or 0.0,
@@ -259,12 +279,12 @@ class GrowwBroker:
 
     def status(self, oid: str) -> dict:
         g = self.g
-        r = g.get_order_status(segment=g.SEGMENT_CASH, groww_order_id=oid, timeout=15) or {}
+        r = _retry(g.get_order_status, segment=g.SEGMENT_CASH, groww_order_id=oid, timeout=15) or {}
         filled = int(float(r.get("filled_quantity") or 0))
         avg = None
         if filled:
             try:
-                d = g.get_order_detail(segment=g.SEGMENT_CASH, groww_order_id=oid, timeout=15) or {}
+                d = _retry(g.get_order_detail, segment=g.SEGMENT_CASH, groww_order_id=oid, timeout=15) or {}
                 avg = float(d.get("average_fill_price") or 0) or None
             except Exception:                                              # noqa: BLE001
                 pass
@@ -272,21 +292,22 @@ class GrowwBroker:
 
     def modify(self, oid: str, kind: str, qty: int, trigger=None, price=None) -> dict:
         g = self.g
-        return g.modify_order(order_type=self._otype(kind), segment=g.SEGMENT_CASH, groww_order_id=oid, quantity=qty,
+        return _retry(g.modify_order, order_type=self._otype(kind), segment=g.SEGMENT_CASH, groww_order_id=oid, quantity=qty,
                               price=price, trigger_price=trigger, timeout=15)
 
     def cancel(self, oid: str) -> dict:
-        return self.g.cancel_order(groww_order_id=oid, segment=self.g.SEGMENT_CASH, timeout=15)
+        return _retry(self.g.cancel_order, groww_order_id=oid, segment=self.g.SEGMENT_CASH, timeout=15)
 
     def ltp(self, syms: list[str]) -> dict[str, float]:
         if not syms:
             return {}
-        r = self.g.get_ltp(tuple(f"NSE_{s}" for s in syms), segment=self.g.SEGMENT_CASH, timeout=15) or {}
+        r = _retry(self.g.get_ltp, tuple(f"NSE_{s}" for s in syms), segment=self.g.SEGMENT_CASH, timeout=15) or {}
         return {s: float(r[f"NSE_{s}"]) for s in syms if r.get(f"NSE_{s}")}
 
     def bars(self, sym: str, now: datetime) -> list[dict]:
         from .data.groww import candles
-        df = candles(self.g, f"NSE-{sym}", f"{now.date()} 09:15:00", now.strftime("%Y-%m-%d %H:%M:%S"), segment=self.g.SEGMENT_CASH)
+        df = _retry(candles, self.g, f"NSE-{sym}", f"{now.date()} 09:15:00", now.strftime("%Y-%m-%d %H:%M:%S"),
+                    segment=self.g.SEGMENT_CASH)
         if df is None or not len(df):
             return []
         if getattr(df.index, "tz", None) is not None:
@@ -572,6 +593,8 @@ class Runner:
 
     def __init__(self):
         self.market = None
+        self.day_scan: tuple | None = None       # (day, strategy, scan): a failed check reuses the 09:31 scan
+        self.warmed: str | None = None           # the day the 20 past sessions were loaded before the open
         self.error: str | None = None
         self.last: str | None = None
 
@@ -580,6 +603,16 @@ class Runner:
         st = load_state()
         today = now.date().isoformat()
         rec = load_day(today)
+        if (now.weekday() < 5 and time(9, 5) <= now.time() < PLAN_AT and st.get("mode") in ("shadow", "live")
+                and st.get("strategy") in AUTOMATABLE and self.warmed != today):
+            # before the open: load the 20 past sessions now, so the 09:31 scan only fetches today's candles
+            from .scanner import resolve_source
+            from .scanner_server import Market
+            self.market = self.market or Market()
+            self.market.get("fno", 20, source=resolve_source("auto"))
+            self.warmed = today
+            log.info("autotrade: past sessions loaded before the open")
+            return LIVE_EVERY
         if now.weekday() >= 5 or not PLAN_AT <= now.time() <= STOP_AT:
             return SHADOW_EVERY
         mode = st.get("mode")
@@ -594,10 +627,15 @@ class Runner:
                 return SHADOW_EVERY
             from .scanner_server import Market, run_scan
             self.market = self.market or Market()
-            scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "top": 2 * intraday5.SLOTS,
-                                           "cached": False})       # 5 to trade + the 5 next in line (shown only)
-            if any(not p.get("or_done", True) for p in scan.get("picks") or []):
-                return LIVE_EVERY                                          # the range's last candle isn't in yet: retry
+            got = self.day_scan
+            if got and got[0] == today and got[1] == st["strategy"]:
+                scan = got[2]                                              # the plan failed after the scan: no second scan
+            else:
+                scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "top": 2 * intraday5.SLOTS,
+                                               "cached": False})   # 5 to trade + the 5 next in line (shown only)
+                if any(not p.get("or_done", True) for p in scan.get("picks") or []):
+                    return LIVE_EVERY                                      # the range's last candle isn't in yet: retry
+                self.day_scan = (today, st["strategy"], scan)
             rec = plan_day(st["strategy"], scan, broker, caps_now(), datetime.now(IST), mode)
         live = rec["mode"] == "live"
         from .live_orders import settings
