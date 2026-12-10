@@ -1726,4 +1726,12 @@ export const HI: Record<string, string> = {
   "Closed at % of day's range": "दिन की रेंज के कितने % पर बंद",
   "Volume × avg": "वॉल्यूम × औसत",
   "(traded only if fewer than 5 above it gap up)": "(तभी ट्रेड जब इससे ऊपर के 5 से कम गैप-अप खुलें)",
+  "By RVOL so far ≥ {0}, still in their range · {1}": "अब तक के RVOL ≥ {0} से, अभी अपनी रेंज में · {1}",
+  "Re-ranked at each 5-minute close by RVOL from 09:15 to now (Yahoo, data to {0}); {1} more on that list already left their range or fail the colour rules.": "हर 5-मिनट क्लोज़ पर 09:15 से अब तक के RVOL से फिर रैंक (Yahoo, डेटा {0} तक); उस सूची के {1} और अपनी रेंज छोड़ चुके हैं या रंग के नियम पर नहीं टिकते।",
+  "RVOL so far": "अब तक RVOL",
+  "Switch on refills (shadow only)? A freed slot before the last entry time goes to the top stock by RVOL so far (at least {1}) whose range is still untouched, up to {0} a day. A test: the backtest made ₹6.9L instead of ₹6.18L at {1}, but about nothing at 3 and 4, so it may be luck.": "रीफ़िल चालू करें (सिर्फ़ शैडो)? आख़िरी एंट्री समय से पहले खाली हुई जगह अब तक के सबसे ऊँचे RVOL (कम से कम {1}) वाले उस स्टॉक को मिलेगी जिसकी रेंज अभी नहीं टूटी, दिन में {0} तक। एक टेस्ट: बैकटेस्ट में {1} पर ₹6.18L की जगह ₹6.9L बने, पर 3 और 4 पर लगभग कुछ नहीं, तो यह किस्मत हो सकती है।",
+  "a freed slot goes to the top stock here · shadow only, a test": "खाली जगह यहाँ के सबसे ऊपर वाले स्टॉक को · सिर्फ़ शैडो, एक टेस्ट",
+  "on, but refills run in shadow only: real orders never refill": "चालू, पर रीफ़िल सिर्फ़ शैडो में चलता है: असली ऑर्डर कभी रीफ़िल नहीं करते",
+  "off: a freed slot stays empty · refills run in shadow only": "बंद: खाली जगह खाली रहती है · रीफ़िल सिर्फ़ शैडो में चलता है",
+  "Refill (on, shadow only, up to {0} a day): a slot freed before {1} (trade closed, or entry ended unfilled) goes to the top stock by RVOL so far (at least {2}, rechecked at each 5-minute close) whose range is still untouched, sized like the first five. Real orders never refill. A test: the backtest gain sits at one RVOL bar only.": "रीफ़िल (चालू, सिर्फ़ शैडो, दिन में {0} तक): {1} से पहले खाली हुई जगह (ट्रेड बंद, या एंट्री बिना भरे ख़त्म) अब तक के सबसे ऊँचे RVOL (कम से कम {2}, हर 5-मिनट क्लोज़ पर फिर जाँचा) वाले उस स्टॉक को मिलती है जिसकी रेंज अभी नहीं टूटी, पहले पाँच की तरह साइज़ की हुई। असली ऑर्डर कभी रीफ़िल नहीं करते। एक टेस्ट: बैकटेस्ट का फ़ायदा सिर्फ़ एक RVOL सीमा पर है।",
 }

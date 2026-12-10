@@ -1726,4 +1726,12 @@ export const HINGLISH: Record<string, string> = {
   "Closed at % of day's range": "Din ki range ke kitne % par close",
   "Volume × avg": "Volume × avg",
   "(traded only if fewer than 5 above it gap up)": "(tabhi trade jab isse upar ke 5 se kam gap-up khulein)",
+  "By RVOL so far ≥ {0}, still in their range · {1}": "Ab tak ke RVOL ≥ {0} se, abhi apni range mein · {1}",
+  "Re-ranked at each 5-minute close by RVOL from 09:15 to now (Yahoo, data to {0}); {1} more on that list already left their range or fail the colour rules.": "Har 5-minute close par 09:15 se ab tak ke RVOL se re-rank (Yahoo, data {0} tak); us list ke {1} aur apni range chhod chuke hain ya colour rules par fail hain.",
+  "RVOL so far": "Ab tak RVOL",
+  "Switch on refills (shadow only)? A freed slot before the last entry time goes to the top stock by RVOL so far (at least {1}) whose range is still untouched, up to {0} a day. A test: the backtest made ₹6.9L instead of ₹6.18L at {1}, but about nothing at 3 and 4, so it may be luck.": "Refill on karein (sirf shadow)? Last entry time se pehle khali hui slot ab tak ke sabse ooche RVOL (kam se kam {1}) wale us stock ko milegi jiski range abhi nahi tooti, din mein {0} tak. Ek test: backtest mein {1} par ₹6.18L ki jagah ₹6.9L bane, par 3 aur 4 par lagbhag kuch nahi, to yeh luck ho sakta hai.",
+  "a freed slot goes to the top stock here · shadow only, a test": "Khali slot yahan ke top stock ko · sirf shadow, ek test",
+  "on, but refills run in shadow only: real orders never refill": "On, par refill sirf shadow mein chalta hai: real orders kabhi refill nahi karte",
+  "off: a freed slot stays empty · refills run in shadow only": "Off: khali slot khali rehti hai · refill sirf shadow mein chalta hai",
+  "Refill (on, shadow only, up to {0} a day): a slot freed before {1} (trade closed, or entry ended unfilled) goes to the top stock by RVOL so far (at least {2}, rechecked at each 5-minute close) whose range is still untouched, sized like the first five. Real orders never refill. A test: the backtest gain sits at one RVOL bar only.": "Refill (on, sirf shadow, din mein {0} tak): {1} se pehle khali hui slot (trade band, ya entry bina bhare khatam) ab tak ke sabse ooche RVOL (kam se kam {2}, har 5-minute close par phir check) wale us stock ko milti hai jiski range abhi nahi tooti, pehle paanch ki tarah size ki hui. Real orders kabhi refill nahi karte. Ek test: backtest ka fayda sirf ek RVOL bar par hai.",
 }

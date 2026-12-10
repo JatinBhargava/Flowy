@@ -215,21 +215,27 @@ function NextInLine({
   refillOn?: boolean;
 }) {
   const bench = day?.bench ?? [];
+  const rr = day?.rerank;
   return (
     <Panel
       eyebrow={
-        day?.bench_at
-          ? refillOn
-            ? tt("Next 5 by RVOL still in their range · checked {0}", {
-                0: day.bench_at,
-              })
-            : tt(
-                "Next 5 by RVOL still in their range · checked {0} · shown only",
-                { 0: day.bench_at },
-              )
-          : refillOn
-            ? tt("Ranks 6–10 by RVOL")
-            : tt("Ranks 6–10 by RVOL · shown only, not traded")
+        rr
+          ? tt("By RVOL so far ≥ {0}, still in their range · {1}", {
+              0: rr.min,
+              1: rr.at,
+            })
+          : day?.bench_at
+            ? refillOn
+              ? tt("Next 5 by RVOL still in their range · checked {0}", {
+                  0: day.bench_at,
+                })
+              : tt(
+                  "Next 5 by RVOL still in their range · checked {0} · shown only",
+                  { 0: day.bench_at },
+                )
+            : refillOn
+              ? tt("Ranks 6–10 by RVOL")
+              : tt("Ranks 6–10 by RVOL · shown only, not traded")
       }
       title={tt("Next in line")}
       dot="olive"
@@ -244,7 +250,14 @@ function NextInLine({
         </p>
       ) : (
         <>
-          {day?.bench_out ? (
+          {rr ? (
+            <p className="mb-2 text-[0.7rem] text-muted-foreground">
+              {tt(
+                "Re-ranked at each 5-minute close by RVOL from 09:15 to now (Yahoo, data to {0}); {1} more on that list already left their range or fail the colour rules.",
+                { 0: rr.as_of ?? rr.at, 1: day?.bench_out ?? 0 },
+              )}
+            </p>
+          ) : day?.bench_out ? (
             <p className="mb-2 text-[0.7rem] text-muted-foreground">
               {tt(
                 "{0} of ranks 6–25 already left their range (a later entry would chase), so the list moved up.",
@@ -288,7 +301,7 @@ function NextInLine({
                     <TableCell className="whitespace-nowrap">
                       <b>{b.sym}</b>
                       <span className="block text-[0.65rem] text-muted-foreground">
-                        RVOL {b.rvol}
+                        {rr ? tt("RVOL so far") : "RVOL"} {b.rvol}
                         <RangeColour colour={b.or_color} />
                       </span>
                     </TableCell>
@@ -516,6 +529,8 @@ function RefillSlots({
   const most = cur?.max ?? 3;
   const top = v.refill_max ?? 5;
   const used = v.today?.refill?.on ? v.today.refill : null;
+  const shadow = v.state.mode === "shadow";
+  const bar = v.rerank_rvol ?? 3.5;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string>();
   async function save(nextOn: boolean, nextMax: number) {
@@ -524,8 +539,8 @@ function RefillSlots({
       !on &&
       !confirm(
         tt(
-          "Switch on refills? A freed slot goes to the next stock in line, up to {0} a day. The backtests found refills lose money: the later, quieter breakouts make about nothing and add charges.",
-          { 0: nextMax },
+          "Switch on refills (shadow only)? A freed slot before the last entry time goes to the top stock by RVOL so far (at least {1}) whose range is still untouched, up to {0} a day. A test: the backtest made ₹6.9L instead of ₹6.18L at {1}, but about nothing at 3 and 4, so it may be luck.",
+          { 0: nextMax, 1: bar },
         ),
       )
     )
@@ -589,8 +604,12 @@ function RefillSlots({
           ? tt("today: {0} of {1} used · ", { 0: used.used, 1: used.max })
           : ""}
         {on
-          ? tt("a freed slot goes to the top stock here · backtests: loses")
-          : tt("off: a freed slot stays empty · backtests: refills lose")}
+          ? shadow
+            ? tt(
+                "a freed slot goes to the top stock here · shadow only, a test",
+              )
+            : tt("on, but refills run in shadow only: real orders never refill")
+          : tt("off: a freed slot stays empty · refills run in shadow only")}
         {locked && !on ? ` · ${tt("switch on after 15:40")}` : ""}
       </span>
       {msg && <span className="text-xs text-loss">{msg}</span>}
@@ -1252,9 +1271,10 @@ export function AutoTrading() {
               <li>
                 {v.state.refill?.on
                   ? tt(
-                      "Refill (on, up to {0} a day): a slot freed before {1} (trade closed, or entry ended unfilled) goes to the top next-in-line stock whose range is still untouched, sized like the first five. Backtests found refills lose money.",
+                      "Refill (on, shadow only, up to {0} a day): a slot freed before {1} (trade closed, or entry ended unfilled) goes to the top stock by RVOL so far (at least {2}, rechecked at each 5-minute close) whose range is still untouched, sized like the first five. Real orders never refill. A test: the backtest gain sits at one RVOL bar only.",
                       {
                         0: v.state.refill.max,
+                        2: v.rerank_rvol ?? 3.5,
                         1:
                           v.strategies.find((s) => s.key === saved)
                             ?.last_entry ?? "15:05",

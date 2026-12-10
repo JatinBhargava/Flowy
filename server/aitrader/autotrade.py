@@ -135,6 +135,11 @@ def set_loss(loss: dict | None) -> dict:
 
 
 REFILL_MAX = 5
+# shadow only (user, 10 Dec 2026): at each 5-minute close until the last entry time, next in line is rebuilt from a
+# Yahoo rescan of the F&O list ranked by RVOL to that moment (volume 09:15 → the last closed candle over the 20-day
+# average to the same time), keeping stocks with that RVOL ≥ 3.5 whose range is still untouched; refills take from it.
+# runs/orb2_rerank_sweep.py: 3.5 gave ₹6.75–6.96L vs ₹6.18L without refills, but 3.0 and 4.0 were near flat: a test
+RERANK_RVOL = 3.5
 
 
 def set_refill(on: bool, most: int = 3, now: datetime | None = None) -> dict:
@@ -357,7 +362,7 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
            "planned_at": now.strftime("%H:%M:%S"), "scan_as_of": info.get("as_of"), "purse": round(purse, 2),
            "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": [],
            "net": 0.0, "halted": None,
-           "refill": {"on": bool(rf.get("on")), "max": int(rf.get("max") or 0), "used": 0}}
+           "refill": {"on": bool(rf.get("on")) and mode == "shadow", "max": int(rf.get("max") or 0), "used": 0}}
     # every other stock that passed (ranks 6–25): the next 5 still inside their range are shown on the page as next
     # in line, refreshed at each 5-minute close until the last entry time; never traded (a stopped-out slot stays
     # empty, as in the book and its backtests)
@@ -386,6 +391,37 @@ def _set_bench(rec: dict) -> None:
                      **({"now": old[b["sym"]]} if old.get(b["sym"]) is not None else {})}
                     for b in rec.get("pool") or [] if b["state"] == "waiting"][:5]
     rec["bench_out"] = sum(1 for b in rec.get("pool") or [] if b["state"] != "waiting")
+
+
+def rerank_pool(rec: dict, scan_picks: list[dict], bucket: str, as_of: str | None = None) -> None:
+    """Shadow only: next in line from a rescan ranked by RVOL to now (the scan's picks, highest first, all with
+    RVOL ≥ RERANK_RVOL and ATR inside the book's band). Today's five and earlier refills are left out; the colour and
+    strong-red rules apply; a range already left (its candles in the scan) is out. A stock that falls under the RVOL
+    bar drops off the list until it rises again."""
+    from .intraday5 import BOOKS, red_close_skip
+    colour = bool(rec.get("colour"))
+    red_close = BOOKS[rec["strategy"]].get("red_close") if colour and rec["strategy"] in BOOKS else None
+    taken = {p["sym"] for p in rec["picks"]}
+    left = {b["sym"]: b["why"] for b in rec.get("pool") or [] if b["state"] == "out" and str(b.get("why")).startswith("broke")}
+    pool = []
+    for p in scan_picks:
+        if p["symbol"] in taken or p.get("or_high") is None or p.get("or_low") is None:
+            continue
+        rv = float(p.get("rvol") or 0)
+        if not rv >= RERANK_RVOL:
+            continue
+        col = _or_color(p)
+        only = {"green": "LONG", "red": "SHORT"}.get(col or "") if colour else None
+        sd = sides(p)
+        out = ("flat range: the colour rule has no side" if colour and not only else red_close_skip(p, red_close)
+               or left.get(p["symbol"]) or _broken({"sides": sd}, p.get("candles") or [], None))
+        pool.append({"sym": p["symbol"], "rank": len(pool) + 1, "rvol": round(rv, 1), "or_color": col,
+                     "or_high": p["or_high"], "or_low": p["or_low"], "only": only, "sides": sd,
+                     "state": "out" if out else "waiting", "why": out})
+    rec["pool"], rec["pool_at"] = pool, bucket
+    rec["rerank"] = {"min": RERANK_RVOL, "at": bucket, "as_of": as_of}
+    rec["bench_at"] = None                                         # the price check runs again on the new list
+    _set_bench(rec)
 
 
 def refresh_bench(rec: dict, broker, now: datetime, cutoff: time) -> bool:
@@ -427,7 +463,8 @@ def refill_slot(rec: dict, broker, now: datetime, cutoff: time) -> bool:
     still untouched, before the last entry time and at most the day's cap. One a check. True if a stock was added."""
     from .intraday5 import SLOTS
     rf = rec.get("refill") or {}
-    if (not rf.get("on") or rf.get("used", 0) >= rf.get("max", 0) or rec.get("halted") is not None
+    if (not rf.get("on") or rec.get("mode") != "shadow" or not rec.get("pool_at")    # shadow, from a re-ranked list
+            or rf.get("used", 0) >= rf.get("max", 0) or rec.get("halted") is not None
             or now.time() >= cutoff or not rec.get("pool")):
         return False
     picks = rec["picks"]
@@ -466,7 +503,7 @@ def refill_slot(rec: dict, broker, now: datetime, cutoff: time) -> bool:
                       "status": f"refill: {gone['sym']}'s slot"})
         rf["used"] = rf.get("used", 0) + 1
         _event(rec, now, b["sym"], f"refill {rf['used']}/{rf['max']}: takes {gone['sym']}'s slot "
-                                   f"({gone.get('why') or gone.get('status') or gone['state']}); rank {b['rank']}, RVOL {b['rvol']}")
+                                   f"({gone.get('why') or gone.get('status') or gone['state']}); rank {b['rank']}, RVOL to now {b['rvol']}")
         _set_bench(rec)
         return True
     _set_bench(rec)
@@ -860,6 +897,8 @@ class Runner:
         self.warmed: str | None = None           # the day the 20 past sessions were loaded before the open
         self.error: str | None = None
         self.last: str | None = None
+        self.rescan: dict | None = None          # the latest shadow rescan by RVOL to now: day, bucket, picks
+        self.rescan_tried: tuple | None = None   # (day, bucket) of the latest rescan started
 
     def tick(self) -> int:
         now = datetime.now(IST)
@@ -873,6 +912,8 @@ class Runner:
             from .scanner_server import Market
             self.market = self.market or Market()
             self.market.get("fno", 20, source=resolve_source("auto"))
+            if st.get("mode") == "shadow":
+                self.market.get("fno", 20, source="yahoo")              # for next in line's 5-minute rescans
             self.warmed = today
             log.info("autotrade: past sessions loaded before the open")
             return LIVE_EVERY
@@ -917,6 +958,8 @@ class Runner:
         if rec.get("refill", {}).get("on") and not (st.get("refill") or {}).get("on"):
             rec["refill"]["on"] = False                                # refill switched off on the page mid-day
             _event(rec, datetime.now(IST), "—", "refill switched off")
+        if not wind_down and rec.get("mode") == "shadow":
+            self._rerank(rec, today, cut)                              # shadow: next in line by RVOL to now
         if not wind_down:
             try:
                 refresh_bench(rec, broker, datetime.now(IST), cut)     # saved by the step below
@@ -926,6 +969,36 @@ class Runner:
         step(rec, broker, datetime.now(IST), live, wind_down, book.get("lock"), cut)
         self.last = now.strftime("%H:%M:%S")
         return LIVE_EVERY                                                  # shadow at live's pace, so the two match
+
+    def _rerank(self, rec: dict, today: str, cut: time) -> None:
+        """Shadow: take in the latest rescan, and start the next one in the background ≥ 30 s after each 5-minute
+        close (so the candle is in at Yahoo) from 09:35 until the last entry time. The trading step never waits on it."""
+        got = self.rescan
+        if got and got["day"] == today and got["bucket"] != rec.get("pool_at"):
+            try:
+                rerank_pool(rec, got["picks"], got["bucket"], got.get("as_of"))
+            except Exception:                                          # noqa: BLE001
+                log.exception("next-in-line re-rank failed")
+        now = datetime.now(IST)
+        bucket = _bar_of(now.strftime("%H:%M"))
+        if (now.time() >= cut or bucket < "09:35" or self.rescan_tried == (today, bucket)
+                or (now.minute % 5) * 60 + now.second < 30):
+            return
+        self.rescan_tried = (today, bucket)
+        threading.Thread(target=self._rescan_now, args=(rec["strategy"], today, bucket), daemon=True,
+                         name="autotrade-rescan").start()
+
+    def _rescan_now(self, strategy: str, today: str, bucket: str) -> None:
+        try:
+            from . import intraday5
+            from .scanner_server import Market, run_scan
+            self.market = self.market or Market()
+            scan = run_scan(self.market, {**intraday5.BOOKS[strategy]["payload"], "rvol_window": "now",
+                                          "min_rvol": RERANK_RVOL, "top": POOL, "source": "yahoo", "cached": False})
+            self.rescan = {"day": today, "bucket": bucket, "picks": scan.get("picks") or [],
+                           "as_of": (scan.get("info") or {}).get("as_of")}
+        except Exception:                                              # noqa: BLE001
+            log.exception("next-in-line rescan failed")
 
     def loop(self) -> None:
         while True:
@@ -953,5 +1026,6 @@ def view(runner: Runner | None = None) -> dict:
                             "last_entry": BOOKS[k].get("last_entry") or ENTRY_CUTOFF.strftime("%H:%M")}
                            for k, v in AUTOMATABLE.items()],
             "loss_default": {"pct": LOSS_PCT, "server_rs": env_loss() or None}, "refill_max": REFILL_MAX,
+            "rerank_rvol": RERANK_RVOL,
             "today": load_day(now.date().isoformat()), "last_run": runner.last if runner else None,
             "error": runner.error if runner else None}

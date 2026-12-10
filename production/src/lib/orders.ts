@@ -152,6 +152,8 @@ export interface AutoView {
     refill?: { on: boolean; max: number };
   };
   refill_max?: number;
+  /** shadow: next in line is re-ranked by RVOL to now, keeping stocks at or above this */
+  rerank_rvol?: number;
   /** the limit when the page sets none: the server's ₹ setting if any, else pct % of the cash */
   loss_default?: { pct: number; server_rs: number | null };
   modes: string[];
@@ -192,6 +194,8 @@ export interface AutoView {
     /** the refill setting the day was planned with, and how many were used */
     refill?: { on: boolean; max: number; used: number };
     bench_out?: number;
+    /** shadow: the last rescan by RVOL to now (its 5-minute candle, the bar, the data's time) */
+    rerank?: { min: number; at: string; as_of?: string | null };
     events: {
       at: string;
       sym: string;

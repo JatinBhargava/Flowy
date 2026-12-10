@@ -505,13 +505,21 @@ def test_refill_is_opt_in_and_fills_a_freed_slot_from_next_in_line():
     b.move("S0", 101.2, "09:40"); A.step(rec, b, at(9, 41), False, lock=LOCK)
     b.move("S0", 98.9, "09:45"); A.step(rec, b, at(9, 46), False, lock=LOCK)   # S0 stopped out: a slot frees
     assert rec["picks"][0]["state"] == "closed"
-    b.move("S5", 101.3, "09:45")                                       # S5 (rank 6) already broke: skipped
+    b.move("S8", 101.3, "09:45")                                       # S8 already broke: skipped
+    assert not A.refill_slot(rec, b, at(9, 46, 30), time(12, 0))       # no list re-ranked by RVOL to now yet
+    # the 09:45 rescan by RVOL to now: S0 is today's (left out), S7 went quiet (under 3.5), S6 got loud
+    scan = [pick("S0", 101, 99, rvol=12), pick("S8", 101, 99, rvol=9), pick("S6", 101, 99, rvol=7),
+            pick("S5", 101, 99, rvol=5), pick("S7", 101, 99, rvol=3)]
+    A.rerank_pool(rec, scan, "09:45", "09:45")
+    assert [(x["sym"], x["rank"], x["rvol"]) for x in rec["pool"]] == [("S8", 1, 9.0), ("S6", 2, 7.0), ("S5", 3, 5.0)]
     assert not A.refill_slot(off, b, at(9, 47), time(12, 0))           # off: nothing
     assert A.refill_slot(rec, b, at(9, 47), time(12, 0))
     new = rec["picks"][-1]
     assert new["sym"] == "S6" and new["refill"] and new["state"] == "waiting" and new["sides"]["LONG"]["qty"] > 0
     assert rec["picks"][0]["freed"] and rec["refill"]["used"] == 1
-    assert [x["sym"] for x in rec["bench"]][:1] == ["S7"]
+    assert rec["pool"][0]["state"] == "out" and [x["sym"] for x in rec["bench"]] == ["S5"]
+    A.rerank_pool(rec, scan, "09:50")                                  # a broken range stays out; S6 is taken now
+    assert [(x["sym"], x["state"]) for x in rec["pool"]] == [("S8", "out"), ("S5", "waiting")]
     A.step(rec, b, at(9, 47, 30), False, lock=LOCK)
     assert rec["picks"][-1]["state"] == "pending"                      # its entries are watched like the others
     b.move("S1", 101.2, "09:50"); A.step(rec, b, at(9, 51), False, lock=LOCK)
@@ -531,3 +539,49 @@ def test_refill_switching_rules():
     assert "refill" not in A.set_refill(False, now=at(10, 0))          # off any time
     with pytest.raises(ValueError):
         A.set_refill(True, 9, now=at(8, 0))
+
+
+def test_refill_is_shadow_only_and_rerank_drops_broken_ranges():
+    b = FakeBroker()
+    ps = [pick(f"S{k}", 101, 99, rvol=20 - k) for k in range(6)]
+    live = A.plan_day("orb5", {"picks": ps}, b, {**CAPS, "refill": {"on": True, "max": 3}}, at(9, 31), "live")
+    assert live["refill"]["on"] is False                               # real orders never refill
+    rec = A.plan_day("orb5", {"picks": ps}, b, {**CAPS, "refill": {"on": True, "max": 3}}, at(9, 31), "shadow")
+    late = {**pick("L1", 101, 99, rvol=6), "candles": [{"t": "09:30", "o": 100, "h": 100.5, "l": 99.5, "c": 100},
+                                                       {"t": "09:35", "o": 100, "h": 101.2, "l": 100, "c": 101}]}
+    A.rerank_pool(rec, [late, pick("L2", 101, 99, rvol=4)], "09:40")
+    assert rec["pool"][0]["state"] == "out" and rec["pool"][0]["why"].startswith("broke above")
+    assert [x["sym"] for x in rec["bench"]] == ["L2"] and rec["rerank"]["min"] == A.RERANK_RVOL
+
+
+def test_runner_rescans_in_the_background_after_each_5_minute_close(monkeypatch):
+    import aitrader.scanner_server as SS
+    calls = []
+
+    def fake_scan(market, payload):
+        calls.append(payload)
+        return {"picks": [pick("L1", 101, 99, rvol=5)], "info": {"as_of": "09:45"}}
+
+    monkeypatch.setattr(SS, "run_scan", fake_scan)
+    monkeypatch.setattr(SS, "Market", lambda: object())
+    clock = [at(9, 50, 10)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+
+    monkeypatch.setattr(A, "datetime", Clock)
+    monkeypatch.setattr(A.threading, "Thread", lambda target, args, **kw: type("T", (), {"start": lambda s: target(*args)})())
+    rec = A.plan_day("orb5", {"picks": [pick(f"S{k}", 101, 99) for k in range(5)]}, FakeBroker(), CAPS, at(9, 31), "shadow")
+    r = A.Runner()
+    r._rerank(rec, DAY.date().isoformat(), time(12, 0))
+    assert not calls                                                   # under 30 s after the close: wait
+    clock[0] = at(9, 50, 40)
+    r._rerank(rec, DAY.date().isoformat(), time(12, 0))
+    assert calls[0]["rvol_window"] == "now" and calls[0]["min_rvol"] == A.RERANK_RVOL and calls[0]["source"] == "yahoo"
+    r._rerank(rec, DAY.date().isoformat(), time(12, 0))                # the list comes in; no second scan this candle
+    assert len(calls) == 1 and rec["pool_at"] == "09:50" and rec["bench"][0]["sym"] == "L1"
+    clock[0] = at(12, 0, 40)
+    r._rerank(rec, DAY.date().isoformat(), time(12, 0))
+    assert len(calls) == 1                                             # none from the last entry time

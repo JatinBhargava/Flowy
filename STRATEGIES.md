@@ -324,8 +324,10 @@ RVOL-now ≥ 2: ₹5.67–5.87L (refills +0.01–0.02R, −₹31k to −₹51k);
 3: ₹6.31–6.38L (+₹13k to +₹20k; 2020–23 negative); **3.5: ₹6.75–6.96L, −13.6–14.1 %, 7/7, +0.16–0.17R, both halves
 positive**; 4: ₹6.11–6.25L (−₹8k to +₹6k); 5: ₹6.31–6.43L (+₹13k to +₹24k). Re-ranking cuts the loss of a 09:30-rank
 refill, but the gain is a lone peak at 3.5 between two near-flat neighbours, and 2025 loses at every threshold:
-the mean over all 15 cells is about +₹21k in 7 years (+₹9k without 3.5). **Not built**: a live 5-minute rescan is not
-worth a gain this close to noise.
+the mean over all 15 cells is about +₹21k in 7 years (+₹9k without 3.5). Too close to noise for real
+orders; **from 11 Dec 2026 a shadow-only test** (user): in shadow, next in line is rebuilt at each 5-minute close
+until 12:00 from a Yahoo rescan by RVOL to now (≥ 3.5, ATR 1.5–6 %, colour and strong-red rules, range untouched),
+and the opt-in refill takes from it; real orders never refill.
 
 **Dynamic rotation engine** (`runs/rotation_engine_study.py`, user's design, 10 Dec 2026): a 100-point score every
 5-minute close (RVOL, RVOL persistence, VWAP side, confirmed close beyond the range, retest, NIFTY direction, volume
