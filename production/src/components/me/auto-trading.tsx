@@ -23,6 +23,7 @@ import { tt } from "@/lib/i18n";
 import {
   autoStatus,
   setAuto,
+  resumeToday,
   setLossLimit,
   walletFunds,
   type AutoPick,
@@ -466,6 +467,67 @@ function LossLimit({
 }
 
 /**
+ * Shadow only: the day stopped at its loss limit; lift it for the rest of the day. The order server's loop does it at
+ * its next check. Stocks that broke out while stopped are not chased; the rest go back on watch until the cut-off.
+ */
+function ResumeDay({
+  halted,
+  asked,
+  cut,
+  onDone,
+}: {
+  halted: string;
+  asked: boolean;
+  cut: string;
+  onDone: (x: AutoView) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string>();
+  async function go() {
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      const x = await resumeToday();
+      if (x.ok) onDone(x);
+      else setMsg(x.error ?? "");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="mc-card -mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-l-4 border-l-loss px-4 py-2.5">
+      <div className="min-w-0 text-xs leading-relaxed">
+        <b className="text-loss">
+          {tt("Loss limit reached at {0}: no new entries today.", {
+            0: halted,
+          })}
+        </b>{" "}
+        <span className="text-muted-foreground">
+          {tt(
+            "Shadow only: resume to keep testing until {0}. Stocks that broke out meanwhile are not chased; the rest go back on watch. Set a higher limit or No limit first.",
+            { 0: cut },
+          )}
+        </span>
+        {msg && <div className="mt-1 text-loss">{msg}</div>}
+      </div>
+      <button
+        disabled={busy || asked}
+        onClick={go}
+        className="h-9 shrink-0 rounded-lg bg-foreground px-4 text-xs font-semibold text-background transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        {asked
+          ? tt("Resuming… (≤ 20 s)")
+          : busy
+            ? tt("Saving…")
+            : tt("Resume today")}
+      </button>
+    </div>
+  );
+}
+
+/**
  * Automatic trading of one strategy on the owner's Groww account (server: aitrader/autotrade.py): the controls, what is
  * happening now, today's trades, the activity log and the rules. Refreshes every 20 seconds.
  */
@@ -712,6 +774,19 @@ export function AutoTrading() {
           }
         />
       </div>
+      {day?.halted && mode === "shadow" && day.mode === "shadow" && (
+        <ResumeDay
+          halted={day.halted}
+          asked={
+            v.state.resume?.day === day.day &&
+            v.state.resume.at !== day.resumed_at
+          }
+          cut={
+            v.strategies.find((s) => s.key === saved)?.last_entry ?? "15:05"
+          }
+          onDone={setV}
+        />
+      )}
       <p className="-mt-1 text-xs text-muted-foreground">
         <b className="text-foreground">{tt("Now")}:</b>{" "}
         {nextStep(

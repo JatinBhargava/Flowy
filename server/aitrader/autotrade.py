@@ -127,6 +127,62 @@ def set_loss(loss: dict | None) -> dict:
     return st
 
 
+STOPPED = ("not entered (switched off, loss limit or too late)", "entry cancelled (late, switched off or loss limit)")
+
+
+def day_pl(rec: dict) -> float:
+    """The day's P&L as the loss limit sees it: closed (after charges) + open."""
+    return sum(p.get("net", 0) for p in rec["picks"] if p["state"] == "closed") + \
+        sum(p.get("open_pnl", 0) for p in rec["picks"] if p["state"] == "open")
+
+
+def request_resume(now: datetime | None = None) -> dict:
+    """Shadow only: ask the loop to lift today's reached loss limit. Done by the loop at its next check (≤ 20 s), so
+    only one thread writes the day's file. Refused unless the limit now set is above today's loss."""
+    from .intraday5 import BOOKS
+    now = now or datetime.now(IST)
+    st, rec = load_state(), load_day(now.date().isoformat())
+    if st.get("mode") != "shadow" or not rec or rec.get("mode") != "shadow":
+        raise ValueError("resuming the day is for shadow mode only")
+    if rec.get("halted") is None:
+        raise ValueError("today's loss limit hasn't been reached: nothing to resume")
+    book = BOOKS.get(rec["strategy"]) or {}
+    cut = time.fromisoformat(book["last_entry"]) if book.get("last_entry") else ENTRY_CUTOFF
+    if now.time() >= cut:
+        raise ValueError(f"too late: no new entries from {cut.strftime('%H:%M')} anyway")
+    rs, why = day_loss(float(rec.get("purse") or 0), st.get("loss"), env_loss())
+    pl = day_pl(rec)
+    if rs and pl <= -rs:
+        raise ValueError(f"today is down ₹{-pl:,.0f}, past the limit now set (₹{rs:,.0f}, {why}): raise it or "
+                         "choose No limit first, then resume")
+    st["resume"] = {"day": rec["day"], "at": now.isoformat(timespec="seconds")}
+    STATE.write_text(json.dumps(st, indent=1))
+    return st
+
+
+def resume_day(rec: dict, broker, now: datetime) -> None:
+    """Lift today's reached loss limit (shadow). Stocks whose entries it cancelled go back on watch from now, unless
+    either side broke out while the day was stopped: the book trades the first break only, so those are not chased."""
+    rec["halted_was"], rec["halted"] = rec.get("halted"), None
+    back, missed = [], []
+    for p in rec["picks"]:
+        if p["state"] != "done" or p.get("status") not in STOPPED:
+            continue
+        since = p["orders"].get("entry_at") or (rec.get("planned_at") or "09:31")[:5]
+        bars = broker.bars(p["sym"], now)
+        px = (broker.ltp([p["sym"]]) or {}).get(p["sym"])
+        if any(_shadow_cross(px, bars, since, p["sides"][sd]["entry"], sd == "LONG") is not None for sd in ("LONG", "SHORT")):
+            p["status"] = "broke out while the day was stopped: not chased"
+            missed.append(p["sym"])
+            continue
+        p["orders"] = {k: v for k, v in p["orders"].items() if not k.startswith("entry")}
+        p["state"], p["status"] = "waiting", "back on watch (day resumed)"
+        back.append(p["sym"])
+    _event(rec, now, "—", f"day resumed by the owner (loss limit was reached at {rec['halted_was']}): "
+                          f"{len(back)} back on watch{' (' + ', '.join(back) + ')' if back else ''}"
+                          f"{f'; {len(missed)} broke out meanwhile, not chased (' + ', '.join(missed) + ')' if missed else ''}")
+
+
 def env_loss() -> float:
     try:
         return float(os.environ.get("FLOWY_MAX_DAY_LOSS") or 0)
@@ -711,6 +767,12 @@ class Runner:
         from .live_orders import settings
         if live and not settings()["enabled"]:
             wind_down = True                                                # real orders switched off mid-day
+        ask = st.get("resume") or {}
+        if (ask.get("day") == today and ask.get("at") != rec.get("resumed_at") and rec.get("mode") == "shadow"
+                and rec.get("halted") is not None):
+            rec["resumed_at"] = ask["at"]
+            resume_day(rec, broker, datetime.now(IST))               # the owner lifted the reached limit (shadow)
+            save_day(rec)
         if apply_loss(rec, st.get("loss"), env_loss(), datetime.now(IST)):
             save_day(rec)                                                  # the owner changed the limit on the page
         book = intraday5.BOOKS[rec["strategy"]]

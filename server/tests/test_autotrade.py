@@ -420,3 +420,36 @@ def test_no_loss_limit_never_halts():
     b.move("AAA", 98.9, "09:50"); A.step(rec, b, at(9, 51), True, lock=LOCK)     # the same loss halts at ₹500
     A.step(rec, b, at(9, 52), True, lock=LOCK)
     assert rec["halted"] is None and rec["picks"][1]["state"] != "done"   # BBB still waiting
+
+
+def test_resume_a_stopped_shadow_day():
+    b = FakeBroker()
+    for s_, px in (("AAA", 100.0), ("BBB", 49.5), ("CCC", 74.5)):
+        b.move(s_, px, "09:30")
+    rec = A.plan_day("orb5", {"picks": [pick("AAA", 101, 99), pick("BBB", 50, 49), pick("CCC", 75, 74)]}, b,
+                     {**CAPS, "max_per_day": None, "max_day_loss": 500}, at(9, 31), "shadow")
+    A.step(rec, b, at(9, 31, 30), False, lock=LOCK)
+    b.move("AAA", 101.2, "09:40"); A.step(rec, b, at(9, 41), False, lock=LOCK)
+    b.move("AAA", 98.9, "09:50"); A.step(rec, b, at(9, 51), False, lock=LOCK)     # stopped out: −₹1,000, limit reached
+    A.step(rec, b, at(9, 52), False, lock=LOCK)
+    assert rec["halted"] == "09:51" and rec["picks"][1]["state"] == rec["picks"][2]["state"] == "done"
+    A.save_day(rec)
+    b.move("CCC", 75.2, "10:05")                                    # CCC breaks out while the day is stopped
+    now = at(10, 10)
+    A.set_state("orb5", "shadow", now=at(8, 0))
+    A.set_loss({"rs": 500})
+    with pytest.raises(ValueError, match="past the limit"):        # the limit set is still below today's loss
+        A.request_resume(now)
+    A.set_loss({"off": True})
+    A.request_resume(now)
+    A.resume_day(rec, b, now)
+    assert rec["halted"] is None
+    assert rec["picks"][1]["state"] == "waiting"                    # BBB never broke: back on watch
+    assert rec["picks"][2]["state"] == "done" and "not chased" in rec["picks"][2]["status"]
+    A.apply_loss(rec, {"off": True}, 0, now)
+    A.step(rec, b, at(10, 11), False, lock=LOCK)
+    assert rec["picks"][1]["state"] == "pending" and rec["halted"] is None
+    b.move("BBB", 50.1, "10:15"); A.step(rec, b, at(10, 16), False, lock=LOCK)
+    assert rec["picks"][1]["state"] == "open"
+    with pytest.raises(ValueError, match="hasn't been reached"):
+        A.request_resume(now)

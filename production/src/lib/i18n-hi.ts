@@ -1690,4 +1690,8 @@ export const HI: Record<string, string> = {
   "Saving…": "सेव हो रहा है…",
   "not saved yet: press Save": "अभी सेव नहीं: Save दबाएँ",
   "saved; mid-day it applies within 20 s": "सेव हो गया; दिन के बीच 20 सेकंड में लागू",
+  "Loss limit reached at {0}: no new entries today.": "{0} पर घाटे की सीमा पहुँची: आज कोई नई एंट्री नहीं।",
+  "Shadow only: resume to keep testing until {0}. Stocks that broke out meanwhile are not chased; the rest go back on watch. Set a higher limit or No limit first.": "सिर्फ़ शैडो: {0} तक टेस्ट जारी रखने के लिए दोबारा शुरू करें। इस बीच ब्रेकआउट हुए स्टॉक का पीछा नहीं; बाक़ी फिर निगरानी में। पहले बड़ी सीमा या कोई सीमा नहीं चुनें।",
+  "Resuming… (≤ 20 s)": "दोबारा शुरू हो रहा है… (≤ 20 सेकंड)",
+  "Resume today": "आज दोबारा शुरू करें",
 }

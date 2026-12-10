@@ -140,7 +140,12 @@ export interface AutoBench {
 export interface AutoView {
   ok: boolean;
   error?: string | null;
-  state: { strategy: string | null; mode: string; loss?: LossSetting | null };
+  state: {
+    strategy: string | null;
+    mode: string;
+    loss?: LossSetting | null;
+    resume?: { day: string; at: string };
+  };
   /** the limit when the page sets none: the server's ₹ setting if any, else pct % of the cash */
   loss_default?: { pct: number; server_rs: number | null };
   modes: string[];
@@ -182,6 +187,9 @@ export interface AutoView {
     }[];
     net?: number;
     halted?: string | null;
+    /** shadow: when the owner lifted a reached limit (the asked time), and when the limit had been reached */
+    resumed_at?: string;
+    halted_was?: string;
     updated?: string;
     note?: string;
   } | null;
@@ -192,6 +200,9 @@ export type LossSetting = { rs?: number; pct?: number; off?: boolean };
 /** Set the daily loss limit (null = the default). Any time; mid-day it applies at the next check (≤ 20 s). */
 export const setLossLimit = (loss: LossSetting | null) =>
   call<AutoView>("/orders/auto/loss", json({ loss }), 30_000);
+/** Shadow only: lift today's reached loss limit (the loop does it at its next check, ≤ 20 s). */
+export const resumeToday = () =>
+  call<AutoView>("/orders/auto/resume", json({}), 30_000);
 export const autoStatus = () => call<AutoView>("/orders/auto", {}, 30_000);
 export const setAuto = (strategy: string | null, mode: string) =>
   call<AutoView>("/orders/auto", json({ strategy, mode }), 30_000);

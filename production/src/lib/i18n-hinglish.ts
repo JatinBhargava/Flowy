@@ -1690,4 +1690,8 @@ export const HINGLISH: Record<string, string> = {
   "Saving…": "Save ho raha hai…",
   "not saved yet: press Save": "abhi save nahi: Save dabayein",
   "saved; mid-day it applies within 20 s": "save ho gaya; din ke beech 20 sec mein lagu",
+  "Loss limit reached at {0}: no new entries today.": "{0} par loss limit pahunchi: aaj koi nayi entry nahi.",
+  "Shadow only: resume to keep testing until {0}. Stocks that broke out meanwhile are not chased; the rest go back on watch. Set a higher limit or No limit first.": "Sirf shadow: {0} tak test jaari rakhne ke liye resume karein. Is beech breakout hue stocks chase nahi honge; baaki phir watch par. Pehle badi limit ya No limit chunein.",
+  "Resuming… (≤ 20 s)": "Resume ho raha hai… (≤ 20 sec)",
+  "Resume today": "Aaj resume karein",
 }
