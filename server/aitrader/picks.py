@@ -459,6 +459,11 @@ class Picker:
                 rotate5.update(self.frames)
             except Exception:
                 log.exception("rotation book failed")
+            try:
+                from . import gapsell5
+                gapsell5.update(self.frames)
+            except Exception:
+                log.exception("gap-up sell book failed")
         if self.intra:
             try:
                 frames = self.intra()
@@ -540,8 +545,8 @@ class Picker:
         except Exception:
             n = None
         from . import portfolio5
-        from . import gfs5, intraday5, rotate5, srsi5
+        from . import gapsell5, gfs5, intraday5, rotate5, srsi5
         return {"ok": cur is not None, "status": self.status, "error": self.error, "days": ds[-30:], "picks": cur,
                 "evidence": EVIDENCE, "record": track_record(b, n), "portfolio": portfolio5.view(portfolio5.load()),
-                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "intraday_rot": rotate5.view(), "gfs15": gfs5.view(),
+                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "intraday_rot": rotate5.view(), "gapsell": gapsell5.view(), "gfs15": gfs5.view(),
                 "srsi": srsi5.view()}

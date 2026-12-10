@@ -83,6 +83,7 @@ LAB_BOOKS = {
 # books with their own engine that share the order book (record_orders, orders, cloud.push_orders)
 OTHER_BOOKS = {
     "orb2rot": {"label": "ORB · RVOL ≥ 2 · Rotation", "state": Path("runs/paper/rotate5.json"), "orders": True},   # aitrader/rotate5.py
+    "gapsell": {"label": "Gap-up sell · weak close", "state": Path("runs/paper/gapsell5.json"), "orders": True},  # aitrader/gapsell5.py
 }
 PAYLOAD = BOOKS["orb5"]["payload"]
 STATE = BOOKS["orb5"]["state"]          # kept for the tests and older callers

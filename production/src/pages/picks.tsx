@@ -791,7 +791,88 @@ function RotationDay({ p }: { p: Intraday5 }) {
   );
 }
 
-type Book = "monthly" | "orb5" | "orb2" | "orb2rot" | "gfs15" | "srsi";
+/** The Gap-up sell book's watch list: judged at a close, sold at the next open if the stock gaps up. */
+function GapWatchPanel({ p }: { p: Intraday5 }) {
+  const w = p.watch;
+  const rows = w?.rows ?? [];
+  return (
+    <Panel
+      eyebrow={
+        w
+          ? tt("Judged at the close of {0} · built {1}", {
+              0: w.from,
+              1: w.built ?? "—",
+            })
+          : tt("Built after each close")
+      }
+      title={tt("Watch list for the next open")}
+      dot="mustard"
+    >
+      {rows.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {tt(
+            "No stock closed weak (lowest 30% of its day) on 2× its volume with ATR 1.5–6%: nothing to sell at the next open.",
+          )}
+        </p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs tabular-nums">
+            <thead className="text-left text-muted-foreground">
+              <tr>
+                <th className="py-1 pr-3 font-medium">{tt("Stock")}</th>
+                <th className="py-1 pr-3 text-right font-medium">
+                  {tt("Close")}
+                </th>
+                <th className="py-1 pr-3 text-right font-medium">
+                  {tt("Sell at 09:15 if it opens above")}
+                </th>
+                <th className="py-1 pr-3 text-right font-medium">
+                  {tt("Closed at % of day's range")}
+                </th>
+                <th className="py-1 pr-3 text-right font-medium">
+                  {tt("Volume × avg")}
+                </th>
+                <th className="py-1 text-right font-medium">ATR %</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => (
+                <tr key={r.symbol} className="border-t border-border/60">
+                  <td className="py-1 pr-3">
+                    <StockLink sym={r.symbol} />
+                    {i >= 5 && (
+                      <span className="ml-1 text-muted-foreground">
+                        {tt("(traded only if fewer than 5 above it gap up)")}
+                      </span>
+                    )}
+                  </td>
+                  <td className="py-1 pr-3 text-right">{price(r.close)}</td>
+                  <td className="py-1 pr-3 text-right font-semibold">
+                    {price(r.trigger)}
+                  </td>
+                  <td className="py-1 pr-3 text-right">
+                    {Math.round(100 * r.clv)}%
+                  </td>
+                  <td className="py-1 pr-3 text-right">{r.rvol.toFixed(1)}×</td>
+                  <td className="py-1 text-right">{r.atr_pct.toFixed(1)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  );
+}
+
+type Book =
+  | "monthly"
+  | "orb5"
+  | "orb2"
+  | "orb2rot"
+  | "gapsell"
+  | "gfs15"
+  | "srsi";
 
 /** The paper portfolios in one row of tabs: pick one, see its panel. */
 function Portfolios({ data }: { data: PicksResponse }) {
@@ -840,6 +921,14 @@ function Portfolios({ data }: { data: PicksResponse }) {
       ok: !!data.intraday_rot,
     },
     {
+      k: "gapsell",
+      label: tt("Gap-up sell"),
+      kind: tt("intraday, sells at the open"),
+      value: data.gapsell?.equity,
+      ret: data.gapsell?.ret,
+      ok: !!data.gapsell,
+    },
+    {
       k: "gfs15",
       label: tt("MTF Pullback"),
       kind: tt("swing, days–weeks"),
@@ -861,7 +950,7 @@ function Portfolios({ data }: { data: PicksResponse }) {
       <div
         role="tablist"
         aria-label={tt("Paper portfolios")}
-        className="grid gap-2 sm:grid-cols-3 lg:grid-cols-6"
+        className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7"
       >
         {tabs.map((t) => (
           <button
@@ -906,6 +995,18 @@ function Portfolios({ data }: { data: PicksResponse }) {
         <>
           <IntradayPanel p={data.intraday_rot} orderBook />
           <RotationDay p={data.intraday_rot} />
+        </>
+      )}
+      {book === "gapsell" && data.gapsell && (
+        <>
+          <IntradayPanel
+            p={data.gapsell}
+            orderBook
+            empty={tt(
+              "No trade yet: a stock on the watch list is sold at 09:15 only if it opens more than 0.3% above its last close.",
+            )}
+          />
+          <GapWatchPanel p={data.gapsell} />
         </>
       )}
       {book === "gfs15" && data.gfs15 && <GfsPanel p={data.gfs15} />}

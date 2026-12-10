@@ -121,6 +121,8 @@ export interface PicksResponse {
   intraday_rvol2?: Intraday5;
   /** ORB · RVOL ≥ 2 · Rotation (aitrader/rotate5.py) */
   intraday_rot?: Intraday5;
+  /** Gap-up sell · weak close (aitrader/gapsell5.py): judged at the close, sold at the next open */
+  gapsell?: Intraday5;
   /** the RSI Reversal intraday paper book (aitrader/srsi5.py) */
   srsi?: Intraday5;
   gfs15?: Gfs5;
@@ -245,9 +247,25 @@ export interface Intraday5 {
   bench?: { symbol: string; score: number; rvol: number; at: string }[];
   /** the order book (ORB · RVOL ≥ 2): its latest day's entries and exits as they happened, oldest first */
   orders?: BookOrder[] | null;
+  /** the Gap-up sell book (aitrader/gapsell5.py): the stocks to sell at the next open if they gap up, judged at a close */
+  watch?: GapWatch | null;
   /** the breakeven book: its R and the summed effect of the breakeven against the live exit */
   be_r?: number | null;
   effect?: number | null;
+}
+
+/** The Gap-up sell book's watch list: day `from`'s weak closes on heavy volume, sold the next session if they open above `trigger`. */
+export interface GapWatch {
+  from: string;
+  built?: string;
+  rows: {
+    symbol: string;
+    close: number;
+    clv: number;
+    rvol: number;
+    atr_pct: number;
+    trigger: number;
+  }[];
 }
 
 /** One order of a paper book's order book (aitrader/intraday5.py record_orders; table paper_book_orders). */

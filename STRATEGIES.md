@@ -342,6 +342,22 @@ colour rule and the 12:00 cut-off: +0.104R a trade vs +0.093R, ₹2L → ₹6.79
 30 %) is worse (₹4.39L), and the cut-off was found on the same data, so expect less. **From 11 Dec 2026 the book, its
 automatic trading and next in line sell only after a strong red range.**
 
+## 16. Judge at the close, trade the next open (`runs/eod_next_open_study.py`; book `aitrader/gapsell5.py`)
+
+**Tested** (user, 10 Dec 2026): signals known after day D's close (F&O, ATR 1.5–6 %, day volume ≥ 2× its 20-day
+average), entry at D+1's 09:15 open, stop 0.5 ATR, the lock exit or square-off at 15:14, the 5 loudest a day, ₹2L
+fixed sizing, Groww charges + 0.05 % slippage, Groww 5-min 2020–26 (16 glitch rows dropped).
+
+**Result**: buying at the open loses in every version (closed at the high −0.11R, closed strong then gapped down
++0.02R, buy every stock −0.145R); trend and fade on the close, big days and the last hour all lose (−0.02 to −0.10R,
+0/7 years). Selling every stock at the open +0.02R (below charges). **One pattern holds: sell at the open a stock
+that closed in the lowest 30 % of its day on heavy volume and then gapped up more than 0.3 %**: 2,965 trades, +0.163R
+(2020–23 +0.184, 2024–26 +0.131), ₹2L → ₹8.8L, worst fall −8.3 %, about 2.5 a day. It holds at every cut-off
+(volume ≥ 1.5× +0.18R, ≥ 3× +0.20R, ≥ 5× +0.27R; gaps 0.3–1 %, 1–2 %, > 2 % all positive). But **2026 lost**
+(−0.03R, −₹53k, 8 of 11 months), it needs the opening price (0.10 % slippage a fill halves it, 0.15 % erases it), and
+the mirror (buy after a strong close and a gap down) does not work. **From 11 Dec 2026 a paper-only book on the
+Watchlist ("Gap-up sell"): the watch list is built after each close, sold at the next 09:15 open on a gap up.**
+
 ## 11. Hybrid: daily signal + intraday entry
 
 **Rules**: the daily double-bottom / RSI 60 / volume signal picks the stock; trade it intraday the next day
