@@ -16,6 +16,7 @@ import { tt } from "@/lib/i18n";
 import {
   autoStatus,
   setAuto,
+  setLossLimit,
   walletFunds,
   type AutoPick,
   type AutoView,
@@ -286,6 +287,110 @@ function NextInLine({ day }: { day: AutoView["today"] }) {
 }
 
 /**
+ * The daily loss limit: ₹, % of the cash, or the default (the server's setting, else 2% of the cash). Saved on the
+ * order server; can be changed any time, mid-day it applies at the next check. Once reached the day stays stopped.
+ */
+function LossLimit({
+  v,
+  cash,
+  onSaved,
+}: {
+  v: AutoView;
+  cash: number | null;
+  onSaved: (x: AutoView) => void;
+}) {
+  const set = v.state.loss ?? null;
+  const unitOf = (x: typeof set) => (x?.rs ? "rs" : x?.pct ? "pct" : "default");
+  const valOf = (x: typeof set) => String(x?.rs ?? x?.pct ?? "");
+  const [unit, setUnit] = useState<"rs" | "pct" | "default">(unitOf(set));
+  const [val, setVal] = useState(valOf(set));
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string>();
+  const key = JSON.stringify(set);
+  useEffect(() => {
+    setUnit(unitOf(set));
+    setVal(valOf(set));
+  }, [key]);
+  const def = v.loss_default;
+  const n = Number(val);
+  const ok = unit === "default" || (val !== "" && Number.isFinite(n) && n > 0);
+  const changed = unit !== unitOf(set) || (unit !== "default" && val !== valOf(set));
+  const preview =
+    unit === "rs" && ok
+      ? rupees(n)
+      : unit === "pct" && ok && cash != null
+        ? rupees((cash * n) / 100)
+        : unit === "default"
+          ? def?.server_rs
+            ? rupees(def.server_rs)
+            : cash != null
+              ? rupees((cash * (def?.pct ?? 2)) / 100)
+              : tt("{0}% of your cash", { 0: def?.pct ?? 2 })
+          : null;
+
+  async function save() {
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      const x = await setLossLimit(
+        unit === "default" ? null : unit === "rs" ? { rs: n } : { pct: n },
+      );
+      if (x.ok) onSaved(x);
+      else setMsg(x.error ?? "");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="eyebrow">{tt("Daily loss limit")}</span>
+      <div className="flex items-center gap-1.5">
+        <select
+          value={unit}
+          disabled={busy}
+          onChange={(e) => setUnit(e.target.value as typeof unit)}
+          className="h-9 rounded-lg border border-border bg-card px-2 text-sm font-medium disabled:opacity-60"
+        >
+          <option value="default">{tt("Default")}</option>
+          <option value="rs">₹</option>
+          <option value="pct">{tt("% of cash")}</option>
+        </select>
+        {unit !== "default" && (
+          <input
+            type="number"
+            inputMode="decimal"
+            min={unit === "rs" ? 100 : 0.25}
+            max={unit === "rs" ? 1000000 : 10}
+            step={unit === "rs" ? 100 : 0.25}
+            value={val}
+            disabled={busy}
+            onChange={(e) => setVal(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && ok && changed && save()}
+            placeholder={unit === "rs" ? "2000" : "2"}
+            className="h-9 w-24 rounded-lg border border-border bg-card px-2 text-sm tabular-nums disabled:opacity-60"
+          />
+        )}
+        <button
+          disabled={busy || !ok || !changed}
+          onClick={save}
+          className="h-9 rounded-lg bg-foreground px-3 text-xs font-semibold text-background disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          {tt("Save")}
+        </button>
+      </div>
+      <span className="text-[0.7rem] text-muted-foreground">
+        {preview && <>≈ {preview} · </>}
+        {tt("can be changed any time; mid-day it applies within 20 s")}
+      </span>
+      {msg && <span className="text-xs text-loss">{msg}</span>}
+    </div>
+  );
+}
+
+/**
  * Automatic trading of one strategy on the owner's Groww account (server: aitrader/autotrade.py): the controls, what is
  * happening now, today's trades, the activity log and the rules. Refreshes every 20 seconds.
  */
@@ -432,6 +537,7 @@ export function AutoTrading() {
               })}
             </div>
           </div>
+          <LossLimit v={v} cash={cash?.cash ?? null} onSaved={setV} />
         </div>
         <p className="max-w-md text-[0.7rem] text-muted-foreground">
           {locked
@@ -505,7 +611,7 @@ export function AutoTrading() {
             day?.halted
               ? tt("no new entries since {0}", { 0: day.halted })
               : limit
-                ? tt("used {0}", { 0: rupees(Math.max(0, -dayPnl)) })
+                ? `${tt("used {0}", { 0: rupees(Math.max(0, -dayPnl)) })}${day?.caps.loss_basis ? ` · ${tt(day.caps.loss_basis)}` : ""}`
                 : tt("set when the day is planned")
           }
         />
@@ -816,7 +922,7 @@ export function AutoTrading() {
               </li>
               <li>
                 {tt(
-                  "Daily loss limit: once the day is down {0} (closed + open), no new entries that day.",
+                  "Daily loss limit: once the day is down {0} (closed + open), waiting entries are cancelled and no new ones are placed that day; open trades keep their stop, lock and 15:14 square-off. Change it above any time: mid-day it applies at the next check; once reached the day stays stopped, even if you raise it.",
                   {
                     0: limit ? rupees(limit) : tt("2% of your cash"),
                   },

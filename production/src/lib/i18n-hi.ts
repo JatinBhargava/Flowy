@@ -1669,4 +1669,13 @@ export const HI: Record<string, string> = {
   "score {0} · RVOL {1}": "स्कोर {0} · RVOL {1}",
   "No new entries from {0}; open trades are managed to their exit and squared off at 15:14.": "{0} से कोई नई एंट्री नहीं; खुले ट्रेड अपने निकास तक चलते हैं और 15:14 पर स्क्वेयर-ऑफ़ होते हैं।",
   "{0}: unfilled entries are cancelled, no new entry after it. 15:14: anything open is squared off at market.": "{0}: न भरी एंट्री रद्द होती हैं, उसके बाद कोई नई एंट्री नहीं। 15:14: जो भी खुला हो, मार्केट पर स्क्वेयर-ऑफ़ होता है।",
+  "Daily loss limit": "रोज़ की घाटे की सीमा",
+  "Default": "डिफ़ॉल्ट",
+  "% of cash": "कैश का %",
+  "{0}% of your cash": "आपके कैश का {0}%",
+  "can be changed any time; mid-day it applies within 20 s": "कभी भी बदल सकते हैं; दिन के बीच 20 सेकंड में लागू",
+  "set on the page": "पेज पर तय",
+  "the order server's setting": "ऑर्डर सर्वर की सेटिंग",
+  "2% of the cash (default)": "कैश का 2% (डिफ़ॉल्ट)",
+  "Daily loss limit: once the day is down {0} (closed + open), waiting entries are cancelled and no new ones are placed that day; open trades keep their stop, lock and 15:14 square-off. Change it above any time: mid-day it applies at the next check; once reached the day stays stopped, even if you raise it.": "रोज़ की घाटे की सीमा: दिन {0} नीचे जाते ही (बंद + खुले), इंतज़ार वाली एंट्री रद्द और उस दिन कोई नई एंट्री नहीं; खुले ट्रेड अपना स्टॉप, लॉक और 15:14 स्क्वेयर-ऑफ़ रखते हैं। ऊपर कभी भी बदलें: दिन के बीच अगली जाँच पर लागू; एक बार पहुँचने पर दिन रुका रहता है, सीमा बढ़ाने पर भी।",
 }

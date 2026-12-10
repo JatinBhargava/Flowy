@@ -378,3 +378,31 @@ def test_a_failed_check_reuses_the_days_scan(monkeypatch):
         r.tick()
     r.tick()
     assert len(scans) == 1 and A.load_day(at(9, 32).date().isoformat())["picks"][0]["sym"] == "AAA"
+
+
+def test_loss_limit_from_the_page(tmp_path, monkeypatch):
+    monkeypatch.setattr(A, "DIR", tmp_path)
+    monkeypatch.setattr(A, "STATE", tmp_path / "state.json")
+    # where the limit comes from: the page (₹ or %), else the server's setting, else 2 % of the cash
+    assert A.day_loss(100_000) == (2_000, "2% of the cash (default)")
+    assert A.day_loss(100_000, None, 3_000)[0] == 3_000
+    assert A.day_loss(100_000, {"pct": 1.5}, 3_000)[0] == 1_500
+    assert A.day_loss(100_000, {"rs": 2_500}, 3_000)[0] == 2_500
+    # saving keeps the mode, and switching the mode keeps the limit
+    A.set_state("orb2", "shadow", now=datetime(2026, 12, 12, 8, 0, tzinfo=A.IST))
+    st = A.set_loss({"pct": "1"})
+    assert st["mode"] == "shadow" and st["loss"] == {"pct": 1.0}
+    assert A.set_state("orb2", "off")["loss"] == {"pct": 1.0}
+    for bad in ({"pct": 20}, {"rs": 10}, {"x": 1}):
+        with pytest.raises(ValueError):
+            A.set_loss(bad)
+    assert "loss" not in A.set_loss(None)
+    # planned with the page's limit; a change mid-day applies at the next check, until the limit is reached
+    b = FakeBroker()
+    rec = A.plan_day("orb2", {"picks": [pick("AAA", 101, 99)]}, b, {**CAPS, "loss": {"rs": 1_000}}, at(9, 31), "shadow")
+    assert rec["caps"]["max_day_loss"] == 1_000 and rec["caps"]["loss_set"] == {"rs": 1_000}
+    assert not A.apply_loss(rec, {"rs": 1_000}, 0, at(10, 0))
+    assert A.apply_loss(rec, {"rs": 4_000}, 0, at(10, 0)) and rec["caps"]["max_day_loss"] == 4_000
+    assert "loss limit changed" in rec["events"][-1]["event"]
+    rec["halted"] = "10:30"
+    assert not A.apply_loss(rec, {"rs": 9_000}, 0, at(11, 0)) and rec["caps"]["max_day_loss"] == 4_000

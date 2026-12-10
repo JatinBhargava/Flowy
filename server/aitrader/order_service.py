@@ -165,7 +165,7 @@ def make_handler(cfg: dict, runner=None):
                 self._send(200, {**live_orders.status(), "owner": who})
 
         def do_POST(self):  # noqa: N802
-            if self.path not in ("/orders/preview", "/orders/place", "/orders/auto"):
+            if self.path not in ("/orders/preview", "/orders/place", "/orders/auto", "/orders/auto/loss"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -175,6 +175,13 @@ def make_handler(cfg: dict, runner=None):
             try:
                 n = min(int(self.headers.get("Content-Length") or 0), 10_000)
                 body = json.loads(self.rfile.read(n) or b"{}")
+                if self.path == "/orders/auto/loss":                        # the daily loss limit: any time
+                    try:
+                        autotrade.set_loss(body.get("loss"))
+                    except (ValueError, TypeError) as exc:
+                        return self._send(400, {"ok": False, "error": str(exc)})
+                    log.info("autotrade loss limit set to %s by %s", body.get("loss"), who)
+                    return self._send(200, autotrade.view(runner))
                 if self.path == "/orders/auto":                             # choose the strategy in use and the mode
                     try:
                         autotrade.set_state(body.get("strategy"), str(body.get("mode") or "off"))

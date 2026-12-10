@@ -1669,4 +1669,13 @@ export const HINGLISH: Record<string, string> = {
   "score {0} · RVOL {1}": "score {0} · RVOL {1}",
   "No new entries from {0}; open trades are managed to their exit and squared off at 15:14.": "{0} se koi nayi entry nahi; open trades apne exit tak chalte hain aur 15:14 par square-off hote hain.",
   "{0}: unfilled entries are cancelled, no new entry after it. 15:14: anything open is squared off at market.": "{0}: unfilled entries cancel hoti hain, uske baad koi nayi entry nahi. 15:14: jo bhi open ho, market par square-off hota hai.",
+  "Daily loss limit": "Daily loss limit",
+  "Default": "Default",
+  "% of cash": "cash ka %",
+  "{0}% of your cash": "aapke cash ka {0}%",
+  "can be changed any time; mid-day it applies within 20 s": "kabhi bhi badal sakte hain; din ke beech 20 sec mein lagu",
+  "set on the page": "page par set",
+  "the order server's setting": "order server ki setting",
+  "2% of the cash (default)": "cash ka 2% (default)",
+  "Daily loss limit: once the day is down {0} (closed + open), waiting entries are cancelled and no new ones are placed that day; open trades keep their stop, lock and 15:14 square-off. Change it above any time: mid-day it applies at the next check; once reached the day stays stopped, even if you raise it.": "Daily loss limit: din {0} neeche jaate hi (closed + open), waiting entries cancel aur us din koi nayi entry nahi; open trades apna stop, lock aur 15:14 square-off rakhte hain. Upar kabhi bhi badlein: din ke beech agle check par lagu; ek baar pahunchne par din ruka rehta hai, limit badhane par bhi.",
 }

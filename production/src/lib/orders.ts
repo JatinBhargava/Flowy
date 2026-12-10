@@ -140,7 +140,9 @@ export interface AutoBench {
 export interface AutoView {
   ok: boolean;
   error?: string | null;
-  state: { strategy: string | null; mode: string };
+  state: { strategy: string | null; mode: string; loss?: LossSetting | null };
+  /** the limit when the page sets none: the server's ₹ setting if any, else pct % of the cash */
+  loss_default?: { pct: number; server_rs: number | null };
   modes: string[];
   market_hours?: boolean;
   /** colour: the strategy trades only the side its range's colour points to */
@@ -163,6 +165,8 @@ export interface AutoView {
       max_value: number | null;
       max_per_day: number | null;
       max_day_loss?: number;
+      /** where today's limit came from, e.g. "2% of the cash (default)" */
+      loss_basis?: string;
     };
     picks: AutoPick[];
     /** ranks 6–10 by RVOL: shown only, never traded */
@@ -181,6 +185,11 @@ export interface AutoView {
   } | null;
   last_run: string | null;
 }
+/** The daily loss limit set on the page: ₹ or % of the cash read at 09:31. */
+export type LossSetting = { rs?: number; pct?: number };
+/** Set the daily loss limit (null = the default). Any time; mid-day it applies at the next check (≤ 20 s). */
+export const setLossLimit = (loss: LossSetting | null) =>
+  call<AutoView>("/orders/auto/loss", json({ loss }), 30_000);
 export const autoStatus = () => call<AutoView>("/orders/auto", {}, 30_000);
 export const setAuto = (strategy: string | null, mode: string) =>
   call<AutoView>("/orders/auto", json({ strategy, mode }), 30_000);

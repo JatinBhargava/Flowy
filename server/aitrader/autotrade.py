@@ -26,8 +26,10 @@ A trading day (both modes):
     the lock   the book's exit (ORB · RVOL ≥ 2): no target; once the trade is 2R in profit the stop moves to 2R, then to
                each further 0.5R reached (the stop order is modified)
     15:14      square-off at market of anything still open
-    loss limit FLOWY_MAX_DAY_LOSS (₹, default 2 % of the cash): once the day's loss (closed + open) reaches it, waiting
-               entries are cancelled and no new ones are placed
+    loss limit set on the Real orders page (₹, or % of the cash read at 09:31), else FLOWY_MAX_DAY_LOSS (₹), else 2 % of
+               the cash: once the day's loss (closed + open) reaches it, waiting entries are cancelled and no new ones are
+               placed; open trades keep their stop, lock and 15:14 square-off. A change on the page applies at the next
+               check (within 20 s), mid-day too; once reached the day stays stopped, even if the limit is raised
 State and logs on the order server: runs/autotrade/state.json and runs/autotrade/YYYY-MM-DD.json (every order sent, every
 Groww reply). Tested against a fake broker (tests/test_autotrade.py).
 """
@@ -88,9 +90,70 @@ def set_state(strategy: str | None, mode: str, now: datetime | None = None, real
                 raise ValueError("live needs FLOWY_REAL_ORDERS=on in the order server's settings")
     st = {"strategy": strategy if mode != "off" else cur.get("strategy"), "mode": mode,
           "changed": now.isoformat(timespec="seconds")}
+    if cur.get("loss"):
+        st["loss"] = cur["loss"]
     DIR.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(st, indent=1))
     return st
+
+
+LOSS_PCT = 2.0                                                        # the default daily loss limit, % of the cash
+
+
+def set_loss(loss: dict | None) -> dict:
+    """The owner's daily loss limit from the page: {"rs": ₹} or {"pct": % of the cash}; None = the default. Any time."""
+    if loss:
+        if "rs" in loss and loss["rs"] not in (None, ""):
+            rs = float(loss["rs"])
+            if not 100 <= rs <= 10_00_000:
+                raise ValueError("the loss limit in ₹ must be between ₹100 and ₹10,00,000")
+            loss = {"rs": round(rs, 2)}
+        elif "pct" in loss and loss["pct"] not in (None, ""):
+            pct = float(loss["pct"])
+            if not 0.25 <= pct <= 10:
+                raise ValueError("the loss limit in % must be between 0.25% and 10% of the cash")
+            loss = {"pct": round(pct, 2)}
+        else:
+            raise ValueError("send the loss limit as {rs: ₹} or {pct: %}, or null for the default")
+    cur = load_state()
+    st = {k: v for k, v in cur.items() if k != "loss"}
+    if loss:
+        st["loss"] = loss
+    DIR.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(st, indent=1))
+    return st
+
+
+def env_loss() -> float:
+    try:
+        return float(os.environ.get("FLOWY_MAX_DAY_LOSS") or 0)
+    except ValueError:
+        return 0.0
+
+
+def day_loss(purse: float, loss: dict | None = None, env: float = 0.0) -> tuple[float, str]:
+    """The day's loss limit in ₹ and where it comes from: the page's setting, else the server's, else 2 % of the cash."""
+    if loss and loss.get("rs"):
+        return round(float(loss["rs"]), 2), "set on the page"
+    if loss and loss.get("pct"):
+        return round(purse * float(loss["pct"]) / 100, 2), f"{float(loss['pct']):g}% of the cash, set on the page"
+    if env and env > 0:
+        return round(env, 2), "the order server's setting"
+    return round(purse * LOSS_PCT / 100, 2), f"{LOSS_PCT:g}% of the cash (default)"
+
+
+def apply_loss(rec: dict, loss: dict | None, env: float, now: datetime) -> bool:
+    """Today's limit follows a change made on the page, until it is reached. True if it changed."""
+    if rec.get("halted") is not None:
+        return False
+    caps = rec.setdefault("caps", {})
+    if (caps.get("loss_set") or None) == (loss or None):
+        return False                                                   # the page's setting is the one planned with
+    rs, why = day_loss(float(rec.get("purse") or 0), loss, env)
+    old = caps.get("max_day_loss")
+    caps.update(max_day_loss=rs, loss_basis=why, loss_set=loss or None)
+    _event(rec, now, "—", f"loss limit changed: ₹{old or 0:,.0f} → ₹{rs:,.0f} ({why})")
+    return True
 
 
 def day_file(day: str) -> Path:
@@ -115,7 +178,7 @@ def caps_now() -> dict:
     from .live_orders import settings
     s = settings()
     return {"max_value": s["max_value"], "max_per_day": s["max_per_day"],
-            "max_day_loss": float(os.environ.get("FLOWY_MAX_DAY_LOSS") or 0)}
+            "max_day_loss": env_loss(), "loss": load_state().get("loss")}
 
 
 # ------------------------------------------------------------------------------------------------------ the plan
@@ -164,8 +227,9 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
     from .intraday5 import BOOKS, SLOTS
     info = scan.get("info") or {}
     purse, mis = funds(broker)
-    if not caps.get("max_day_loss"):
-        caps = {**caps, "max_day_loss": round(0.02 * purse, 2)}
+    rs, why = day_loss(purse, caps.get("loss"), caps.get("max_day_loss") or 0)
+    caps = {**{k: v for k, v in caps.items() if k != "loss"}, "max_day_loss": rs, "loss_basis": why,
+            "loss_set": caps.get("loss") or None}
     picks, n = [], 0
     colour = bool(BOOKS[strategy].get("colour")) if strategy in BOOKS else False
     for p in (scan.get("picks") or [])[:SLOTS]:
@@ -641,6 +705,8 @@ class Runner:
         from .live_orders import settings
         if live and not settings()["enabled"]:
             wind_down = True                                                # real orders switched off mid-day
+        if apply_loss(rec, st.get("loss"), env_loss(), datetime.now(IST)):
+            save_day(rec)                                                  # the owner changed the limit on the page
         book = intraday5.BOOKS[rec["strategy"]]
         cut = time.fromisoformat(book["last_entry"]) if book.get("last_entry") else ENTRY_CUTOFF
         step(rec, broker, datetime.now(IST), live, wind_down, book.get("lock"), cut)
@@ -671,5 +737,6 @@ def view(runner: Runner | None = None) -> dict:
             "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"], "colour": bool(BOOKS[k].get("colour")),
                             "last_entry": BOOKS[k].get("last_entry") or ENTRY_CUTOFF.strftime("%H:%M")}
                            for k, v in AUTOMATABLE.items()],
+            "loss_default": {"pct": LOSS_PCT, "server_rs": env_loss() or None},
             "today": load_day(now.date().isoformat()), "last_run": runner.last if runner else None,
             "error": runner.error if runner else None}
