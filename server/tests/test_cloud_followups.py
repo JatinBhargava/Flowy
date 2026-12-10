@@ -30,3 +30,10 @@ def test_results_job_is_separate():
     assert [u for _, u, _ in JOBS["results"]] == ["/api/gfs15/results", "/api/emascan/backtest", "/api/lab/exits",
                                                   "/api/lab/options"]
     assert all(u not in [x for _, x, _ in JOBS["daily"] + JOBS["live"]] for _, u, _ in JOBS["results"])
+
+
+def test_the_ema_scans_are_off_in_the_live_job():
+    from aitrader.cloud import EMA_SCAN
+    urls = [u for _, u, _ in JOBS["live"]]
+    assert not EMA_SCAN and not any(u.startswith("/api/emascan?") or u == "/api/emascan/journal" for u in urls)
+    assert ("RUN", "picks", None) in JOBS["live"]                     # the Watchlist still runs

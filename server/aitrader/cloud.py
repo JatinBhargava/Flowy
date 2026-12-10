@@ -58,6 +58,9 @@ EMA_PRESETS = [
 RESULTS = [("GET", "/api/gfs15/results", None), ("GET", "/api/emascan/backtest", None), ("GET", "/api/lab/exits", None),
            ("GET", "/api/lab/options", None)]
 FOLLOW_BUDGET = {"live": 240, "daily": 1500}   # seconds a run may spend on follow-up answers (charts, Analysis)
+# the EMA Cross page's scans and journal (user, 10 Dec 2026): off for now: not used, and their Groww candle calls
+# (about 90 s a run) share the rate limit with the real-order checks. True brings them back.
+EMA_SCAN = False
 PICK_DAYS = 10                                  # past days of the Watchlist kept on the site
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
@@ -65,8 +68,9 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
              ("POST", "/api/scan", ORB_RVOL2_DEFAULT_RANGE), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None)]
-    + [("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS]
-    + [("GET", "/api/emascan/journal", None), ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
+    + ([("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS] + [("GET", "/api/emascan/journal", None)]
+       if EMA_SCAN else [])
+    + [("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "daily": [("GET", "/api/board", None), ("GET", "/api/top", None), ("GET", "/api/signals/status", None),
               ("GET", "/api/symbols", None)]
     + [("GET", f"/api/rsidiv/details?v={k}", None) for k in ("w3ot", "w5ot", "w7ot", "d3ot", "d5ot", "d7ot")]
