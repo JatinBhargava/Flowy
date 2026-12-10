@@ -205,24 +205,37 @@ function Fact({
 /** The stocks next in line: the next 5 by RVOL from the day's scan (ranks 6–25) still inside their range, refreshed by
  *  the order server at each 5-minute close until the last entry time. Shown only: a stopped-out slot stays empty
  *  (the book and its backtests never refill one), so nothing here is ever traded. */
-function NextInLine({ day }: { day: AutoView["today"] }) {
+function NextInLine({
+  day,
+  refill,
+  refillOn,
+}: {
+  day: AutoView["today"];
+  refill?: ReactNode;
+  refillOn?: boolean;
+}) {
   const bench = day?.bench ?? [];
   return (
     <Panel
       eyebrow={
         day?.bench_at
-          ? tt(
-              "Next 5 by RVOL still in their range · checked {0} · shown only",
-              {
+          ? refillOn
+            ? tt("Next 5 by RVOL still in their range · checked {0}", {
                 0: day.bench_at,
-              },
-            )
-          : tt("Ranks 6–10 by RVOL · shown only, not traded")
+              })
+            : tt(
+                "Next 5 by RVOL still in their range · checked {0} · shown only",
+                { 0: day.bench_at },
+              )
+          : refillOn
+            ? tt("Ranks 6–10 by RVOL")
+            : tt("Ranks 6–10 by RVOL · shown only, not traded")
       }
       title={tt("Next in line")}
       dot="olive"
       nav={false}
     >
+      {refill}
       {!bench.length ? (
         <p className="text-xs text-muted-foreground">
           {day
@@ -530,17 +543,20 @@ function RefillSlots({
     }
   }
   return (
-    <div className="flex w-full flex-col gap-1.5 sm:w-auto">
-      <span className="eyebrow">{tt("Refill freed slots")}</span>
-      <div className="flex h-9 items-center gap-3">
-        <label className="flex items-center gap-2 text-sm font-medium">
+    <div
+      className={cn(
+        "flex flex-col gap-1.5 rounded-lg border px-3 py-2.5",
+        on ? "border-mustard/50 bg-mustard/10" : "border-border bg-muted/30",
+      )}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <label className="flex cursor-pointer items-center gap-2.5 text-xs font-semibold">
           <Switch
             checked={on}
             disabled={busy || (!on && locked)}
             onCheckedChange={(x) => save(x, most)}
-            aria-label={tt("Refill freed slots")}
           />
-          {on ? tt("On") : tt("Off")}
+          {tt("Refill freed slots")}
         </label>
         <Select
           value={String(most)}
@@ -548,18 +564,19 @@ function RefillSlots({
           onValueChange={(x) => save(true, Number(x))}
         >
           <SelectTrigger
-            className={cn(FIELD, "w-36 px-3")}
+            size="sm"
+            className={cn(FIELD, "h-8 w-32 px-2.5 text-xs data-[size=sm]:h-8")}
             aria-label={tt("Refills a day")}
           >
             <SelectValue />
           </SelectTrigger>
-          <SelectContent position="popper" className="min-w-36">
+          <SelectContent position="popper" align="end" className="min-w-32">
             {Array.from({ length: top }, (_, i) => i + 1).map((n) => (
               <SelectItem
                 key={n}
                 value={String(n)}
                 disabled={locked && n > most}
-                className="py-1.5"
+                className="py-1.5 text-xs"
               >
                 {tt("up to {0} a day", { 0: n })}
               </SelectItem>
@@ -567,13 +584,14 @@ function RefillSlots({
           </SelectContent>
         </Select>
       </div>
-      <span className="text-[0.7rem] text-muted-foreground">
+      <span className="text-[0.68rem] leading-snug text-muted-foreground">
         {used
           ? tt("today: {0} of {1} used · ", { 0: used.used, 1: used.max })
           : ""}
-        {locked && !on
-          ? tt("switch on after 15:40")
-          : tt("backtests: refills lose money")}
+        {on
+          ? tt("a freed slot goes to the top stock here · backtests: loses")
+          : tt("off: a freed slot stays empty · backtests: refills lose")}
+        {locked && !on ? ` · ${tt("switch on after 15:40")}` : ""}
       </span>
       {msg && <span className="text-xs text-loss">{msg}</span>}
     </div>
@@ -800,7 +818,6 @@ export function AutoTrading() {
             </div>
           </div>
           <LossLimit v={v} cash={cash?.cash ?? null} onSaved={setV} />
-          <RefillSlots v={v} locked={locked} onSaved={setV} />
         </div>
         <p className="max-w-md text-[0.7rem] text-muted-foreground">
           {locked
@@ -1156,7 +1173,11 @@ export function AutoTrading() {
 
         <div className="flex min-w-0 flex-col gap-4">
           {/* the next 5 by RVOL: shown only */}
-          <NextInLine day={day} />
+          <NextInLine
+            day={day}
+            refill={<RefillSlots v={v} locked={locked} onSaved={setV} />}
+            refillOn={!!v.state.refill?.on}
+          />
           {/* the rules */}
           <Panel
             eyebrow={tt("What the order server does")}

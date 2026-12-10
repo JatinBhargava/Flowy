@@ -1707,4 +1707,8 @@ export const HI: Record<string, string> = {
   "refill": "रीफ़िल",
   "Refill (on, up to {0} a day): a slot freed before {1} (trade closed, or entry ended unfilled) goes to the top next-in-line stock whose range is still untouched, sized like the first five. Backtests found refills lose money.": "रीफ़िल (चालू, दिन में {0} तक): {1} से पहले खाली हुआ स्लॉट (ट्रेड बंद, या एंट्री बिना भरे ख़त्म) कतार के उस पहले स्टॉक को मिलता है जिसकी रेंज अभी अछूती है, पहले पाँच जैसी साइज़ के साथ। बैकटेस्ट में रीफ़िल घाटे में रहे।",
   "Refill is off: a stopped-out slot stays empty, as in the backtests (refills lost money there).": "रीफ़िल बंद: स्टॉप हुआ स्लॉट खाली रहता है, बैकटेस्ट की तरह (वहाँ रीफ़िल घाटे में रहे)।",
+  "Next 5 by RVOL still in their range · checked {0}": "RVOL से अगले 5 जो अभी रेंज में हैं · {0} पर जाँचा",
+  "Ranks 6–10 by RVOL": "RVOL से रैंक 6–10",
+  "a freed slot goes to the top stock here · backtests: loses": "खाली स्लॉट यहाँ के पहले स्टॉक को · बैकटेस्ट: घाटा",
+  "off: a freed slot stays empty · backtests: refills lose": "बंद: खाली स्लॉट खाली रहता है · बैकटेस्ट: रीफ़िल में घाटा",
 }
