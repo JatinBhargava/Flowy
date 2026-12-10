@@ -75,9 +75,11 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
               ("GET", "/api/symbols", None)]
     + [("GET", f"/api/rsidiv/details?v={k}", None) for k in ("w3ot", "w5ot", "w7ot", "d3ot", "d5ot", "d7ot")]
     # the day's final candles (user, 11 Dec 2026): after hours the live boards never re-download, so the RSI Reversal
-    # board kept the last live run's 15:15 prices overnight. One download after the close, then the board (and the
-    # movers built from it) from those candles; before "picks", so the RSI Reversal book settles on them too.
-    + [("RUN", "close", None), ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None), ("GET", "/api/movers", None)]
+    # and Pullback boards kept the last live run's 15:15 prices overnight. One download after the close, then those
+    # boards (and the movers built from the RSI board) from those candles; before "picks", so the RSI Reversal and
+    # MTF Pullback books settle on them too.
+    + [("RUN", "close", None), ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None), ("GET", "/api/movers", None),
+       ("GET", "/api/gfs15/live", None)]
     + [
               ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "results": RESULTS,
@@ -348,6 +350,7 @@ def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
                 from .scanner import resolve_source
                 market.get("fno", 20, source=resolve_source("auto"), force=True)
                 market.srsi.get(force=True)                  # rebuilt in the background: the next GET waits for it
+                market.gfs15.get(force=True)                 # the Pullback board too
                 log.info("final candles loaded (%ss)", round(time.time() - t0))
             except Exception:                                # noqa: BLE001
                 failed += 1

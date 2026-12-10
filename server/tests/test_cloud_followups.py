@@ -44,4 +44,5 @@ def test_the_daily_job_reloads_the_final_candles_then_the_rsi_board_before_the_p
     close, srsi, picks = steps.index(("RUN", "close")), steps.index(("GET", "/api/srsi/live")), steps.index(("RUN", "picks"))
     assert close < srsi < picks                                         # the book settles on the final board
     assert ("GET", "/api/srsi/charts") in steps and ("GET", "/api/movers") in steps
+    assert close < steps.index(("GET", "/api/gfs15/live")) < picks               # the Pullback board as well
     assert ("RUN", "close") not in [(m, u) for m, u, _ in JOBS["live"]]  # live runs keep their own refresh
