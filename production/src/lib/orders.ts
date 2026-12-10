@@ -150,8 +150,14 @@ export interface AutoView {
     resume?: { day: string; at: string };
     /** opt-in: a freed slot goes to the top next-in-line stock, at most `max` a day */
     refill?: { on: boolean; max: number };
+    /** stocks a day set on the page (absent: the server's default) */
+    slots?: number;
   };
   refill_max?: number;
+  /** stocks a day for real orders: in use from the next plan, the server's default, the most allowed */
+  slots?: number;
+  slots_default?: number;
+  slots_max?: number;
   /** shadow: next in line is re-ranked by RVOL to now, keeping stocks at or above this */
   rerank_rvol?: number;
   /** the limit when the page sets none: the server's ₹ setting if any, else pct % of the cash */
@@ -179,6 +185,8 @@ export interface AutoView {
     caps: {
       max_value: number | null;
       max_per_day: number | null;
+      /** stocks the day was planned with (its slots) */
+      slots?: number;
       max_day_loss?: number;
       /** where today's limit came from, e.g. "2% of the cash (default)" */
       loss_basis?: string;
@@ -224,6 +232,9 @@ export const resumeToday = () =>
 /** The opt-in refill of freed slots: on only outside market hours; off (or a lower cap) any time. */
 export const setRefill = (on: boolean, max: number) =>
   call<AutoView>("/orders/auto/refill", json({ on, max }), 30_000);
+/** Stocks a day for real orders (1 to slots_max). Any time; applies from the next plan at 09:31. */
+export const setSlots = (slots: number) =>
+  call<AutoView>("/orders/auto/slots", json({ slots }), 30_000);
 export const autoStatus = () => call<AutoView>("/orders/auto", {}, 30_000);
 export const setAuto = (strategy: string | null, mode: string) =>
   call<AutoView>("/orders/auto", json({ strategy, mode }), 30_000);

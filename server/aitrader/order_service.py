@@ -166,7 +166,7 @@ def make_handler(cfg: dict, runner=None):
 
         def do_POST(self):  # noqa: N802
             if self.path not in ("/orders/preview", "/orders/place", "/orders/auto", "/orders/auto/loss",
-                                 "/orders/auto/resume", "/orders/auto/refill"):
+                                 "/orders/auto/resume", "/orders/auto/refill", "/orders/auto/slots"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -182,6 +182,13 @@ def make_handler(cfg: dict, runner=None):
                     except (ValueError, TypeError) as exc:
                         return self._send(400, {"ok": False, "error": str(exc)})
                     log.info("autotrade refill set to %s / %s by %s", body.get("on"), body.get("max"), who)
+                    return self._send(200, autotrade.view(runner))
+                if self.path == "/orders/auto/slots":                       # stocks a day: from the next plan
+                    try:
+                        autotrade.set_slots(body.get("slots"))
+                    except ValueError as exc:
+                        return self._send(400, {"ok": False, "error": str(exc)})
+                    log.info("autotrade stocks a day set to %s by %s", body.get("slots"), who)
                     return self._send(200, autotrade.view(runner))
                 if self.path == "/orders/auto/resume":                      # shadow: lift today's reached limit
                     try:

@@ -252,6 +252,30 @@ def test_plan_keeps_the_next_five_shown_only():
     assert not b.log                                        # nothing placed for anyone in shadow, the bench included
 
 
+
+def test_stocks_a_day_set_on_the_page_plans_that_many():
+    """Real orders: 7 stocks a day by default (user, 10 Dec 2026), changed on the page (1–10). The cash is split over
+    the day's slots, the next-in-line list starts after them, and the setting survives a mode change."""
+    assert A.slots_now() == A.SLOTS_DEFAULT == 7
+    caps = {"max_value": None, "max_per_day": None, "max_day_loss": 2000, "slots": A.slots_now()}
+    picks = [pick(f"S{i}", 101, 99, rvol=20 - i) for i in range(12)]
+    rec = A.plan_day("orb2", {"picks": picks}, FakeBroker(), caps, at(9, 31), "shadow")
+    assert [p["sym"] for p in rec["picks"]] == [f"S{i}" for i in range(7)]
+    assert [p["state"] for p in rec["picks"]].count("waiting") == 7 and rec["caps"]["slots"] == 7
+    assert [x["rank"] for x in rec["bench"]] == [8, 9, 10, 11, 12]
+    # a tight stop: the value cap binds, ₹1L × 5 ÷ 7 ÷ ₹101.05 = 706 (989 with 5 slots)
+    assert A.size(101.05, 100.5, 100_000, None, {"slots": 7})[0] == 706
+    assert A.size(101.05, 100.5, 100_000, None, {"slots": 5})[0] == 989
+    A.set_slots(5)
+    assert A.slots_now() == 5 and A.view()["slots"] == 5
+    A.set_state("orb2", "shadow", now=DAY.replace(hour=20))
+    assert A.load_state()["slots"] == 5                                 # kept through a mode change
+    assert A.caps_now()["slots"] == 5
+    for bad in (0, 11, "x", None):
+        with pytest.raises(ValueError):
+            A.set_slots(bad)
+
+
 @pytest.fixture
 def colour_on(monkeypatch):
     from aitrader.intraday5 import BOOKS

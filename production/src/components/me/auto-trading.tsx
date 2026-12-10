@@ -27,6 +27,7 @@ import {
   resumeToday,
   setLossLimit,
   setRefill,
+  setSlots,
   walletFunds,
   type AutoPick,
   type AutoView,
@@ -202,7 +203,7 @@ function Fact({
   );
 }
 
-/** The stocks next in line: the next 5 by RVOL from the day's scan (ranks 6–25) still inside their range, refreshed by
+/** The stocks next in line: the next 5 by RVOL from the day's scan (the ranks after the day's N, to 25) still inside their range, refreshed by
  *  the order server at each 5-minute close until the last entry time. Shown only: a stopped-out slot stays empty
  *  (the book and its backtests never refill one), so nothing here is ever traded. */
 function NextInLine({
@@ -216,6 +217,7 @@ function NextInLine({
 }) {
   const bench = day?.bench ?? [];
   const rr = day?.rerank;
+  const n = day?.caps.slots ?? 5;
   return (
     <Panel
       eyebrow={
@@ -234,8 +236,11 @@ function NextInLine({
                   { 0: day.bench_at },
                 )
             : refillOn
-              ? tt("Ranks 6–10 by RVOL")
-              : tt("Ranks 6–10 by RVOL · shown only, not traded")
+              ? tt("Ranks {0}–{1} by RVOL", { 0: n + 1, 1: n + 5 })
+              : tt("Ranks {0}–{1} by RVOL · shown only, not traded", {
+                  0: n + 1,
+                  1: n + 5,
+                })
       }
       title={tt("Next in line")}
       dot="olive"
@@ -260,8 +265,8 @@ function NextInLine({
           ) : day?.bench_out ? (
             <p className="mb-2 text-[0.7rem] text-muted-foreground">
               {tt(
-                "{0} of ranks 6–25 already left their range (a later entry would chase), so the list moved up.",
-                { 0: day.bench_out },
+                "{0} of ranks {1}–25 already left their range (a later entry would chase), so the list moved up.",
+                { 0: day.bench_out, 1: n + 1 },
               )}
             </p>
           ) : null}
@@ -504,6 +509,70 @@ function LossLimit({
         {changed
           ? tt("not saved yet: press Save")
           : tt("saved; mid-day it applies within 20 s")}
+      </span>
+      {msg && <span className="text-xs text-loss">{msg}</span>}
+    </div>
+  );
+}
+
+/**
+ * Stocks a day for real orders (the N loudest at 09:31). Any time: the day is planned once, so a change applies from
+ * the next plan. The cash is split over the N slots (cash × 5 ÷ N a position) at 1% risk each.
+ */
+function StocksADay({
+  v,
+  onSaved,
+}: {
+  v: AutoView;
+  onSaved: (x: AutoView) => void;
+}) {
+  const cur = v.slots ?? v.slots_default ?? 5;
+  const top = v.slots_max ?? 10;
+  const today = v.today?.caps.slots;
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string>();
+  async function save(n: number) {
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      const x = await setSlots(n);
+      if (x.ok) onSaved(x);
+      else setMsg(x.error ?? "");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <span className="eyebrow">{tt("Stocks a day")}</span>
+      <Select
+        value={String(cur)}
+        disabled={busy}
+        onValueChange={(x) => save(Number(x))}
+      >
+        <SelectTrigger
+          className={cn(FIELD, "w-32 px-3")}
+          aria-label={tt("Stocks a day")}
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent position="popper" className="min-w-32">
+          {Array.from({ length: top }, (_, i) => i + 1).map((n) => (
+            <SelectItem key={n} value={String(n)} className="py-1.5">
+              {tt("{0} a day", { 0: n })}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      <span className="text-[0.7rem] text-muted-foreground">
+        {today != null && today !== cur
+          ? tt("today: {0} · {1} from the next plan (09:31)", {
+              0: today,
+              1: cur,
+            })
+          : tt("the loudest at 09:31 · applies from the next plan")}
       </span>
       {msg && <span className="text-xs text-loss">{msg}</span>}
     </div>
@@ -836,6 +905,7 @@ export function AutoTrading() {
               })}
             </div>
           </div>
+          <StocksADay v={v} onSaved={setV} />
           <LossLimit v={v} cash={cash?.cash ?? null} onSaved={setV} />
         </div>
         <p className="max-w-md text-[0.7rem] text-muted-foreground">
@@ -1212,13 +1282,16 @@ export function AutoTrading() {
               </li>
               <li>
                 {tt(
-                  "Sizing: risk 1% of your cash a trade; a position is worth at most cash × 5 ÷ 5 (intraday) and what Groww allows; then your limits: {0} per position, {1} trades a day.",
+                  "Sizing: risk 1% of your cash a trade; a position is worth at most cash × 5 ÷ {2} (intraday) and what Groww allows; then your limits: {0} per position, {1} trades a day.",
                   {
                     0:
                       day?.caps.max_value == null
                         ? tt("no limit")
                         : rupees(day.caps.max_value),
-                    1: day?.caps.max_per_day ?? tt("up to 5"),
+                    1:
+                      day?.caps.max_per_day ??
+                      tt("up to {0}", { 0: day?.caps.slots ?? v.slots ?? 5 }),
+                    2: day?.caps.slots ?? v.slots ?? 5,
                   },
                 )}
               </li>
@@ -1271,9 +1344,10 @@ export function AutoTrading() {
               <li>
                 {v.state.refill?.on
                   ? tt(
-                      "Refill (on, shadow only, up to {0} a day): a slot freed before {1} (trade closed, or entry ended unfilled) goes to the top stock by RVOL so far (at least {2}, rechecked at each 5-minute close) whose range is still untouched, sized like the first five. Real orders never refill. A test: the backtest gain sits at one RVOL bar only.",
+                      "Refill (on, shadow only, up to {0} a day): a slot freed before {1} (trade closed, or entry ended unfilled) goes to the top stock by RVOL so far (at least {2}, rechecked at each 5-minute close) whose range is still untouched, sized like the first {3}. Real orders never refill. A test: the backtest gain sits at one RVOL bar only.",
                       {
                         0: v.state.refill.max,
+                        3: day?.caps.slots ?? v.slots ?? 5,
                         2: v.rerank_rvol ?? 3.5,
                         1:
                           v.strategies.find((s) => s.key === saved)

@@ -9,13 +9,14 @@ The owner picks one strategy "in use" (ORB · RVOL ≥ 2 or ≥ 5, the Watchlist
              outside market hours (before 09:05 or after 15:40, or at weekends); turning OFF is allowed any time.
 
 A trading day (both modes):
-    09:31      the strategy's own scan (the 15-minute range is complete), the real Groww cash, and up to 5 picks. Each
+    09:31      the strategy's own scan (the 15-minute range is complete), the real Groww cash, and the N loudest picks
+               (stocks a day: 7 unless changed on the Real orders page, 1–10; the Watchlist books keep 5). Each
                pick gets BOTH sides, as the book trades the side broken first: buy above the range high + 0.05, or sell
                below the range low − 0.05, stop at the other side capped at 0.5 daily ATR. A side already past its entry
                when the plan is ready is not chased.
-    sizing     as the book, with the real cash in place of its ₹2L purse: risk 1 % of the cash; value ≤ cash × 5 ÷ 5 slots
+    sizing     as the book, with the real cash in place of its ₹2L purse: risk 1 % of the cash; value ≤ cash × 5 ÷ N slots
                and ≤ Groww's intraday balance; then the owner's caps (FLOWY_MAX_ORDER_VALUE a position,
-               FLOWY_MAX_ORDERS_PER_DAY picks a day; exits never count; 0 = no extra cap: the wallet and the 5 slots decide)
+               FLOWY_MAX_ORDERS_PER_DAY picks a day; exits never count; 0 = no extra cap: the wallet and the N slots decide)
     entries    live: a stop-limit order for each side (trigger at the entry, limit 0.5 % beyond it, so a gap can't fill at
                any price); when one fills the other is cancelled and the stop-loss goes in (stop-market; stop-limit with a
                1 % buffer if Groww refuses it). Unfilled entries are cancelled at the book's last entry time
@@ -27,8 +28,9 @@ A trading day (both modes):
     the lock   the book's exit (ORB · RVOL ≥ 2): no target; once the trade is 2R in profit the stop moves to 2R, then to
                each further 0.5R reached (the stop order is modified)
     refill     opt-in (off by default; switched on only outside market hours): when a slot frees up (its trade closed or
-               its entry ended unfilled) before the last entry time, the top stock of the next-in-line list (ranks 6–25,
-               range still untouched, rechecked at that moment) gets it, sized as the first five; at most N a day.
+               its entry ended unfilled) before the last entry time, the top stock of the next-in-line list (the ranks
+               after the day's N, up to 25, range still untouched, rechecked at that moment) gets it, sized as the
+               first N; at most the set number a day.
                The backtests found refills lose (STRATEGIES.md §15)
     15:14      square-off at market of anything still open
     loss limit set on the Real orders page (₹, % of the cash read at 09:31, or none), else FLOWY_MAX_DAY_LOSS (₹), else 2 % of
@@ -62,7 +64,8 @@ MARKET_OPEN, MARKET_CLOSE = time(9, 5), time(15, 40)                  # no switc
 TICK = 0.05
 ENTRY_BUFFER, STOP_BUFFER = 0.005, 0.01
 LIVE_EVERY, SHADOW_EVERY = 20, 120                                     # seconds
-POOL = 25                       # the 09:31 scan keeps this many by RVOL: 5 to trade, the rest for the next-in-line list
+POOL = 25                       # the 09:31 scan keeps this many by RVOL: N to trade, the rest for the next-in-line list
+SLOTS_DEFAULT, SLOTS_MAX = 7, 10  # stocks a day for real orders (user, 10 Dec 2026: 5 → 7); changed on the page, 1–10
 
 
 # ------------------------------------------------------------------------------------------------------ state / files
@@ -96,7 +99,7 @@ def set_state(strategy: str | None, mode: str, now: datetime | None = None, real
                 raise ValueError("live needs FLOWY_REAL_ORDERS=on in the order server's settings")
     st = {"strategy": strategy if mode != "off" else cur.get("strategy"), "mode": mode,
           "changed": now.isoformat(timespec="seconds")}
-    for k in ("loss", "refill"):
+    for k in ("loss", "refill", "slots"):
         if cur.get(k):
             st[k] = cur[k]
     DIR.mkdir(parents=True, exist_ok=True)
@@ -129,6 +132,31 @@ def set_loss(loss: dict | None) -> dict:
     st = {k: v for k, v in cur.items() if k != "loss"}
     if loss:
         st["loss"] = loss
+    DIR.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(st, indent=1))
+    return st
+
+
+def slots_now(st: dict | None = None) -> int:
+    """Stocks a day for real orders: the page's setting, else SLOTS_DEFAULT."""
+    st = load_state() if st is None else st
+    try:
+        n = int(st.get("slots") or SLOTS_DEFAULT)
+    except (TypeError, ValueError):
+        n = SLOTS_DEFAULT
+    return min(max(n, 1), SLOTS_MAX)
+
+
+def set_slots(n) -> dict:
+    """Stocks a day from the page, 1–SLOTS_MAX. Any time: the day is planned once at 09:31, so a change applies from
+    the next plan (today's if made before 09:31, else tomorrow's)."""
+    try:
+        n = int(n)
+    except (TypeError, ValueError):
+        raise ValueError(f"stocks a day must be a whole number from 1 to {SLOTS_MAX}") from None
+    if not 1 <= n <= SLOTS_MAX:
+        raise ValueError(f"stocks a day must be 1 to {SLOTS_MAX}")
+    st = {**load_state(), "slots": n}
     DIR.mkdir(parents=True, exist_ok=True)
     STATE.write_text(json.dumps(st, indent=1))
     return st
@@ -273,9 +301,9 @@ def save_day(rec: dict) -> None:
 
 def caps_now() -> dict:
     from .live_orders import settings
-    s = settings()
-    return {"max_value": s["max_value"], "max_per_day": s["max_per_day"],
-            "max_day_loss": env_loss(), "loss": load_state().get("loss"), "refill": load_state().get("refill")}
+    s, st = settings(), load_state()
+    return {"max_value": s["max_value"], "max_per_day": s["max_per_day"], "slots": slots_now(st),
+            "max_day_loss": env_loss(), "loss": st.get("loss"), "refill": st.get("refill")}
 
 
 # ------------------------------------------------------------------------------------------------------ the plan
@@ -290,12 +318,14 @@ def sides(p: dict) -> dict:
 
 
 def size(entry: float, stop: float, purse: float, mis_available: float | None, caps: dict) -> tuple[int, str | None]:
-    """Shares as the Watchlist book sizes them, then the owner's caps. (qty, what cut it)."""
+    """Shares as the Watchlist book sizes them (the cash split over the day's slots), then the owner's caps.
+    (qty, what cut it)."""
     from .intraday5 import LEVERAGE, RISK_PCT, SLOTS
     risk = abs(entry - stop)
     if risk <= 0 or entry <= 0 or purse <= 0:
         return 0, "no risk or no cash"
-    qty = int(min(purse * RISK_PCT / 100 / risk, purse * LEVERAGE / SLOTS / entry))
+    slots = int(caps.get("slots") or SLOTS)
+    qty = int(min(purse * RISK_PCT / 100 / risk, purse * LEVERAGE / slots / entry))
     why = None
     if mis_available is not None and qty * entry > mis_available:
         qty, why = int(mis_available / entry), "Groww's intraday balance"
@@ -328,10 +358,11 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
     rf = caps.get("refill") or {}
     caps = {**{k: v for k, v in caps.items() if k not in ("loss", "refill")}, "max_day_loss": rs, "loss_basis": why,
             "loss_set": caps.get("loss") or None}
+    caps["slots"] = slots = int(caps.get("slots") or SLOTS)
     picks, n = [], 0
     colour = bool(BOOKS[strategy].get("colour")) if strategy in BOOKS else False
     red_close = BOOKS[strategy].get("red_close") if colour else None
-    for p in (scan.get("picks") or [])[:SLOTS]:
+    for p in (scan.get("picks") or [])[:slots]:
         if p.get("or_high") is None or p.get("or_low") is None:
             continue
         sd = sides(p)
@@ -363,11 +394,11 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
            "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": [],
            "net": 0.0, "halted": None,
            "refill": {"on": bool(rf.get("on")) and mode == "shadow", "max": int(rf.get("max") or 0), "used": 0}}
-    # every other stock that passed (ranks 6–25): the next 5 still inside their range are shown on the page as next
+    # every other stock that passed (ranks N+1–25): the next 5 still inside their range are shown on the page as next
     # in line, refreshed at each 5-minute close until the last entry time; never traded (a stopped-out slot stays
     # empty, as in the book and its backtests)
     rec["pool"] = []
-    for k, p in enumerate((scan.get("picks") or [])[SLOTS:POOL], SLOTS + 1):
+    for k, p in enumerate((scan.get("picks") or [])[slots:POOL], slots + 1):
         if p.get("or_high") is None or p.get("or_low") is None:
             continue
         col = _or_color(p)
@@ -495,7 +526,7 @@ def refill_slot(rec: dict, broker, now: datetime, cutoff: time) -> bool:
             or now.time() >= cutoff or not rec.get("pool")):
         return False
     picks = rec["picks"]
-    if sum(p["state"] in ("waiting", "pending", "open") for p in picks) >= SLOTS:
+    if sum(p["state"] in ("waiting", "pending", "open") for p in picks) >= int(rec["caps"].get("slots") or SLOTS):
         return False
     freed = [p for p in picks if p["state"] in ("closed", "done") and not p.get("freed")]
     if not freed:
@@ -1087,6 +1118,6 @@ def view(runner: Runner | None = None) -> dict:
                             "last_entry": BOOKS[k].get("last_entry") or ENTRY_CUTOFF.strftime("%H:%M")}
                            for k, v in AUTOMATABLE.items()],
             "loss_default": {"pct": LOSS_PCT, "server_rs": env_loss() or None}, "refill_max": REFILL_MAX,
-            "rerank_rvol": RERANK_RVOL,
+            "rerank_rvol": RERANK_RVOL, "slots": slots_now(st), "slots_default": SLOTS_DEFAULT, "slots_max": SLOTS_MAX,
             "today": load_day(now.date().isoformat()), "last_run": runner.last if runner else None,
             "error": runner.error if runner else None}
