@@ -9,6 +9,7 @@ import { Stagger, rise } from "@/components/dash/motion"
 import { Stillness } from "@/components/dash/panel"
 import { Hero } from "@/components/layout"
 import { Controls } from "@/components/scanner/controls"
+import { FilterTable } from "@/components/scanner/filter-table"
 import { PlanCard } from "@/components/scanner/plan-card"
 import { TradeChart } from "@/components/scanner/trade-chart"
 import { Watchlist } from "@/components/scanner/watchlist"
@@ -306,46 +307,54 @@ export function Scanner() {
               </p>
             )}
 
-            {picks.length === 0 ? (
-              <motion.div variants={rise}>
-                <Stillness>
-                  {nFilters > 0 && info!.passed > 0
-                    ? tt("{0} stock{1} the rules, but none matches the filters.", { 0: info!.passed, 1: info!.passed > 1 ? "s pass" : " passes" })
-                    : tt("No trade idea right now: no stock has volume {0}× its usual with a daily range of {1}–{2}%. Most days only a few do; a quiet list is the rule working, not a fault.", { 0: settings.min_rvol, 1: settings.atr_min, 2: settings.atr_max })}
-                </Stillness>
-              </motion.div>
-            ) : (
-              <div className="flex flex-col gap-3" data-nav={tt("Plans")}>
-                <motion.div layout className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                  <AnimatePresence mode="popLayout">
-                    {picks.slice(cardAt * CARDS, (cardAt + 1) * CARDS).map((p) => (
-                      <motion.div
-                        key={p.symbol}
-                        layout
-                        initial={{ opacity: 0, scale: 0.92 }}
-                        animate={{ opacity: 1, scale: 1 }}
-                        exit={{ opacity: 0, scale: 0.92 }}
-                        transition={{
-                          type: "spring",
-                          stiffness: 260,
-                          damping: 24,
-                        }}
-                        className="min-w-0 [&>article]:w-full"
-                      >
-                        <PlanCard
-                          plan={p}
-                          rank={allPicks.indexOf(p) + 1}
-                          orMinutes={rangeMinutes(result.config)}
-                          selected={selected === p.symbol}
-                          onSelect={() => select(p.symbol)}
-                        />
-                      </motion.div>
-                    ))}
-                  </AnimatePresence>
-                </motion.div>
-                <Pager page={cardAt} size={CARDS} total={picks.length} onPage={setCardPage} what="trade ideas" />
+            {/* the cards, and beside them (below on a phone) every stock the filters keep, sortable by RVOL / ATR */}
+            <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
+              <div className="min-w-0 flex-1">
+                {picks.length === 0 ? (
+                  <motion.div variants={rise}>
+                    <Stillness>
+                      {nFilters > 0 && info!.passed > 0
+                        ? tt("{0} stock{1} the rules, but none matches the filters.", { 0: info!.passed, 1: info!.passed > 1 ? "s pass" : " passes" })
+                        : tt("No trade idea right now: no stock has volume {0}× its usual with a daily range of {1}–{2}%. Most days only a few do; a quiet list is the rule working, not a fault.", { 0: settings.min_rvol, 1: settings.atr_min, 2: settings.atr_max })}
+                    </Stillness>
+                  </motion.div>
+                ) : (
+                  <div className="flex flex-col gap-3" data-nav={tt("Plans")}>
+                    <motion.div layout className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                      <AnimatePresence mode="popLayout">
+                        {picks.slice(cardAt * CARDS, (cardAt + 1) * CARDS).map((p) => (
+                          <motion.div
+                            key={p.symbol}
+                            layout
+                            initial={{ opacity: 0, scale: 0.92 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            exit={{ opacity: 0, scale: 0.92 }}
+                            transition={{
+                              type: "spring",
+                              stiffness: 260,
+                              damping: 24,
+                            }}
+                            className="min-w-0 [&>article]:w-full"
+                          >
+                            <PlanCard
+                              plan={p}
+                              rank={allPicks.indexOf(p) + 1}
+                              orMinutes={rangeMinutes(result.config)}
+                              selected={selected === p.symbol}
+                              onSelect={() => select(p.symbol)}
+                            />
+                          </motion.div>
+                        ))}
+                      </AnimatePresence>
+                    </motion.div>
+                    <Pager page={cardAt} size={CARDS} total={picks.length} onPage={setCardPage} what="trade ideas" />
+                  </div>
+                )}
               </div>
-            )}
+              <aside className="xl:w-64 xl:shrink-0">
+                <FilterTable plans={pool.filter((p) => matches(filters.q, p.symbol))} selected={selected} onSelect={select} />
+              </aside>
+            </div>
 
             {/* stocks that pass but are below the day's top N: listed, not traded */}
             {extra.length > 0 && (

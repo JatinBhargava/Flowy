@@ -1762,4 +1762,6 @@ export const HI: Record<string, string> = {
   "▼ Bear": "▼ मंदी",
   "◆ Mixed": "◆ मिक्स्ड",
   "Trend on 15-minute candles: EMA 9 vs 21 and RSI 14 (bull: EMA 9 above and RSI over 50; bear: below and under 50)": "15 मिनट की कैंडल पर ट्रेंड: EMA 9 बनाम 21 और RSI 14 (तेज़ी: EMA 9 ऊपर और RSI 50 से ज़्यादा; मंदी: नीचे और 50 से कम)",
+  "Stocks in your filters": "आपके फ़िल्टर वाले स्टॉक",
+  "No stock matches the filters.": "कोई स्टॉक फ़िल्टर से मेल नहीं खाता।",
 }
