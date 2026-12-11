@@ -113,6 +113,20 @@ export function Controls({
             ] as const
           }
         />
+        {/* the 15-minute trend in one click; with Buy only / Sell only it narrows further (Buy only + Bull: long and bull) */}
+        <Segmented
+          id="f-trend"
+          value={filters.ema_filter === "bull" || filters.ema_filter === "bear" || filters.ema_filter === "mixed" ? filters.ema_filter : "off"}
+          onChange={(v) => setF("ema_filter", v)}
+          options={
+            [
+              ["off", tt("Any trend")],
+              ["bull", tt("▲ Bull")],
+              ["bear", tt("▼ Bear")],
+              ["mixed", tt("◆ Mixed")],
+            ] as const
+          }
+        />
         <div className="flex items-center gap-1.5">
           <span className={LBL} title={tt("Entry, stop and target come from the day's high and low from 09:15 up to this time")}>
             {tt("Plan from")}
