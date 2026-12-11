@@ -684,3 +684,28 @@ def test_groww_broker_day_ranges_reads_both_answer_forms_50_a_request():
     assert [len(c) for c in g.ohlc_calls] == [50, 10] and g.ohlc_calls[0][0] == "NSE_S0"
     assert got["S0"] == (103.25, 97.5) and got["S2"] == (102.5, 98.0)
     assert "S1" not in got and "S59" not in got and len(got) == 58
+
+
+@pytest.mark.parametrize("live", [False, True])
+def test_a_side_past_its_trigger_at_the_plan_re_enters_on_a_later_breakout(live, monkeypatch):
+    """JSWENERGY, 11 Dec 2026: green range, already above the buy trigger at the 09:31 plan. It is not chased: it waits,
+    the buy goes in once the price is back below the trigger, and the next breakout through it fills (12 Dec 2026)."""
+    from aitrader.intraday5 import BOOKS
+    monkeypatch.setitem(BOOKS["orb2"], "colour", True)               # the live book's colour rule: a buy only
+    b = FakeBroker()
+    green = pick("JSW", 101, 99) | {"or_color": "green", "or_open": 99.2, "or_close": 100.8}
+    b.move("JSW", 101.6, "09:30")                                     # broke out before the plan
+    rec = A.plan_day("orb2", {"picks": [green]}, b, CAPS, at(9, 31), "live" if live else "shadow")
+    A.step(rec, b, at(9, 31, 30), live, lock=LOCK, cutoff=time(15, 0))
+    p = rec["picks"][0]
+    assert p["state"] == "waiting" and "goes in once the price is back below" in p["status"] and not b.log
+    A.step(rec, b, at(9, 40), live, lock=LOCK, cutoff=time(15, 0))    # still above: still waiting, one event only
+    assert p["state"] == "waiting" and sum("not chased" in e["event"] for e in rec["events"]) == 1
+    b.move("JSW", 100.4, "09:55")                                      # back inside the range
+    A.step(rec, b, at(9, 56), live, lock=LOCK, cutoff=time(15, 0))
+    assert p["state"] == "pending" and any("re-entry order" in e["event"] for e in rec["events"])
+    if live:
+        assert b.log[0][:5] == ("place", "JSW", "BUY", p["sides"]["LONG"]["qty"], "SL")
+    b.move("JSW", 101.3, "10:20")                                      # the second breakout
+    A.step(rec, b, at(10, 21), live, lock=LOCK, cutoff=time(15, 0))
+    assert p["state"] == "open" and p["side"] == "LONG"

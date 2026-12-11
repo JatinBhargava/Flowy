@@ -13,7 +13,9 @@ A trading day (both modes):
                (stocks a day: 7 unless changed on the Real orders page, 1–10; the Watchlist books keep 5). Each
                pick gets BOTH sides, as the book trades the side broken first: buy above the range high + 0.05, or sell
                below the range low − 0.05, stop at the other side capped at 0.5 daily ATR. A side already past its entry
-               when the plan is ready is not chased.
+               when the plan is ready is not chased; from 12 Dec 2026 (user) it waits instead, and its entry order goes in
+               once the price is back on the near side of the trigger, so a later breakout through it is taken
+               (runs/orb2_open_break_study.py "re-arm": +0.027R a trade before charges, −0.021R after).
     sizing     as the book, with the real cash in place of its ₹2L purse: risk 1 % of the cash; value ≤ cash × 5 ÷ N slots
                and ≤ Groww's intraday balance; then the owner's caps (FLOWY_MAX_ORDER_VALUE a position,
                FLOWY_MAX_ORDERS_PER_DAY picks a day; exits never count; 0 = no extra cap: the wallet and the N slots decide)
@@ -793,14 +795,21 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                 p["state"], p["status"] = "done", _against_note(p)
                 _event(rec, now, sym, p["status"])
                 continue
-            placed = []
+            placed, rearm = [], []
             for side, bs in (("LONG", "BUY"), ("SHORT", "SELL")):
                 s = p["sides"][side]
                 if s["qty"] < 1:
                     continue
+                back = "below" if side == "LONG" else "above"
                 if px is not None and ((px >= s["entry"]) if side == "LONG" else (px <= s["entry"])):
-                    _event(rec, now, sym, f"{side.lower()} side already past ₹{s['entry']:,.2f} at the plan: not chased")
+                    if not s.get("rearm"):                                 # re-entry (12 Dec 2026): wait, don't chase
+                        s["rearm"] = True
+                        _event(rec, now, sym, f"{side.lower()} side already past ₹{s['entry']:,.2f} at the plan: not "
+                                              f"chased; the entry goes in once the price is back {back} it")
+                    rearm.append(side)
                     continue
+                if s.pop("rearm", None):
+                    _event(rec, now, sym, f"back {back} ₹{s['entry']:,.2f}: re-entry order (a breakout from here is taken)")
                 lim = round(s["entry"] * (1 + ENTRY_BUFFER) if side == "LONG" else s["entry"] * (1 - ENTRY_BUFFER), 1)
                 desc = f"{bs} {s['qty']} {sym} stop-limit, trigger ₹{s['entry']:,.2f}, limit ₹{lim:,.2f} (entry)"
                 if live:
@@ -817,8 +826,14 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                     o["entry_at"] = now.strftime("%H:%M")
                     _event(rec, now, sym, "would place entry", desc)
                     placed.append(side)
-            p["state"] = "pending" if placed else "done"
-            p["status"] = "waiting for a breakout" if placed else "no side could be placed"
+            if placed:
+                p["state"], p["status"] = "pending", "waiting for a breakout"
+            elif rearm:
+                sd = p["sides"][rearm[0]]
+                p["status"] = (f"past ₹{sd['entry']:,.2f} at the plan: the {'buy' if rearm[0] == 'LONG' else 'sell'} goes in "
+                               f"once the price is back {'below' if rearm[0] == 'LONG' else 'above'} it")   # still waiting
+            else:
+                p["state"], p["status"] = "done", "no side could be placed"
             continue
 
         # ---- pending: did a side fill? (live: order status; shadow: the price crossed the entry)
