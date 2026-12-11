@@ -231,6 +231,21 @@ function view(r: Row, win: Win, side: SideF, trend: Trend) {
   return { sig, sigs, wait, zone };
 }
 
+/** Hover card for one option of the side, 5-minute cross and show switches: a heading, what it does, and a note. */
+function OptionHint({ head, body, note }: { head: string; body: string; note?: string }) {
+  return (
+    <span className="block max-w-64 whitespace-normal">
+      <span className="font-heading block text-xs font-semibold">{head}</span>
+      <span className="mt-0.5 block text-[0.7rem] leading-snug">{body}</span>
+      {note && (
+        <span className="mt-1 block text-[0.68rem] leading-snug text-muted-foreground">
+          {note}
+        </span>
+      )}
+    </span>
+  );
+}
+
 /** Hover card for one weekly / monthly option: the RSI range each timeframe must be in, for a buy and a sell. */
 function TrendHint({
   buy,
@@ -466,9 +481,43 @@ export function Srsi() {
               value={side}
               onChange={setSide}
               options={[
-                ["both", tt("Buy & sell")],
-                ["buy", tt("Buy")],
-                ["sell", tt("Sell")],
+                [
+                  "both",
+                  tt("Buy & sell"),
+                  <OptionHint
+                    key="hint1"
+                    head={tt("Both kinds of signal")}
+                    body={tt(
+                      "Buy: the RSI 14 turns up through its average inside 30–40 (a dip turning up). Sell: it turns down inside 60–70 (a rise turning down).",
+                    )}
+                  />,
+                ],
+                [
+                  "buy",
+                  tt("Buy"),
+                  <OptionHint
+                    key="hint2"
+                    head={tt("Dips turning up only")}
+                    body={tt(
+                      "The 5-minute, then the 15-minute RSI 14 crosses above its average while inside 30–40.",
+                    )}
+                    note={tt(
+                      "The side the paper book trades (with weekly and monthly RSI above 50).",
+                    )}
+                  />,
+                ],
+                [
+                  "sell",
+                  tt("Sell"),
+                  <OptionHint
+                    key="hint3"
+                    head={tt("Rises turning down only")}
+                    body={tt(
+                      "The 5-minute, then the 15-minute RSI 14 crosses below its average while inside 60–70.",
+                    )}
+                    note={tt("Sells lost money in all 7 tested years: watch only.")}
+                  />,
+                ],
               ]}
             />
             <Segmented
@@ -476,8 +525,30 @@ export function Srsi() {
               value={win}
               onChange={setWin}
               options={[
-                ["strict", tt("Same 15 min")],
-                ["hour", tt("Within 1 hour")],
+                [
+                  "strict",
+                  tt("Same 15 min"),
+                  <OptionHint
+                    key="hint4"
+                    head={tt("5-minute cross inside the confirming candle")}
+                    body={tt(
+                      "The 5-minute cross must happen within the 15-minute candle whose RSI cross confirms it.",
+                    )}
+                    note={tt("The tested rule and the paper book's: fewer, tighter signals.")}
+                  />,
+                ],
+                [
+                  "hour",
+                  tt("Within 1 hour"),
+                  <OptionHint
+                    key="hint5"
+                    head={tt("5-minute cross up to an hour earlier")}
+                    body={tt(
+                      "The 5-minute cross may come up to an hour before the 15-minute cross that confirms it.",
+                    )}
+                    note={tt("More signals; not the tested setting.")}
+                  />,
+                ],
               ]}
             />
             <Segmented
@@ -489,6 +560,7 @@ export function Srsi() {
                   "off",
                   tt("Off"),
                   <TrendHint
+                    key="hint6"
                     note={tt("No weekly or monthly rule: every signal counts.")}
                   />,
                 ],
@@ -496,6 +568,7 @@ export function Srsi() {
                   "w50",
                   tt("Weekly > 50"),
                   <TrendHint
+                    key="hint7"
                     buy={["50 – 100", tt("any")]}
                     sell={["0 – 50", tt("any")]}
                     note={tt(
@@ -507,6 +580,7 @@ export function Srsi() {
                   "wm50",
                   tt("Both > 50"),
                   <TrendHint
+                    key="hint8"
                     buy={["50 – 100", "50 – 100"]}
                     sell={["0 – 50", "0 – 50"]}
                     note={tt(
@@ -518,6 +592,7 @@ export function Srsi() {
                   "wm60",
                   tt("Both > 60"),
                   <TrendHint
+                    key="hint9"
                     buy={["60 – 100", "60 – 100"]}
                     sell={["0 – 40", "0 – 40"]}
                     note={tt(
@@ -534,13 +609,48 @@ export function Srsi() {
               value={show}
               onChange={setShow}
               options={[
-                ["signals", tt("Signals today ({0})", { 0: counts.signals })],
+                [
+                  "signals",
+                  tt("Signals today ({0})", { 0: counts.signals }),
+                  <OptionHint
+                    key="hint10"
+                    head={tt("Confirmed today")}
+                    body={tt(
+                      "Stocks where both the 5-minute and the 15-minute RSI have crossed today, under the switches above.",
+                    )}
+                  />,
+                ],
                 [
                   "waiting",
                   tt("Waiting for 15-min ({0})", { 0: counts.waiting }),
+                  <OptionHint
+                    key="hint11"
+                    head={tt("Half way there")}
+                    body={tt(
+                      "The 5-minute RSI has crossed; the 15-minute one has not confirmed yet, and may not.",
+                    )}
+                  />,
                 ],
-                ["zone", tt("In the zone ({0})", { 0: counts.zone })],
-                ["all", tt("All ({0})", { 0: counts.all })],
+                [
+                  "zone",
+                  tt("In the zone ({0})", { 0: counts.zone }),
+                  <OptionHint
+                    key="hint12"
+                    head={tt("Inside a zone, no cross yet")}
+                    body={tt(
+                      "The RSI 14 is inside 30–40 (buy zone) or 60–70 (sell zone), but has not crossed its average yet.",
+                    )}
+                  />,
+                ],
+                [
+                  "all",
+                  tt("All ({0})", { 0: counts.all }),
+                  <OptionHint
+                    key="hint13"
+                    head={tt("Every stock on the board")}
+                    body={tt("All F&O stocks, with or without a signal, a cross or a zone.")}
+                  />,
+                ],
               ]}
             />
             <p className="text-xs text-muted-foreground">
