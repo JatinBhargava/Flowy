@@ -20,7 +20,7 @@ A trading day (both modes):
     entries    live: a stop-limit order for each side (trigger at the entry, limit 0.5 % beyond it, so a gap can't fill at
                any price); when one fills the other is cancelled and the stop-loss goes in (stop-market; stop-limit with a
                1 % buffer if Groww refuses it). Unfilled entries are cancelled at the book's last entry time
-               (ORB · RVOL ≥ 2: 12:00, from 11 Dec 2026), else at 15:05.
+               (ORB · RVOL ≥ 2: 15:00 from 12 Dec 2026, 12:00 on 11 Dec), else at 15:05.
     colour     the book's range-colour rule (ORB · RVOL ≥ 2, from 10 Dec 2026): only the side the 15-minute range's
                colour points to gets an entry (buy after a green range, sell after a red one); a flat range is skipped;
                if the price breaks the other side first, the waiting entry is cancelled and the stock is done for the day;
@@ -209,8 +209,10 @@ def request_resume(now: datetime | None = None) -> dict:
         raise ValueError("resuming the day is for shadow mode only")
     if rec.get("halted") is None:
         raise ValueError("today's loss limit hasn't been reached: nothing to resume")
+    from .intraday5 import last_entry
     book = BOOKS.get(rec["strategy"]) or {}
-    cut = time.fromisoformat(book["last_entry"]) if book.get("last_entry") else ENTRY_CUTOFF
+    le = last_entry(book, now.date())
+    cut = time.fromisoformat(le) if le else ENTRY_CUTOFF
     if now.time() >= cut:
         raise ValueError(f"too late: no new entries from {cut.strftime('%H:%M')} anyway")
     rs, why = day_loss(float(rec.get("purse") or 0), st.get("loss"), env_loss())
@@ -1046,7 +1048,8 @@ class Runner:
         if apply_loss(rec, st.get("loss"), env_loss(), datetime.now(IST)):
             save_day(rec)                                                  # the owner changed the limit on the page
         book = intraday5.BOOKS[rec["strategy"]]
-        cut = time.fromisoformat(book["last_entry"]) if book.get("last_entry") else ENTRY_CUTOFF
+        le = intraday5.last_entry(book, today)
+        cut = time.fromisoformat(le) if le else ENTRY_CUTOFF
         if rec.get("refill", {}).get("on") and not (st.get("refill") or {}).get("on"):
             rec["refill"]["on"] = False                                # refill switched off on the page mid-day
             _event(rec, datetime.now(IST), "—", "refill switched off")
@@ -1109,13 +1112,13 @@ class Runner:
 
 
 def view(runner: Runner | None = None) -> dict:
-    from .intraday5 import BOOKS
+    from .intraday5 import BOOKS, last_entry
     now = datetime.now(IST)
     st = load_state()
     return {"ok": True, "state": st, "modes": list(MODES), "market_hours": in_market_hours(now),
             "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"], "colour": bool(BOOKS[k].get("colour")),
                             "red_close": BOOKS[k].get("red_close"),
-                            "last_entry": BOOKS[k].get("last_entry") or ENTRY_CUTOFF.strftime("%H:%M")}
+                            "last_entry": last_entry(BOOKS[k], now.date()) or ENTRY_CUTOFF.strftime("%H:%M")}
                            for k, v in AUTOMATABLE.items()],
             "loss_default": {"pct": LOSS_PCT, "server_rs": env_loss() or None}, "refill_max": REFILL_MAX,
             "rerank_rvol": RERANK_RVOL, "slots": slots_now(st), "slots_default": SLOTS_DEFAULT, "slots_max": SLOTS_MAX,

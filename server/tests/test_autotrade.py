@@ -363,7 +363,9 @@ def test_noon_cutoff_cancels_waiting_entries_keeps_open_trades():
     assert a["state"] == "open" and bb["state"] == "done" and "late" in bb["status"]
     assert [x[1] for x in b.log if x[0] == "cancel"].count("BBB") == 2     # both of BBB's entries cancelled
     from aitrader.intraday5 import BOOKS
-    assert BOOKS["orb2"]["last_entry"] == "12:00" and "last_entry" not in BOOKS["orb5"]
+    from aitrader.intraday5 import last_entry
+    assert last_entry(BOOKS["orb2"], "2026-12-11") == "12:00" and last_entry(BOOKS["orb2"], "2026-12-12") == "15:00"
+    assert last_entry(BOOKS["orb2"]) == "15:00" and "last_entry" not in BOOKS["orb5"]
 
 
 def test_groww_rate_limit_waits_and_retries_other_errors_raise(monkeypatch):

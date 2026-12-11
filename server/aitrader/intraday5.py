@@ -54,12 +54,16 @@ BOOKS = {
     # shorts made about 0R before charges; the book +0.104R a trade vs +0.093R, ₹2L → ₹6.79L vs ₹6.18L, worst fall
     # −12.5 % vs −15.8 %, 7/7 years up vs 6/7 (found by slicing the same data: expect less)
     "orb2": {"label": "ORB · RVOL ≥ 2", "state": Path("runs/paper/intraday5_rvol2.json"), "payload": payload(2, 1.5, 6),
-              "lock": (2.0, 0.5), "colour": True, "red_close": 0.3, "orders": True, "last_entry": "12:00",
+              # entries until 15:00 from 12 Dec 2026 (user, 11 Dec: a stock in the day's 5 that hasn't broken out by
+              # 12:00 is still traded); through 11 Dec none from 12:00. Backtest (runs/orb2_validation.py): no
+              # cut-off +0.048R net a trade, ₹2L → ₹6.48L, worst fall −15.2 % vs 12:00's +0.055R, ₹6.84L, −12.4 %
+              "lock": (2.0, 0.5), "colour": True, "red_close": 0.3, "orders": True,
+              "last_entry": "15:00", "last_entry_old": ("2026-12-11", "12:00"),
               "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; only the side the 15-minute "
                       "range's colour points to (buy after a green range, sell after a red one; a break the other way first "
                       "skips the stock, from 10 Dec 2026); exit: no sale at 2R, the stop moves to 2R there and up to each "
-                      "further 0.5R reached (from 9 Dec 2026); no entry from 12:00: a break after 11:55 is not traded "
-                      "(from 11 Dec 2026); a sell only after a strong red range, one that closed in its lowest 30% (from "
+                      "further 0.5R reached (from 9 Dec 2026); entries until 15:00 (from 12 Dec 2026; 11 Dec: none from "
+                      "12:00); a sell only after a strong red range, one that closed in its lowest 30% (from "
                       "11 Dec 2026)",
               "backtest": "5 a day on ₹2L, 2020–26 (runs/orb2_filters.py, orb2_cutoff_study.py, orb2_short_rules.py): with "
                           "all three rules +0.104R a trade, ₹2L → ₹6.79L, worst fall −12.5%, 7 of 7 years up; with the colour "
@@ -80,7 +84,7 @@ LAB_BOOKS = {
                "payload": payload(2, 1.5, 6), "be_r": 1.0,
                # orb2's exit (lock at 2R, step 0.5R) plus the breakeven; "without breakeven" = orb2's exit, so the
                # effect column measures the breakeven alone (days before 9 Dec 2026 were booked with the 2R target)
-               "lock": (2.0, 0.5), "base_lock": (2.0, 0.5), "last_entry": "12:00",
+               "lock": (2.0, 0.5), "base_lock": (2.0, 0.5), "last_entry": "15:00", "last_entry_old": ("2026-12-11", "12:00"),
                "rule": "the same 5 stocks and trades as ORB · RVOL ≥ 2; once a trade is 1R in profit (at a 5-minute close) "
                        "its stop moves to the entry price",
                "backtest": "not backtested with the breakeven. The RVOL ≥ 2 trades with the live exit, 5 a day on ₹2L, "
@@ -93,6 +97,15 @@ OTHER_BOOKS = {
 }
 PAYLOAD = BOOKS["orb5"]["payload"]
 STATE = BOOKS["orb5"]["state"]          # kept for the tests and older callers
+
+
+def last_entry(cfg: dict, day=None) -> str | None:
+    """The book's last entry time (HH:MM) on ``day``: a changed cut-off applies from its date, so past days keep the
+    one they were booked with (last_entry_old = (the last day of the old one, its time))."""
+    old = cfg.get("last_entry_old")
+    if old and day is not None and str(day)[:10] <= old[0]:
+        return old[1]
+    return cfg.get("last_entry")
 
 
 def _cfg(book: str) -> dict:
@@ -377,7 +390,7 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     picks = (scan.get("picks") or [])[:SLOTS]
     cfg = _cfg(book)
     skipped = {p["symbol"]: why for p in picks if cfg.get("colour") and (why := colour_skip(p, cfg.get("red_close")))}
-    trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), cfg.get("last_entry"))
+    trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), last_entry(cfg, day))
                           for p in picks if p["symbol"] not in skipped) if t]
     record_orders(st, book, day, trades, now, final=True)
     net = round(sum(t["net"] for t in trades), 2)
@@ -435,7 +448,7 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5", now_scan: 
     if _cfg(book).get("orders"):
         # the order book: what has been filled (and closed) so far today, on the same rules settle() books with
         cfg = _cfg(book)
-        done = [t for t in (trade(p, st["equity"], cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), cfg.get("last_entry"))
+        done = [t for t in (trade(p, st["equity"], cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), last_entry(cfg, info.get("day")))
                             for p in picks if not (cfg.get("colour") and colour_skip(p, cfg.get("red_close")))) if t]
         record_orders(st, book, info.get("day"), done, now)
     plans = []
@@ -466,7 +479,7 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5", now_scan: 
                     x["be_at"] = bars[r[5]]["t"]                          # 1R reached: the stop now sits at the entry
                     if r[2] == "breakeven":
                         x["state"], x["status"] = "closed", f"breakeven {bars[r[4]]['t']}"
-        cut = _cfg(book).get("last_entry")
+        cut = last_entry(_cfg(book), info.get("day"))
         if cut and (info.get("as_of") or "") >= cut and x.get("state") not in ("skip", "closed", "stopped", "target") \
                 and trade(p, st["equity"], lock=_cfg(book).get("lock"), last_entry=cut) is None:
             plans.append({**x, "state": "skip", "status": f"no entry from {cut}: not traded today"})
