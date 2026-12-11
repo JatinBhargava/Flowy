@@ -21,7 +21,9 @@ import tarfile
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 from datetime import datetime
 from http.server import ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
@@ -49,6 +51,8 @@ ORB_RVOL2_DEFAULT_RANGE = {**ORB_DEFAULT, "min_rvol": 2}
 # every F&O stock at any volume and any daily range (user, 11 Dec 2026): the ORB page's "All breakouts" view keeps the
 # ones that broke out, by breakout time, with the RVOL each had as it broke. Same run's candles: no extra Groww request.
 ORB_ANY = {**ORB_DEFAULT, "min_rvol": 0, "atr_min": 0, "atr_max": 100}
+ARCHIVE_PREFIX = "/api/orb/day?d="             # + YYYY-MM-DD: the day's final all-stocks scan (the ORB page's date picker)
+ARCHIVE_DAYS = 60                               # trading days kept (about 84 calendar days)
 # the EMA scan page's three presets (production/src/pages/emascan.tsx PRESETS, same key order as its qsOf)
 EMA_PRESETS = [
     {"tf": "60", "side": "long", "rule": "B", "ma": "sma9", "window": 3, "age": 3, "mkt": 1, "minrisk": 1.5},
@@ -67,8 +71,8 @@ EMA_SCAN = False
 PICK_DAYS = 10                                  # past days of the Watchlist kept on the site
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
-    "live": [("POST", "/api/scan", ORB_DEFAULT), ("POST", "/api/scan", ORB_RVOL2),
-             ("POST", "/api/scan", ORB_RVOL2_DEFAULT_RANGE), ("POST", "/api/scan", ORB_ANY), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
+    # the ORB page (user, 11 Dec 2026): one scan of every stock; the page applies its own RVOL / ATR settings to it
+    "live": [("POST", "/api/scan", ORB_ANY), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None)]
     + ([("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS] + [("GET", "/api/emascan/journal", None)]
@@ -81,7 +85,7 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     # and Pullback boards kept the last live run's 15:15 prices overnight. One download after the close, then those
     # boards (and the movers built from the RSI board) from those candles; before "picks", so the RSI Reversal and
     # MTF Pullback books settle on them too.
-    + [("RUN", "close", None), ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None), ("GET", "/api/movers", None),
+    + [("RUN", "close", None), ("RUN", "archive", None), ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None), ("GET", "/api/movers", None),
        ("GET", "/api/gfs15/live", None)]
     + [
               ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
@@ -183,6 +187,22 @@ class Supabase:
                    {"Content-Type": "application/gzip", "x-upsert": "true"})
         log.info("state saved (%s KB)", round(len(buf.getvalue()) / 1024))
 
+    def keys(self, prefix: str) -> list[str]:
+        """Saved answer keys starting with ``prefix`` (keys only: a big answer's row is small anyway)."""
+        q = urllib.parse.quote(prefix.replace("*", "") + "*", safe="/")
+        req = urllib.request.Request(f"{self.url}/rest/v1/snapshots?select=key&key=like.{q}", headers=self._headers({}))
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return [row["key"] for row in json.loads(r.read() or b"[]")]
+
+    def delete(self, key: str) -> None:
+        """An answer and, if it was big, its file in storage."""
+        self._send("DELETE", f"/rest/v1/snapshots?key=eq.{urllib.parse.quote(key, safe='')}", b"", {})
+        name = re.sub(r"[^A-Za-z0-9._-]+", "_", key.strip("/")) + ".json"
+        try:
+            self._send("DELETE", f"/storage/v1/object/{BUCKET}/{name}", b"", {})
+        except RuntimeError:
+            pass                                                         # it was a table row only
+
     def put_file(self, name: str, body: bytes) -> None:
         self._send("POST", f"/storage/v1/object/{BUCKET}/{name}", body,
                    {"Content-Type": "application/json", "x-upsert": "true", "Cache-Control": "max-age=60"})
@@ -236,10 +256,7 @@ def follow_ups(job: str, answers: dict) -> list[str]:
     Each URL is exactly what the page asks for, so the website finds it without any change."""
     urls: list[str] = []
     if job == "live":
-        scan = answers.get("POST /api/scan") or {}
-        for r in (scan.get("all") or []) + (scan.get("picks") or []):        # ORB cards and table: 5-minute chart
-            if r.get("symbol"):
-                urls.append("/api/emascan/chart?" + qs({"sym": r["symbol"], "tf": 5}))
+        # no ORB stock charts (user, 11 Dec 2026): a card's chart is drawn from the candles in the scan itself
         idx = answers.get("/api/index/intraday") or {}
         names = {x.get("symbol") or x.get("name") for x in idx.get("orb") or []}
         names |= {x.get("sym") for x in idx.get("gfs15") or [] if x.get("sym")}
@@ -332,6 +349,30 @@ class Session:
         self.srv.shutdown()
 
 
+def archive_day(sb, port: int, wait_s: float) -> str:
+    """The all-stocks ORB scan on the day's final candles (after "close"), saved as the live answer and under
+    ARCHIVE_PREFIX + its date; archives older than ARCHIVE_DAYS trading days are deleted. Returns the day."""
+    t0 = time.time()
+    while True:
+        code, v = _ask(port, "POST", "/api/scan", ORB_ANY, timeout=wait_s)
+        if code < 500 and still_building(v) and time.time() - t0 < wait_s:
+            time.sleep(10)
+            continue
+        break
+    info = (v or {}).get("info") if isinstance(v, dict) else None
+    if code != 200 or not info or v.get("error") or not info.get("with_data"):
+        raise RuntimeError(f"no scan to archive ({code})")
+    day = str(info["day"])[:10]
+    if sb is not None:
+        sb.put(snapshot_key("POST", "/api/scan", ORB_ANY), v)
+        sb.put(ARCHIVE_PREFIX + day, v)
+        cutoff = (date.fromisoformat(day) - timedelta(days=ARCHIVE_DAYS * 7 // 5)).isoformat()
+        for k in sb.keys(ARCHIVE_PREFIX):
+            if k[len(ARCHIVE_PREFIX):] < cutoff:
+                sb.delete(k)
+    return day
+
+
 def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
     """One job's answers to Supabase. Returns (answers that could not be saved, whether today turned out closed)."""
     from .signal_board import STOCKS
@@ -348,6 +389,13 @@ def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
     answers: dict = {}
     for method, url, body in JOBS[job]:
         t0 = time.time()
+        if method == "RUN" and url == "archive":            # the day's final all-stocks scan, kept by its date
+            try:
+                log.info("ORB day %s archived (%ss)", archive_day(sb, port, wait_s), round(time.time() - t0))
+            except Exception:                                # noqa: BLE001
+                failed += 1
+                log.exception("ORB day not archived")
+            continue
         if method == "RUN" and url == "close":              # today's final candles, then the live boards rebuilt on them
             try:
                 from .scanner import resolve_source

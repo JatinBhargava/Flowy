@@ -1746,4 +1746,9 @@ export const HINGLISH: Record<string, string> = {
   "All breakouts (any volume)": "Sabhi breakouts (koi bhi volume)",
   "Every stock that broke its opening range today, at any volume and any daily range, earliest breakout first, with how loud it was as it broke. A view of the market, not the tested rules.": "Aaj apni opening range todne wala har stock, koi bhi volume aur koi bhi daily range, sabse pehle breakout wala upar, break ke time uska volume kitna tha uske saath. Yeh market ka nazara hai, tested rules nahi.",
   "at RVOL {0}×": "RVOL {0}× par",
+  "No saved scan for this day.": "Is din ka koi saved scan nahi hai.",
+  "Back to today": "Aaj par wapas",
+  "as at that day's close": "us din ke close ke time jaisa",
+  "today, live · pick a date for a past day (the last 60 trading days)": "aaj, live · purana din dekhne ke liye date chunein (pichhle 60 trading din)",
+  "any volume and daily range: the page filters the one saved scan of every stock": "koi bhi volume aur daily range: page har stock ke ek saved scan ko khud filter karta hai",
 }

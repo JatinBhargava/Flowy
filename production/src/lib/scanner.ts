@@ -77,6 +77,8 @@ export interface Plan {
   break_at?: string | null
   /** RVOL at the 5-minute close just before the breakout candle: how loud the stock was as it broke out. */
   break_rvol?: number | null
+  /** RVOL at each 5-minute close from 09:30 ([["09:30", 1.2], …]): the page lists the stock for its own RVOL setting. */
+  rv?: [string, number][]
   entry: number
   stop: number
   target: number
@@ -144,8 +146,40 @@ export interface Filters {
   breakouts: boolean // every stock that broke its range, any volume and any daily range, by breakout time
 }
 
-/** The "All breakouts" view asks for every stock (the live job saves this scan too) and keeps the ones that broke out. */
-export const BREAKOUT_SETTINGS = { min_rvol: 0, atr_min: 0, atr_max: 100 } as const
+/** The page always asks for every stock (the one ORB scan the website saves) and applies its RVOL / ATR settings itself. */
+export const ALL_STOCKS = { min_rvol: 0, atr_min: 0, atr_max: 100 } as const
+
+/** A card's listing for the page's own RVOL bar: the first 5-minute close at that RVOL, and "too late" if the stock had
+ *  already broken out by then (aitrader/scanner.py plan() does the same for the server's bar). */
+function listedFor(p: Plan, bar: number): Plan {
+  if (!p.rv?.length) return { ...p, listed_at: bar > 0 ? null : p.listed_at } // an older scan: no curve to read
+  const listed = p.rv.find(([, v]) => v >= bar)?.[0] ?? null
+  const late = !!(p.or_done && p.break_at && listed && listed > p.break_at && (p.rng ?? "OR") === "OR" && !p.status.includes("too narrow"))
+  if (!late) return { ...p, listed_at: listed }
+  const word = p.side === "LONG" ? "above OR high" : "below OR low"
+  return {
+    ...p,
+    listed_at: listed,
+    state: "late",
+    status: `broke ${word} at ${p.break_at}, before it was listed at ${listed} (RVOL reached ${bar} only then): not a trade from this list, don't chase`,
+  }
+}
+
+/**
+ * The scan of every stock, as the page's settings see it: RVOL ≥ the setting and ATR inside the range (each card's
+ * listing and "too late" recomputed for that RVOL), loudest first; or, with "All breakouts", every stock that broke its
+ * range, earliest breakout first. The counts the page shows are recomputed to match.
+ */
+export function forSettings(r: ScanResult | undefined, s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max">, breakouts: boolean) {
+  if (!r) return r
+  const picks = breakouts
+    ? r.picks.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
+    : r.picks.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => listedFor(p, s.min_rvol))
+  const states: Partial<Record<PlanState, number>> = {}
+  for (const p of picks) states[p.state] = (states[p.state] ?? 0) + 1
+  const passed_long = picks.filter((p) => p.side === "LONG").length
+  return { ...r, picks, info: { ...r.info, passed: picks.length, passed_long, passed_short: picks.length - passed_long, states } }
+}
 
 export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30", breakouts: false }
 

@@ -55,7 +55,7 @@ export function snapshotKey(
 
 /** Settings the website has a saved ORB scan for: the default, volume 2 with the default range, and the RVOL ≥ 2 book's. */
 export const SCAN_SAVED_FOR =
-  "volume at least 5× or 2×, with a daily range of 2.5–6% (and 1.5–6% at 2×), and All breakouts";
+  "any volume and daily range: the page filters the one saved scan of every stock";
 
 /** What the page asked for, from Supabase. Throws LOCAL_ONLY when no job saves it. */
 export async function cloudFetch<T>(

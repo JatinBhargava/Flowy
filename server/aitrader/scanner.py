@@ -728,7 +728,8 @@ def plan(r: dict, cfg: ScanConfig, lot: int | None = None) -> dict:
     return {"side": side, "status": status, "state": plan_state(status), "entry": round(entry, 2), "stop": round(stop, 2), "target": round(target, 2),
             "risk_per_share": round(risk, 2), "qty": max(qty, 0), "lot": lot or 0,
             "max_loss": round(qty * risk, 0) if qty else 0.0, "listed_at": listed_at, "break_at": break_at,
-            "break_rvol": dict(r.get("_rv") or []).get(break_at) if break_at else None}   # RVOL known as it broke out
+            "break_rvol": dict(r.get("_rv") or []).get(break_at) if break_at else None,   # RVOL known as it broke out
+            "rv": [list(x) for x in r.get("_rv") or []]}         # RVOL at each 5-minute close: the page's own RVOL bar
 
 
 def scan(cfg: ScanConfig, at: datetime | None = None, data: tuple | None = None) -> tuple[pd.DataFrame, pd.DataFrame, dict]:

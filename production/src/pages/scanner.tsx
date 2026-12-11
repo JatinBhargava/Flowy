@@ -12,10 +12,10 @@ import { Controls } from "@/components/scanner/controls"
 import { PlanCard } from "@/components/scanner/plan-card"
 import { TradeChart } from "@/components/scanner/trade-chart"
 import { Watchlist } from "@/components/scanner/watchlist"
-import { dataOf } from "@/lib/api"
+import { dataOf, fetchJson } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { BREAKOUT_SETTINGS, CANDIDATE, NO_FILTERS, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
+import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, type ScanResult, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 
 import { tt } from "@/lib/i18n"
@@ -47,12 +47,26 @@ export function Scanner() {
   const [auto, setAuto] = useState(() => localStorage.getItem(KEY + ":auto") !== "off")
   // the search is applied in the page; every other filter goes to the server with the rules
   // one request for every passing plan (no side, state or top N cut): those are chosen in the page, instantly
-  const request = useMemo(
-    () => ({ ...settings, ...(filters.breakouts ? BREAKOUT_SETTINGS : {}), top: 0, ...serverFilters(filters), sides: "mixed", states: "" }),
-    [settings, filters],
-  )
+  // always every stock: the RVOL / ATR settings are applied in the page (forSettings), so any setting works
+  const request = useMemo(() => ({ ...settings, ...ALL_STOCKS, top: 0, ...serverFilters(filters), sides: "mixed", states: "" }), [settings, filters])
   const requestKey = JSON.stringify(request)
-  const { result, busy, error, ranAt, run, restore } = useScan(request)
+  const { result: live, busy, error, ranAt, run, restore } = useScan(request)
+  // a past day: its final scan, saved after that day's close (the last 60 trading days)
+  const [todayIso] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }))
+  const [day, setDay] = useState("")
+  const [past, setPast] = useState<{ day: string; scan?: ScanResult; msg: string }>({ day: "", msg: "" })
+  useEffect(() => {
+    if (!day) return
+    let alive = true
+    fetchJson<ScanResult & { error?: string }>(`/api/orb/day?d=${day}`)
+      .then((d) => alive && setPast(d?.picks && !d.error ? { day, scan: d, msg: "" } : { day, msg: tt("No saved scan for this day.") }))
+      .catch(() => alive && setPast({ day, msg: tt("No saved scan for this day.") }))
+    return () => {
+      alive = false
+    }
+  }, [day])
+  const raw = day ? (past.day === day ? past.scan : undefined) : live
+  const result = useMemo(() => forSettings(raw, settings, filters.breakouts), [raw, settings, filters.breakouts])
   const first = useRef(true)
 
   useEffect(() => localStorage.setItem(KEY + ":filters", JSON.stringify(filters)), [filters])
@@ -79,7 +93,7 @@ export function Scanner() {
   // new candles in the background, 15 minutes after the last scan, only while the market is open
   useEffect(() => {
     localStorage.setItem(KEY + ":auto", auto ? "on" : "off")
-    if (!auto || !ranAt) return
+    if (!auto || !ranAt || day) return
     const t = window.setTimeout(
       () => {
         if (marketOpenNow()) run("refresh")
@@ -87,7 +101,7 @@ export function Scanner() {
       Math.max(5_000, AUTO_MS - (Date.now() - ranAt.getTime())),
     )
     return () => window.clearTimeout(t)
-  }, [auto, ranAt, run])
+  }, [auto, ranAt, run, day])
 
   const info = result?.info
   // the index candles are downloaded only once their section is opened, or a search could match an index
@@ -97,12 +111,7 @@ export function Scanner() {
   const ixData = dataOf(ixR)
   const ixPlans = (ixData?.orb ?? []).filter((p) => indexMatches(filters.q, p.symbol))
   // every plan that passes, in the chosen states and side (no top N cut), then the day's trades: its top N
-  // "All breakouts": only the stocks that broke their range, earliest breakout first, no top N cut
-  const listed = useMemo(() => {
-    const ps = result?.picks ?? []
-    if (!filters.breakouts) return ps
-    return ps.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
-  }, [result, filters.breakouts])
+  const listed = useMemo(() => result?.picks ?? [], [result])
   const pool = useMemo(() => choosePicks(listed, filters, 0), [listed, filters])
   const allPicks = useMemo(() => choosePicks(listed, filters, filters.breakouts ? 0 : settings.top), [listed, filters, settings.top])
   const picks = allPicks.filter((p) => matches(filters.q, p.symbol))
@@ -179,6 +188,30 @@ export function Scanner() {
           auto={auto}
           onAuto={setAuto}
         />
+
+        <div className="-my-1 flex flex-wrap items-center gap-2 text-xs">
+          <label htmlFor="orb-day" className="font-heading font-semibold">
+            {tt("Day")}
+          </label>
+          <input
+            id="orb-day"
+            type="date"
+            value={day || todayIso}
+            max={todayIso}
+            onChange={(e) => setDay(e.target.value && e.target.value !== todayIso ? e.target.value : "")}
+            className="h-7 rounded-md border border-[var(--outline)] bg-card px-2 tabular-nums"
+          />
+          {day ? (
+            <>
+              <button onClick={() => setDay("")} className="font-semibold text-foreground underline decoration-mustard decoration-2 underline-offset-2">
+                {tt("Back to today")}
+              </button>
+              <span className="text-muted-foreground">{past.day === day ? past.msg || tt("as at that day's close") : tt("Loading…")}</span>
+            </>
+          ) : (
+            <span className="text-muted-foreground">{tt("today, live · pick a date for a past day (the last 60 trading days)")}</span>
+          )}
+        </div>
 
         <AnimatePresence>
           {busy && result && (

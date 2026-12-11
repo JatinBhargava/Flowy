@@ -14,13 +14,12 @@ def test_qs_matches_the_browser():
 
 
 def test_live_follow_ups_cover_what_a_click_opens():
-    a = {"POST /api/scan": {"all": [{"symbol": "M&M"}], "picks": [{"symbol": "M&M"}]},
+    a = {"POST /api/scan": {"all": [{"symbol": "M&M"}], "picks": [{"symbol": "M&M"}]},   # no ORB chart files any more
          "/api/index/intraday": {"orb": [{"symbol": "NIFTY 50"}], "gfs15": []},
          "/api/gfs15/live": {"rows": [{"sym": "TCS"}, {"sym": "NIFTY 50", "is_index": True}]},
          "/api/emascan?" + urlencode(EMA_PRESETS[0]): {"rows": [{"symbol": "INFY"}]}}
     urls = follow_ups("live", a)
-    assert urls == ["/api/emascan/chart?sym=M%26M&tf=5",                       # once, though in both lists
-                    "/api/index/chart?name=NIFTY+50&tf=5", "/api/index/chart?name=NIFTY+50",
+    assert urls == ["/api/index/chart?name=NIFTY+50&tf=5", "/api/index/chart?name=NIFTY+50",
                     "/api/emascan/chart?sym=TCS&tf=15&ma=rma14",
                     "/api/emascan/chart?" + urlencode(EMA_PRESETS[0]) + "&sym=INFY"]
     assert follow_ups("live", {}) == []
@@ -48,7 +47,38 @@ def test_the_daily_job_reloads_the_final_candles_then_the_rsi_board_before_the_p
     assert ("RUN", "close") not in [(m, u) for m, u, _ in JOBS["live"]]  # live runs keep their own refresh
 
 
-def test_the_live_job_saves_every_breakout_at_any_volume_under_its_own_key():
+def test_the_live_job_saves_one_scan_of_every_stock_under_its_own_key():
     from aitrader.cloud import ORB_ANY, snapshot_key
-    assert ("POST", "/api/scan", ORB_ANY) in JOBS["live"]
+    assert [b for m, u, b in JOBS["live"] if u == "/api/scan"] == [ORB_ANY]     # the page filters it itself
     assert snapshot_key("POST", "/api/scan", ORB_ANY) == "POST /api/scan?min_rvol=0&atr_min=0&atr_max=100"
+
+
+def test_the_daily_job_archives_the_days_scan_and_keeps_60_trading_days():
+    import aitrader.cloud as C
+    steps = [(m, u) for m, u, _ in JOBS["daily"]]
+    assert steps.index(("RUN", "close")) < steps.index(("RUN", "archive")) < steps.index(("RUN", "picks"))
+
+    class SB:
+        def __init__(self):
+            self.saved, self.gone = {}, []
+            self.old = [C.ARCHIVE_PREFIX + d for d in ("2026-08-01", "2026-09-17", "2026-09-18", "2026-12-10")]
+
+        def put(self, k, v):
+            self.saved[k] = v
+
+        def keys(self, prefix):
+            return [k for k in self.old + list(self.saved) if k.startswith(prefix)]
+
+        def delete(self, k):
+            self.gone.append(k)
+
+    scan = {"picks": [], "info": {"day": "2026-12-11", "with_data": 218}}
+    orig = C._ask
+    C._ask = lambda port, method, url, body, timeout: (200, scan)
+    try:
+        sb = SB()
+        assert C.archive_day(sb, 0, 5) == "2026-12-11"
+    finally:
+        C._ask = orig
+    assert sb.saved[C.ARCHIVE_PREFIX + "2026-12-11"] is scan and sb.saved["POST /api/scan?min_rvol=0&atr_min=0&atr_max=100"] is scan
+    assert sb.gone == [C.ARCHIVE_PREFIX + "2026-08-01", C.ARCHIVE_PREFIX + "2026-09-17"]   # 84 calendar days back: 2026-09-18

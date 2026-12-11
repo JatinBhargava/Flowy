@@ -264,3 +264,16 @@ def test_cards_show_when_the_stock_joined_the_list_and_when_it_broke_out():
     q = plan(quiet, ScanConfig(min_rvol=2))
     assert q["listed_at"] == "09:30" and q["break_at"] == "09:30"       # loud from the open: listed when the range ends
     assert q["state"] != "late" and "before it was listed" not in q["status"]   # listed by its breakout: a real trade
+
+
+def test_the_rvol_curve_on_each_plan_gives_the_page_the_same_listing_as_the_server():
+    """The website reads one scan of every stock and lists each for its own RVOL setting from plan["rv"]: the first
+    close at that RVOL must be the server's listed_at for the same bar (production/src/lib/scanner.ts listedFor)."""
+    intra, _ = _intra(today_mult=1.0)
+    day = intra.index[-1].date()
+    intra.loc[(intra.index.date == day) & (intra.index.time >= time(10, 0)), "volume"] *= 10
+    r = analyse("T", intra, _daily(day), day, datetime.combine(day, time(11, 0), IST), ScanConfig())
+    every = plan(r, ScanConfig(min_rvol=0))                             # what the website gets
+    for bar in (0, 2, 3, 5, 50):
+        page = next((t for t, v in every["rv"] if v >= bar), None)
+        assert page == plan(r, ScanConfig(min_rvol=bar))["listed_at"]

@@ -1746,4 +1746,9 @@ export const HI: Record<string, string> = {
   "All breakouts (any volume)": "सभी ब्रेकआउट (कोई भी वॉल्यूम)",
   "Every stock that broke its opening range today, at any volume and any daily range, earliest breakout first, with how loud it was as it broke. A view of the market, not the tested rules.": "आज अपनी ओपनिंग रेंज तोड़ने वाला हर स्टॉक, कोई भी वॉल्यूम और कोई भी डेली रेंज, सबसे पहले ब्रेकआउट वाला ऊपर, ब्रेक के समय उसका वॉल्यूम कितना था उसके साथ। यह बाज़ार का नज़ारा है, टेस्ट किए गए नियम नहीं।",
   "at RVOL {0}×": "RVOL {0}× पर",
+  "No saved scan for this day.": "इस दिन का कोई सेव किया स्कैन नहीं है।",
+  "Back to today": "आज पर वापस",
+  "as at that day's close": "उस दिन के क्लोज़ के समय जैसा",
+  "today, live · pick a date for a past day (the last 60 trading days)": "आज, लाइव · पुराना दिन देखने के लिए तारीख चुनें (पिछले 60 ट्रेडिंग दिन)",
+  "any volume and daily range: the page filters the one saved scan of every stock": "कोई भी वॉल्यूम और डेली रेंज: पेज हर स्टॉक के एक सेव किए स्कैन को खुद फ़िल्टर करता है",
 }
