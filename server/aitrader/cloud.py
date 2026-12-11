@@ -65,9 +65,9 @@ EMA_PRESETS = [
 RESULTS = [("GET", "/api/gfs15/results", None), ("GET", "/api/emascan/backtest", None), ("GET", "/api/lab/exits", None),
            ("GET", "/api/lab/options", None)]
 FOLLOW_BUDGET = {"live": 240, "daily": 1500}   # seconds a run may spend on follow-up answers (charts, Analysis)
-# the EMA Cross page's scans and journal (user, 10 Dec 2026): off for now: not used, and their Groww candle calls
-# (about 90 s a run) share the rate limit with the real-order checks. True brings them back.
-EMA_SCAN = False
+# the EMA Cross page's scans and journal: off 10 Dec 2026 (Groww candle calls, about 90 s a run, share the rate
+# limit with the real-order checks), back on 11 Dec 2026 (user) now that live runs are every 15 minutes.
+EMA_SCAN = True
 PICK_DAYS = 10                                  # past days of the Watchlist kept on the site
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {

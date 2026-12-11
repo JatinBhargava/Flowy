@@ -31,11 +31,12 @@ def test_results_job_is_separate():
     assert all(u not in [x for _, x, _ in JOBS["daily"] + JOBS["live"]] for _, u, _ in JOBS["results"])
 
 
-def test_the_ema_scans_are_off_in_the_live_job():
+def test_the_ema_scans_follow_their_switch_in_the_live_job():
     from aitrader.cloud import EMA_SCAN
     urls = [u for _, u, _ in JOBS["live"]]
-    assert not EMA_SCAN and not any(u.startswith("/api/emascan?") or u == "/api/emascan/journal" for u in urls)
-    assert ("RUN", "picks", None) in JOBS["live"]                     # the Watchlist still runs
+    ema = [u for u in urls if u.startswith("/api/emascan?") or u == "/api/emascan/journal"]
+    assert len(ema) == (len(EMA_PRESETS) + 1 if EMA_SCAN else 0)
+    assert ("RUN", "picks", None) in JOBS["live"]                     # the Watchlist runs either way
 
 
 def test_the_daily_job_reloads_the_final_candles_then_the_rsi_board_before_the_picks():
