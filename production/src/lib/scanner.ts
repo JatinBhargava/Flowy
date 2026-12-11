@@ -237,13 +237,23 @@ export function withPulse<R extends ScanResult>(r: R | undefined, q: Pulse | und
  * listing and "too late" recomputed for that RVOL), loudest first; or, with "All breakouts", every stock that broke its
  * range, earliest breakout first. The counts the page shows are recomputed to match.
  */
+/** A plan sized for the page's capital and risk a trade, as aitrader/scanner.py plan(): shares = capital × risk% ÷
+ *  (entry − stop), capped so that shares × entry stays within the capital (no leverage). The saved scan is sized for
+ *  ₹2,00,000 at 1 %; the card's value, risk and money follow from these shares. */
+function sized(p: Plan, s: Pick<Settings, "capital" | "risk_pct">): Plan {
+  const risk = Math.abs(p.entry - p.stop)
+  if (p.is_index || !(risk > 0) || !(p.entry > 0)) return p
+  const qty = Math.max(0, Math.min(Math.floor((s.capital * s.risk_pct) / 100 / risk), Math.floor(s.capital / p.entry)))
+  return { ...p, qty, max_loss: qty ? Math.round(qty * risk) : 0 }
+}
+
 export function forSettings(
   r: ScanResult | undefined,
-  s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max">,
+  s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max" | "capital" | "risk_pct">,
   f: Pick<Filters, "breakouts" | "ema_filter" | "range_color" | "min_gap" | "min_price">,
 ) {
   if (!r) return r
-  const kept = r.picks.filter((p) => filterOk(p, f))
+  const kept = r.picks.filter((p) => filterOk(p, f)).map((p) => sized(p, s))
   const picks = f.breakouts
     ? kept.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
     : kept.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => listedFor(p, s.min_rvol))
