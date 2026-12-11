@@ -4,14 +4,17 @@ The scheduled cloud job (a Cloudflare cron starting GitHub Actions, aitrader/clo
 minutes: restore the state, install, load the candles, answer the pages, save, exit. This service runs the same jobs
 (cloud.JOBS, cloud.run_job) in one long-running process on the droplet, next to the order service:
 
-    live    every 5 minutes, 60 s after each 5-minute close (09:16 … 15:21): the candles already held are reused, so
-            a run downloads only today's; none starts from 09:24 to 09:35, so the real-order plan's 09:31 scan
-            has Groww to itself (the first run after the range is 09:36)
+    live    every 15 minutes, 60 s after each 15-minute close (09:16, 09:46 … 15:16; user, 11 Dec 2026: was every 5):
+            the candles already held are reused, so a run downloads only today's; none starts from 09:24 to 09:35, so
+            the real-order plan's 09:31 scan has Groww to itself (the 09:30 run waits for the plan, 09:45 at latest)
+    pulse   every 20 s in market hours, on its own thread: every F&O stock's last price and day high / low in batches
+            of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB).
+            The ORB page moves each card's price with it and flags a breakout as it happens, between the runs.
     daily   16:30 (the daily board), as the cloud job
     closed  a weekday with no candles by 09:45 (a holiday): nothing more that day, as the cloud job
 
 After every job the paper state goes to Supabase as the cloud job leaves it, so the cloud job can take over at any time.
-A heartbeat (snapshot "clock:publisher", every 5 minutes) tells the Cloudflare clock to start nothing while this runs;
+A heartbeat (snapshot "clock:publisher", every minute from the pulse thread, so a long run never lets it go stale) tells the Cloudflare clock to start nothing while this runs;
 if this stops, the clock starts the cloud job again within 15 minutes (cloudflare/src/index.js).
 After the daily job it exits and systemd starts a fresh one: the board build leaves most of a 1 GB droplet held,
 and the order service must have room at 09:31. Once a day it also deletes old candle caches (data/scanner keeps a full 20-session copy per day) and scan files.
@@ -22,6 +25,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import time as _time
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -32,13 +36,15 @@ log = logging.getLogger("aitrader.publisher")
 
 STATE = Path("runs/publisher.json")
 HEARTBEAT_KEY = "clock:publisher"
-EVERY_MIN, OFFSET_S = 5, 60                      # a live run 60 s after each 5-minute close
-FIRST, LAST = time(9, 15), time(15, 20)          # 5-minute marks with a live run (09:16 … 15:21)
+EVERY_MIN, OFFSET_S = 15, 60                     # a live run 60 s after each 15-minute close
+FIRST, LAST = time(9, 15), time(15, 20)          # marks with a live run (09:16 … 15:16)
 QUIET = (time(9, 24), time(9, 36))               # no run starts here: the real-order plan scans at 09:31 (a run
                                                  # takes ~2–4 minutes, so one starting at 09:26 would still be fetching; and none
                                                  # until the plan is made, see plan_pending)
 DAILY_AT = time(16, 30)
-BEAT_S = 300
+BEAT_S = 60
+PULSE_KEY, PULSE_S = "/api/orb/pulse", 20
+PULSE_FROM, PULSE_TO = time(9, 15), time(15, 31)
 KEEP_CACHE_FILES = 3                             # newest data/scanner day caches kept per kind (each holds 20 sessions)
 KEEP_SCAN_DAYS = 30
 ORDERS = Path("runs/autotrade")                  # the order service's state and day records (same working directory)
@@ -122,6 +128,53 @@ def housekeep(cache: Path = Path("data/scanner"), scans: Path = Path("runs/scans
     return gone
 
 
+def pulse_due(now: datetime, closed: bool = False) -> bool:
+    return now.weekday() < 5 and not closed and PULSE_FROM <= now.time() <= PULSE_TO
+
+
+def pulse_once(g, syms: list[str]) -> dict[str, list[float]]:
+    """{sym: [last price, day high, day low]} for every symbol, 50 a request (get_ltp + get_ohlc)."""
+    from .autotrade import _high_low
+    out: dict[str, list[float]] = {}
+    for i in range(0, len(syms), 50):
+        part = syms[i:i + 50]
+        names = tuple(f"NSE_{s}" for s in part)
+        ltp = g.get_ltp(names, segment=g.SEGMENT_CASH, timeout=10) or {}
+        ohlc = g.get_ohlc(names, segment=g.SEGMENT_CASH, timeout=10) or {}
+        for s in part:
+            px, hl = ltp.get(f"NSE_{s}"), _high_low(ohlc.get(f"NSE_{s}"))
+            try:
+                px = float(px)
+            except (TypeError, ValueError):
+                continue
+            if px > 0 and hl:
+                out[s] = [round(px, 2), round(hl[0], 2), round(hl[1], 2)]
+    return out
+
+
+def side_loop(sb, stop: threading.Event) -> None:
+    """The heartbeat every BEAT_S and, in market hours, the live-price pulse every PULSE_S: on its own thread, so
+    neither waits for a run."""
+    from .scanner import _groww, universe
+    syms: list[str] = []
+    last_beat = last_pulse = 0.0
+    while not stop.wait(1.0):
+        now = datetime.now(IST)
+        if _time.time() - last_beat >= BEAT_S:
+            beat(sb)
+            last_beat = _time.time()
+        if _time.time() - last_pulse < PULSE_S or not pulse_due(now, load_state(now.date().isoformat()).get("closed")):
+            continue
+        last_pulse = _time.time()
+        try:
+            syms = syms or universe("fno")
+            px = pulse_once(_groww(), syms)
+            if px:
+                sb.put(PULSE_KEY, {"day": now.date().isoformat(), "at": now.strftime("%H:%M:%S"), "px": px})
+        except Exception as exc:                                         # noqa: BLE001
+            log.info("pulse skipped: %s", str(exc)[:120])               # a rate limit or a network blip: next one
+
+
 def beat(sb, job: str | None = None, failed: int | None = None) -> None:
     try:
         sb.put(HEARTBEAT_KEY, {"at": datetime.now(IST).isoformat(timespec="seconds"), "job": job, "failed": failed})
@@ -142,6 +195,8 @@ def main() -> None:
         return                                                           # systemd starts it again
     s, s_day, last_beat, kept = None, None, 0.0, None
     pulled, waited = False, None
+    from .cloud import Supabase
+    threading.Thread(target=side_loop, args=(Supabase(), threading.Event()), daemon=True).start()
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()
@@ -155,9 +210,6 @@ def main() -> None:
             if kept != today and now.time() >= time(8, 30):
                 log.info("housekeeping: %s old files deleted", housekeep(now=now))
                 kept = today
-            if _time.time() - last_beat >= BEAT_S:
-                beat(s.sb)
-                last_beat = _time.time()
             st = load_state(today)
             got = due(now, st)
             if got and got[0] == "live" and plan_pending(now):

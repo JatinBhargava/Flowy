@@ -148,6 +148,17 @@ export function PlanCard({
         {plan.status}
       </p>
 
+      {plan.live && (plan.live.breaking || plan.live.r_now != null) && (
+        <p className="-mt-1.5 flex items-center gap-1.5 text-[0.7rem] font-medium tabular-nums">
+          <span className="size-1.5 animate-pulse rounded-full bg-blue-600" aria-hidden />
+          {plan.live.breaking
+            ? tt("Breaking out {0} now (candle not closed) · {1}", { 0: plan.live.breaking === "up" ? tt("above") : tt("below"), 1: plan.live.at })
+            : plan.live.target_touched
+              ? tt("Target touched · now {0}R · {1}", { 0: plan.live.r_now, 1: plan.live.at })
+              : tt("Now {0}R from entry · {1}", { 0: plan.live.r_now, 1: plan.live.at })}
+        </p>
+      )}
+
       {(plan.gap_pct != null || plan.listed_at || plan.break_at) && (
         <p className="-mt-1.5 flex flex-wrap items-center gap-x-1.5 text-[0.7rem] text-muted-foreground tabular-nums">
           <Clock aria-hidden className="size-3 shrink-0" />

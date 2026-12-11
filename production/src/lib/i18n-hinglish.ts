@@ -1751,4 +1751,10 @@ export const HINGLISH: Record<string, string> = {
   "as at that day's close": "us din ke close ke time jaisa",
   "today, live · pick a date for a past day (the last 60 trading days)": "aaj, live · purana din dekhne ke liye date chunein (pichhle 60 trading din)",
   "any volume and daily range: the page filters the one saved scan of every stock": "koi bhi volume aur daily range: page har stock ke ek saved scan ko khud filter karta hai",
+  "No buy in a down-trend (tested)": "Down-trend mein buy nahi (tested)",
+  "Breaking out {0} now (candle not closed) · {1}": "Abhi {0} breakout (candle band nahi hui) · {1}",
+  "above": "upar",
+  "below": "neeche",
+  "Target touched · now {0}R · {1}": "Target chhua · abhi {0}R · {1}",
+  "Now {0}R from entry · {1}": "Entry se abhi {0}R · {1}",
 }

@@ -12,10 +12,10 @@ import { Controls } from "@/components/scanner/controls"
 import { PlanCard } from "@/components/scanner/plan-card"
 import { TradeChart } from "@/components/scanner/trade-chart"
 import { Watchlist } from "@/components/scanner/watchlist"
-import { dataOf, fetchJson } from "@/lib/api"
+import { dataOf, fetchJson, usePoll } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, type ScanResult, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
+import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, withPulse, type Pulse, type ScanResult, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 
 import { tt } from "@/lib/i18n"
@@ -66,7 +66,9 @@ export function Scanner() {
     }
   }, [day])
   const raw = day ? (past.day === day ? past.scan : undefined) : live
-  const result = useMemo(() => forSettings(raw, settings, filters.breakouts), [raw, settings, filters.breakouts])
+  // today: every card's price moves with the publisher's 20-second pulse between the 15-minute scans
+  const pulse = dataOf(usePoll<Pulse>(day ? null : "/api/orb/pulse", 20_000, false))
+  const result = useMemo(() => withPulse(forSettings(raw, settings, filters), pulse), [raw, settings, filters, pulse])
   const first = useRef(true)
 
   useEffect(() => localStorage.setItem(KEY + ":filters", JSON.stringify(filters)), [filters])

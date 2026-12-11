@@ -9,25 +9,25 @@ def _at(h, m, s=0, day=11):
     return datetime(2026, 12, day, h, m, s, tzinfo=IST)                # 11 Dec 2026: a Friday
 
 
-def test_live_runs_60_s_after_each_5_minute_close_once():
+def test_live_runs_60_s_after_each_15_minute_close_once():
     st = {"day": "2026-12-11", "done": [], "closed": False}
     assert P.due(_at(9, 15, 30), st) is None                          # 09:15's run is due at 09:16
     assert P.due(_at(9, 16), st) == ("live", "09:15")
-    assert P.due(_at(10, 41, 5), st) == ("live", "10:40")
-    assert P.due(_at(10, 44, 0), st) == ("live", "10:40")              # still the 10:40 one until 10:46
-    assert P.due(_at(10, 44), {**st, "done": ["10:40"]}) is None        # once a slot
-    assert P.due(_at(10, 52), {**st, "done": ["10:40"]}) == ("live", "10:50")   # 10:45 missed: only the latest
-    assert P.due(_at(15, 21), st) == ("live", "15:20")
-    assert P.due(_at(15, 26), st) is None                              # after the last mark
+    assert P.due(_at(10, 46, 5), st) == ("live", "10:45")
+    assert P.due(_at(10, 59, 0), st) == ("live", "10:45")              # still the 10:45 one until 11:01
+    assert P.due(_at(10, 50), {**st, "done": ["10:45"]}) is None        # once a slot
+    assert P.due(_at(11, 17), {**st, "done": ["10:45"]}) == ("live", "11:15")   # 11:00 missed: only the latest
+    assert P.due(_at(15, 16), st) == ("live", "15:15")
+    assert P.due(_at(15, 31), {**st, "done": ["15:15"]}) is None       # after the last mark
     assert P.due(_at(9, 10), st) is None
 
 
 def test_nothing_starts_around_the_real_order_plan_at_09_31():
     st = {"day": "2026-12-11", "done": ["09:15"], "closed": False}
-    assert P.due(_at(9, 21), st) == ("live", "09:20")
+    assert P.due(_at(9, 21), st) is None                               # next mark is 09:30
     for h, m in ((9, 24), (9, 26), (9, 31), (9, 35, )):
         assert P.due(_at(h, m, 30), st) is None
-    assert P.due(_at(9, 36), st) == ("live", "09:35")
+    assert P.due(_at(9, 36), st) == ("live", "09:30")                  # the range's run, once the quiet ends
 
 
 def test_daily_after_the_close_weekends_and_closed_days():
@@ -114,3 +114,30 @@ def test_the_first_scan_after_the_range_waits_for_the_real_order_plan(tmp_path):
     day.unlink()
     st.write_text(json.dumps({"mode": "off", "strategy": "orb2"}))
     assert not P.plan_pending(_at(9, 37), tmp_path)                    # off: nothing to wait for
+
+
+def test_the_pulse_saves_every_stocks_price_and_day_range_50_a_request():
+    class G:
+        SEGMENT_CASH = "CASH"
+
+        def __init__(self):
+            self.calls = []
+
+        def get_ltp(self, names, segment, timeout=None):
+            self.calls.append(("ltp", len(names)))
+            return {n: 100.0 + k for k, n in enumerate(names) if n != "NSE_S3"}        # S3: no price
+
+        def get_ohlc(self, names, segment, timeout=None):
+            self.calls.append(("ohlc", len(names)))
+            return {n: {"open": 99, "high": 105.0, "low": 95.0, "close": 100} for n in names}
+
+    g = G()
+    px = P.pulse_once(g, [f"S{k}" for k in range(60)])
+    assert g.calls == [("ltp", 50), ("ohlc", 50), ("ltp", 10), ("ohlc", 10)]
+    assert px["S0"] == [100.0, 105.0, 95.0] and "S3" not in px and len(px) == 59
+
+
+def test_the_pulse_runs_in_market_hours_on_open_days_only():
+    assert P.pulse_due(_at(9, 15)) and P.pulse_due(_at(15, 31)) and not P.pulse_due(_at(15, 32))
+    assert not P.pulse_due(_at(9, 14)) and not P.pulse_due(_at(11, 0, day=12))            # Saturday
+    assert not P.pulse_due(_at(11, 0), closed=True)                                       # a holiday

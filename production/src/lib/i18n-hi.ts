@@ -1751,4 +1751,10 @@ export const HI: Record<string, string> = {
   "as at that day's close": "उस दिन के क्लोज़ के समय जैसा",
   "today, live · pick a date for a past day (the last 60 trading days)": "आज, लाइव · पुराना दिन देखने के लिए तारीख चुनें (पिछले 60 ट्रेडिंग दिन)",
   "any volume and daily range: the page filters the one saved scan of every stock": "कोई भी वॉल्यूम और डेली रेंज: पेज हर स्टॉक के एक सेव किए स्कैन को खुद फ़िल्टर करता है",
+  "No buy in a down-trend (tested)": "डाउन-ट्रेंड में खरीद नहीं (टेस्टेड)",
+  "Breaking out {0} now (candle not closed) · {1}": "अभी {0} ब्रेकआउट (कैंडल बंद नहीं हुई) · {1}",
+  "above": "ऊपर",
+  "below": "नीचे",
+  "Target touched · now {0}R · {1}": "टारगेट छुआ · अभी {0}R · {1}",
+  "Now {0}R from entry · {1}": "एंट्री से अभी {0}R · {1}",
 }

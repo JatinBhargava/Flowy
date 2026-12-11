@@ -79,6 +79,8 @@ export interface Plan {
   break_rvol?: number | null
   /** RVOL at each 5-minute close from 09:30 ([["09:30", 1.2], …]): the page lists the stock for its own RVOL setting. */
   rv?: [string, number][]
+  /** Set from the 20-second price pulse between scans (withPulse): the live price and what it means for the plan. */
+  live?: { at: string; breaking?: "up" | "down" | null; r_now?: number | null; target_touched?: boolean }
   entry: number
   stop: number
   target: number
@@ -137,7 +139,7 @@ export interface Filters {
   q: string // symbol search, page-side
   sides: "mixed" | "long" | "short" | "split" // split = top N longs and top N shorts
   states: PlanState[] // keep only plans in these states (empty = all); applied before Max picks
-  ema_filter: "off" | "match" | "bull" | "bear" // EMA 9/21 + RSI 50 trend must agree with the side, or be bull / bear
+  ema_filter: "off" | "match" | "bull" | "bear" | "nobuy_bear" // EMA 9/21 + RSI 50 trend; nobuy_bear: no buy in a down-trend (tested)
   ema_tf: "5m" | "15m" | "1d"
   min_gap: number // |gap| ≥ this %
   min_price: number // ₹
@@ -165,16 +167,66 @@ function listedFor(p: Plan, bar: number): Plan {
   }
 }
 
+/** The extra filters, applied in the page to the scan of every stock (aitrader/scanner.py ema_ok / color_ok on the
+ *  server). The trend is the scan's 15-minute EMA 9/21 + RSI state. "nobuy_bear": no buy while that trend is down
+ *  (runs/orb2_trend_followup.py, RVOL ≥ 2 book 2020–26: +0.115R vs +0.105R a trade, both halves better). */
+function filterOk(p: Plan, f: Pick<Filters, "ema_filter" | "range_color" | "min_gap" | "min_price">): boolean {
+  if (p.price < f.min_price || Math.abs(p.gap_pct) < f.min_gap) return false
+  const t = p.ema_state
+  if (f.ema_filter === "match" && t !== (p.side === "LONG" ? "bull" : "bear")) return false
+  if ((f.ema_filter === "bull" || f.ema_filter === "bear") && t !== f.ema_filter) return false
+  if (f.ema_filter === "nobuy_bear" && p.side === "LONG" && t === "bear") return false
+  if (f.range_color === "match" && p.or_done) {
+    const side = p.or_color === "red" ? "SHORT" : p.or_color === "green" ? "LONG" : null
+    if (!side || (p.break_at && p.side !== side)) return false
+  }
+  return true
+}
+
+/** The 20-second price pulse (publisher.py, "/api/orb/pulse": [last, day high, day low] a stock) on today's cards. */
+export interface Pulse {
+  day: string
+  at: string
+  px: Record<string, [number, number, number]>
+}
+
+export function withPulse<R extends ScanResult>(r: R | undefined, q: Pulse | undefined): R | undefined {
+  if (!r || !q || q.day !== r.info.day) return r
+  const picks = r.picks.map((p) => {
+    const x = q.px[p.symbol]
+    if (!x || p.is_index) return p
+    const [last, high, low] = x
+    const prev = p.price / (1 + p.chg_pct / 100)
+    const risk = Math.abs(p.entry - p.stop)
+    const live: Plan["live"] = { at: q.at }
+    if (p.or_done && p.state === "wait") {
+      live.breaking = high >= p.or_high + 0.05 ? "up" : low <= p.or_low - 0.05 ? "down" : null
+    }
+    if (p.state === "active" && risk > 0) {
+      const long = p.side === "LONG"
+      live.r_now = Math.round(((long ? last - p.entry : p.entry - last) / risk) * 10) / 10
+      live.target_touched = long ? high >= p.target : low <= p.target
+    }
+    return { ...p, price: last, chg_pct: prev > 0 ? 100 * (last / prev - 1) : p.chg_pct, live }
+  })
+  return { ...r, picks }
+}
+
 /**
  * The scan of every stock, as the page's settings see it: RVOL ≥ the setting and ATR inside the range (each card's
  * listing and "too late" recomputed for that RVOL), loudest first; or, with "All breakouts", every stock that broke its
  * range, earliest breakout first. The counts the page shows are recomputed to match.
  */
-export function forSettings(r: ScanResult | undefined, s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max">, breakouts: boolean) {
+export function forSettings(
+  r: ScanResult | undefined,
+  s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max">,
+  f: Pick<Filters, "breakouts" | "ema_filter" | "range_color" | "min_gap" | "min_price">,
+) {
   if (!r) return r
-  const picks = breakouts
-    ? r.picks.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
-    : r.picks.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => listedFor(p, s.min_rvol))
+  const kept = r.picks.filter((p) => filterOk(p, f))
+  const picks = f.breakouts
+    ? kept.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
+    : kept.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => listedFor(p, s.min_rvol))
   const states: Partial<Record<PlanState, number>> = {}
   for (const p of picks) states[p.state] = (states[p.state] ?? 0) + 1
   const passed_long = picks.filter((p) => p.side === "LONG").length
@@ -200,7 +252,7 @@ export function activeFilters(f: Filters) {
 /** The server's part of the filters, in ScanConfig's own field names. */
 /** The filters that change which stocks pass: these go to the server. Side, state and top N are chosen in the page. */
 export function serverFilters(f: Filters) {
-  return { ema_filter: f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price, range_color: f.range_color, range_to: f.plan_from === "09:30" ? "" : f.plan_from }
+  return { ema_filter: f.ema_filter === "nobuy_bear" ? "off" : f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price, range_color: f.range_color, range_to: f.plan_from === "09:30" ? "" : f.plan_from }
 }
 
 /**

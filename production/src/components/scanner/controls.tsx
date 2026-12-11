@@ -291,6 +291,7 @@ export function Controls({
                         <SelectItem value="match">{tt("Trend agrees with the trade")}</SelectItem>
                         <SelectItem value="bull">{tt("Up-trend only")}</SelectItem>
                         <SelectItem value="bear">{tt("Down-trend only")}</SelectItem>
+                        <SelectItem value="nobuy_bear">{tt("No buy in a down-trend (tested)")}</SelectItem>
                       </SelectContent>
                     </Select>
                     <Select
