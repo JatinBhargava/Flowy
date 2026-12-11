@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { CANDIDATE, NO_FILTERS, OLD_DEFAULTS, PLAN_TIMES, type Filters, type PlanState, type Settings } from "@/lib/scanner"
+import { CLOUD } from "@/lib/cloud"
+import { CANDIDATE, NO_FILTERS, OLD_DEFAULTS, PLAN_TIMES, nextScanAt, type Filters, type PlanState, type Settings } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
 import { STATE } from "./plan-card"
 
@@ -36,6 +37,7 @@ export function Controls({
   busy,
   auto,
   onAuto,
+  scanAt,
 }: {
   value: Settings
   onChange: (s: Settings) => void
@@ -46,7 +48,9 @@ export function Controls({
   busy: boolean
   auto: boolean
   onAuto: (v: boolean) => void
+  scanAt?: string // the shown scan's time (info.as_of): the website says when the droplet saves the next one
 }) {
+  const next = nextScanAt(scanAt)
   const [more, setMore] = useState(false)
   const preset = same(value, CANDIDATE) ? "candidate" : same(value, OLD_DEFAULTS) ? "old" : "custom"
   const setF = <K extends keyof Filters>(k: K, v: Filters[K]) => onFilters({ ...filters, [k]: v })
@@ -201,11 +205,20 @@ export function Controls({
             )}
             <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", more && "rotate-180")} />
           </button>
+          {CLOUD && scanAt && (
+            <span className="text-[0.7rem] text-muted-foreground tabular-nums" title={tt("The droplet saves a new scan every 15 minutes while the market is open; live prices move every 20 seconds in between")}>
+              {next ? tt("scan {0} · next ≈ {1}", { 0: scanAt, 1: next }) : tt("scan {0} · next: 09:16, next trading day", { 0: scanAt })}
+            </span>
+          )}
           <label
             className="flex items-center gap-1.5 text-[0.7rem] text-muted-foreground"
-            title={tt("New candles every 15 minutes while the market is open; a reload shows the last scan without downloading")}
+            title={
+              CLOUD
+                ? tt("Reloads each new scan as the droplet saves it, every 15 minutes while the market is open")
+                : tt("New candles every 15 minutes while the market is open; a reload shows the last scan without downloading")
+            }
           >
-            <Switch checked={auto} onCheckedChange={onAuto} /> {tt("Auto every 15 min")}
+            <Switch checked={auto} onCheckedChange={onAuto} /> {CLOUD ? tt("Auto reload") : tt("Auto every 15 min")}
           </label>
           <motion.button
             onClick={onRun}
@@ -214,7 +227,7 @@ export function Controls({
             className="font-heading flex items-center gap-1.5 rounded-full border border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold tracking-wide whitespace-nowrap text-background shadow-sm disabled:opacity-70"
           >
             <RefreshCw aria-hidden className={cn("size-3.5", busy && "animate-spin")} />
-            {busy ? tt("Scanning…") : tt("Refresh")}
+            {busy ? (CLOUD ? tt("Reloading…") : tt("Scanning…")) : CLOUD ? tt("Reload") : tt("Refresh")}
           </motion.button>
         </div>
       </div>

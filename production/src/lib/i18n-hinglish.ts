@@ -1764,4 +1764,12 @@ export const HINGLISH: Record<string, string> = {
   "Trend on 15-minute candles: EMA 9 vs 21 and RSI 14 (bull: EMA 9 above and RSI over 50; bear: below and under 50)": "15-minute candles par trend: EMA 9 vs 21 aur RSI 14 (bull: EMA 9 upar aur RSI 50 se zyada; bear: neeche aur 50 se kam)",
   "Stocks in your filters": "Aapke filters wale stocks",
   "No stock matches the filters.": "Koi stock filters se match nahi karta.",
+  "Reload": "Reload",
+  "Reloading…": "Reload ho raha hai…",
+  "Auto reload": "Auto reload",
+  "scan {0} · next ≈ {1}": "scan {0} · agla ≈ {1}",
+  "scan {0} · next: 09:16, next trading day": "scan {0} · agla: 09:16, agle trading din",
+  "Reloading the latest saved scan…": "Sabse naya saved scan dobara load ho raha hai…",
+  "Reloads each new scan as the droplet saves it, every 15 minutes while the market is open": "Market khula rehne tak, droplet har 15 minute mein jo naya scan save karta hai, use apne aap load karta hai",
+  "The droplet saves a new scan every 15 minutes while the market is open; live prices move every 20 seconds in between": "Market khula rehne tak droplet har 15 minute mein naya scan save karta hai; beech mein live prices har 20 second mein badalte hain",
 }

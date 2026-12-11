@@ -148,6 +148,26 @@ export interface Filters {
   breakouts: boolean // every stock that broke its range, any volume and any daily range, by breakout time
 }
 
+/** The droplet saves the ORB scan once a quarter hour (aitrader/publisher.py): its run starts a minute after each
+ *  15-minute close and the scan is saved about 2 minutes later. When the next one should be there after a scan made
+ *  at ``asOf`` ("12:47" → "13:03"); null after the day's last run (15:16). */
+export function nextScanAt(asOf: string | undefined): string | null {
+  const m = asOf?.match(/^(\d{1,2}):(\d{2})/)
+  if (!m) return null
+  const next = (Math.floor((Number(m[1]) * 60 + Number(m[2])) / 15) + 1) * 15 + 3
+  if (next > 15 * 60 + 20) return null
+  return `${String(Math.floor(next / 60)).padStart(2, "0")}:${String(next % 60).padStart(2, "0")}`
+}
+
+/** Milliseconds from now until ``hhmm`` today in IST (negative once it has passed); null without a time. */
+export function msUntilIst(hhmm: string | null): number | null {
+  if (!hhmm) return null
+  const [h, m] = hhmm.split(":").map(Number)
+  const now = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour12: false })
+  const [nh, nm, ns] = now.split(":").map(Number)
+  return ((h * 60 + m) * 60 - (nh * 3600 + nm * 60 + ns)) * 1000
+}
+
 /** The page always asks for every stock (the one ORB scan the website saves) and applies its RVOL / ATR settings itself. */
 export const ALL_STOCKS = { min_rvol: 0, atr_min: 0, atr_max: 100 } as const
 

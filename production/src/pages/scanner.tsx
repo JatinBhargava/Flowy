@@ -16,8 +16,9 @@ import { Watchlist } from "@/components/scanner/watchlist"
 import { dataOf, fetchJson, usePoll } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, withPulse, type Pulse, type ScanResult, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
+import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, msUntilIst, nextScanAt, withPulse, type Pulse, type ScanResult, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
+import { CLOUD } from "@/lib/cloud"
 
 import { tt } from "@/lib/i18n"
 const KEY = "orb-settings"
@@ -93,18 +94,20 @@ export function Scanner() {
     }
   }, [requestKey, run, restore])
 
-  // new candles in the background, 15 minutes after the last scan, only while the market is open
+  // in the background, only while the market is open. The website: re-read the saved scan about when the droplet saves
+  // the next one (half a minute after it should be there; two minutes later if it was late), not 15 minutes after the
+  // last read. Your own computer: new candles 15 minutes after the last scan.
+  const liveAsOf = live?.info.as_of
   useEffect(() => {
     localStorage.setItem(KEY + ":auto", auto ? "on" : "off")
     if (!auto || !ranAt || day) return
-    const t = window.setTimeout(
-      () => {
-        if (marketOpenNow()) run("refresh")
-      },
-      Math.max(5_000, AUTO_MS - (Date.now() - ranAt.getTime())),
-    )
+    const due = CLOUD ? msUntilIst(nextScanAt(liveAsOf)) : null
+    const wait = due == null ? AUTO_MS - (Date.now() - ranAt.getTime()) : due > 0 ? due + 30_000 : 120_000
+    const t = window.setTimeout(() => {
+      if (marketOpenNow()) run("refresh")
+    }, Math.max(5_000, wait))
     return () => window.clearTimeout(t)
-  }, [auto, ranAt, run, day])
+  }, [auto, ranAt, run, day, liveAsOf])
 
   const info = result?.info
   // the index candles are downloaded only once their section is opened, or a search could match an index
@@ -190,6 +193,7 @@ export function Scanner() {
           busy={!!busy}
           auto={auto}
           onAuto={setAuto}
+          scanAt={day ? undefined : live?.info.as_of}
         />
 
         <div className="-my-1 flex flex-wrap items-center gap-2 text-xs">
@@ -235,7 +239,11 @@ export function Scanner() {
                   }}
                 />
               </div>
-              {busy === "refresh" ? tt("Fetching today's newest candles (Groww: about 2 minutes)…") : tt("Re-filtering…")}
+              {busy === "refresh"
+                ? CLOUD
+                  ? tt("Reloading the latest saved scan…")
+                  : tt("Fetching today's newest candles (Groww: about 2 minutes)…")
+                : tt("Re-filtering…")}
             </motion.div>
           )}
         </AnimatePresence>

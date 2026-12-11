@@ -1764,4 +1764,12 @@ export const HI: Record<string, string> = {
   "Trend on 15-minute candles: EMA 9 vs 21 and RSI 14 (bull: EMA 9 above and RSI over 50; bear: below and under 50)": "15 मिनट की कैंडल पर ट्रेंड: EMA 9 बनाम 21 और RSI 14 (तेज़ी: EMA 9 ऊपर और RSI 50 से ज़्यादा; मंदी: नीचे और 50 से कम)",
   "Stocks in your filters": "आपके फ़िल्टर वाले स्टॉक",
   "No stock matches the filters.": "कोई स्टॉक फ़िल्टर से मेल नहीं खाता।",
+  "Reload": "रीलोड",
+  "Reloading…": "रीलोड हो रहा है…",
+  "Auto reload": "ऑटो रीलोड",
+  "scan {0} · next ≈ {1}": "स्कैन {0} · अगला ≈ {1}",
+  "scan {0} · next: 09:16, next trading day": "स्कैन {0} · अगला: 09:16, अगले ट्रेडिंग दिन",
+  "Reloading the latest saved scan…": "सबसे नया सेव किया स्कैन फिर से लोड हो रहा है…",
+  "Reloads each new scan as the droplet saves it, every 15 minutes while the market is open": "मार्केट खुला रहने तक, droplet हर 15 मिनट में जो नया स्कैन सेव करता है, उसे अपने आप लोड करता है",
+  "The droplet saves a new scan every 15 minutes while the market is open; live prices move every 20 seconds in between": "मार्केट खुला रहने तक droplet हर 15 मिनट में नया स्कैन सेव करता है; बीच में लाइव भाव हर 20 सेकंड में बदलते हैं",
 }
