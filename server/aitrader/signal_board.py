@@ -53,17 +53,23 @@ def universe() -> pd.DataFrame:
 
 
 def download(symbols: list[str], start: str = "2005-01-01", batch: int = 50) -> int:
-    """Re-download full daily history for ``symbols`` from Yahoo (adjusted). Returns files written."""
+    """Re-download full daily history for ``symbols`` from Yahoo (adjusted). Returns files written.
+    open / high / low / close are adjusted for splits, bonuses and dividends (as yfinance's auto_adjust); close_raw
+    (user, 11 Dec 2026) is the close adjusted for splits and bonuses only, as Groww's charts show it: the weekly and
+    monthly RSI on the RSI Reversal board use it, so they match Groww's (PETRONET monthly 61.3, not 64.2)."""
     import yfinance as yf
     STOCKS.mkdir(parents=True, exist_ok=True)
     done = 0
     for k in range(0, len(symbols), batch):
         part = symbols[k:k + batch]
-        raw = yf.download([f"{s}.NS" for s in part], start=start, interval="1d", auto_adjust=True,
+        raw = yf.download([f"{s}.NS" for s in part], start=start, interval="1d", auto_adjust=False,
                           group_by="ticker", threads=True, progress=False)
         for s in part:
             try:
-                d = raw[f"{s}.NS"].rename(columns=str.lower)[["open", "high", "low", "close", "volume"]].dropna()
+                x = raw[f"{s}.NS"].rename(columns=str.lower)
+                f = x["adj close"] / x["close"]                         # the dividend (and split) factor auto_adjust uses
+                d = pd.DataFrame({"open": x["open"] * f, "high": x["high"] * f, "low": x["low"] * f, "close": x["adj close"],
+                                  "volume": x["volume"], "close_raw": x["close"]}).dropna()
             except Exception:
                 continue
             d.index = pd.to_datetime(d.index.date)

@@ -162,11 +162,14 @@ _HTF: dict = {}
 
 def htf_rsi(daily: pd.DataFrame | None) -> tuple[float | None, float | None]:
     """Weekly and monthly RSI 14 as of the latest daily close in ``daily`` (the live value of the unfinished week and
-    month, as a chart shows it). The board reads them from yesterday's close: the same rule runs/srsi_htf.py tested."""
+    month, as a chart shows it). The board reads them from yesterday's close: the same rule runs/srsi_htf.py tested.
+    On the close adjusted for splits and bonuses only (close_raw) when the file has it, as Groww's charts (user,
+    11 Dec 2026: dividend-adjusted closes read 2–4 points high for big dividend payers); else the adjusted close."""
     from .gfs15 import _live
     if daily is None or len(daily) < 400:
         return None, None
-    c = daily["close"].astype(float)
+    col = "close_raw" if "close_raw" in daily.columns and daily["close_raw"].notna().all() else "close"
+    c = daily[col].astype(float)
     c.index = pd.to_datetime(c.index).normalize()
     c = c[~c.index.duplicated()]
     vals = []

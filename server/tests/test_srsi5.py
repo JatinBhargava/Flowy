@@ -145,3 +145,18 @@ def test_no_morning_list_before_the_range_is_complete(tmp_path, monkeypatch):
     st = intraday5.load("orb5")
     assert st["today"]["plans"] == [] and "forming" in st["today"]["status"]
     assert picks.today_list(partial) == []
+
+
+def test_weekly_and_monthly_rsi_use_the_close_groww_shows_when_the_file_has_it():
+    """Dividend-adjusted closes read high for big dividend payers (PETRONET monthly 64.2 vs Groww's 61.3): the board
+    uses close_raw (adjusted for splits and bonuses only) when the daily file has it (user, 11 Dec 2026)."""
+    import numpy as np
+    import pandas as pd
+    from aitrader.srsi import htf_rsi
+    idx = pd.bdate_range("2023-01-02", periods=500)
+    raw = pd.Series(100 + np.sin(np.arange(500) / 9) * 8, index=idx)
+    adj = raw * np.linspace(0.8, 1.0, 500)                    # dividends: older prices shrunk, a steeper climb
+    d = pd.DataFrame({"open": adj, "high": adj, "low": adj, "close": adj, "volume": 1, "close_raw": raw})
+    with_raw, without = htf_rsi(d), htf_rsi(d.drop(columns=["close_raw"]))
+    assert with_raw == htf_rsi(d.assign(close=raw).drop(columns=["close_raw"]))   # the raw close, not the adjusted one
+    assert with_raw != without and without[1] > with_raw[1]                        # adjusted reads higher
