@@ -1772,4 +1772,9 @@ export const HI: Record<string, string> = {
   "Reloading the latest saved scan…": "सबसे नया सेव किया स्कैन फिर से लोड हो रहा है…",
   "Reloads each new scan as the droplet saves it, every 15 minutes while the market is open": "मार्केट खुला रहने तक, droplet हर 15 मिनट में जो नया स्कैन सेव करता है, उसे अपने आप लोड करता है",
   "The droplet saves a new scan every 15 minutes while the market is open; live prices move every 20 seconds in between": "मार्केट खुला रहने तक droplet हर 15 मिनट में नया स्कैन सेव करता है; बीच में लाइव भाव हर 20 सेकंड में बदलते हैं",
+  "Breakouts by time": "समय के हिसाब से ब्रेकआउट",
+  "No breakout yet.": "अभी तक कोई ब्रेकआउट नहीं।",
+  "Now (live, candle not closed)": "अभी (लाइव, कैंडल बंद नहीं हुई)",
+  "broke above its range": "अपनी रेंज के ऊपर टूटा",
+  "broke below its range": "अपनी रेंज के नीचे टूटा",
 }

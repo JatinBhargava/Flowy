@@ -60,7 +60,7 @@ export function FilterTable({ plans, selected, onSelect }: { plans: Plan[]; sele
     )
   }
   return (
-    <section className="mc-card flex flex-col gap-1.5 px-3 py-3 xl:sticky xl:top-4" aria-label={tt("Stocks in your filters")}>
+    <section className="mc-card flex flex-col gap-1.5 px-3 py-3" aria-label={tt("Stocks in your filters")}>
       <div className="flex items-baseline justify-between gap-2">
         <p className="eyebrow">{tt("Stocks in your filters")}</p>
         <span className="text-xs text-muted-foreground tabular-nums">{plans.length}</span>
@@ -68,7 +68,7 @@ export function FilterTable({ plans, selected, onSelect }: { plans: Plan[]; sele
       {plans.length === 0 ? (
         <p className="py-4 text-center text-xs text-muted-foreground">{tt("No stock matches the filters.")}</p>
       ) : (
-        <div className="max-h-[70vh] overflow-auto">
+        <div className="max-h-[45vh] overflow-auto">
           <table className="w-full text-xs tabular-nums">
             <thead className="sticky top-0 bg-card text-left text-muted-foreground">
               <tr>

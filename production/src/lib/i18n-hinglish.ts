@@ -1772,4 +1772,9 @@ export const HINGLISH: Record<string, string> = {
   "Reloading the latest saved scan…": "Sabse naya saved scan dobara load ho raha hai…",
   "Reloads each new scan as the droplet saves it, every 15 minutes while the market is open": "Market khula rehne tak, droplet har 15 minute mein jo naya scan save karta hai, use apne aap load karta hai",
   "The droplet saves a new scan every 15 minutes while the market is open; live prices move every 20 seconds in between": "Market khula rehne tak droplet har 15 minute mein naya scan save karta hai; beech mein live prices har 20 second mein badalte hain",
+  "Breakouts by time": "Time ke hisaab se breakouts",
+  "No breakout yet.": "Abhi tak koi breakout nahi.",
+  "Now (live, candle not closed)": "Abhi (live, candle band nahi hui)",
+  "broke above its range": "apni range ke upar toota",
+  "broke below its range": "apni range ke neeche toota",
 }

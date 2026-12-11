@@ -9,6 +9,7 @@ import { Stagger, rise } from "@/components/dash/motion"
 import { Stillness } from "@/components/dash/panel"
 import { Hero } from "@/components/layout"
 import { Controls } from "@/components/scanner/controls"
+import { BreakoutTimes } from "@/components/scanner/breakout-times"
 import { FilterTable } from "@/components/scanner/filter-table"
 import { PlanCard } from "@/components/scanner/plan-card"
 import { TradeChart } from "@/components/scanner/trade-chart"
@@ -136,6 +137,18 @@ export function Scanner() {
   const selTraded = allPicks.some((p) => p.symbol === selected) || ixPlans.some((p) => p.symbol === selected)
   const extra = pool.filter((p) => !allPicks.some((x) => x.symbol === p.symbol) && matches(filters.q, p.symbol))
   const selRow = selPlan ? undefined : result?.all.find((r) => r.symbol === selected)
+  // from the side table or the breakout times: to the stock's card (its page of cards, scrolled to and selected);
+  // a stock without a card (past the day's top N) opens its chart instead
+  const goTo = (sym: string) => {
+    const i = picks.findIndex((p) => p.symbol === sym)
+    if (i < 0) {
+      select(sym)
+      return
+    }
+    setCardPage(Math.floor(i / CARDS))
+    setSel(sym)
+    window.setTimeout(() => document.getElementById(`orb-card-${sym}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80)
+  }
   const select = (sym: string) => {
     setSel((cur) => (cur === sym ? null : sym))
     window.setTimeout(
@@ -342,7 +355,8 @@ export function Scanner() {
                               stiffness: 260,
                               damping: 24,
                             }}
-                            className="min-w-0 [&>article]:w-full"
+                            id={`orb-card-${p.symbol}`}
+                            className="min-w-0 scroll-mt-24 [&>article]:w-full"
                           >
                             <PlanCard
                               plan={p}
@@ -360,7 +374,10 @@ export function Scanner() {
                 )}
               </div>
               <aside className="xl:w-64 xl:shrink-0">
-                <FilterTable plans={pool.filter((p) => matches(filters.q, p.symbol))} selected={selected} onSelect={select} />
+                <div className="flex flex-col gap-4 xl:sticky xl:top-4">
+                  <FilterTable plans={pool.filter((p) => matches(filters.q, p.symbol))} selected={selected} onSelect={goTo} />
+                  <BreakoutTimes plans={pool.filter((p) => matches(filters.q, p.symbol))} onPick={goTo} />
+                </div>
               </aside>
             </div>
 
