@@ -9,7 +9,9 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
             the real-order plan's 09:31 scan has Groww to itself (the 09:30 run waits for the plan, 09:45 at latest)
     pulse   every 20 s in market hours, on its own thread: every F&O stock's last price and day high / low in batches
             of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB).
-            The ORB page moves each card's price with it and flags a breakout as it happens, between the runs.
+            The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
+            prices also go to live_prices, and every 60 s the EMA page's presets are re-scanned on the held candles
+            topped up with them (no Groww request) and saved.
     daily   16:30 (the daily board), as the cloud job
     closed  a weekday with no candles by 09:45 (a holiday): nothing more that day, as the cloud job
 
@@ -133,7 +135,9 @@ def pulse_due(now: datetime, closed: bool = False) -> bool:
 
 
 def pulse_once(g, syms: list[str]) -> dict[str, list[float]]:
-    """{sym: [last price, day high, day low]} for every symbol, 50 a request (get_ltp + get_ohlc)."""
+    """{sym: [last price, day high, day low]} for every symbol, 50 a request (get_ltp + get_ohlc); the last prices
+    (and NIFTY's) also go to live_prices, for the EMA scanner in this process."""
+    from . import live_prices
     from .autotrade import _high_low
     out: dict[str, list[float]] = {}
     for i in range(0, len(syms), 50):
@@ -149,15 +153,47 @@ def pulse_once(g, syms: list[str]) -> dict[str, list[float]]:
                 continue
             if px > 0 and hl:
                 out[s] = [round(px, 2), round(hl[0], 2), round(hl[1], 2)]
+    last = {s: v[0] for s, v in out.items()}
+    try:
+        n = (g.get_ltp(("NSE_NIFTY",), segment=g.SEGMENT_CASH, timeout=10) or {}).get("NSE_NIFTY")
+        if n:
+            last["NIFTY"] = float(n)
+    except Exception:                                                    # noqa: BLE001
+        pass                                                             # the EMA market filter keeps its last NIFTY
+    if last:
+        live_prices.put(last)
     return out
+
+
+EMA_EVERY = 60                                   # s: the EMA page's three presets re-scanned on held candles + live prices
+_SESSION: dict = {}                              # the day's cloud.Session, set by main(): its market holds the candles
+
+
+def ema_once(sb) -> int:
+    """The EMA page's presets (cloud.EMA_PRESETS) scanned now on the session's candles topped up with the pulse's
+    prices (no Groww request) and saved under the keys the page reads. Returns how many were saved."""
+    from urllib.parse import urlencode
+    from .cloud import EMA_PRESETS
+    from .ema_scan import setup_from
+    s = _SESSION.get("s")
+    if s is None:
+        return 0
+    saved = 0
+    for p in EMA_PRESETS:
+        out = s.market.emascan.scan(setup_from({k: str(v) for k, v in p.items()}))
+        if out.get("ok") and not out.get("loading"):
+            sb.put("/api/emascan?" + urlencode(p), out)
+            saved += 1
+    return saved
 
 
 def side_loop(sb, stop: threading.Event) -> None:
     """The heartbeat every BEAT_S and, in market hours, the live-price pulse every PULSE_S: on its own thread, so
     neither waits for a run."""
     from .scanner import _groww, universe
+    from . import cloud
     syms: list[str] = []
-    last_beat = last_pulse = 0.0
+    last_beat = last_pulse = last_ema = 0.0
     while not stop.wait(1.0):
         now = datetime.now(IST)
         if _time.time() - last_beat >= BEAT_S:
@@ -173,6 +209,15 @@ def side_loop(sb, stop: threading.Event) -> None:
                 sb.put(PULSE_KEY, {"day": now.date().isoformat(), "at": now.strftime("%H:%M:%S"), "px": px})
         except Exception as exc:                                         # noqa: BLE001
             log.info("pulse skipped: %s", str(exc)[:120])               # a rate limit or a network blip: next one
+        if cloud.EMA_SCAN and _time.time() - last_ema >= EMA_EVERY:
+            last_ema = _time.time()
+            try:
+                t0 = _time.time()
+                n = ema_once(sb)
+                if _time.time() - t0 > 20:
+                    log.info("EMA presets: %s saved in %ss", n, round(_time.time() - t0))
+            except Exception as exc:                                     # noqa: BLE001
+                log.info("EMA presets skipped: %s", str(exc)[:120])
 
 
 def beat(sb, job: str | None = None, failed: int | None = None) -> None:
@@ -205,6 +250,7 @@ def main() -> None:
                 if s is not None:
                     s.close()
                 s, s_day = Session(pull=not pulled), today
+                _SESSION["s"] = s
                 pulled = True
                 log.info("session for %s ready", today)
             if kept != today and now.time() >= time(8, 30):

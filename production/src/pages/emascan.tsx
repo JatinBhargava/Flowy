@@ -12,11 +12,14 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { fetchJson } from "@/lib/api"
+import { CLOUD } from "@/lib/cloud"
 import { pct, price } from "@/lib/format"
 import { cn } from "@/lib/utils"
 import { FRESH_MS, age, fetchCached, load as loadSaved, save } from "@/lib/store"
 
 import { tt } from "@/lib/i18n"
+// the website: the droplet re-scans these presets on live prices every minute; your own computer: every 15 minutes
+const EVERY_MS = CLOUD ? 60_000 : FRESH_MS
 /* aitrader/ema_scan.py: EMA 5/15 + RSI on every F&O stock, topped up with live prices every scan. */
 
 interface Setup {
@@ -158,7 +161,7 @@ export function EmaScan() {
       const saved = await loadSaved<Scan>(`emascan:${qsOf(latest.current)}`)
       if (gone) return
       if (saved) setScan(saved.value)
-      if (age(saved) >= FRESH_MS) run()
+      if (age(saved) >= EVERY_MS) run()
     }, 300)
     return () => {
       gone = true
@@ -169,7 +172,7 @@ export function EmaScan() {
   // a new scan every 15 minutes in market hours, in the background
   useEffect(() => {
     if (!auto) return
-    const id = window.setInterval(() => marketHours() && run(), FRESH_MS)
+    const id = window.setInterval(() => marketHours() && run(), EVERY_MS)
     return () => window.clearInterval(id)
   }, [auto, run])
 

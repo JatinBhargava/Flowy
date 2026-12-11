@@ -260,18 +260,24 @@ class EmaScanner:
             return
         self.ltp_t = _time.time()                                    # one poll at a time, even with parallel requests
         now = pd.Timestamp.now(tz="Asia/Kolkata").tz_localize(None)
-        try:
-            g = self._client()
-            got: dict[str, float] = {}
-            allsyms = list(syms) + ["NIFTY"]
-            for i in range(0, len(allsyms), 50):
-                r = g.get_ltp(tuple("NSE_" + s for s in allsyms[i:i + 50]), g.SEGMENT_CASH, timeout=10)
-                got.update({k[4:]: float(v) for k, v in (r or {}).items() if v})
+        from . import live_prices
+        shared = live_prices.get()                                   # the publisher's 20-second pulse, if it runs here
+        if shared is not None:
+            got = {s: shared[s] for s in list(syms) + ["NIFTY"] if s in shared}
             self.ltp_err = None
-        except Exception as exc:
-            self.ltp_err = f"{type(exc).__name__}: {exc}"
-            self._g = None
-            return
+        else:
+            try:
+                g = self._client()
+                got = {}
+                allsyms = list(syms) + ["NIFTY"]
+                for i in range(0, len(allsyms), 50):
+                    r = g.get_ltp(tuple("NSE_" + s for s in allsyms[i:i + 50]), g.SEGMENT_CASH, timeout=10)
+                    got.update({k[4:]: float(v) for k, v in (r or {}).items() if v})
+                self.ltp_err = None
+            except Exception as exc:
+                self.ltp_err = f"{type(exc).__name__}: {exc}"
+                self._g = None
+                return
         self.ltp = got
         if now.weekday() >= 5 or not (IST_OPEN <= now.time() < IST_CLOSE):
             return

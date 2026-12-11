@@ -125,6 +125,8 @@ def test_the_pulse_saves_every_stocks_price_and_day_range_50_a_request():
 
         def get_ltp(self, names, segment, timeout=None):
             self.calls.append(("ltp", len(names)))
+            if names == ("NSE_NIFTY",):
+                return {"NSE_NIFTY": 25800.0}
             return {n: 100.0 + k for k, n in enumerate(names) if n != "NSE_S3"}        # S3: no price
 
         def get_ohlc(self, names, segment, timeout=None):
@@ -133,11 +135,34 @@ def test_the_pulse_saves_every_stocks_price_and_day_range_50_a_request():
 
     g = G()
     px = P.pulse_once(g, [f"S{k}" for k in range(60)])
-    assert g.calls == [("ltp", 50), ("ohlc", 50), ("ltp", 10), ("ohlc", 10)]
+    assert g.calls == [("ltp", 50), ("ohlc", 50), ("ltp", 10), ("ohlc", 10), ("ltp", 1)]   # + NIFTY for the EMA filter
     assert px["S0"] == [100.0, 105.0, 95.0] and "S3" not in px and len(px) == 59
+    from aitrader import live_prices
+    shared = live_prices.get()
+    assert shared["S0"] == 100.0 and shared["NIFTY"] == 25800.0 and "S3" not in shared   # for the EMA scanner
 
 
 def test_the_pulse_runs_in_market_hours_on_open_days_only():
     assert P.pulse_due(_at(9, 15)) and P.pulse_due(_at(15, 31)) and not P.pulse_due(_at(15, 32))
     assert not P.pulse_due(_at(9, 14)) and not P.pulse_due(_at(11, 0, day=12))            # Saturday
     assert not P.pulse_due(_at(11, 0), closed=True)                                       # a holiday
+
+
+def test_live_prices_expire_and_the_ema_presets_save_under_the_pages_keys(monkeypatch):
+    from urllib.parse import urlencode
+    from aitrader import live_prices
+    from aitrader.cloud import EMA_PRESETS
+    live_prices.put({"A": 1.0})
+    assert live_prices.get() == {"A": 1.0} and live_prices.get(max_age=-1) is None
+
+    class EMA:
+        def scan(self, st):
+            return {"ok": True, "rows": [], "tf": st.tf}
+
+    class S:
+        market = type("M", (), {"emascan": EMA()})()
+
+    saved = {}
+    monkeypatch.setitem(P._SESSION, "s", S())
+    assert P.ema_once(type("SB", (), {"put": lambda self, k, v: saved.__setitem__(k, v)})()) == len(EMA_PRESETS)
+    assert sorted(saved) == sorted("/api/emascan?" + urlencode(p) for p in EMA_PRESETS)

@@ -25,6 +25,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fetchJson } from "@/lib/api";
+import { usePulse } from "@/lib/pulse";
 import { CLOUD } from "@/lib/cloud";
 import { pct, price } from "@/lib/format";
 import { FRESH_MS, age, fetchCached, load, save } from "@/lib/store";
@@ -365,7 +366,18 @@ export function Srsi() {
   const [open, setOpen] = useState<string | null>(null);
   const SIZE = 25;
 
-  const rows = useMemo(() => data?.rows ?? [], [data]);
+  // today: each row's price and % change move with the droplet's 20-second live prices
+  const pulse = usePulse();
+  const rows = useMemo(
+    () =>
+      (data?.rows ?? []).map((r) => {
+        const px = pulse?.px[r.sym]?.[0];
+        if (px == null || r.day !== pulse?.day) return r;
+        const prev = r.chg != null ? r.price / (1 + r.chg / 100) : null;
+        return { ...r, price: px, chg: prev ? 100 * (px / prev - 1) : r.chg };
+      }),
+    [data, pulse],
+  );
   const views = useMemo(
     () => rows.map((r) => ({ r, v: view(r, win, side, trend) })),
     [rows, win, side, trend],

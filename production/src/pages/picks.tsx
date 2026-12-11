@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { dataOf, fetchJson, usePoll } from "@/lib/api";
+import { LivePrices, useLastPrices } from "@/lib/pulse";
 import { pct, price } from "@/lib/format";
 import {
   HORIZON,
@@ -52,10 +53,12 @@ export function Picks() {
   }, [day, data?.picks?.date]);
 
   const shown = past ?? data?.picks;
+  // today's open positions: their price and P&L move with the droplet's 20-second live prices (not on a past day)
+  const live = useLastPrices(!past);
   const rec = data?.record;
 
   return (
-    <>
+    <LivePrices.Provider value={past ? null : live}>
       <Hero bold={tt("The watchlist,")} light={tt("explained.")}>
         {tt(
           "Every day the server applies the project's rules to every stock and ranks what passes by how well each rule tested: a tested edge (ORB) outranks a thin one (MTF pullback), which outranks a screen that was never backtested. It suggests; it never trades. Each pick is kept, so the record below shows what they did next against NIFTY.",
@@ -248,7 +251,7 @@ export function Picks() {
           )}
         </Stagger>
       )}
-    </>
+    </LivePrices.Provider>
   );
 }
 

@@ -1,3 +1,5 @@
+import { useContext } from "react";
+
 import { Signed } from "@/components/dash/motion";
 import { StockLink } from "@/components/mc";
 import {
@@ -11,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
+import { LivePrices } from "@/lib/pulse";
 import { cn } from "@/lib/utils";
 
 /**
@@ -128,7 +131,7 @@ export function toneOf(why?: string | null, pnl?: number | null): Tone {
 }
 
 export function TradeLog({
-  rows,
+  rows: given,
   cols,
   showDay = true,
   empty,
@@ -149,6 +152,21 @@ export function TradeLog({
     effect?: number | null;
   };
 }) {
+  // an open position (no exit yet) shows today's live price and its P&L on it, when the page provides them
+  const live = useContext(LivePrices);
+  const rows = live
+    ? given.map((r) => {
+        const px = r.outPx == null ? live[r.sym] : undefined;
+        if (px == null || r.inPx == null) return r;
+        const sign = r.side === "SHORT" ? -1 : 1;
+        return {
+          ...r,
+          now: px,
+          ret: sign * (px / r.inPx - 1) * 100,
+          pnl: r.qty != null ? sign * r.qty * (px - r.inPx) : r.pnl,
+        };
+      })
+    : given;
   const has = (c: Col) => cols.includes(c);
   if (!rows.length)
     return (

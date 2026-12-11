@@ -32,6 +32,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { dataOf, fetchJson, usePoll } from "@/lib/api";
+import { useLastPrices } from "@/lib/pulse";
 import { pct, price } from "@/lib/format";
 import { fromLow, rsiWords, type RiseRule } from "@/lib/rsi";
 import { indexMatches, useIndexIntraday } from "@/lib/indices";
@@ -772,6 +773,7 @@ function RowsTable({
   stop: StopPct;
   first?: string;
 }) {
+  const live = useLastPrices(); // today: the price column moves with the 20-second live prices
   return (
     <div className="-mx-2 max-h-[38rem] overflow-auto">
       <Table>
@@ -858,7 +860,7 @@ function RowsTable({
                       ? r.close.toLocaleString("en-IN", {
                           maximumFractionDigits: 2,
                         })
-                      : price(r.close)}
+                      : price(live?.[r.sym] ?? r.close)}
                   </TableCell>
                   <TableCell>
                     <RsiBar
