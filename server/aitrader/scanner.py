@@ -713,13 +713,22 @@ def plan(r: dict, cfg: ScanConfig, lot: int | None = None) -> dict:
     k_break = first_up if side == "LONG" else first_dn
     t_all = r.get("_t") or []
     break_at = t_all[k_break] if k_break is not None and k_break < len(t_all) else None
+    # broke out before it was listed (user, 11 Dec 2026): with RVOL "so far" a stock can join the list only after its
+    # breakout made the volume (TMPV: broke out 09:40, listed 11:15). Nobody could have taken that trade from this
+    # list, so it shows as too late, not as the hit target / stop it would have been from the breakout.
+    if (r["or_done"] and not narrow and rng == "OR" and break_at and listed_at and listed_at > break_at
+            and "too narrow" not in status):
+        word = f"above {rng} high" if side == "LONG" else f"below {rng} low"
+        status = (f"broke {word} at {break_at}, before it was listed at {listed_at} (RVOL reached {cfg.min_rvol:g} only "
+                  f"then): not a trade from this list, don't chase")
     qty = 0
     if risk > 0 and not math.isnan(risk):
         qty = int(cfg.capital * cfg.risk_pct / 100 / risk)
         qty = min(qty, int(cfg.capital * cfg.max_leverage / entry))
     return {"side": side, "status": status, "state": plan_state(status), "entry": round(entry, 2), "stop": round(stop, 2), "target": round(target, 2),
             "risk_per_share": round(risk, 2), "qty": max(qty, 0), "lot": lot or 0,
-            "max_loss": round(qty * risk, 0) if qty else 0.0, "listed_at": listed_at, "break_at": break_at}
+            "max_loss": round(qty * risk, 0) if qty else 0.0, "listed_at": listed_at, "break_at": break_at,
+            "break_rvol": dict(r.get("_rv") or []).get(break_at) if break_at else None}   # RVOL known as it broke out
 
 
 def scan(cfg: ScanConfig, at: datetime | None = None, data: tuple | None = None) -> tuple[pd.DataFrame, pd.DataFrame, dict]:

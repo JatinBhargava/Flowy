@@ -1743,4 +1743,7 @@ export const HINGLISH: Record<string, string> = {
   "When its RVOL first reached the scan's bar, at a 5-minute close": "Jab iska RVOL pehli baar scan ki seema tak pahuncha, 5-minute candle band hone par",
   "The 5-minute candle that first crossed the range: when the trade started": "Woh 5-minute candle jisne pehli baar range paar ki: trade yahin se shuru hua",
   "Today's open against yesterday's close": "Aaj ka open vs kal ka close",
+  "All breakouts (any volume)": "Sabhi breakouts (koi bhi volume)",
+  "Every stock that broke its opening range today, at any volume and any daily range, earliest breakout first, with how loud it was as it broke. A view of the market, not the tested rules.": "Aaj apni opening range todne wala har stock, koi bhi volume aur koi bhi daily range, sabse pehle breakout wala upar, break ke time uska volume kitna tha uske saath. Yeh market ka nazara hai, tested rules nahi.",
+  "at RVOL {0}×": "RVOL {0}× par",
 }

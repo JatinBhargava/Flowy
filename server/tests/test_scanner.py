@@ -256,7 +256,11 @@ def test_cards_show_when_the_stock_joined_the_list_and_when_it_broke_out():
     assert r["_rv"][0] == ("09:30", 1.0) and abs(r["_rv"][-1][1] - r["rvol"]) < 0.01
     p2 = plan(r, ScanConfig(min_rvol=2))
     assert p2["listed_at"] == "10:10" and p2["break_at"] == "09:30" and p2["side"] == "LONG"
+    assert p2["state"] == "late" and "before it was listed at 10:10" in p2["status"]   # not a trade from the list
     assert plan(r, ScanConfig(min_rvol=5))["listed_at"] == "10:40"
+    assert p2["break_rvol"] == 1.0                                      # quiet (RVOL 1) as it broke out at 09:30
     assert plan(r, ScanConfig(min_rvol=50))["listed_at"] is None        # never reached the bar
     quiet = analyse("T", _intra(today_mult=3.0)[0], _daily(day), day, now, ScanConfig())
-    assert plan(quiet, ScanConfig(min_rvol=2))["listed_at"] == "09:30"   # loud from the open: listed when the range ends
+    q = plan(quiet, ScanConfig(min_rvol=2))
+    assert q["listed_at"] == "09:30" and q["break_at"] == "09:30"       # loud from the open: listed when the range ends
+    assert q["state"] != "late" and "before it was listed" not in q["status"]   # listed by its breakout: a real trade

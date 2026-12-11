@@ -15,7 +15,7 @@ import { Watchlist } from "@/components/scanner/watchlist"
 import { dataOf } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { CANDIDATE, NO_FILTERS, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
+import { BREAKOUT_SETTINGS, CANDIDATE, NO_FILTERS, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 
 import { tt } from "@/lib/i18n"
@@ -47,7 +47,10 @@ export function Scanner() {
   const [auto, setAuto] = useState(() => localStorage.getItem(KEY + ":auto") !== "off")
   // the search is applied in the page; every other filter goes to the server with the rules
   // one request for every passing plan (no side, state or top N cut): those are chosen in the page, instantly
-  const request = useMemo(() => ({ ...settings, top: 0, ...serverFilters(filters), sides: "mixed", states: "" }), [settings, filters])
+  const request = useMemo(
+    () => ({ ...settings, ...(filters.breakouts ? BREAKOUT_SETTINGS : {}), top: 0, ...serverFilters(filters), sides: "mixed", states: "" }),
+    [settings, filters],
+  )
   const requestKey = JSON.stringify(request)
   const { result, busy, error, ranAt, run, restore } = useScan(request)
   const first = useRef(true)
@@ -94,8 +97,14 @@ export function Scanner() {
   const ixData = dataOf(ixR)
   const ixPlans = (ixData?.orb ?? []).filter((p) => indexMatches(filters.q, p.symbol))
   // every plan that passes, in the chosen states and side (no top N cut), then the day's trades: its top N
-  const pool = useMemo(() => choosePicks(result?.picks ?? [], filters, 0), [result, filters])
-  const allPicks = useMemo(() => choosePicks(result?.picks ?? [], filters, settings.top), [result, filters, settings.top])
+  // "All breakouts": only the stocks that broke their range, earliest breakout first, no top N cut
+  const listed = useMemo(() => {
+    const ps = result?.picks ?? []
+    if (!filters.breakouts) return ps
+    return ps.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
+  }, [result, filters.breakouts])
+  const pool = useMemo(() => choosePicks(listed, filters, 0), [listed, filters])
+  const allPicks = useMemo(() => choosePicks(listed, filters, filters.breakouts ? 0 : settings.top), [listed, filters, settings.top])
   const picks = allPicks.filter((p) => matches(filters.q, p.symbol))
   // the trade cards, 12 a page (the tested rules give 3 at most; the loose ones can give dozens)
   const CARDS = 12

@@ -46,6 +46,9 @@ ORB_DEFAULT = {"universe": "fno", "min_rvol": 5, "atr_min": 2.5, "atr_max": 6, "
 # book's range (intraday5.BOOKS["orb2"]); each is saved under a key naming its filters (snapshot_key)
 ORB_RVOL2 = {**ORB_DEFAULT, "min_rvol": 2, "atr_min": 1.5, "atr_max": 6}
 ORB_RVOL2_DEFAULT_RANGE = {**ORB_DEFAULT, "min_rvol": 2}
+# every F&O stock at any volume and any daily range (user, 11 Dec 2026): the ORB page's "All breakouts" view keeps the
+# ones that broke out, by breakout time, with the RVOL each had as it broke. Same run's candles: no extra Groww request.
+ORB_ANY = {**ORB_DEFAULT, "min_rvol": 0, "atr_min": 0, "atr_max": 100}
 # the EMA scan page's three presets (production/src/pages/emascan.tsx PRESETS, same key order as its qsOf)
 EMA_PRESETS = [
     {"tf": "60", "side": "long", "rule": "B", "ma": "sma9", "window": 3, "age": 3, "mkt": 1, "minrisk": 1.5},
@@ -65,7 +68,7 @@ PICK_DAYS = 10                                  # past days of the Watchlist kep
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     "live": [("POST", "/api/scan", ORB_DEFAULT), ("POST", "/api/scan", ORB_RVOL2),
-             ("POST", "/api/scan", ORB_RVOL2_DEFAULT_RANGE), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
+             ("POST", "/api/scan", ORB_RVOL2_DEFAULT_RANGE), ("POST", "/api/scan", ORB_ANY), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None)]
     + ([("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS] + [("GET", "/api/emascan/journal", None)]

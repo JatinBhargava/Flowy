@@ -75,6 +75,8 @@ export interface Plan {
   listed_at?: string | null
   /** The 5-minute candle that first crossed the range ("10:20"): when the trade started. */
   break_at?: string | null
+  /** RVOL at the 5-minute close just before the breakout candle: how loud the stock was as it broke out. */
+  break_rvol?: number | null
   entry: number
   stop: number
   target: number
@@ -139,9 +141,13 @@ export interface Filters {
   min_price: number // ₹
   range_color: "off" | "match" // match = shorts only after a red range, longs only after a green one
   plan_from: PlanTime // plan from the day's high / low up to this fixed time; 09:30 = the first 15 minutes (recommended)
+  breakouts: boolean // every stock that broke its range, any volume and any daily range, by breakout time
 }
 
-export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30" }
+/** The "All breakouts" view asks for every stock (the live job saves this scan too) and keeps the ones that broke out. */
+export const BREAKOUT_SETTINGS = { min_rvol: 0, atr_min: 0, atr_max: 100 } as const
+
+export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30", breakouts: false }
 
 /** How many filters differ from none (the search counts as one). */
 export function activeFilters(f: Filters) {
@@ -151,6 +157,7 @@ export function activeFilters(f: Filters) {
     (f.states.length ? 1 : 0) +
     (f.ema_filter !== "off" ? 1 : 0) +
     (f.range_color !== "off" ? 1 : 0) +
+    (f.breakouts ? 1 : 0) +
     (f.min_gap !== NO_FILTERS.min_gap ? 1 : 0) +
     (f.min_price !== NO_FILTERS.min_price ? 1 : 0)
   )

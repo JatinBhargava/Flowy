@@ -46,3 +46,9 @@ def test_the_daily_job_reloads_the_final_candles_then_the_rsi_board_before_the_p
     assert ("GET", "/api/srsi/charts") in steps and ("GET", "/api/movers") in steps
     assert close < steps.index(("GET", "/api/gfs15/live")) < picks               # the Pullback board as well
     assert ("RUN", "close") not in [(m, u) for m, u, _ in JOBS["live"]]  # live runs keep their own refresh
+
+
+def test_the_live_job_saves_every_breakout_at_any_volume_under_its_own_key():
+    from aitrader.cloud import ORB_ANY, snapshot_key
+    assert ("POST", "/api/scan", ORB_ANY) in JOBS["live"]
+    assert snapshot_key("POST", "/api/scan", ORB_ANY) == "POST /api/scan?min_rvol=0&atr_min=0&atr_max=100"

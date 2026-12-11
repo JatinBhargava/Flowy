@@ -169,6 +169,7 @@ export function PlanCard({
           {plan.break_at && (
             <span title={tt("The 5-minute candle that first crossed the range: when the trade started")}>
               {tt("Broke out {0}", { 0: plan.break_at })}
+              {!ix && plan.break_rvol != null && <> {tt("at RVOL {0}×", { 0: plan.break_rvol.toFixed(1) })}</>}
             </span>
           )}
         </p>

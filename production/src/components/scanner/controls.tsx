@@ -338,6 +338,12 @@ export function Controls({
                 </div>
                 <label
                   className="mb-1.5 flex items-center gap-1.5 text-xs"
+                  title={tt("Every stock that broke its opening range today, at any volume and any daily range, earliest breakout first, with how loud it was as it broke. A view of the market, not the tested rules.")}
+                >
+                  <Switch checked={filters.breakouts} onCheckedChange={(on) => setF("breakouts", on)} /> {tt("All breakouts (any volume)")}
+                </label>
+                <label
+                  className="mb-1.5 flex items-center gap-1.5 text-xs"
                   title={tt("the best N buys and the best N sells, instead of the best N overall")}
                 >
                   <Switch checked={filters.sides === "split"} onCheckedChange={(on) => setF("sides", on ? "split" : "mixed")} /> {tt("Best buys and best sells separately")}

@@ -1743,4 +1743,7 @@ export const HI: Record<string, string> = {
   "When its RVOL first reached the scan's bar, at a 5-minute close": "जब इसका RVOL पहली बार स्कैन की सीमा तक पहुँचा, 5 मिनट की कैंडल बंद होने पर",
   "The 5-minute candle that first crossed the range: when the trade started": "5 मिनट की वह कैंडल जिसने पहली बार रेंज पार की: ट्रेड यहीं से शुरू हुआ",
   "Today's open against yesterday's close": "आज का ओपन बनाम कल का क्लोज़",
+  "All breakouts (any volume)": "सभी ब्रेकआउट (कोई भी वॉल्यूम)",
+  "Every stock that broke its opening range today, at any volume and any daily range, earliest breakout first, with how loud it was as it broke. A view of the market, not the tested rules.": "आज अपनी ओपनिंग रेंज तोड़ने वाला हर स्टॉक, कोई भी वॉल्यूम और कोई भी डेली रेंज, सबसे पहले ब्रेकआउट वाला ऊपर, ब्रेक के समय उसका वॉल्यूम कितना था उसके साथ। यह बाज़ार का नज़ारा है, टेस्ट किए गए नियम नहीं।",
+  "at RVOL {0}×": "RVOL {0}× पर",
 }
