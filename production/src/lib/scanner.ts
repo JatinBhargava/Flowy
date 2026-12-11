@@ -139,7 +139,7 @@ export interface Filters {
   q: string // symbol search, page-side
   sides: "mixed" | "long" | "short" | "split" // split = top N longs and top N shorts
   states: PlanState[] // keep only plans in these states (empty = all); applied before Max picks
-  ema_filter: "off" | "match" | "bull" | "bear" | "nobuy_bear" // EMA 9/21 + RSI 50 trend; nobuy_bear: no buy in a down-trend (tested)
+  ema_filter: "off" | "match" | "bull" | "bear" | "mixed" | "nobuy_bear" // EMA 9/21 + RSI 50 trend; nobuy_bear: no buy in a down-trend (tested)
   ema_tf: "5m" | "15m" | "1d"
   min_gap: number // |gap| ≥ this %
   min_price: number // ₹
@@ -174,7 +174,7 @@ function filterOk(p: Plan, f: Pick<Filters, "ema_filter" | "range_color" | "min_
   if (p.price < f.min_price || Math.abs(p.gap_pct) < f.min_gap) return false
   const t = p.ema_state
   if (f.ema_filter === "match" && t !== (p.side === "LONG" ? "bull" : "bear")) return false
-  if ((f.ema_filter === "bull" || f.ema_filter === "bear") && t !== f.ema_filter) return false
+  if ((f.ema_filter === "bull" || f.ema_filter === "bear" || f.ema_filter === "mixed") && t !== f.ema_filter) return false
   if (f.ema_filter === "nobuy_bear" && p.side === "LONG" && t === "bear") return false
   if (f.range_color === "match" && p.or_done) {
     const side = p.or_color === "red" ? "SHORT" : p.or_color === "green" ? "LONG" : null
@@ -252,7 +252,7 @@ export function activeFilters(f: Filters) {
 /** The server's part of the filters, in ScanConfig's own field names. */
 /** The filters that change which stocks pass: these go to the server. Side, state and top N are chosen in the page. */
 export function serverFilters(f: Filters) {
-  return { ema_filter: f.ema_filter === "nobuy_bear" ? "off" : f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price, range_color: f.range_color, range_to: f.plan_from === "09:30" ? "" : f.plan_from }
+  return { ema_filter: f.ema_filter === "nobuy_bear" || f.ema_filter === "mixed" ? "off" : f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price, range_color: f.range_color, range_to: f.plan_from === "09:30" ? "" : f.plan_from }
 }
 
 /**

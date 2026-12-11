@@ -92,6 +92,15 @@ export function PlanCard({
           dot: plan.or_color === "red" ? "bg-loss" : "bg-gain",
         }
       : null
+  // the 15-minute trend, always on the card (the trend filter chooses by it)
+  const trend =
+    plan.ema_state === "bull"
+      ? { word: tt("▲ Bull"), cls: "bg-gain/10 text-gain ring-gain/30" }
+      : plan.ema_state === "bear"
+        ? { word: tt("▼ Bear"), cls: "bg-loss/10 text-loss ring-loss/30" }
+        : plan.ema_state === "mixed"
+          ? { word: tt("◆ Mixed"), cls: "bg-muted text-muted-foreground ring-border" }
+          : null
   // index levels are points, not rupees
   const px = (v: number | null | undefined) => (v == null ? "—" : ix ? v.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : price(v))
 
@@ -133,6 +142,14 @@ export function PlanCard({
             {long ? <ArrowUp aria-hidden className="size-2.5" strokeWidth={3} /> : <ArrowDown aria-hidden className="size-2.5" strokeWidth={3} />}
             {long ? "LONG" : "SHORT"}
           </span>
+          {!ix && trend && (
+            <span
+              title={tt("Trend on 15-minute candles: EMA 9 vs 21 and RSI 14 (bull: EMA 9 above and RSI over 50; bear: below and under 50)")}
+              className={cn("flex shrink-0 items-center rounded-full px-1.5 py-px text-[0.6rem] font-semibold tracking-wide ring-1", trend.cls)}
+            >
+              {trend.word}
+            </span>
+          )}
         </div>
         <span
           className={cn("flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.68rem] font-medium whitespace-nowrap ring-1", tone.pill)}

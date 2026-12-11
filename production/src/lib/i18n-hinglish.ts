@@ -1757,4 +1757,9 @@ export const HINGLISH: Record<string, string> = {
   "below": "neeche",
   "Target touched · now {0}R · {1}": "Target chhua · abhi {0}R · {1}",
   "Now {0}R from entry · {1}": "Entry se abhi {0}R · {1}",
+  "Mixed only": "Sirf mixed",
+  "▲ Bull": "▲ Bull",
+  "▼ Bear": "▼ Bear",
+  "◆ Mixed": "◆ Mixed",
+  "Trend on 15-minute candles: EMA 9 vs 21 and RSI 14 (bull: EMA 9 above and RSI over 50; bear: below and under 50)": "15-minute candles par trend: EMA 9 vs 21 aur RSI 14 (bull: EMA 9 upar aur RSI 50 se zyada; bear: neeche aur 50 se kam)",
 }

@@ -1757,4 +1757,9 @@ export const HI: Record<string, string> = {
   "below": "नीचे",
   "Target touched · now {0}R · {1}": "टारगेट छुआ · अभी {0}R · {1}",
   "Now {0}R from entry · {1}": "एंट्री से अभी {0}R · {1}",
+  "Mixed only": "सिर्फ़ मिक्स्ड",
+  "▲ Bull": "▲ तेज़ी",
+  "▼ Bear": "▼ मंदी",
+  "◆ Mixed": "◆ मिक्स्ड",
+  "Trend on 15-minute candles: EMA 9 vs 21 and RSI 14 (bull: EMA 9 above and RSI over 50; bear: below and under 50)": "15 मिनट की कैंडल पर ट्रेंड: EMA 9 बनाम 21 और RSI 14 (तेज़ी: EMA 9 ऊपर और RSI 50 से ज़्यादा; मंदी: नीचे और 50 से कम)",
 }
