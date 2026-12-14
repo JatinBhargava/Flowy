@@ -169,7 +169,7 @@ REFILL_MAX = 5
 # Yahoo rescan of the F&O list ranked by RVOL to that moment (volume 09:15 → the last closed candle over the 20-day
 # average to the same time), keeping stocks with that RVOL ≥ 3.5 whose range is still untouched; refills take from it.
 # runs/orb2_rerank_sweep.py: 3.5 gave ₹6.75–6.96L vs ₹6.18L without refills, but 3.0 and 4.0 were near flat: a test
-RERANK_RVOL = 3.5
+RERANK_RVOL = .1
 
 
 def set_refill(on: bool, most: int = 3, now: datetime | None = None) -> dict:
