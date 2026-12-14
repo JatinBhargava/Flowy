@@ -599,7 +599,7 @@ function RefillSlots({
   const top = v.refill_max ?? 5;
   const used = v.today?.refill?.on ? v.today.refill : null;
   const shadow = v.state.mode === "shadow";
-  const bar = v.rerank_rvol ?? 3.5;
+  const bar = v.rerank_rvol ?? .1;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string>();
   async function save(nextOn: boolean, nextMax: number) {
@@ -1348,7 +1348,7 @@ export function AutoTrading() {
                       {
                         0: v.state.refill.max,
                         3: day?.caps.slots ?? v.slots ?? 5,
-                        2: v.rerank_rvol ?? 3.5,
+                        2: v.rerank_rvol ?? .1,
                         1:
                           v.strategies.find((s) => s.key === saved)
                             ?.last_entry ?? "15:05",
