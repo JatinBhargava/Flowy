@@ -329,6 +329,12 @@ orders; **from 11 Dec 2026 a shadow-only test** (user): in shadow, next in line 
 until 12:00 from a Yahoo rescan by RVOL to now (≥ 3.5, ATR 1.5–6 %, colour and strong-red rules, range untouched),
 and the opt-in refill takes from it; real orders never refill.
 
+**Refills from the whole F&O list** (`runs/orb2_refill_wide.py`, user, 16 Dec 2026; same book as above, ≤ 3 a day):
+searching every stock for one still inside its range instead of the top 25 by RVOL to now adds few refills (bar 0.1:
+1,073 vs 1,005; bar 3.5: 312 vs 311) and changes little: bar 0.1 ₹5.66L vs ₹5.62L (refills −₹52k vs −₹56k), bar 3.5
+₹6.90L vs ₹6.93L (+₹72k vs +₹74k); no refill ₹6.18L. The bar decides, not the list's length. The order server's
+shadow refill searches the whole list from 16 Dec 2026 (15 Dec: all 20 of its top 25 had left their range by 09:44).
+
 **Dynamic rotation engine** (`runs/rotation_engine_study.py`, user's design, 10 Dec 2026): a 100-point score every
 5-minute close (RVOL, RVOL persistence, VWAP side, confirmed close beyond the range, retest, NIFTY direction, volume
 expansion), entries only after a confirmed close (filled at the next open), swaps of stocks without an open trade from
