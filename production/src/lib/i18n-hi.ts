@@ -1816,4 +1816,8 @@ export const HI: Record<string, string> = {
   "come next, by volume.": "वॉल्यूम के हिसाब से अगले हैं।",
   "Stock in an uptrend": "स्टॉक अपट्रेंड में",
   "The stock's last daily close above its 50-day EMA (a sell: below). Backtest 2025–26: this made the 1-hour buys worse; NIFTY's trend helped.": "स्टॉक का पिछला दैनिक क्लोज़ उसके 50-दिन EMA के ऊपर (बिक्री के लिए: नीचे)। बैकटेस्ट 2025–26: इससे 1-घंटे की ख़रीद ख़राब हुई; NIFTY के ट्रेंड से मदद मिली।",
+  ", only in a stock uptrend (daily close above its 50-day EMA; a sell: a downtrend)": ", सिर्फ़ स्टॉक के अपट्रेंड में (दैनिक क्लोज़ 50-दिन EMA के ऊपर; बिक्री के लिए: डाउनट्रेंड)",
+  "Daily trend: the last daily close vs its 50-day EMA": "दैनिक ट्रेंड: पिछला दैनिक क्लोज़ बनाम उसका 50-दिन EMA",
+  "▲ uptrend": "▲ अपट्रेंड",
+  "▼ downtrend": "▼ डाउनट्रेंड",
 }

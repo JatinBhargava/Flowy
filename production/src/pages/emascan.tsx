@@ -266,6 +266,7 @@ export function EmaScan() {
           {RULE[s.rule].full}
           {s.side === "both" ? tt(" (a sell is the mirror image)") : ""}
           {s.mkt ? tt(", while NIFTY's trend agrees") : ""}
+          {s.up ? tt(", only in a stock uptrend (daily close above its 50-day EMA; a sell: a downtrend)") : ""}
           {s.minrisk > 0 ? tt(", with the stop at least {0}% away", { 0: s.minrisk }) : ""}.
         </p>
 
@@ -421,6 +422,17 @@ export function EmaScan() {
                                 </TableCell>
                                 <TableCell>
                                   <StockLink sym={r.sym} /> <span className="text-muted-foreground">{r.side === "long" ? "buy" : "sell"}</span>
+                                  {r.d_up != null && (
+                                    <span
+                                      title={tt("Daily trend: the last daily close vs its 50-day EMA")}
+                                      className={cn(
+                                        "ml-1.5 rounded-full px-1.5 py-px text-[0.62rem] font-semibold ring-1",
+                                        r.d_up ? "bg-gain/10 text-gain ring-gain/30" : "bg-loss/10 text-loss ring-loss/30",
+                                      )}
+                                    >
+                                      {r.d_up ? tt("▲ uptrend") : tt("▼ downtrend")}
+                                    </span>
+                                  )}
                                   <p className="max-w-36 truncate text-[0.68rem] text-muted-foreground">{r.name}</p>
                                 </TableCell>
                                 <TableCell className="whitespace-nowrap">
