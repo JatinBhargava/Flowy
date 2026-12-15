@@ -17,9 +17,10 @@ def test_signal_needs_both_crosses_and_rsi_above_50():
     i = np.flatnonzero(sig)
     assert len(i) > 5
     assert (L["fast"][i] > L["slow"][i]).all() and (L["rsi"][i] > L["ma"][i]).all() and (L["rsi"][i] > 50).all()
-    # same rule as strategy A of the backtest (EMA 5/15, RSI 14 vs its 9-SMA, within 3 candles)
+    # same rule as strategy A of the backtest with the scanner's EMA 9/21 (RSI 14 vs its 9-SMA, within 3 candles)
     b = pd.DataFrame({"open": c, "high": c, "low": c, "close": c, "volume": 1.0})
-    a = ema_rsi.signals(ema_rsi.lines(b), ema_rsi.EmaRsiConfig(strategy="A"))
+    cfg = ema_rsi.EmaRsiConfig(strategy="A", fast=ema_scan.FAST, slow=ema_scan.SLOW)
+    a = ema_rsi.signals(ema_rsi.lines(b, cfg), cfg)
     assert (a[200:] == sig[200:]).mean() > 0.995                 # RSI seeding differs only in the warm-up
 
 

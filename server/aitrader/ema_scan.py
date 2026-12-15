@@ -1,11 +1,11 @@
-"""Fast EMA 5/15 + RSI scanner: every F&O stock, re-scanned every 30 or 60 seconds, with a paper journal. Paper only.
+"""Fast EMA 9/21 + RSI scanner (EMA 5/15 until 15 Dec 2026): every F&O stock, re-scanned every 30 or 60 seconds, with a paper journal. Paper only.
 
 Rules (buy; sell is the mirror, shown only when asked for):
-    X  the 5 EMA crosses above the 15 EMA
+    X  the 9 EMA crosses above the 21 EMA
     A  X + the RSI 14 crosses above its smoothed line (9-SMA, or RMA 14) + RSI above 50   (the scanner's default)
     B  A + RSI above 55 + the candle closes above both EMAs + volume above its 20-candle average
 The crosses may land up to ``window`` candles apart (1 = the same candle); the signal is the first candle on which all
-conditions hold. Filters: ``market`` = NIFTY's EMA 5 above its EMA 15 on the same candle (below, for a sell);
+conditions hold. Filters: ``market`` = NIFTY's EMA 9 above its EMA 21 on the same candle (below, for a sell);
 ``min_risk`` = the swing stop at least this % from the entry.
 15-minute candles are intraday (1:2 target, square-off 15:15; 5-minute dropped 15 Dec 2026). 1-hour candles are the swing mode: held
 overnight, exit on the EMA cross back or the stop. Backtest 2020–26 (runs/emarsi_filters_1h.py, emarsi_swing.py):
@@ -67,7 +67,10 @@ JOURNAL = {
 
 
 # --------------------------------------------------------------------------- indicators
-def indicators(c: pd.Series, ma: str = "sma9", fast: int = 5, slow: int = 15, n: int = 14) -> dict:
+FAST, SLOW = 9, 21       # EMA lengths (user, 15 Dec 2026; were 5 / 15). The backtests in runs/emarsi_*.py used 5 / 15
+
+
+def indicators(c: pd.Series, ma: str = "sma9", fast: int = FAST, slow: int = SLOW, n: int = 14) -> dict:
     """EMA fast / slow, Wilder RSI and its smoothed line on a close series."""
     f = c.ewm(span=fast, adjust=False).mean().to_numpy()
     s = c.ewm(span=slow, adjust=False).mean().to_numpy()
@@ -114,7 +117,7 @@ def signal(L: dict, side: str = "long", window: int = 3, level: float = 50.0, ru
 
 
 def ema_trend(c: pd.Series) -> np.ndarray:
-    return np.sign(c.ewm(span=5, adjust=False).mean() - c.ewm(span=15, adjust=False).mean()).to_numpy()
+    return np.sign(c.ewm(span=FAST, adjust=False).mean() - c.ewm(span=SLOW, adjust=False).mean()).to_numpy()
 
 
 def to_tf(b: pd.DataFrame, tf: int) -> pd.DataFrame:

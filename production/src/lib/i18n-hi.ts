@@ -1799,4 +1799,6 @@ export const HI: Record<string, string> = {
   "The RSI 14 is inside 30–40 (buy zone) or 60–70 (sell zone), but has not crossed its average yet.": "RSI 14, 30–40 (खरीद ज़ोन) या 60–70 (बिक्री ज़ोन) के अंदर है, पर अभी अपने औसत को नहीं काटा।",
   "Every stock on the board": "बोर्ड का हर स्टॉक",
   "All F&O stocks, with or without a signal, a cross or a zone.": "सभी F&O स्टॉक, सिग्नल, क्रॉस या ज़ोन हो या न हो।",
+  "Buy when the 9 EMA crosses above the 21 EMA and RSI 14 crosses above its average while above 50 (EMA + RSI cross); the stricter rule also wants RSI over 55, a close above both EMAs and above-average volume (EMA + RSI > 55 + volume). Backtest 2020–26: the 15-minute intraday version lost after costs; the 1-hour swing buys (right, EMA 9/21) average a small gain a trade, compared there with NIFTY buy-and-hold.": "ख़रीदें जब 9 EMA 21 EMA के ऊपर क्रॉस करे और RSI 14 अपने औसत के ऊपर क्रॉस करे जबकि 50 से ऊपर हो (EMA + RSI क्रॉस); सख़्त नियम RSI 55 से ऊपर, दोनों EMA के ऊपर क्लोज़ और औसत से ज़्यादा वॉल्यूम भी चाहता है (EMA + RSI > 55 + वॉल्यूम)। बैकटेस्ट 2020–26: 15-मिनट इंट्राडे वर्ज़न लागत के बाद घाटे में रहा; 1-घंटे की स्विंग ख़रीद (दाईं ओर, EMA 9/21) प्रति ट्रेड थोड़ा फ़ायदा देती है, वहाँ NIFTY बाय-एंड-होल्ड से तुलना की गई है।",
+  "NIFTY's EMA 9 above its EMA 21 on the same candle": "उसी कैंडल पर NIFTY का EMA 9 उसके EMA 21 से ऊपर",
 }

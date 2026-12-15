@@ -20,7 +20,7 @@ import { FRESH_MS, age, fetchCached, load as loadSaved, save } from "@/lib/store
 import { tt } from "@/lib/i18n"
 // the website: the droplet re-scans these presets on live prices every minute; your own computer: every 15 minutes
 const EVERY_MS = CLOUD ? 60_000 : FRESH_MS
-/* aitrader/ema_scan.py: EMA 5/15 + RSI on every F&O stock, topped up with live prices every scan. */
+/* aitrader/ema_scan.py: EMA 9/21 + RSI (5/15 until 15 Dec 2026) on every F&O stock, topped up with live prices every scan. */
 
 interface Setup {
   tf: "15" | "60"
@@ -35,11 +35,11 @@ interface Setup {
 
 /** What each rule checks, in words (the server keeps the short keys X / A / B). */
 const RULE: Record<Setup["rule"], { short: string; full: string }> = {
-  X: { short: tt("EMA cross only"), full: "the 5 EMA crosses above the 15 EMA" },
-  A: { short: tt("EMA + RSI cross"), full: "the 5 EMA crosses above the 15 EMA, and RSI 14 crosses above its average while above 50" },
+  X: { short: tt("EMA cross only"), full: "the 9 EMA crosses above the 21 EMA" },
+  A: { short: tt("EMA + RSI cross"), full: "the 9 EMA crosses above the 21 EMA, and RSI 14 crosses above its average while above 50" },
   B: {
     short: tt("EMA + RSI > 55 + volume"),
-    full: "the 5 EMA crosses above the 15 EMA, RSI 14 crosses above its average and is above 55, the candle closes above both EMAs, and volume is above its 20-candle average",
+    full: "the 9 EMA crosses above the 21 EMA, RSI 14 crosses above its average and is above 55, the candle closes above both EMAs, and volume is above its 20-candle average",
   },
 }
 
@@ -197,7 +197,7 @@ export function EmaScan() {
           )
         }
       >
-        {tt("Buy when the 5 EMA crosses above the 15 EMA and RSI 14 crosses above its average while above 50 (EMA + RSI cross); the stricter rule also wants RSI over 55, a close above both EMAs and above-average volume (EMA + RSI > 55 + volume). Backtest 2020–26: the 5- and 15-minute intraday versions lost after costs; the 1-hour swing buys (right) average a small gain a trade, compared there with NIFTY buy-and-hold.")}
+        {tt("Buy when the 9 EMA crosses above the 21 EMA and RSI 14 crosses above its average while above 50 (EMA + RSI cross); the stricter rule also wants RSI over 55, a close above both EMAs and above-average volume (EMA + RSI > 55 + volume). Backtest 2020–26: the 15-minute intraday version lost after costs; the 1-hour swing buys (right, EMA 9/21) average a small gain a trade, compared there with NIFTY buy-and-hold.")}
       </Hero>
 
       <section className="mc-card mb-4 flex flex-col gap-3 px-3.5 py-3">
@@ -338,7 +338,7 @@ export function EmaScan() {
                     </div>
                   </div>
                 ))}
-                <label className="mb-1.5 flex items-center gap-1.5 text-xs" title={tt("NIFTY's EMA 5 above its EMA 15 on the same candle")}>
+                <label className="mb-1.5 flex items-center gap-1.5 text-xs" title={tt("NIFTY's EMA 9 above its EMA 21 on the same candle")}>
                   <Switch checked={s.mkt} onCheckedChange={(mkt) => setS({ ...s, mkt })} /> {tt("NIFTY trend agrees")}
                 </label>
               </div>
@@ -543,8 +543,8 @@ function EmaChart({ sym, s }: { sym: string; s: Setup }) {
       l={d.l}
       c={d.c}
       lines={[
-        { label: tt("EMA 5"), values: d.fast, stroke: "var(--line-red)" },
-        { label: tt("EMA 15"), values: d.slow, dash: "5 3", stroke: "var(--line-blue)" },
+        { label: tt("EMA 9"), values: d.fast, stroke: "var(--line-red)" },
+        { label: tt("EMA 21"), values: d.slow, dash: "5 3", stroke: "var(--line-blue)" },
       ]}
       levels={
         d.plan
