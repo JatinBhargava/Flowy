@@ -7,7 +7,7 @@ Rules (buy; sell is the mirror, shown only when asked for):
 The crosses may land up to ``window`` candles apart (1 = the same candle); the signal is the first candle on which all
 conditions hold. Filters: ``market`` = NIFTY's EMA 5 above its EMA 15 on the same candle (below, for a sell);
 ``min_risk`` = the swing stop at least this % from the entry.
-5- and 15-minute candles are intraday (1:2 target, square-off 15:15). 1-hour candles are the swing mode: held
+15-minute candles are intraday (1:2 target, square-off 15:15; 5-minute dropped 15 Dec 2026). 1-hour candles are the swing mode: held
 overnight, exit on the EMA cross back or the stop. Backtest 2020–26 (runs/emarsi_filters_1h.py, emarsi_swing.py):
 only the 1-hour buys with both filters made money after costs, in every year.
 
@@ -63,7 +63,6 @@ JOURNAL = {
     "swing_A": ("1h swing · EMA + RSI cross · NIFTY up · stop ≥ 1.5%", Setup(tf=60, rule="A", market=True, min_risk=1.5)),
     "swing_B": ("1h swing · EMA + RSI > 55 + volume · NIFTY up · stop ≥ 1.5%", Setup(tf=60, rule="B", market=True, min_risk=1.5)),
     "intra15_A": ("15m intraday · EMA + RSI cross · no filter", Setup(tf=15, rule="A")),
-    "intra5_A": ("5m intraday · EMA + RSI cross · no filter", Setup(tf=5, rule="A")),
 }
 
 
@@ -644,8 +643,8 @@ class Journal:
 
 def setup_from(qs: dict) -> Setup:
     """Scanner settings from a query string (bad values fall back to the defaults)."""
-    tf = int(qs.get("tf") or 5)
-    return Setup(tf=tf if tf in (5, 15, 60) else 5,
+    tf = int(qs.get("tf") or 15)
+    return Setup(tf=tf if tf in (15, 60) else 15,                     # 5-minute dropped 15 Dec 2026 (user)
                  side=qs.get("side") if qs.get("side") in ("long", "short", "both") else "long",
                  ma="rma14" if qs.get("ma") == "rma14" else "sma9",
                  window=max(1, min(int(qs.get("window") or 3), 5)),

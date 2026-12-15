@@ -23,7 +23,7 @@ const EVERY_MS = CLOUD ? 60_000 : FRESH_MS
 /* aitrader/ema_scan.py: EMA 5/15 + RSI on every F&O stock, topped up with live prices every scan. */
 
 interface Setup {
-  tf: "5" | "15" | "60"
+  tf: "15" | "60"
   side: "long" | "short" | "both"
   rule: "X" | "A" | "B"
   ma: "sma9" | "rma14"
@@ -56,11 +56,6 @@ const PRESETS: { label: string; note: string; s: Setup }[] = [
     label: tt("15m intraday"),
     note: tt("EMA + RSI cross on 15-minute candles. Intraday: lost after costs in the backtest"),
     s: { tf: "15", side: "long", rule: "A", ma: "sma9", window: 3, age: 3, mkt: false, minrisk: 0 },
-  },
-  {
-    label: tt("5m intraday"),
-    note: tt("EMA + RSI cross on 5-minute candles. Intraday: lost after costs in the backtest"),
-    s: { tf: "5", side: "long", rule: "A", ma: "sma9", window: 3, age: 3, mkt: false, minrisk: 0 },
   },
 ]
 
@@ -123,7 +118,8 @@ const marketHours = () => {
 export function EmaScan() {
   const [s, setS] = useState<Setup>(() => {
     try {
-      return { ...PRESETS[0].s, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }
+      const saved = { ...PRESETS[0].s, ...JSON.parse(localStorage.getItem(KEY) ?? "{}") }
+      return saved.tf === "15" || saved.tf === "60" ? saved : { ...saved, tf: "15" } // 5m dropped 15 Dec 2026
     } catch {
       return PRESETS[0].s
     }
@@ -283,7 +279,6 @@ export function EmaScan() {
                   onChange={(tf) => setS({ ...s, tf })}
                   options={
                     [
-                      ["5", "5m"],
                       ["15", "15m"],
                       ["60", "1h"],
                     ] as const

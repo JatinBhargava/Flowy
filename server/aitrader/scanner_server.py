@@ -21,7 +21,7 @@ GET  /api/rsimtf/live, /api/rsimtf/results  that board's live states and its bac
 GET  /emarsi        EMA 5/15 + RSI: 5 EMA crossing 15 EMA confirmed by RSI crossing its 9-SMA (strategies A / B / C), 5m / 15m / 1h
 GET  /api/emarsi/live, /api/emarsi/results  that board's live states and its backtest (runs/emarsi_results.py)
 GET  /emascan       fast scanner: 5 EMA crosses 15 EMA + RSI crosses its smoothed line + RSI > 50, re-scanned every 30 / 60 s
-GET  /api/emascan   one scan (?tf=5|15|60&side=long|short|both&ma=sma9|rma14&window=1..5&age=0..30&rule=X|A|B&mkt=1&minrisk=1.5)
+GET  /api/emascan   one scan (?tf=15|60&side=long|short|both&ma=sma9|rma14&window=1..5&age=0..30&rule=X|A|B&mkt=1&minrisk=1.5)
 GET  /api/emascan/chart  one stock's live chart for that page (same settings + sym)
 GET  /api/emascan/journal, /api/emascan/backtest  the scanner's paper journal; the 1-hour swing account test
 GET  /gfs           GFS board (monthly + weekly RSI > 60, daily RSI 35–45): buys, sells, plans, history

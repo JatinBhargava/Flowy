@@ -53,11 +53,11 @@ ORB_RVOL2_DEFAULT_RANGE = {**ORB_DEFAULT, "min_rvol": 2}
 ORB_ANY = {**ORB_DEFAULT, "min_rvol": 0, "atr_min": 0, "atr_max": 100}
 ARCHIVE_PREFIX = "/api/orb/day?d="             # + YYYY-MM-DD: the day's final all-stocks scan (the ORB page's date picker)
 ARCHIVE_DAYS = 60                               # trading days kept (about 84 calendar days)
-# the EMA scan page's three presets (production/src/pages/emascan.tsx PRESETS, same key order as its qsOf)
+# the EMA scan page's two presets (production/src/pages/emascan.tsx PRESETS, same key order as its qsOf); the 5-minute
+# intraday preset was dropped 15 Dec 2026 (user)
 EMA_PRESETS = [
     {"tf": "60", "side": "long", "rule": "B", "ma": "sma9", "window": 3, "age": 3, "mkt": 1, "minrisk": 1.5},
     {"tf": "15", "side": "long", "rule": "A", "ma": "sma9", "window": 3, "age": 3, "mkt": 0, "minrisk": 0},
-    {"tf": "5", "side": "long", "rule": "A", "ma": "sma9", "window": 3, "age": 3, "mkt": 0, "minrisk": 0},
 ]
 
 # Backtest results (/api/gfs15/results, /api/emascan/backtest) are built on your computer (runs/), so the runner can't
