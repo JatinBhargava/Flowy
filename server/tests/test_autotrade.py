@@ -517,7 +517,8 @@ def test_next_in_line_moves_up_at_each_5_minute_close():
     assert not b.log                                                   # shown only: nothing placed
 
 
-def test_refill_is_opt_in_and_fills_a_freed_slot_from_next_in_line():
+def test_refill_is_opt_in_and_fills_a_freed_slot_from_next_in_line(monkeypatch):
+    monkeypatch.setattr(A, "RERANK_RVOL", 3.5)                         # the rule, whatever bar the server is set to
     b = FakeBroker()
     ps = [pick(f"S{k}", 101, 99, rvol=20 - k) for k in range(9)]
     for p_ in ps:
