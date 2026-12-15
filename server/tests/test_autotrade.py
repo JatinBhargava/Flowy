@@ -360,7 +360,7 @@ def test_noon_cutoff_cancels_waiting_entries_keeps_open_trades():
     A.step(rec, b, at(10, 1), True, lock=LOCK, cutoff=time(12, 0))
     A.step(rec, b, at(12, 0, 20), True, lock=LOCK, cutoff=time(12, 0))
     a, bb = rec["picks"]
-    assert a["state"] == "open" and bb["state"] == "done" and "late" in bb["status"]
+    assert a["state"] == "open" and bb["state"] == "done" and bb["status"] == "entry cancelled: no breakout before 12:00"
     assert [x[1] for x in b.log if x[0] == "cancel"].count("BBB") == 2     # both of BBB's entries cancelled
     from aitrader.intraday5 import BOOKS
     from aitrader.intraday5 import last_entry

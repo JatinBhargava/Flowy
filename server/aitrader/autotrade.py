@@ -192,7 +192,15 @@ def set_refill(on: bool, most: int = 3, now: datetime | None = None) -> dict:
     return st
 
 
-STOPPED = ("not entered (switched off, loss limit or too late)", "entry cancelled (late, switched off or loss limit)")
+STOPPED = ("not entered (switched off, loss limit or too late)", "entry cancelled (late, switched off or loss limit)",
+           "not entered: daily loss limit reached", "entry cancelled: daily loss limit reached")   # what a resume reopens
+
+
+def _ended(placed: bool, wind_down: bool, loss_hit: bool, cutoff: time) -> str:
+    """Why a stock's entry ended unfilled, in words (before 15 Dec 2026 one status covered all three)."""
+    why = ("switched off" if wind_down else "daily loss limit reached" if loss_hit
+           else f"no breakout before {cutoff.strftime('%H:%M')}")
+    return f"{'entry cancelled' if placed else 'not entered'}: {why}"
 
 
 def day_pl(rec: dict) -> float:
@@ -789,7 +797,8 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
         # ---- waiting: place both stop-entries (live) / start watching (shadow), unless late or already broken
         if p["state"] == "waiting":
             if wind_down or loss_hit or t >= cutoff:
-                p["state"], p["status"] = "done", "not entered (switched off, loss limit or too late)"
+                p["state"], p["status"] = "done", _ended(False, wind_down, loss_hit, cutoff)
+                _event(rec, now, sym, p["status"])
                 continue
             if p.get("only") and px is not None and _against(p, px):
                 p["state"], p["status"] = "done", _against_note(p)
@@ -888,7 +897,8 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                                 _event(rec, now, sym, "entry cancelled", f"cancel {oid}", broker.cancel(oid))
                             except Exception as exc:                           # noqa: BLE001
                                 _event(rec, now, sym, "cancel REFUSED", f"cancel {oid}", str(exc))
-                    p["state"], p["status"] = "done", "entry cancelled (late, switched off or loss limit)"
+                    p["state"], p["status"] = "done", _ended(True, wind_down, loss_hit, cutoff)
+                    _event(rec, now, sym, p["status"])
                 elif not any(o.get(f"entry_{s}") for s in ("LONG", "SHORT")):
                     p["state"], p["status"] = "done", "both entries ended without a fill"
                 continue
