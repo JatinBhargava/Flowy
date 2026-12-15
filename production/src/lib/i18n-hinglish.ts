@@ -1811,4 +1811,7 @@ export const HINGLISH: Record<string, string> = {
   "Adding one waits until after 15:40; switching one off works now.": "Jodna 15:40 ke baad hoga; band karna abhi ho sakta hai.",
   "planned {0} · day {1}": "Plan {0} · din {1}",
   "plans at its time today": "Aaj apne time par plan hoga",
+  "Every stock checked, loudest volume first · click a row to go to its card": "Har check kiya stock, sabse zyada volume pehle · uske card par jaane ke liye row par click karein",
+  "Go to its card": "Uske card par jaayein",
+  "come next, by volume.": "volume ke hisaab se agle hain.",
 }

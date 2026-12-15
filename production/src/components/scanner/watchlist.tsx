@@ -65,7 +65,7 @@ export function Watchlist({
 
   return (
     <Panel
-      eyebrow={tt("Every stock checked, loudest volume first · click a row for its chart")}
+      eyebrow={tt("Every stock checked, loudest volume first · click a row to go to its card")}
       title={tt("Who is close")}
       dot="olive"
       aside={
@@ -116,7 +116,7 @@ export function Watchlist({
                   <TableRow
                     key={r.symbol}
                     onClick={() => onSelect?.(r.symbol)}
-                    title={onSelect ? tt("Click to show its chart") : undefined}
+                    title={onSelect ? tt("Go to its card") : undefined}
                     className={cn(
                       "text-xs hover:bg-row-hover [&>td]:py-1",
                       onSelect && "cursor-pointer",

@@ -12,12 +12,11 @@ import { Controls } from "@/components/scanner/controls"
 import { BreakoutTimes } from "@/components/scanner/breakout-times"
 import { FilterTable } from "@/components/scanner/filter-table"
 import { PlanCard } from "@/components/scanner/plan-card"
-import { TradeChart } from "@/components/scanner/trade-chart"
 import { Watchlist } from "@/components/scanner/watchlist"
 import { dataOf, fetchJson, usePoll } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, msUntilIst, nextScanAt, withPulse, type Pulse, type ScanResult, activeFilters, isPlanTime, matches, rangeMinutes, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
+import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, msUntilIst, nextScanAt, withPulse, type Pulse, type ScanResult, activeFilters, isPlanTime, matches, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 import { CLOUD } from "@/lib/cloud"
 
@@ -129,36 +128,17 @@ export function Scanner() {
   useEffect(() => setCardPage(0), [picks.length, filters.q])
   const nFilters = activeFilters(filters)
 
-  // the trade whose chart is open below the cards: none until you click one (its candles download then)
+  // the stock picked in the side table or the breakout times: its card is highlighted (no charts on this page, 15 Dec 2026)
   const [sel, setSel] = useState<string | null>(null)
-  const chartRef = useRef<HTMLDivElement>(null)
   const selected = sel
-  const selPlan = [...pool, ...ixPlans].find((p) => p.symbol === selected)
-  const selTraded = allPicks.some((p) => p.symbol === selected) || ixPlans.some((p) => p.symbol === selected)
   const extra = pool.filter((p) => !allPicks.some((x) => x.symbol === p.symbol) && matches(filters.q, p.symbol))
-  const selRow = selPlan ? undefined : result?.all.find((r) => r.symbol === selected)
-  // from the side table or the breakout times: to the stock's card (its page of cards, scrolled to and selected);
-  // a stock without a card (past the day's top N) opens its chart instead
+  // to the stock's card: its page of cards, scrolled to and highlighted; a stock without a card is highlighted in its row
   const goTo = (sym: string) => {
-    const i = picks.findIndex((p) => p.symbol === sym)
-    if (i < 0) {
-      select(sym)
-      return
-    }
-    setCardPage(Math.floor(i / CARDS))
     setSel(sym)
+    const i = picks.findIndex((p) => p.symbol === sym)
+    if (i < 0) return
+    setCardPage(Math.floor(i / CARDS))
     window.setTimeout(() => document.getElementById(`orb-card-${sym}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80)
-  }
-  const select = (sym: string) => {
-    setSel((cur) => (cur === sym ? null : sym))
-    window.setTimeout(
-      () =>
-        chartRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "nearest",
-        }),
-      60,
-    )
   }
 
   return (
@@ -358,13 +338,7 @@ export function Scanner() {
                             id={`orb-card-${p.symbol}`}
                             className="min-w-0 scroll-mt-24 [&>article]:w-full"
                           >
-                            <PlanCard
-                              plan={p}
-                              rank={allPicks.indexOf(p) + 1}
-                              orMinutes={rangeMinutes(result.config)}
-                              selected={selected === p.symbol}
-                              onSelect={() => select(p.symbol)}
-                            />
+                            <PlanCard plan={p} rank={allPicks.indexOf(p) + 1} selected={selected === p.symbol} />
                           </motion.div>
                         ))}
                       </AnimatePresence>
@@ -387,44 +361,27 @@ export function Scanner() {
                 <div>
                   <p className="eyebrow">{tt("Also pass the rules · not traded")}</p>
                   <p className="text-xs text-muted-foreground">
-                    {tt("The tested plan takes only the")} {settings.top} {tt("loudest a day; these")} {extra.length} {tt("come next, by volume. Click one for its chart.")}
+                    {tt("The tested plan takes only the")} {settings.top} {tt("loudest a day; these")} {extra.length} {tt("come next, by volume.")}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {extra.map((r) => (
-                    <button
+                    <span
                       key={r.symbol}
-                      onClick={() => select(r.symbol)}
-                      aria-pressed={selected === r.symbol}
                       className={cn(
                         "flex items-center gap-1.5 rounded-full border border-[var(--outline)] px-2.5 py-1 text-xs",
-                        selected === r.symbol ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card transition-colors hover:bg-row-hover",
+                        selected === r.symbol ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card",
                       )}
                     >
                       <b className="font-heading tracking-wide">{r.symbol}</b>
                       <span>{r.side === "LONG" ? "buy" : "sell"}</span>
                       <span className="tabular-nums opacity-75">{r.rvol?.toFixed(1) ?? "—"}{tt("× volume")}</span>
-                    </button>
+                    </span>
                   ))}
                 </div>
               </motion.section>
             )}
 
-            {/* the selected trade's chart, large */}
-            <div ref={chartRef} className="scroll-mt-4">
-              <AnimatePresence mode="wait">
-                {(selPlan || selRow) && (
-                  <TradeChart
-                    key={selected}
-                    plan={selPlan}
-                    row={selRow}
-                    orMinutes={selPlan?.or_minutes ?? rangeMinutes(result.config)}
-                    onClose={() => setSel(null)}
-                    eyebrow={selPlan && !selTraded ? tt("Passes the rules · below the day's top by volume: not traded") : undefined}
-                  />
-                )}
-              </AnimatePresence>
-            </div>
 
             <div data-nav={tt("Indices")}>
               <Fold
@@ -441,14 +398,7 @@ export function Scanner() {
                 ) : (
                   <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                     {ixPlans.map((p, i) => (
-                      <PlanCard
-                        key={p.symbol}
-                        plan={p}
-                        rank={i + 1}
-                        orMinutes={p.or_minutes ?? rangeMinutes(result.config)}
-                        selected={selected === p.symbol}
-                        onSelect={() => select(p.symbol)}
-                      />
+                      <PlanCard key={p.symbol} plan={p} rank={i + 1} />
                     ))}
                   </div>
                 )}
@@ -460,7 +410,7 @@ export function Scanner() {
               minRvol={settings.min_rvol}
               rangeTo={result.config.range_to}
               selected={selected}
-              onSelect={select}
+              onSelect={goTo}
             />
           </Stagger>
         )}

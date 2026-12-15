@@ -1811,4 +1811,7 @@ export const HI: Record<string, string> = {
   "Adding one waits until after 15:40; switching one off works now.": "जोड़ना 15:40 के बाद होगा; बंद करना अभी हो सकता है।",
   "planned {0} · day {1}": "प्लान {0} · दिन {1}",
   "plans at its time today": "आज अपने समय पर प्लान होगा",
+  "Every stock checked, loudest volume first · click a row to go to its card": "हर जाँचा गया स्टॉक, सबसे ज़्यादा वॉल्यूम पहले · उसके कार्ड पर जाने के लिए पंक्ति पर क्लिक करें",
+  "Go to its card": "उसके कार्ड पर जाएँ",
+  "come next, by volume.": "वॉल्यूम के हिसाब से अगले हैं।",
 }

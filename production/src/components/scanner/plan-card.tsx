@@ -1,12 +1,9 @@
-import { AnimatePresence, motion } from "motion/react"
 import {
   Activity,
   AlarmClockOff,
   ArrowDown,
   ArrowUp,
   Ban,
-  ChartCandlestick,
-  ChevronDown,
   Clock,
   Hourglass,
   Loader,
@@ -15,14 +12,12 @@ import {
   Trophy,
   type LucideIcon,
 } from "lucide-react"
-import { useState } from "react"
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { Signed } from "@/components/dash/motion"
 import { pct, price } from "@/lib/format"
 import { planMoney, type Plan, type PlanState } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
-import { Candles } from "./candles"
 
 import { tt } from "@/lib/i18n"
 // aitrader/scanner.py STATES. Icon + words always; the dot colour is ornament, never the only cue.
@@ -61,21 +56,16 @@ export function rMultiple(p: { entry: number; stop: number; target: number }) {
 
 const rs = (v: number) => `${v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`
 
-/** One stock's ORB plan, compact: the ticket and the money up front, the chart on request. */
+/** One stock's ORB plan, compact: the ticket and the money up front (no chart on the ORB page, 15 Dec 2026). */
 export function PlanCard({
   plan,
   rank,
-  orMinutes,
   selected = false,
-  onSelect,
 }: {
   plan: Plan
   rank: number
-  orMinutes: number
   selected?: boolean
-  onSelect?: () => void
 }) {
-  const [open, setOpen] = useState(false)
   const st = STATE[plan.state] ?? STATE.skip
   const tone = TONE[plan.state] ?? TONE.skip
   const m = planMoney(plan)
@@ -108,23 +98,9 @@ export function PlanCard({
     <article
       className={cn(
         "mc-card relative flex flex-col gap-2.5 overflow-hidden p-3.5 pt-4.5 transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_10px_28px_-16px_rgba(16,24,40,0.35)]",
-        onSelect && "cursor-pointer",
         selected && "ring-2 ring-blue-600 ring-offset-2 ring-offset-background",
       )}
       aria-current={selected || undefined}
-      tabIndex={onSelect ? 0 : undefined}
-      title={onSelect ? tt("Click to show this trade's chart below") : undefined}
-      onClick={(e) => {
-        // buttons, links and tooltips inside the card keep their own clicks
-        if (!onSelect || (e.target as HTMLElement).closest("button, a, [data-slot=tooltip-trigger]")) return
-        onSelect()
-      }}
-      onKeyDown={(e) => {
-        if (onSelect && (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
-          e.preventDefault()
-          onSelect()
-        }
-      }}
     >
       <span aria-hidden className={cn("absolute inset-x-0 top-0 h-1", tone.bar)} />
       <header className="flex items-center justify-between gap-2">
@@ -327,32 +303,6 @@ export function PlanCard({
         </>
       )}
 
-      <button
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-        className="font-heading -mx-1 flex items-center justify-center gap-1.5 rounded-md py-0.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-      >
-        <ChartCandlestick aria-hidden className="size-3.5" />
-        {open ? tt("Hide chart") : tt("Show chart")}
-        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={{ type: "spring", stiffness: 300, damping: 20 }}>
-          <ChevronDown aria-hidden className="size-3.5" />
-        </motion.span>
-      </button>
-
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            key="chart"
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ type: "spring", stiffness: 160, damping: 22 }}
-            className="-mt-1 overflow-hidden"
-          >
-            <Candles plan={plan} orMinutes={orMinutes} />
-          </motion.div>
-        )}
-      </AnimatePresence>
     </article>
   )
 }
