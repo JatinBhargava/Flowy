@@ -881,3 +881,38 @@ def test_strategies_on_one_payload_share_one_scan(monkeypatch):
     assert calls == [15, 15]                                           # orb2c reused orb2's scan
     r._scan(day, {**A.book_of("orb2_10")["payload"], "top": A.POOL})
     assert calls == [15, 15, 10]
+
+
+def test_refill_searches_the_whole_list_with_one_batch_request(monkeypatch):
+    monkeypatch.setattr(A, "RERANK_RVOL", 0.1)
+
+    class Batch(FakeBroker):
+        def __init__(self):
+            super().__init__()
+            self.batches, self.candle_asks = 0, 0
+
+        def day_ranges(self, syms):
+            self.batches += 1
+            return {s: (max(b["h"] for b in self.hist[s].values()), min(b["l"] for b in self.hist[s].values()))
+                    for s in syms if s in self.hist}
+
+        def bars(self, sym, now):
+            self.candle_asks += 1
+            return super().bars(sym, now)
+
+    b = Batch()
+    rec = A.plan_day("orb5", {"picks": [pick("AAA", 101, 99)]}, b, {**CAPS, "max_per_day": None, "refill": {"on": True, "max": 3}},
+                     at(9, 31), "shadow")
+    b.move("AAA", 100.0, "09:25")
+    A.step(rec, b, at(9, 31, 30), False, lock=LOCK)
+    b.move("AAA", 101.2, "09:40"); A.step(rec, b, at(9, 41), False, lock=LOCK)
+    b.move("AAA", 98.9, "09:45"); A.step(rec, b, at(9, 46), False, lock=LOCK)        # stopped: the slot frees
+    scan = [pick(f"L{k}", 101, 99, rvol=40 - k) for k in range(30)]                 # 30 on the list
+    for k in range(30):
+        b.move(f"L{k}", 101.5 if k < 27 else 100.0, "09:40")                        # the 27 loudest already broke out
+    A.rerank_pool(rec, scan, "09:45")
+    n = b.candle_asks
+    assert A.refill_slot(rec, b, at(9, 47), time(12, 0))
+    new = rec["picks"][-1]
+    assert new["sym"] == "L27" and new["rank"] == 28                                 # found past the top 25
+    assert b.batches == 1 and b.candle_asks == n                                     # one request, no candles per stock

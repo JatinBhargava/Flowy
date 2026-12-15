@@ -233,6 +233,8 @@ def plan_time(key: str | None) -> time:
 # average to the same time), keeping stocks with that RVOL ≥ 3.5 whose range is still untouched; refills take from it.
 # runs/orb2_rerank_sweep.py: 3.5 gave ₹6.75–6.96L vs ₹6.18L without refills, but 3.0 and 4.0 were near flat: a test
 RERANK_RVOL = .1
+RESCAN_TOP = 0           # every stock that passes (0 = all), not only the top 25 (user, 16 Dec 2026): on 15 Dec all 20
+                         # of the top 25 had left their range or failed strong-red by the first freed slot (09:44)
 
 
 def set_refill(on: bool, most: int = 3, now: datetime | None = None) -> dict:
@@ -615,10 +617,15 @@ def refill_slot(rec: dict, broker, now: datetime, cutoff: time) -> bool:
     if mpd is not None and sum(p["state"] != "skipped" for p in picks) >= mpd:
         return False
     _, mis = funds(broker)
-    for b in rec["pool"]:
-        if b["state"] != "waiting":
-            continue
-        why = _broken(b, broker.bars(b["sym"], now), (broker.ltp([b["sym"]]) or {}).get(b["sym"]), rec.get("or_end", "09:30"))
+    waiting = [b for b in rec["pool"] if b["state"] == "waiting"]
+    # the whole F&O list can be waiting: one batch request for every stock's day high / low (50 a call) rules out the
+    # broken ranges; per-stock candles only if that request isn't available
+    days = _day_ranges(broker, [b["sym"] for b in waiting])
+    cur = _bar_of(now.strftime("%H:%M"))
+    for b in waiting:
+        got = days.get(b["sym"])
+        why = (_broken_day(b, *got, cur) if got else
+               _broken(b, broker.bars(b["sym"], now), (broker.ltp([b["sym"]]) or {}).get(b["sym"]), rec.get("or_end", "09:30")))
         if why:
             b["state"], b["why"] = "out", why
             continue
@@ -1326,7 +1333,7 @@ class Runner:
             from .scanner_server import Market, run_scan
             self.market = self.market or Market()
             scan = run_scan(self.market, {**book_of(strategy)["payload"], "rvol_window": "now",
-                                          "min_rvol": RERANK_RVOL, "top": POOL, "source": "yahoo", "cached": False})
+                                          "min_rvol": RERANK_RVOL, "top": RESCAN_TOP, "source": "yahoo", "cached": False})
             self.rescan = {"day": today, "bucket": bucket, "picks": scan.get("picks") or [],
                            "as_of": (scan.get("info") or {}).get("as_of")}
         except Exception:                                              # noqa: BLE001
