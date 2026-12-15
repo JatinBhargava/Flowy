@@ -3,7 +3,7 @@
 Rules (buy; sell is the mirror, shown only when asked for):
     X  the 9 EMA crosses above the 21 EMA
     A  X + the RSI 14 crosses above its smoothed line (9-SMA, or RMA 14) + RSI above 50   (the scanner's default)
-    B  A + RSI above 55 + the candle closes above both EMAs + volume above its 20-candle average
+    B  A + the candle closes above both EMAs + volume above its 20-candle average (RSI above 55 until 15 Dec 2026)
 The crosses may land up to ``window`` candles apart (1 = the same candle); the signal is the first candle on which all
 conditions hold. Filters: ``market`` = NIFTY's EMA 9 above its EMA 21 on the same candle (below, for a sell);
 ``min_risk`` = the swing stop at least this % from the entry.
@@ -61,7 +61,7 @@ class Setup:
 JOURNAL = {
     "swing_X": ("1h swing · X EMA cross · NIFTY up · stop ≥ 1.5%", Setup(tf=60, rule="X", market=True, min_risk=1.5)),
     "swing_A": ("1h swing · EMA + RSI cross · NIFTY up · stop ≥ 1.5%", Setup(tf=60, rule="A", market=True, min_risk=1.5)),
-    "swing_B": ("1h swing · EMA + RSI > 55 + volume · NIFTY up · stop ≥ 1.5%", Setup(tf=60, rule="B", market=True, min_risk=1.5)),
+    "swing_B": ("1h swing · EMA + RSI > 50 + volume · NIFTY up · stop ≥ 1.5%", Setup(tf=60, rule="B", market=True, min_risk=1.5)),
     "intra15_A": ("15m intraday · EMA + RSI cross · no filter", Setup(tf=15, rule="A")),
 }
 
@@ -102,7 +102,7 @@ def signal(L: dict, side: str = "long", window: int = 3, level: float = 50.0, ru
     eu, ed = _cross(f, s)
     ru, rd = _cross(r, m)
     long = side == "long"
-    lvl = 55.0 if rule == "B" and level == 50.0 else level
+    lvl = level                                     # B used 55 until 15 Dec 2026 (user: 50)
     with np.errstate(invalid="ignore"):
         trend = (f > s) if long else (f < s)
         cond = _recent(eu if long else ed, window) & trend

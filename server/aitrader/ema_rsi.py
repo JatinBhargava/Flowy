@@ -48,6 +48,7 @@ class EmaRsiConfig:
     market: bool = False             # only when the market agrees: L["mkt"] (NIFTY EMA 5 vs 15 on the same candle) > 0
                                      # for a buy, < 0 for a sell
     min_risk: float = 0.0            # skip a trade whose stop is less than this % from the entry
+    b_level: float = 55.0            # B's RSI bar (the scanner uses 50 from 15 Dec 2026, user)
 
     @property
     def sgn(self) -> int:
@@ -58,7 +59,7 @@ class EmaRsiConfig:
         return self.tf < 60 if self.intraday is None else self.intraday
 
     def for_strategy(self) -> "EmaRsiConfig":
-        return replace(self, level=55.0) if self.strategy == "B" and self.level == 50.0 else self
+        return replace(self, level=self.b_level) if self.strategy == "B" and self.level == 50.0 else self
 
 
 # --------------------------------------------------------------------------- candles and lines

@@ -38,8 +38,8 @@ const RULE: Record<Setup["rule"], { short: string; full: string }> = {
   X: { short: tt("EMA cross only"), full: "the 9 EMA crosses above the 21 EMA" },
   A: { short: tt("EMA + RSI cross"), full: "the 9 EMA crosses above the 21 EMA, and RSI 14 crosses above its average while above 50" },
   B: {
-    short: tt("EMA + RSI > 55 + volume"),
-    full: "the 9 EMA crosses above the 21 EMA, RSI 14 crosses above its average and is above 55, the candle closes above both EMAs, and volume is above its 20-candle average",
+    short: tt("EMA + RSI > 50 + volume"),
+    full: "the 9 EMA crosses above the 21 EMA, RSI 14 crosses above its average and is above 50, the candle closes above both EMAs, and volume is above its 20-candle average",
   },
 }
 
@@ -49,7 +49,7 @@ const ruleWords = (name: string) => name.replace(/^A · early/, RULE.A.short).re
 const PRESETS: { label: string; note: string; s: Setup }[] = [
   {
     label: tt("1h swing · tested"),
-    note: tt("1-hour swing: EMA cross, RSI above 55, close above both EMAs, volume above average; NIFTY 1h trend up, stop ≥ 1.5%: the paper journal's swing setup"),
+    note: tt("1-hour swing: EMA cross, RSI above 50, close above both EMAs, volume above average; NIFTY 1h trend up, stop ≥ 1.5%: the paper journal's swing setup"),
     s: { tf: "60", side: "long", rule: "B", ma: "sma9", window: 3, age: 3, mkt: true, minrisk: 1.5 },
   },
   {
@@ -197,7 +197,7 @@ export function EmaScan() {
           )
         }
       >
-        {tt("Buy when the 9 EMA crosses above the 21 EMA and RSI 14 crosses above its average while above 50 (EMA + RSI cross); the stricter rule also wants RSI over 55, a close above both EMAs and above-average volume (EMA + RSI > 55 + volume). Backtest 2020–26: the 15-minute intraday version lost after costs; the 1-hour swing buys (right, EMA 9/21) average a small gain a trade, compared there with NIFTY buy-and-hold.")}
+        {tt("Buy when the 9 EMA crosses above the 21 EMA and RSI 14 crosses above its average while above 50 (EMA + RSI cross); the stricter rule also wants a close above both EMAs and above-average volume (EMA + RSI > 50 + volume). Backtest 2020–26: the 15-minute intraday version lost after costs; the 1-hour swing buys (right, EMA 9/21) average a small gain a trade, compared there with NIFTY buy-and-hold.")}
       </Hero>
 
       <section className="mc-card mb-4 flex flex-col gap-3 px-3.5 py-3">
@@ -503,7 +503,7 @@ export function EmaScan() {
       )}
       <div className="mt-6">
         <RuleExplainer rule="ema" title={tt("Fast average crosses the slow one")}>
-          {tt("When the 5-candle average crosses above the 15-candle average, an up-move may be starting. RSI has to agree (above its own average, and over 55 for the stricter rule), and so does NIFTY. The stop sits under the last 5-candle low, and the trade ends when the averages cross back.")}
+          {tt("When the 9-candle average crosses above the 21-candle average, an up-move may be starting. RSI has to agree (above its own average and over 50), and so does NIFTY. The stop sits under the last 5-candle low, and the trade ends when the averages cross back.")}
         </RuleExplainer>
       </div>
     </>

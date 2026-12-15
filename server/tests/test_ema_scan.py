@@ -60,9 +60,10 @@ def test_rules_and_settings():
     x_cond, x_sig = ema_scan.signal(L, "long", 3, rule="X")
     a_cond, a_sig = ema_scan.signal(L, "long", 3, rule="A")
     b_cond, b_sig = ema_scan.signal(L, "long", 3, rule="B", close=c.to_numpy(), vol_ok=np.ones(len(c), bool))
-    assert x_sig.sum() > a_sig.sum() > b_sig.sum() > 0
+    assert x_sig.sum() > a_sig.sum() >= b_sig.sum() > 0                          # B: A's RSI 50 + close and volume
     assert not (a_cond & ~x_cond).any() and not (b_cond & ~a_cond).any()        # each rule is a stricter version of the last
-    assert (L["rsi"][np.flatnonzero(b_sig)] > 55).all()
+    assert (L["rsi"][np.flatnonzero(b_sig)] > 50).all()
+    assert (c.to_numpy()[np.flatnonzero(b_sig)] > np.maximum(L["fast"], L["slow"])[np.flatnonzero(b_sig)]).all()
     st = ema_scan.setup_from({"tf": "60", "rule": "B", "mkt": "1", "minrisk": "1.5", "age": "99", "side": "bad"})
     assert st.swing and st.rr == 0 and st.rule == "B" and st.market and st.min_risk == 1.5 and st.max_age == 30 and st.side == "long"
 
