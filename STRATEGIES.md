@@ -377,6 +377,24 @@ that closed in the lowest 30 % of its day on heavy volume and then gapped up mor
 the mirror (buy after a strong close and a gap down) does not work. **From 11 Dec 2026 a paper-only book on the
 Watchlist ("Gap-up sell"): the watch list is built after each close, sold at the next 09:15 open on a gap up.**
 
+## 17. EMA 9/21 + RSI 50 + above EMA 20 + bullish candle, 15 min (`runs/ema921_study.py 15`)
+
+User's setup (15 Dec 2026), their VWAP condition left out. Buy on a closed 15-minute candle where EMA 9 > EMA 21,
+RSI 14 > 50, close > EMA 20 and close > open all hold (and did not on the candle before); entry at the next open, stop
+at the 5-candle swing low, square-off 15:15, no signal from 15:00. 221 F&O stocks, 2020–26, 0.10 % round trip.
+
+| Exit | Trades | Win % | Net % a trade | vs random | Years up | 2025–26 | ₹2L, 5 slots |
+|---|---|---|---|---|---|---|---|
+| EMA 9/21 cross back + swing stop | 291,938 | 34.7 | −0.103 | −0.006 | 0/7 | −0.082 | ₹5k |
+| + 1:2 target | 321,039 | 36.5 | −0.108 | +0.003 | 0/7 | −0.088 | ₹5k |
+| close back under EMA 20 + swing stop | 393,569 | 27.8 | −0.099 | −0.002 | 0/7 | −0.085 | ₹5k |
+| Sell mirror, cross back + stop | 285,483 | 39.4 | −0.057 | −0.001 | 0/7 | −0.068 | ₹15k |
+
+Before charges every exit makes about 0 % a trade (−0.003 to −0.008 %), the same as entering at random through the
+same exits: the four conditions together pick nothing. The setup fires about 15 times a stock a month, so charges
+take the whole account. Every year loses. **No edge; not built.** (Like §3, EMA 9/21 + RSI 50 on NIFTY daily, and
+the EMA 5/15 + RSI intraday rules.)
+
 ## 11. Hybrid: daily signal + intraday entry
 
 **Rules**: the daily double-bottom / RSI 60 / volume signal picks the stock; trade it intraday the next day
