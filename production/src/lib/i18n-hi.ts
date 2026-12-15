@@ -1814,4 +1814,6 @@ export const HI: Record<string, string> = {
   "Every stock checked, loudest volume first · click a row to go to its card": "हर जाँचा गया स्टॉक, सबसे ज़्यादा वॉल्यूम पहले · उसके कार्ड पर जाने के लिए पंक्ति पर क्लिक करें",
   "Go to its card": "उसके कार्ड पर जाएँ",
   "come next, by volume.": "वॉल्यूम के हिसाब से अगले हैं।",
+  "Stock in an uptrend": "स्टॉक अपट्रेंड में",
+  "The stock's last daily close above its 50-day EMA (a sell: below). Backtest 2025–26: this made the 1-hour buys worse; NIFTY's trend helped.": "स्टॉक का पिछला दैनिक क्लोज़ उसके 50-दिन EMA के ऊपर (बिक्री के लिए: नीचे)। बैकटेस्ट 2025–26: इससे 1-घंटे की ख़रीद ख़राब हुई; NIFTY के ट्रेंड से मदद मिली।",
 }

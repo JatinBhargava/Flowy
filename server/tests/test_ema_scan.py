@@ -74,3 +74,15 @@ def test_swing_plan_has_no_target():
                       "low": [99, 98, 97, 98, 99, 100, 101, 102.0], "close": [99, 98, 99, 100, 101, 102, 103, 104.0]}, index=idx)
     p = ema_scan.plan(b, 5, 7, "long", 104.0, False, 60, rr=0.0)
     assert p["target"] is None and p["stop"] == 97 and p["status"] == "open" and "overnight" in p["exit_rule"].lower()
+
+
+def test_daily_uptrend_uses_closes_before_today():
+    from datetime import date
+    idx = pd.date_range("2026-09-01", periods=80, freq="B")
+    up = pd.DataFrame({"close": np.linspace(100, 180, 80)}, index=idx)
+    down = pd.DataFrame({"close": np.linspace(180, 100, 80)}, index=idx)
+    today = idx[-1].date()                                             # today's own (unfinished) row is ignored
+    spike = up.copy()
+    spike.iloc[-1] = 1.0
+    out = ema_scan.daily_uptrend({"UP": spike, "DN": down, "NEW": up.iloc[:10]}, 50, today=today)
+    assert out == {"UP": True, "DN": False}

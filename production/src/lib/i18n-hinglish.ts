@@ -1814,4 +1814,6 @@ export const HINGLISH: Record<string, string> = {
   "Every stock checked, loudest volume first · click a row to go to its card": "Har check kiya stock, sabse zyada volume pehle · uske card par jaane ke liye row par click karein",
   "Go to its card": "Uske card par jaayein",
   "come next, by volume.": "volume ke hisaab se agle hain.",
+  "Stock in an uptrend": "Stock uptrend mein",
+  "The stock's last daily close above its 50-day EMA (a sell: below). Backtest 2025–26: this made the 1-hour buys worse; NIFTY's trend helped.": "Stock ka pichhla daily close uske 50-day EMA ke upar (sell ke liye: neeche). Backtest 2025–26: isse 1-hour buys kharab hui; NIFTY ke trend se madad mili.",
 }

@@ -116,6 +116,25 @@ def signal(L: dict, side: str = "long", window: int = 3, level: float = 50.0, ru
     return cond, cond & ~np.r_[False, cond[:-1]]
 
 
+def daily_uptrend(daily: dict | None, n: int = 50, today=None) -> dict[str, bool]:
+    """Each stock's daily trend for the page's "stock in an uptrend" filter (user, 16 Dec 2026): the last close before
+    today above its n-day EMA (True), below (False). Backtest (runs/emarsi_filters_1h.py, EMA 5/15): on the 1-hour buys
+    this filter was worse in 2025–26 (−0.06 % a trade vs +0.05 % without); NIFTY's trend (the market filter) helped."""
+    from .config import IST
+    today = today or pd.Timestamp.now(tz=IST).date()
+    out: dict[str, bool] = {}
+    for s, d in (daily or {}).items():
+        try:
+            c = d["close"].astype(float)
+            c = c[np.asarray(pd.to_datetime(c.index).date) < today].dropna()
+            if len(c) < n:
+                continue
+            out[s] = bool(c.iloc[-1] > c.ewm(span=n, adjust=False).mean().iloc[-1])
+        except Exception:                                              # noqa: BLE001
+            continue
+    return out
+
+
 def ema_trend(c: pd.Series) -> np.ndarray:
     return np.sign(c.ewm(span=FAST, adjust=False).mean() - c.ewm(span=SLOW, adjust=False).mean()).to_numpy()
 
@@ -234,10 +253,12 @@ class EmaScanner:
         try:
             from .scanner_server import market_open, resolve_source
             src = resolve_source("auto")
-            syms, intra, _daily, t_data = self.market.get("fno", 20, source=src, cached=not market_open())
+            syms, intra, daily, t_data = self.market.get("fno", 20, source=src, cached=not market_open())
             if src == "groww":
                 self._load_nifty()
+            d_up = daily_uptrend(daily)
             with self.lock:
+                self.d_up = d_up
                 self.base, self.base_t, self.error = (syms, intra, t_data, src), _time.time(), None
         except Exception as exc:
             log.exception("ema scan: candle load failed")
@@ -448,7 +469,8 @@ class EmaScanner:
                              "sig_day": c.index[j].date().isoformat(), "age": age, "first_seen": h["first"], "px_seen": h["px"],
                              "price": round(px_now, 2), "rsi": round(float(L["rsi"][i]), 1), "ma": round(float(L["ma"][i]), 1),
                              "fast": round(float(L["fast"][i]), 2), "slow": round(float(L["slow"][i]), 2),
-                             "gap": round(100 * (L["fast"][i] / L["slow"][i] - 1), 3), "x_age": int(i - ex[-1]) if len(ex) else None})
+                             "gap": round(100 * (L["fast"][i] / L["slow"][i] - 1), 3), "x_age": int(i - ex[-1]) if len(ex) else None,
+                             "d_up": getattr(self, "d_up", {}).get(s)})
         listed = {(r["sym"], r["side"], r["sig_day"], r["sig_time"]) for r in rows}
         log_rows = []
         for (kst, s, sig_ts), h in self.hits.items():

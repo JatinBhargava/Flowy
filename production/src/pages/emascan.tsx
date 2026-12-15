@@ -31,6 +31,8 @@ interface Setup {
   age: number
   mkt: boolean
   minrisk: number
+  /** shown only in a stock uptrend (a sell: downtrend), filtered in the page: not part of the saved scan's key */
+  up?: boolean
 }
 
 /** What each rule checks, in words (the server keeps the short keys X / A / B). */
@@ -79,6 +81,8 @@ interface Row {
   pnl: number | null
   rsi: number
   x_age: number
+  /** the stock's last daily close above its 50-day EMA (null: not enough history) */
+  d_up?: boolean | null
 }
 interface Scan {
   ok: boolean
@@ -173,7 +177,9 @@ export function EmaScan() {
   }, [auto, run])
 
   const preset = PRESETS.find((p) => qsOf(p.s) === qsOf(s))
-  const confirmed = scan?.rows.filter((r) => r.state === "confirmed").length ?? 0
+  // "stock in an uptrend": a buy only when the stock's daily close is above its 50-day EMA, a sell only below
+  const rows = (scan?.rows ?? []).filter((r) => !s.up || r.d_up === (r.side !== "short"))
+  const confirmed = rows.filter((r) => r.state === "confirmed").length
 
   return (
     <>
@@ -341,6 +347,12 @@ export function EmaScan() {
                 <label className="mb-1.5 flex items-center gap-1.5 text-xs" title={tt("NIFTY's EMA 9 above its EMA 21 on the same candle")}>
                   <Switch checked={s.mkt} onCheckedChange={(mkt) => setS({ ...s, mkt })} /> {tt("NIFTY trend agrees")}
                 </label>
+                <label
+                  className="mb-1.5 flex items-center gap-1.5 text-xs"
+                  title={tt("The stock's last daily close above its 50-day EMA (a sell: below). Backtest 2025–26: this made the 1-hour buys worse; NIFTY's trend helped.")}
+                >
+                  <Switch checked={!!s.up} onCheckedChange={(up) => setS({ ...s, up })} /> {tt("Stock in an uptrend")}
+                </label>
               </div>
             </motion.div>
           )}
@@ -356,9 +368,9 @@ export function EmaScan() {
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <motion.div variants={rise}>
               <Tile
-                value={scan.rows.length}
+                value={rows.length}
                 label={tt("Signals listed")}
-                note={tt("{0} on closed candles · {1} forming", { 0: confirmed, 1: scan.rows.length - confirmed })}
+                note={tt("{0} on closed candles · {1} forming", { 0: confirmed, 1: rows.length - confirmed })}
               />
             </motion.div>
             <motion.div variants={rise}>
@@ -379,7 +391,7 @@ export function EmaScan() {
           <div className="grid gap-4 xl:grid-cols-[1fr_24rem] [&>*]:min-w-0">
             <motion.div variants={rise}>
               <Panel eyebrow={preset ? preset.note : tt("Custom settings")} title={tt("Signals")}>
-                {scan.rows.length === 0 ? (
+                {rows.length === 0 ? (
                   <Stillness>{tt("No stock meets these rules on the recent candles.")}</Stillness>
                 ) : (
                   <div className="-mx-2 overflow-x-auto">
@@ -394,7 +406,7 @@ export function EmaScan() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {scan.rows.map((r) => {
+                        {rows.map((r) => {
                           const id = `${r.sym}|${r.sig_day}|${r.sig_time}`
                           return (
                             <Fragment key={id}>
