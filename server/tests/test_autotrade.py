@@ -916,3 +916,24 @@ def test_refill_searches_the_whole_list_with_one_batch_request(monkeypatch):
     new = rec["picks"][-1]
     assert new["sym"] == "L27" and new["rank"] == 28                                 # found past the top 25
     assert b.batches == 1 and b.candle_asks == n                                     # one request, no candles per stock
+
+
+def test_close_entry_asks_for_candles_once_per_finished_candle():
+    class Count(FakeBroker):
+        asks = 0
+
+        def bars(self, sym, now):
+            Count.asks += 1
+            return super().bars(sym, now)
+
+    b = Count()
+    rec = A.plan_day("orb2c", {"picks": [pick("AAA", 101, 99)]}, b, CAPS, at(9, 31), "shadow")
+    b.move("AAA", 100.0, "09:25")
+    A.step(rec, b, at(9, 31, 30), False, lock=LOCK)
+    b.move("AAA", 100.2, "09:30")
+    for sec in (5, 25, 45):
+        A.step(rec, b, at(9, 35, sec), False, lock=LOCK)
+    assert Count.asks == 1                                             # the 09:30 candle looked at once
+    b.move("AAA", 101.6, "09:35"); b.move("AAA", 101.8, "09:40")
+    A.step(rec, b, at(9, 40, 5), False, lock=LOCK)
+    assert Count.asks == 2 and rec["picks"][0]["state"] == "open" and rec["picks"][0]["fill"] == 101.8

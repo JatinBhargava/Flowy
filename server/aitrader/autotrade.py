@@ -878,9 +878,13 @@ def _close_entry(rec: dict, p: dict, broker, now: datetime, px, wind_down: bool,
         lo, hi = p["sides"]["SHORT"]["entry"], p["sides"]["LONG"]["entry"]
         _event(rec, now, sym, f"would watch for a 5-minute close above ₹{hi:,.2f} or below ₹{lo:,.2f}")
         return
-    bars = broker.bars(sym, now)
     end = (datetime.combine(now.date(), t) - timedelta(minutes=5)).strftime("%H:%M")      # candles finished by now
+    last = _bar_of(end)                                                # the newest finished candle
+    if o.get("seen") == last and not (wind_down or loss_hit or t >= cutoff):
+        return                                                         # no new candle since the last look: no request
+    bars = broker.bars(sym, now)
     done = [b for b in bars if rec.get("or_end", "09:30") <= b["t"] <= end]
+    have_last = any(b["t"] == last for b in done)                      # Groww may not have the candle yet
     hit = None
     for j, b in enumerate(done):
         up, dn = b["c"] >= p["sides"]["LONG"]["entry"], b["c"] <= p["sides"]["SHORT"]["entry"]
@@ -891,6 +895,8 @@ def _close_entry(rec: dict, p: dict, broker, now: datetime, px, wind_down: bool,
         if wind_down or loss_hit or t >= cutoff:
             p["state"], p["status"] = "done", _ended(True, wind_down, loss_hit, cutoff)
             _event(rec, now, sym, p["status"])
+        elif have_last:
+            o["seen"] = last                                           # nothing in it: wait for the next candle
         return
     j, side, b = hit
     if b["t"] >= cutoff.strftime("%H:%M") or wind_down or loss_hit:
