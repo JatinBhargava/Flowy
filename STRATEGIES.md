@@ -395,6 +395,15 @@ same exits: the four conditions together pick nothing. The setup fires about 15 
 take the whole account. Every year loses. **No edge; not built.** (Like §3, EMA 9/21 + RSI 50 on NIFTY daily, and
 the EMA 5/15 + RSI intraday rules.)
 
+**Filters** (`runs/ema921_filters.py`, chosen on 2020–24, checked on 2025–26): RVOL to the signal ≥ 1.5 / 2 / 3 / 5,
+1-hour trend, daily trend, NIFTY 15-minute trend, before 11:00 / from 13:00, stop ≥ 0.5 / 1 %, stretch above EMA 20,
+RSI ≥ 60 and combinations. None is net positive in either half (best test −0.03 % after charges). Volume flips sign:
+RVOL ≥ 3 is −0.095 % gross in 2020–24 and +0.061 % in 2025–26, so it is not a stable selector here.
+**1-hour candles, held overnight** (`runs/ema921_study.py 60`, delivery 0.25 %): the cross-back exit makes +0.31 % a
+trade after charges, +0.27 % vs random, 6/7 years, but it fades every year (2020 +0.77, 2023 +0.56, 2024 +0.37, 2025
++0.07, 2026 −0.11; test half −0.02 %) and the ₹2L, 5-slot account ends at ₹1.36L, worst fall −57.5 %. The sell mirror
+loses every year. **Neither version is built.**
+
 ## 11. Hybrid: daily signal + intraday entry
 
 **Rules**: the daily double-bottom / RSI 60 / volume signal picks the stock; trade it intraday the next day
