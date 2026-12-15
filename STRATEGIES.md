@@ -361,6 +361,13 @@ rank on the opening range's volume (`rvol_window: "or"`), as the backtests and t
 fixed at 09:30; each day keeps its 09:31 list, and stocks loud only later are shown as late movers, never traded.
 Paper days before 11 Dec were booked with the old ranking: read them as inflated.
 
+**Enter after a 5-minute close beyond the range** (`runs/orb2_close_entry_study.py`, user, 15 Dec 2026: "don't trade
+at 09:30, trade after the 5-minute candle close"). Live rules, entries before 15:00, ₹2L, after charges and slippage:
+stop order from 09:30 (paper book) ₹6.52L, −15.3 %, 7/7, +0.099R; re-arm (real orders) ₹5.34L, −16.5 %, 5/7; **every
+entry after a close beyond, at the next open: ₹1.14L, worst fall −71.3 %, 2/7, +0.032R** (the entry is a median 0.17R
+past the trigger and the 09:30-candle trades turn to −0.007R); only the 09:30 candle waiting for its close: ₹4.91L,
+−20.5 %, 6/7. Waiting for the close gives up the move that pays the book. **Not used.**
+
 ## 16. Judge at the close, trade the next open (`runs/eod_next_open_study.py`; book `aitrader/gapsell5.py`)
 
 **Tested** (user, 10 Dec 2026): signals known after day D's close (F&O, ATR 1.5–6 %, day volume ≥ 2× its 20-day
