@@ -682,6 +682,20 @@ def _rate_limited(exc: Exception) -> bool:
     return "rate limit" in s or "ratelimit" in s or "too many requests" in s or " 429" in s
 
 
+CANDLE_GAP = 0.35            # s between candle requests (user, 16 Dec 2026): 15 Dec saw 129 rate-limit waits, ~7 requests
+_PACE = {"t": 0.0}           # a check sent back to back tripping Groww's per-second limit; spaced, a check never bursts
+_PACE_LOCK = threading.Lock()
+
+
+def _pace(gap: float = CANDLE_GAP) -> None:
+    """Wait until `gap` seconds have passed since the last candle request (any thread of this process)."""
+    with _PACE_LOCK:
+        wait = _PACE["t"] + gap - _time.monotonic()
+        if wait > 0:
+            _time.sleep(wait)
+        _PACE["t"] = _time.monotonic()
+
+
 def _retry(fn, *args, tries: int = 5, **kw):
     """A Groww call that waits and tries again when Groww says its rate limit is reached (2, 4, 8, 16 s), instead of
     failing the whole check. Only that error is retried: a refused or timed-out order is never sent twice, and a rate-
@@ -798,6 +812,7 @@ class GrowwBroker:
 
     def _fetch_bars(self, sym: str, now: datetime) -> list[dict]:
         from .data.groww import candles
+        _pace()
         df = _retry(candles, self.g, f"NSE-{sym}", f"{now.date()} 09:15:00", now.strftime("%Y-%m-%d %H:%M:%S"),
                     segment=self.g.SEGMENT_CASH)
         if df is None or not len(df):

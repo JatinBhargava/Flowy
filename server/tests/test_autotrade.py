@@ -937,3 +937,17 @@ def test_close_entry_asks_for_candles_once_per_finished_candle():
     b.move("AAA", 101.6, "09:35"); b.move("AAA", 101.8, "09:40")
     A.step(rec, b, at(9, 40, 5), False, lock=LOCK)
     assert Count.asks == 2 and rec["picks"][0]["state"] == "open" and rec["picks"][0]["fill"] == 101.8
+
+
+def test_candle_requests_are_spaced(monkeypatch):
+    clock, slept = [100.0], []
+    monkeypatch.setattr(A._time, "monotonic", lambda: clock[0])
+
+    def sleep(s):
+        slept.append(round(s, 2))
+        clock[0] += s
+
+    monkeypatch.setattr(A._time, "sleep", sleep)
+    A._PACE["t"] = 0.0
+    A._pace(); A._pace(); clock[0] += 0.1; A._pace(); clock[0] += 1.0; A._pace()
+    assert slept == [0.35, 0.25]                                       # a burst is spread; a later call waits for nothing
