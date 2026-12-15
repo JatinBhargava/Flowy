@@ -361,6 +361,11 @@ rank on the opening range's volume (`rvol_window: "or"`), as the backtests and t
 fixed at 09:30; each day keeps its 09:31 list, and stocks loud only later are shown as late movers, never traded.
 Paper days before 11 Dec were booked with the old ranking: read them as inflated.
 
+**10-minute range, picked at 09:25** (`runs/orb2_or10_study.py`, 11 Dec 2026; live rules, entries to 12:00): RVOL,
+colour and strong-red from 09:15–09:25, entries from 09:25: ₹2L → ₹4.94L, worst fall −30.1 %, 4/7 years, +0.159R
+(test +0.122R) vs the 15-minute range's ₹6.84L, −12.4 %, 7/7. From 16 Dec 2026 a shadow-only forward test on the
+order server (strategy `orb2_10`, "ORB · RVOL ≥ 2 · 10-min range", planned at 09:26; Live refused).
+
 **Enter after a 5-minute close beyond the range** (`runs/orb2_close_entry_study.py`, user, 15 Dec 2026: "don't trade
 at 09:30, trade after the 5-minute candle close"). Live rules, entries before 15:00, ₹2L, after charges and slippage:
 stop order from 09:30 (paper book) ₹6.52L, −15.3 %, 7/7, +0.099R; re-arm (real orders) ₹5.34L, −16.5 %, 5/7; **every

@@ -756,3 +756,20 @@ def test_close_entry_is_shadow_only_and_stops_at_the_last_entry_time():
     A.step(rec, b, at(15, 0, 10), False, lock=LOCK, cutoff=time(15, 0))
     assert rec["picks"][0]["state"] == "open" and rec["picks"][0]["close_at"] == "14:55"
     assert rec["picks"][1]["state"] == "done" and rec["picks"][1]["status"] == "entry cancelled: no breakout before 15:00"
+
+
+def test_ten_minute_range_strategy_plans_at_0926_and_is_shadow_only():
+    bk = A.book_of("orb2_10")
+    assert bk["payload"]["or_minutes"] == 10 and bk["payload"]["rvol_window"] == "or" and bk["plan_at"] == "09:26"
+    assert A.book_of("orb2")["payload"].get("or_minutes", 15) == 15                    # orb2 itself unchanged
+    with pytest.raises(ValueError, match="shadow only"):
+        A.set_state("orb2_10", "live", now=at(8, 0), real_orders_on=True)
+    b = FakeBroker()
+    rec = A.plan_day("orb2_10", {"picks": [pick("AAA", 101, 99)]}, b, CAPS, at(9, 26), "shadow")
+    assert rec["or_end"] == "09:25" and rec["label"].endswith("10-min range")
+    b.move("AAA", 100.0, "09:20")
+    A.step(rec, b, at(9, 26, 20), False, lock=LOCK)
+    assert rec["picks"][0]["state"] == "pending"
+    b.move("AAA", 101.2, "09:25")                                      # a break in the 09:25 candle counts here
+    A.step(rec, b, at(9, 27), False, lock=LOCK)
+    assert rec["picks"][0]["state"] == "open" and rec["picks"][0]["side"] == "LONG"

@@ -59,7 +59,8 @@ from .config import IST
 log = logging.getLogger("autotrade")
 DIR = Path("runs/autotrade")
 STATE = DIR / "state.json"
-AUTOMATABLE = {"orb2": "ORB · RVOL ≥ 2", "orb5": "ORB · RVOL ≥ 5", "orb2c": "ORB · RVOL ≥ 2 · close entry"}
+AUTOMATABLE = {"orb2": "ORB · RVOL ≥ 2", "orb5": "ORB · RVOL ≥ 5", "orb2c": "ORB · RVOL ≥ 2 · close entry",
+               "orb2_10": "ORB · RVOL ≥ 2 · 10-min range"}
 # strategies the order server runs on another book's picks with one change (not Watchlist books themselves)
 AUTO_BOOKS = {
     # user, 15 Dec 2026, a forward test: orb2's picks and rules, but no order rests at the trigger: a 5-minute candle
@@ -69,6 +70,14 @@ AUTO_BOOKS = {
                        "rule": "ORB · RVOL ≥ 2's 5 stocks and rules, but the entry waits for a 5-minute candle to close "
                                "beyond the range and is taken at the next candle's open (shadow only: a forward test; "
                                "the backtest lost most of the money)"}),
+    # user, 15 Dec 2026, a forward test: orb2 on a 10-minute range (09:15–09:25): RVOL, colour and strong-red from
+    # it, the plan at 09:26, entries from then. runs/orb2_or10_study.py: ₹2L → ₹4.94L, worst fall −30 %, 4/7 years
+    # vs ₹6.84L, −12 %, 7/7 on the 15-minute range. Shadow only.
+    "orb2_10": ("orb2", {"payload_extra": {"or_minutes": 10}, "plan_at": "09:26", "or_end": "09:25", "shadow_only": True,
+                         "rule": "ORB · RVOL ≥ 2 on a 10-minute range (09:15–09:25): the 5 loudest by the range's RVOL "
+                                 "≥ 2, picked at 09:25 and planned at 09:26, entries from then; the colour and strong-red "
+                                 "rules from that range (shadow only: a forward test; the backtest made ₹4.94L to the "
+                                 "15-minute range's ₹6.84L)"}),
 }
 
 
@@ -77,7 +86,10 @@ def book_of(key: str) -> dict:
     from .intraday5 import BOOKS
     if key in AUTO_BOOKS:
         base, extra = AUTO_BOOKS[key]
-        return {**BOOKS[base], **extra}
+        out = {**BOOKS[base], **extra}
+        if extra.get("payload_extra"):
+            out["payload"] = {**BOOKS[base]["payload"], **extra["payload_extra"]}
+        return out
     return BOOKS.get(key) or {}
 MODES = ("off", "shadow", "live")
 PLAN_AT, ENTRY_CUTOFF, SQUARE_OFF, STOP_AT = time(9, 31), time(15, 5), time(15, 14), time(15, 20)
@@ -427,7 +439,7 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
            "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": [],
            "net": 0.0, "halted": None,
            "refill": {"on": bool(rf.get("on")) and mode == "shadow", "max": int(rf.get("max") or 0), "used": 0},
-           "entry": bk.get("entry", "stop")}
+           "entry": bk.get("entry", "stop"), "or_end": bk.get("or_end", "09:30")}
     # every other stock that passed (ranks N+1–25): the next 5 still inside their range are shown on the page as next
     # in line, refreshed at each 5-minute close until the last entry time; never traded (a stopped-out slot stays
     # empty, as in the book and its backtests)
@@ -479,7 +491,7 @@ def rerank_pool(rec: dict, scan_picks: list[dict], bucket: str, as_of: str | Non
         only = {"green": "LONG", "red": "SHORT"}.get(col or "") if colour else None
         sd = sides(p)
         out = ("flat range: the colour rule has no side" if colour and not only else red_close_skip(p, red_close)
-               or left.get(p["symbol"]) or _broken({"sides": sd}, p.get("candles") or [], None))
+               or left.get(p["symbol"]) or _broken({"sides": sd}, p.get("candles") or [], None, rec.get("or_end", "09:30")))
         pool.append({"sym": p["symbol"], "rank": len(pool) + 1, "rvol": round(rv, 1), "or_color": col,
                      "or_high": p["or_high"], "or_low": p["or_low"], "only": only, "sides": sd,
                      "state": "out" if out else "waiting", "why": out})
@@ -504,7 +516,7 @@ def refresh_bench(rec: dict, broker, now: datetime, cutoff: time) -> bool:
     for b in waiting:
         got = days.get(b["sym"])
         why = (_broken_day(b, *got, cur) if got else
-               _broken(b, broker.bars(b["sym"], now), None))           # the opening range itself is not counted
+               _broken(b, broker.bars(b["sym"], now), None, rec.get("or_end", "09:30")))   # the range itself is not counted
         if why:
             b["state"], b["why"] = "out", why
     _set_bench(rec)
@@ -536,11 +548,11 @@ def _broken_day(b: dict, high: float, low: float, cur: str) -> str | None:
     return None
 
 
-def _broken(b: dict, bars: list[dict], px) -> str | None:
-    """Has the price left the range (either entry) since 09:30? The reason if so."""
+def _broken(b: dict, bars: list[dict], px, or_end: str = "09:30") -> str | None:
+    """Has the price left the range (either entry) since the range ended? The reason if so."""
     hi, lo = b["sides"]["LONG"]["entry"], b["sides"]["SHORT"]["entry"]
     for x in bars:
-        if x["t"] < "09:30":
+        if x["t"] < or_end:
             continue
         up, dn = x["h"] >= hi, x["l"] <= lo
         if up or dn:
@@ -572,7 +584,7 @@ def refill_slot(rec: dict, broker, now: datetime, cutoff: time) -> bool:
     for b in rec["pool"]:
         if b["state"] != "waiting":
             continue
-        why = _broken(b, broker.bars(b["sym"], now), (broker.ltp([b["sym"]]) or {}).get(b["sym"]))
+        why = _broken(b, broker.bars(b["sym"], now), (broker.ltp([b["sym"]]) or {}).get(b["sym"]), rec.get("or_end", "09:30"))
         if why:
             b["state"], b["why"] = "out", why
             continue
@@ -814,7 +826,7 @@ def _close_entry(rec: dict, p: dict, broker, now: datetime, px, wind_down: bool,
         return
     bars = broker.bars(sym, now)
     end = (datetime.combine(now.date(), t) - timedelta(minutes=5)).strftime("%H:%M")      # candles finished by now
-    done = [b for b in bars if "09:30" <= b["t"] <= end]
+    done = [b for b in bars if rec.get("or_end", "09:30") <= b["t"] <= end]
     hit = None
     for j, b in enumerate(done):
         up, dn = b["c"] >= p["sides"]["LONG"]["entry"], b["c"] <= p["sides"]["SHORT"]["entry"]
@@ -964,7 +976,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                     lim = lvl * (1 + ENTRY_BUFFER) if side == "LONG" else lvl * (1 - ENTRY_BUFFER)
                     if bars is None:
                         bars = broker.bars(sym, now)
-                    got = _shadow_cross(px, bars, o.get("entry_at") or rec.get("planned") or "09:30", lvl, side == "LONG", lim)
+                    got = _shadow_cross(px, bars, o.get("entry_at") or rec.get("planned") or rec.get("or_end", "09:30"), lvl, side == "LONG", lim)
                     if got is not None:
                         filled_side, fill = side, got
                         break
@@ -1122,7 +1134,8 @@ class Runner:
         st = load_state()
         today = now.date().isoformat()
         rec = load_day(today)
-        if (now.weekday() < 5 and time(9, 5) <= now.time() < PLAN_AT and st.get("mode") in ("shadow", "live")
+        plan_at = time.fromisoformat(book_of(st["strategy"]).get("plan_at", "09:31")) if st.get("strategy") in AUTOMATABLE else PLAN_AT
+        if (now.weekday() < 5 and time(9, 5) <= now.time() < plan_at and st.get("mode") in ("shadow", "live")
                 and st.get("strategy") in AUTOMATABLE and self.warmed != today):
             # before the open: load the 20 past sessions now, so the 09:31 scan only fetches today's candles
             from .scanner import resolve_source
@@ -1134,7 +1147,7 @@ class Runner:
             self.warmed = today
             log.info("autotrade: past sessions loaded before the open")
             return LIVE_EVERY
-        if now.weekday() >= 5 or not PLAN_AT <= now.time() <= STOP_AT:
+        if now.weekday() >= 5 or not plan_at <= now.time() <= STOP_AT:
             return SHADOW_EVERY
         mode = st.get("mode")
         wind_down = mode == "off"

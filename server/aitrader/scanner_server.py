@@ -139,7 +139,7 @@ def config_from(payload: dict) -> ScanConfig:
             setattr(cfg, f.name, str(v) if f.type in ("str", str) else (int(v) if f.type in ("int", int) else float(v)))
     if cfg.universe not in UNIVERSES:
         cfg.universe = "fno"
-    cfg.or_minutes = cfg.or_minutes if cfg.or_minutes in (5, 15, 30) else 15
+    cfg.or_minutes = cfg.or_minutes if cfg.or_minutes in (5, 10, 15, 30) else 15     # 10: orb2_10 (15 Dec 2026)
     cfg.top = max(0, min(cfg.top, 200))          # 0 = all that pass
     cfg.target_r = max(0.5, min(cfg.target_r, 10.0))   # the live plan always has a target (0.5R–10R)
     cfg.ema_tf = cfg.ema_tf if cfg.ema_tf in EMA_TFS else "15m"
