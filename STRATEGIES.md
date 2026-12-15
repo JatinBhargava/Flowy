@@ -366,7 +366,7 @@ at 09:30, trade after the 5-minute candle close"). Live rules, entries before 15
 stop order from 09:30 (paper book) ₹6.52L, −15.3 %, 7/7, +0.099R; re-arm (real orders) ₹5.34L, −16.5 %, 5/7; **every
 entry after a close beyond, at the next open: ₹1.14L, worst fall −71.3 %, 2/7, +0.032R** (the entry is a median 0.17R
 past the trigger and the 09:30-candle trades turn to −0.007R); only the 09:30 candle waiting for its close: ₹4.91L,
-−20.5 %, 6/7. Waiting for the close gives up the move that pays the book. **Not used.**
+−20.5 %, 6/7. Waiting for the close gives up the move that pays the book. **Not used for real orders**; from 16 Dec 2026 a shadow-only forward test on the order server (strategy `orb2c`, "ORB · RVOL ≥ 2 · close entry": orb2's picks and rules, entry at the open after a 5-minute close beyond the range; Live refused).
 
 ## 16. Judge at the close, trade the next open (`runs/eod_next_open_study.py`; book `aitrader/gapsell5.py`)
 

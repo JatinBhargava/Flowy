@@ -41,6 +41,7 @@ const ALL: { key: string; label: string }[] = [
   { key: "monthly", label: "Monthly 5" },
   { key: "orb5", label: "ORB · RVOL 5" },
   { key: "orb2", label: "ORB · RVOL 2" },
+  { key: "orb2c", label: "ORB · RVOL 2 · close entry" },
   { key: "gfs15", label: "MTF Pullback" },
   { key: "srsi", label: "RSI Reversal" },
 ];
@@ -599,7 +600,7 @@ function RefillSlots({
   const top = v.refill_max ?? 5;
   const used = v.today?.refill?.on ? v.today.refill : null;
   const shadow = v.state.mode === "shadow";
-  const bar = v.rerank_rvol ?? .1;
+  const bar = v.rerank_rvol ?? 0.1;
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string>();
   async function save(nextOn: boolean, nextMax: number) {
@@ -871,20 +872,26 @@ export function AutoTrading() {
             <div className="flex h-9 items-center rounded-full bg-[#eceff3] p-0.5 dark:bg-white/[0.06]">
               {(["off", "shadow", "live"] as const).map((m) => {
                 const on = mode === m;
-                const blocked = m !== "off" && (locked || !strategy);
+                const shadowOnly =
+                  m === "live" &&
+                  !!v.strategies.find((s) => s.key === strategy)?.shadow_only;
+                const blocked =
+                  (m !== "off" && (locked || !strategy)) || shadowOnly;
                 return (
                   <button
                     key={m}
                     disabled={busy || on || blocked}
                     onClick={() => choose(m)}
                     title={
-                      blocked
-                        ? locked
-                          ? tt(
-                              "Only outside market hours (before 09:05 or after 15:40)",
-                            )
-                          : tt("Choose a strategy first")
-                        : ""
+                      shadowOnly
+                        ? tt("Shadow only: a forward test, never real orders")
+                        : blocked
+                          ? locked
+                            ? tt(
+                                "Only outside market hours (before 09:05 or after 15:40)",
+                              )
+                            : tt("Choose a strategy first")
+                          : ""
                     }
                     className={cn(
                       "h-8 rounded-full px-4 text-xs font-semibold transition-colors disabled:cursor-not-allowed",
@@ -1348,7 +1355,7 @@ export function AutoTrading() {
                       {
                         0: v.state.refill.max,
                         3: day?.caps.slots ?? v.slots ?? 5,
-                        2: v.rerank_rvol ?? .1,
+                        2: v.rerank_rvol ?? 0.1,
                         1:
                           v.strategies.find((s) => s.key === saved)
                             ?.last_entry ?? "15:05",

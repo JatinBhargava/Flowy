@@ -172,6 +172,8 @@ export interface AutoView {
     colour?: boolean;
     /** a sell needs the red range to have closed in this lowest part of it (0.3: the lowest 30%) */
     red_close?: number | null;
+    /** a forward test the order server runs in shadow only (never live) */
+    shadow_only?: boolean;
     /** no new entry from this time (HH:MM): ORB · RVOL ≥ 2 15:00 (12:00 through 11 Dec 2026), else 15:05 */
     last_entry?: string;
   }[];

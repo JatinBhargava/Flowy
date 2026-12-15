@@ -49,7 +49,7 @@ import logging
 import os
 import threading
 import time as _time
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -59,7 +59,26 @@ from .config import IST
 log = logging.getLogger("autotrade")
 DIR = Path("runs/autotrade")
 STATE = DIR / "state.json"
-AUTOMATABLE = {"orb2": "ORB · RVOL ≥ 2", "orb5": "ORB · RVOL ≥ 5"}
+AUTOMATABLE = {"orb2": "ORB · RVOL ≥ 2", "orb5": "ORB · RVOL ≥ 5", "orb2c": "ORB · RVOL ≥ 2 · close entry"}
+# strategies the order server runs on another book's picks with one change (not Watchlist books themselves)
+AUTO_BOOKS = {
+    # user, 15 Dec 2026, a forward test: orb2's picks and rules, but no order rests at the trigger: a 5-minute candle
+    # (09:30 on) has to CLOSE beyond the range, then the trade enters at the next candle's open (risk and size from
+    # there). runs/orb2_close_entry_study.py: ₹2L → ₹1.14L, worst fall −71 % vs ₹6.52L with the stop order. Shadow only.
+    "orb2c": ("orb2", {"entry": "close", "shadow_only": True,
+                       "rule": "ORB · RVOL ≥ 2's 5 stocks and rules, but the entry waits for a 5-minute candle to close "
+                               "beyond the range and is taken at the next candle's open (shadow only: a forward test; "
+                               "the backtest lost most of the money)"}),
+}
+
+
+def book_of(key: str) -> dict:
+    """The Watchlist book a strategy runs (with its AUTO_BOOKS changes)."""
+    from .intraday5 import BOOKS
+    if key in AUTO_BOOKS:
+        base, extra = AUTO_BOOKS[key]
+        return {**BOOKS[base], **extra}
+    return BOOKS.get(key) or {}
 MODES = ("off", "shadow", "live")
 PLAN_AT, ENTRY_CUTOFF, SQUARE_OFF, STOP_AT = time(9, 31), time(15, 5), time(15, 14), time(15, 20)
 MARKET_OPEN, MARKET_CLOSE = time(9, 5), time(15, 40)                  # no switching on between these
@@ -90,6 +109,8 @@ def set_state(strategy: str | None, mode: str, now: datetime | None = None, real
     if mode != "off":
         if strategy not in AUTOMATABLE:
             raise ValueError("this strategy can't be automated yet")
+        if mode == "live" and book_of(strategy).get("shadow_only"):
+            raise ValueError(f"{AUTOMATABLE[strategy]} runs in shadow only (a forward test)")
         if in_market_hours(now) and (mode != cur.get("mode") or strategy != cur.get("strategy")):
             raise ValueError("shadow and live can only be switched on (or the strategy changed) outside market hours: "
                              "before 09:05 or after 15:40, or at the weekend. Switching off works any time.")
@@ -212,7 +233,6 @@ def day_pl(rec: dict) -> float:
 def request_resume(now: datetime | None = None) -> dict:
     """Shadow only: ask the loop to lift today's reached loss limit. Done by the loop at its next check (≤ 20 s), so
     only one thread writes the day's file. Refused unless the limit now set is above today's loss."""
-    from .intraday5 import BOOKS
     now = now or datetime.now(IST)
     st, rec = load_state(), load_day(now.date().isoformat())
     if st.get("mode") != "shadow" or not rec or rec.get("mode") != "shadow":
@@ -220,7 +240,7 @@ def request_resume(now: datetime | None = None) -> dict:
     if rec.get("halted") is None:
         raise ValueError("today's loss limit hasn't been reached: nothing to resume")
     from .intraday5 import last_entry
-    book = BOOKS.get(rec["strategy"]) or {}
+    book = book_of(rec["strategy"])
     le = last_entry(book, now.date())
     cut = time.fromisoformat(le) if le else ENTRY_CUTOFF
     if now.time() >= cut:
@@ -363,7 +383,7 @@ def _or_color(p: dict) -> str | None:
 
 
 def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode: str) -> dict:
-    from .intraday5 import BOOKS, SLOTS, red_close_skip
+    from .intraday5 import SLOTS, red_close_skip
     info = scan.get("info") or {}
     purse, mis = funds(broker)
     rs, why = day_loss(purse, caps.get("loss"), caps.get("max_day_loss") or 0)
@@ -372,8 +392,9 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
             "loss_set": caps.get("loss") or None}
     caps["slots"] = slots = int(caps.get("slots") or SLOTS)
     picks, n = [], 0
-    colour = bool(BOOKS[strategy].get("colour")) if strategy in BOOKS else False
-    red_close = BOOKS[strategy].get("red_close") if colour else None
+    bk = book_of(strategy)
+    colour = bool(bk.get("colour"))
+    red_close = bk.get("red_close") if colour else None
     for p in (scan.get("picks") or [])[:slots]:
         if p.get("or_high") is None or p.get("or_low") is None:
             continue
@@ -405,7 +426,8 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
            "planned_at": now.strftime("%H:%M:%S"), "scan_as_of": info.get("as_of"), "purse": round(purse, 2),
            "mis_available": None if mis is None else round(mis, 2), "caps": caps, "picks": picks, "events": [],
            "net": 0.0, "halted": None,
-           "refill": {"on": bool(rf.get("on")) and mode == "shadow", "max": int(rf.get("max") or 0), "used": 0}}
+           "refill": {"on": bool(rf.get("on")) and mode == "shadow", "max": int(rf.get("max") or 0), "used": 0},
+           "entry": bk.get("entry", "stop")}
     # every other stock that passed (ranks N+1–25): the next 5 still inside their range are shown on the page as next
     # in line, refreshed at each 5-minute close until the last entry time; never traded (a stopped-out slot stays
     # empty, as in the book and its backtests)
@@ -441,9 +463,9 @@ def rerank_pool(rec: dict, scan_picks: list[dict], bucket: str, as_of: str | Non
     RVOL ≥ RERANK_RVOL and ATR inside the book's band). Today's five and earlier refills are left out; the colour and
     strong-red rules apply; a range already left (its candles in the scan) is out. A stock that falls under the RVOL
     bar drops off the list until it rises again."""
-    from .intraday5 import BOOKS, red_close_skip
+    from .intraday5 import red_close_skip
     colour = bool(rec.get("colour"))
-    red_close = BOOKS[rec["strategy"]].get("red_close") if colour and rec["strategy"] in BOOKS else None
+    red_close = book_of(rec["strategy"]).get("red_close") if colour else None
     taken = {p["sym"] for p in rec["picks"]}
     left = {b["sym"]: b["why"] for b in rec.get("pool") or [] if b["state"] == "out" and str(b.get("why")).startswith("broke")}
     pool = []
@@ -773,6 +795,77 @@ def _ref(rec: dict, sym: str, what: str) -> str:
     return f"FL{rec['day'][5:7]}{rec['day'][8:10]}{base}{what[:1].upper()}{n:03d}"[:20]
 
 
+def _close_entry(rec: dict, p: dict, broker, now: datetime, px, wind_down: bool, loss_hit: bool, cutoff: time) -> None:
+    """Close-entry mode (shadow): the first finished 5-minute candle from 09:30 that CLOSES beyond either entry level
+    picks the side (the colour rule may then skip it); the trade enters at the next candle's open (the price now if
+    that candle isn't in yet), stop at the range's other side as planned, risk and size from the entry. No entry from
+    a close at or after the last entry time; none if the stop was touched before the close confirmed."""
+    sym, o = p["sym"], p["orders"]
+    t = now.time()
+    if p["state"] == "waiting":
+        if wind_down or loss_hit or t >= cutoff:
+            p["state"], p["status"] = "done", _ended(False, wind_down, loss_hit, cutoff)
+            _event(rec, now, sym, p["status"])
+            return
+        o["entry_at"] = now.strftime("%H:%M")
+        p["state"], p["status"] = "pending", "waiting for a 5-minute close beyond the range"
+        lo, hi = p["sides"]["SHORT"]["entry"], p["sides"]["LONG"]["entry"]
+        _event(rec, now, sym, f"would watch for a 5-minute close above ₹{hi:,.2f} or below ₹{lo:,.2f}")
+        return
+    bars = broker.bars(sym, now)
+    end = (datetime.combine(now.date(), t) - timedelta(minutes=5)).strftime("%H:%M")      # candles finished by now
+    done = [b for b in bars if "09:30" <= b["t"] <= end]
+    hit = None
+    for j, b in enumerate(done):
+        up, dn = b["c"] >= p["sides"]["LONG"]["entry"], b["c"] <= p["sides"]["SHORT"]["entry"]
+        if up or dn:
+            hit = (j, "LONG" if up else "SHORT", b)
+            break
+    if hit is None:
+        if wind_down or loss_hit or t >= cutoff:
+            p["state"], p["status"] = "done", _ended(True, wind_down, loss_hit, cutoff)
+            _event(rec, now, sym, p["status"])
+        return
+    j, side, b = hit
+    if b["t"] >= cutoff.strftime("%H:%M") or wind_down or loss_hit:
+        p["state"], p["status"] = "done", _ended(True, wind_down, loss_hit, cutoff)
+        _event(rec, now, sym, p["status"])
+        return
+    if p.get("only") and side != p["only"]:
+        p["state"], p["status"] = "done", (f"closed {'above' if side == 'LONG' else 'below'} the range first at {b['t']}, "
+                                           f"against the {p.get('or_color')} range: skipped for the day (colour rule)")
+        _event(rec, now, sym, p["status"])
+        return
+    sg = 1 if side == "LONG" else -1
+    stop = p["sides"][side]["stop"]
+    if any((x["l"] <= stop) if side == "LONG" else (x["h"] >= stop) for x in done[:j + 1]):
+        p["state"], p["status"] = "done", f"the stop ₹{stop:,.2f} was touched before the close at {b['t']} confirmed"
+        _event(rec, now, sym, p["status"])
+        return
+    nxt = next((x for x in bars if x["t"] > b["t"]), None)
+    fill = nxt["o"] if nxt is not None else px
+    if fill is None:
+        return                                                         # no price yet: the next check
+    if sg * (fill - stop) <= 0:
+        p["state"], p["status"] = "done", f"opened at ₹{fill:,.2f}, through the stop ₹{stop:,.2f}: no trade"
+        _event(rec, now, sym, p["status"])
+        return
+    _, mis = funds(broker)
+    qty, cut = size(fill, stop, float(rec["purse"]), mis, rec["caps"])
+    if qty < 1:
+        p["state"], p["status"] = "done", f"0 shares from ₹{fill:,.2f} ({cut or 'the risk'})"
+        _event(rec, now, sym, p["status"])
+        return
+    in_at = nxt["t"] if nxt is not None else now.strftime("%H:%M")
+    p.update(side=side, fill=round(float(fill), 2), in_at=in_at, qty=qty, entry=round(float(fill), 2), stop=stop,
+             cur_stop=stop, state="open", close_at=b["t"], past_r=round(sg * (fill - p["sides"][side]["entry"])
+                                                                         / abs(fill - stop), 2))
+    o["stop"], o["stop_at"] = "shadow", now.strftime("%H:%M")
+    _event(rec, now, sym, f"would be in {side.lower()} at ₹{fill:,.2f} (the {b['t']} candle closed at ₹{b['c']:,.2f}; "
+                          f"{p['past_r']:g}R past the trigger)", f"would place {'SELL' if side == 'LONG' else 'BUY'} {qty} "
+                                                                  f"{sym} stop-loss at ₹{stop:,.2f}")
+
+
 # ------------------------------------------------------------------------------------------------------ the day
 def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, lock=None, cutoff: time = ENTRY_CUTOFF) -> dict:
     """One pass over the day's picks: place / check / move / close orders (live) or the same decisions logged (shadow).
@@ -793,6 +886,11 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
             continue
         sym, px = p["sym"], prices.get(p["sym"])
         o = p["orders"]
+
+        # ---- close entry (orb2c, shadow): no resting order; enter after a 5-minute close beyond the range
+        if rec.get("entry") == "close" and p["state"] in ("waiting", "pending"):
+            _close_entry(rec, p, broker, now, px, wind_down, loss_hit, cutoff)
+            continue
 
         # ---- waiting: place both stop-entries (live) / start watching (shadow), unless late or already broken
         if p["state"] == "waiting":
@@ -1054,7 +1152,7 @@ class Runner:
             if got and got[0] == today and got[1] == st["strategy"]:
                 scan = got[2]                                              # the plan failed after the scan: no second scan
             else:
-                scan = run_scan(self.market, {**intraday5.BOOKS[st["strategy"]]["payload"], "top": POOL,
+                scan = run_scan(self.market, {**book_of(st["strategy"])["payload"], "top": POOL,
                                                "cached": False})   # 5 to trade + the rest for next in line (shown only)
                 if any(not p.get("or_done", True) for p in scan.get("picks") or []):
                     return LIVE_EVERY                                      # the range's last candle isn't in yet: retry
@@ -1072,7 +1170,7 @@ class Runner:
             save_day(rec)
         if apply_loss(rec, st.get("loss"), env_loss(), datetime.now(IST)):
             save_day(rec)                                                  # the owner changed the limit on the page
-        book = intraday5.BOOKS[rec["strategy"]]
+        book = book_of(rec["strategy"])
         le = intraday5.last_entry(book, today)
         cut = time.fromisoformat(le) if le else ENTRY_CUTOFF
         if rec.get("refill", {}).get("on") and not (st.get("refill") or {}).get("on"):
@@ -1113,7 +1211,7 @@ class Runner:
             from . import intraday5
             from .scanner_server import Market, run_scan
             self.market = self.market or Market()
-            scan = run_scan(self.market, {**intraday5.BOOKS[strategy]["payload"], "rvol_window": "now",
+            scan = run_scan(self.market, {**book_of(strategy)["payload"], "rvol_window": "now",
                                           "min_rvol": RERANK_RVOL, "top": POOL, "source": "yahoo", "cached": False})
             self.rescan = {"day": today, "bucket": bucket, "picks": scan.get("picks") or [],
                            "as_of": (scan.get("info") or {}).get("as_of")}
@@ -1137,13 +1235,13 @@ class Runner:
 
 
 def view(runner: Runner | None = None) -> dict:
-    from .intraday5 import BOOKS, last_entry
+    from .intraday5 import last_entry
     now = datetime.now(IST)
     st = load_state()
     return {"ok": True, "state": st, "modes": list(MODES), "market_hours": in_market_hours(now),
-            "strategies": [{"key": k, "label": v, "rule": BOOKS[k]["rule"], "colour": bool(BOOKS[k].get("colour")),
-                            "red_close": BOOKS[k].get("red_close"),
-                            "last_entry": last_entry(BOOKS[k], now.date()) or ENTRY_CUTOFF.strftime("%H:%M")}
+            "strategies": [{"key": k, "label": v, "rule": book_of(k)["rule"], "colour": bool(book_of(k).get("colour")),
+                            "red_close": book_of(k).get("red_close"), "shadow_only": bool(book_of(k).get("shadow_only")),
+                            "last_entry": last_entry(book_of(k), now.date()) or ENTRY_CUTOFF.strftime("%H:%M")}
                            for k, v in AUTOMATABLE.items()],
             "loss_default": {"pct": LOSS_PCT, "server_rs": env_loss() or None}, "refill_max": REFILL_MAX,
             "rerank_rvol": RERANK_RVOL, "slots": slots_now(st), "slots_default": SLOTS_DEFAULT, "slots_max": SLOTS_MAX,

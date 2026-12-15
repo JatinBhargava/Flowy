@@ -709,3 +709,50 @@ def test_a_side_past_its_trigger_at_the_plan_re_enters_on_a_later_breakout(live,
     b.move("JSW", 101.3, "10:20")                                      # the second breakout
     A.step(rec, b, at(10, 21), live, lock=LOCK, cutoff=time(15, 0))
     assert p["state"] == "open" and p["side"] == "LONG"
+
+
+def test_close_entry_waits_for_a_5_minute_close_and_enters_at_the_next_open():
+    b = FakeBroker()
+    rec = A.plan_day("orb2c", {"picks": [pick("AAA", 101, 99), pick("BBB", 101, 99)]}, b, {**CAPS, "max_per_day": None},
+                     at(9, 31), "shadow")
+    assert rec["entry"] == "close" and rec["label"].endswith("close entry")
+    for s in ("AAA", "BBB"):
+        b.move(s, 100.0, "09:25")
+    A.step(rec, b, at(9, 31, 30), False, lock=LOCK)
+    assert [p["state"] for p in rec["picks"]] == ["pending", "pending"] and not b.log    # no order rests anywhere
+    b.move("AAA", 101.2, "09:30"); b.move("AAA", 100.6, "09:30")       # touched the trigger, closed back inside
+    b.move("BBB", 99.4, "09:30"); b.move("BBB", 98.8, "09:30"); b.move("BBB", 99.2, "09:30")   # BBB: same below
+    A.step(rec, b, at(9, 35, 20), False, lock=LOCK)
+    assert [p["state"] for p in rec["picks"]] == ["pending", "pending"]                   # a touch is not a close
+    b.move("AAA", 101.5, "09:35")                                      # the 09:35 candle closes above 101.05
+    A.step(rec, b, at(9, 39, 50), False, lock=LOCK)
+    assert rec["picks"][0]["state"] == "pending"                       # the 09:35 candle isn't finished yet
+    b.move("AAA", 101.7, "09:40")
+    A.step(rec, b, at(9, 40, 10), False, lock=LOCK)
+    a = rec["picks"][0]
+    assert a["state"] == "open" and a["side"] == "LONG" and a["fill"] == 101.7 and a["entry"] == 101.7
+    assert a["close_at"] == "09:35" and a["in_at"] == "09:40" and a["stop"] == 99.0 and a["past_r"] > 0
+    q, _ = A.size(101.7, 99.0, rec["purse"], 500_000.0, rec["caps"])
+    assert a["qty"] == q                                               # sized from the actual entry
+    b.move("BBB", 98.5, "09:40"); b.move("BBB", 101.3, "09:45")       # closes below at 09:40, the next opens past the stop
+    A.step(rec, b, at(9, 50, 5), False, lock=LOCK)
+    assert rec["picks"][1]["state"] == "done" and "through the stop" in rec["picks"][1]["status"]
+
+
+def test_close_entry_is_shadow_only_and_stops_at_the_last_entry_time():
+    with pytest.raises(ValueError, match="shadow only"):
+        A.set_state("orb2c", "live", now=at(8, 0), real_orders_on=True)
+    assert A.set_state("orb2c", "shadow", now=at(8, 0))["strategy"] == "orb2c"
+    v = A.view()
+    assert next(s for s in v["strategies"] if s["key"] == "orb2c")["shadow_only"]
+    b = FakeBroker()
+    rec = A.plan_day("orb2c", {"picks": [pick("AAA", 101, 99), pick("BBB", 101, 99)]}, b,
+                     {**CAPS, "max_per_day": None}, at(9, 31), "shadow")
+    for s in ("AAA", "BBB"):
+        b.move(s, 100.0, "09:25")
+    A.step(rec, b, at(9, 31, 30), False, lock=LOCK)
+    b.move("AAA", 101.5, "14:55")                                      # a close before 15:00: still taken, at 15:00
+    b.move("BBB", 100.2, "14:55")
+    A.step(rec, b, at(15, 0, 10), False, lock=LOCK, cutoff=time(15, 0))
+    assert rec["picks"][0]["state"] == "open" and rec["picks"][0]["close_at"] == "14:55"
+    assert rec["picks"][1]["state"] == "done" and rec["picks"][1]["status"] == "entry cancelled: no breakout before 15:00"
