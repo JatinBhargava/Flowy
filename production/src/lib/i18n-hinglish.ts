@@ -1806,4 +1806,9 @@ export const HINGLISH: Record<string, string> = {
   "1-hour swing: EMA cross, RSI above 50, close above both EMAs, volume above average; NIFTY 1h trend up, stop ≥ 1.5%: the paper journal's swing setup": "1-hour swing: EMA cross, RSI 50 ke upar, dono EMA ke upar close, average se zyada volume; NIFTY 1h trend up, stop ≥ 1.5%: paper journal ka swing setup",
   "When the 9-candle average crosses above the 21-candle average, an up-move may be starting. RSI has to agree (above its own average and over 50), and so does NIFTY. The stop sits under the last 5-candle low, and the trade ends when the averages cross back.": "Jab 9-candle average 21-candle average ke upar cross kare, to up-move shuru ho sakta hai. RSI ko agree karna chahiye (apne average ke upar aur 50 ke upar), aur NIFTY ko bhi. Stop pichhli 5 candles ke low ke neeche rehta hai, aur averages wapas cross hote hi trade khatam hota hai.",
   "Shadow only: a forward test, never real orders": "Sirf shadow: ek forward test, kabhi real orders nahi",
+  "Run beside the main strategy, in shadow: never an order · each with its own day": "Main strategy ke saath, shadow mein: kabhi order nahi · har ek ka apna din",
+  "Also in shadow": "Saath mein shadow",
+  "Adding one waits until after 15:40; switching one off works now.": "Jodna 15:40 ke baad hoga; band karna abhi ho sakta hai.",
+  "planned {0} · day {1}": "Plan {0} · din {1}",
+  "plans at its time today": "Aaj apne time par plan hoga",
 }

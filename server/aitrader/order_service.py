@@ -166,7 +166,8 @@ def make_handler(cfg: dict, runner=None):
 
         def do_POST(self):  # noqa: N802
             if self.path not in ("/orders/preview", "/orders/place", "/orders/auto", "/orders/auto/loss",
-                                 "/orders/auto/resume", "/orders/auto/refill", "/orders/auto/slots"):
+                                 "/orders/auto/resume", "/orders/auto/refill", "/orders/auto/slots",
+                                 "/orders/auto/also"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -182,6 +183,16 @@ def make_handler(cfg: dict, runner=None):
                     except (ValueError, TypeError) as exc:
                         return self._send(400, {"ok": False, "error": str(exc)})
                     log.info("autotrade refill set to %s / %s by %s", body.get("on"), body.get("max"), who)
+                    return self._send(200, autotrade.view(runner))
+                if self.path == "/orders/auto/also":                        # extra strategies run in shadow
+                    try:
+                        keys = body.get("keys") or []
+                        if not isinstance(keys, list):
+                            raise ValueError("keys must be a list")
+                        autotrade.set_also(keys)
+                    except (ValueError, TypeError) as exc:
+                        return self._send(400, {"ok": False, "error": str(exc)})
+                    log.info("autotrade extra shadow strategies set to %s by %s", body.get("keys"), who)
                     return self._send(200, autotrade.view(runner))
                 if self.path == "/orders/auto/slots":                       # stocks a day: from the next plan
                     try:

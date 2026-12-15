@@ -1806,4 +1806,9 @@ export const HI: Record<string, string> = {
   "1-hour swing: EMA cross, RSI above 50, close above both EMAs, volume above average; NIFTY 1h trend up, stop ≥ 1.5%: the paper journal's swing setup": "1-घंटे की स्विंग: EMA क्रॉस, RSI 50 से ऊपर, दोनों EMA के ऊपर क्लोज़, औसत से ज़्यादा वॉल्यूम; NIFTY 1h ट्रेंड ऊपर, स्टॉप ≥ 1.5%: पेपर जर्नल का स्विंग सेटअप",
   "When the 9-candle average crosses above the 21-candle average, an up-move may be starting. RSI has to agree (above its own average and over 50), and so does NIFTY. The stop sits under the last 5-candle low, and the trade ends when the averages cross back.": "जब 9-कैंडल औसत 21-कैंडल औसत के ऊपर क्रॉस करे, तो तेज़ी शुरू हो सकती है। RSI को सहमत होना चाहिए (अपने औसत के ऊपर और 50 से ऊपर), और NIFTY को भी। स्टॉप पिछली 5 कैंडल के निचले स्तर के नीचे रहता है, और औसत वापस क्रॉस करते ही ट्रेड ख़त्म होता है।",
   "Shadow only: a forward test, never real orders": "सिर्फ़ शैडो: एक फ़ॉरवर्ड टेस्ट, कभी असली ऑर्डर नहीं",
+  "Run beside the main strategy, in shadow: never an order · each with its own day": "मुख्य रणनीति के साथ, शैडो में: कभी ऑर्डर नहीं · हर एक का अपना दिन",
+  "Also in shadow": "साथ में शैडो",
+  "Adding one waits until after 15:40; switching one off works now.": "जोड़ना 15:40 के बाद होगा; बंद करना अभी हो सकता है।",
+  "planned {0} · day {1}": "प्लान {0} · दिन {1}",
+  "plans at its time today": "आज अपने समय पर प्लान होगा",
 }

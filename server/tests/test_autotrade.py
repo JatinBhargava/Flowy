@@ -773,3 +773,110 @@ def test_ten_minute_range_strategy_plans_at_0926_and_is_shadow_only():
     b.move("AAA", 101.2, "09:25")                                      # a break in the 09:25 candle counts here
     A.step(rec, b, at(9, 27), False, lock=LOCK)
     assert rec["picks"][0]["state"] == "open" and rec["picks"][0]["side"] == "LONG"
+
+
+def test_extra_shadow_strategies_run_beside_the_main_one(monkeypatch):
+    with pytest.raises(ValueError, match="unknown"):
+        A.set_also(["nope"], now=at(8, 0))
+    A.set_state("orb2", "shadow", now=at(8, 0))
+    A.set_also(["orb2c", "orb2_10", "orb2"], now=at(8, 0))
+    st = A.load_state()
+    assert st["strategy"] == "orb2" and A.also_keys(st) == ["orb2c", "orb2_10"]       # the main one never twice
+    with pytest.raises(ValueError, match="outside market hours"):
+        A.set_also(["orb2c", "orb2_10", "orb5"], now=at(10, 0))                      # adding waits
+    assert A.set_also(["orb2c"], now=at(10, 0))["also"] == ["orb2c"]                 # dropping works any time
+    assert A.set_state("orb2", "shadow", now=at(8, 1))["also"] == ["orb2c"]          # kept when the mode is set
+    A.set_also(["orb2c", "orb2_10"], now=at(8, 2))
+    assert A.plan_time("orb2_10") == time(9, 26) and A.plan_time("orb2c") == time(9, 31)
+
+    clock = [at(9, 26, 30)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+
+    monkeypatch.setattr(A, "datetime", Clock)
+    b = FakeBroker()
+    scans = []
+
+    def fake_scan(today, payload):
+        scans.append(payload.get("or_minutes", 15))
+        return {"picks": [pick("AAA", 101, 99), pick("BBB", 101, 99)]}
+
+    r = A.Runner()
+    r._broker = b
+    monkeypatch.setattr(r, "_scan", fake_scan)
+    day = DAY.date().isoformat()
+    st = A.load_state()
+    assert r._extra("orb2c", st, day) == A.SHADOW_EVERY and not scans           # 09:26: not its time yet
+    r._extra("orb2_10", st, day)
+    ten = A.load_day(day, "orb2_10")
+    assert scans == [10] and ten["extra"] == "orb2_10" and ten["or_end"] == "09:25" and ten["mode"] == "shadow"
+    assert A.load_day(day) is None and A.load_day(day, "orb2c") is None             # nothing else written
+    clock[0] = at(9, 31, 30)
+    r._extra("orb2c", st, day)
+    c = A.load_day(day, "orb2c")
+    assert c["entry"] == "close" and c["refill"]["on"] is False and [p["state"] for p in c["picks"]] == ["pending", "pending"]
+    assert not any(x[0] == "place" for x in b.log)                                   # shadow: no order anywhere
+    v = A.view()
+    assert [x["key"] for x in v["also"]] == ["orb2c", "orb2_10"] and v["also"][1]["today"]["extra"] == "orb2_10"
+
+
+def test_a_check_runs_the_main_strategy_then_the_extras(monkeypatch):
+    A.set_state("orb2", "shadow", now=at(8, 0))
+    A.set_also(["orb2c", "orb2_10"], now=at(8, 0))
+    clock = [at(9, 26, 30)]
+
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0]
+
+    monkeypatch.setattr(A, "datetime", Clock)
+    b = FakeBroker()
+    for s in ("AAA", "BBB"):
+        b.move(s, 100.0, "09:25")
+    scans = []
+
+    def fake_scan(self, today, payload):
+        scans.append(payload.get("or_minutes", 15))
+        return {"picks": [pick("AAA", 101, 99), pick("BBB", 101, 99)]}
+
+    monkeypatch.setattr(A.Runner, "_scan", fake_scan)
+    monkeypatch.setattr(A.Runner, "broker", lambda self: b)
+    r = A.Runner()
+    r.warmed = DAY.date().isoformat()
+    day = DAY.date().isoformat()
+    assert r.tick() == A.LIVE_EVERY
+    assert scans == [10] and A.load_day(day) is None and A.load_day(day, "orb2_10") is not None   # 09:26: only orb2_10
+    clock[0] = at(9, 31, 30)
+    r.tick()
+    assert scans == [10, 15, 15] and A.load_day(day)["strategy"] == "orb2" and A.load_day(day, "orb2c")["entry"] == "close"
+    b.move("AAA", 101.3, "09:30")                                      # AAA breaks out: the stop-entry books take it
+    clock[0] = at(9, 32)
+    r.tick()
+    assert A.load_day(day)["picks"][0]["state"] == "open"
+    assert A.load_day(day, "orb2_10")["picks"][0]["state"] == "open"
+    assert A.load_day(day, "orb2c")["picks"][0]["state"] == "pending"              # the close-entry one waits for 09:35
+    assert not any(x[0] == "place" for x in b.log)
+
+
+def test_strategies_on_one_payload_share_one_scan(monkeypatch):
+    import aitrader.scanner_server as SS
+    calls = []
+
+    def run_scan(market, payload):
+        calls.append(payload.get("or_minutes", 15))
+        return {"picks": [{**pick("AAA", 101, 99), "or_done": len(calls) > 1}]}  # the first try: range not in yet
+
+    monkeypatch.setattr(SS, "run_scan", run_scan)
+    monkeypatch.setattr(SS, "Market", lambda: object())
+    r = A.Runner()
+    day = DAY.date().isoformat()
+    main = {**A.book_of("orb2")["payload"], "top": A.POOL}
+    assert r._scan(day, main) is None                                  # not in yet: asked again next check
+    assert r._scan(day, main) is not None and r._scan(day, {**A.book_of("orb2c")["payload"], "top": A.POOL}) is not None
+    assert calls == [15, 15]                                           # orb2c reused orb2's scan
+    r._scan(day, {**A.book_of("orb2_10")["payload"], "top": A.POOL})
+    assert calls == [15, 15, 10]

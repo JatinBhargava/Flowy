@@ -26,6 +26,7 @@ import {
   setAuto,
   resumeToday,
   setLossLimit,
+  setAlso,
   setRefill,
   setSlots,
   walletFunds,
@@ -753,6 +754,141 @@ function ResumeDay({
  * Automatic trading of one strategy on the owner's Groww account (server: aitrader/autotrade.py): the controls, what is
  * happening now, today's trades, the activity log and the rules. Refreshes every 20 seconds.
  */
+/**
+ * Extra strategies run in shadow beside the main one (each its own day, never an order): switches to pick them
+ * (adding one only outside market hours, dropping any time) and each one's day in a compact table.
+ */
+function AlsoShadow({
+  v,
+  locked,
+  onSaved,
+}: {
+  v: AutoView;
+  locked: boolean;
+  onSaved: (x: AutoView) => void;
+}) {
+  const main = v.state.strategy;
+  const on = v.state.also ?? [];
+  const others = v.strategies.filter((s) => s.key !== main);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string>();
+  async function toggle(key: string, want: boolean) {
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      const x = await setAlso(
+        want ? [...on, key] : on.filter((k) => k !== key),
+      );
+      if (x.ok) onSaved(x);
+      else setMsg(x.error ?? "");
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Panel
+      eyebrow={tt(
+        "Run beside the main strategy, in shadow: never an order · each with its own day",
+      )}
+      title={tt("Also in shadow")}
+      dot="mustard"
+      nav={false}
+    >
+      <div className="mb-3 flex flex-wrap gap-x-5 gap-y-2">
+        {others.map((s) => {
+          const checked = on.includes(s.key);
+          return (
+            <label
+              key={s.key}
+              className="flex cursor-pointer items-center gap-2 text-xs font-semibold"
+              title={s.rule}
+            >
+              <Switch
+                checked={checked}
+                disabled={busy || (!checked && locked)}
+                onCheckedChange={(x) => toggle(s.key, x)}
+              />
+              {s.label}
+            </label>
+          );
+        })}
+      </div>
+      {locked && (
+        <p className="mb-2 text-[0.7rem] text-muted-foreground">
+          {tt(
+            "Adding one waits until after 15:40; switching one off works now.",
+          )}
+        </p>
+      )}
+      {msg && <p className="mb-2 text-xs text-loss">{msg}</p>}
+      {(v.also ?? []).map((a) => {
+        const d = a.today;
+        const picks = d?.picks ?? [];
+        const closed = picks.reduce(
+          (t, p) => t + (p.state === "closed" ? (p.net ?? 0) : 0),
+          0,
+        );
+        const open = picks.reduce(
+          (t, p) => t + (p.state === "open" ? (p.open_pnl ?? 0) : 0),
+          0,
+        );
+        return (
+          <div key={a.key} className="mt-3 first:mt-0">
+            <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+              <b className="text-xs">{a.label}</b>
+              <span className="text-[0.7rem] text-muted-foreground">
+                {d
+                  ? tt("planned {0} · day {1}", {
+                      0: d.planned_at,
+                      1: rupees(closed + open),
+                    })
+                  : tt("plans at its time today")}
+              </span>
+            </div>
+            {picks.length > 0 && (
+              <Table>
+                <TableBody>
+                  {picks.map((p) => (
+                    <TableRow key={p.sym} className="align-top text-xs">
+                      <TableCell className="whitespace-nowrap">
+                        <b>{p.sym}</b>
+                        <RangeColour colour={p.or_color} />
+                      </TableCell>
+                      <TableCell className="text-muted-foreground">
+                        {p.side
+                          ? `${p.side === "LONG" ? tt("buy") : tt("sell")} @ ${price(p.fill ?? 0)}`
+                          : ""}
+                        <span className="block text-[0.65rem]">
+                          {p.status ?? p.skip ?? p.state}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap tabular-nums">
+                        {p.state === "closed" ? (
+                          <Signed value={p.net ?? 0}>
+                            {rupees(p.net ?? 0)}
+                          </Signed>
+                        ) : p.state === "open" ? (
+                          <Signed value={p.open_pnl ?? 0}>
+                            {rupees(p.open_pnl ?? 0)}
+                          </Signed>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        );
+      })}
+    </Panel>
+  );
+}
+
 export function AutoTrading() {
   const [v, setV] = useState<AutoView>();
   const [cash, setCash] = useState<Funds | null>(null);
@@ -1229,6 +1365,8 @@ export function AutoTrading() {
           </Table>
         </div>
       </Panel>
+
+      <AlsoShadow v={v} locked={locked} onSaved={setV} />
 
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] [&>*]:min-w-0">
         {/* activity */}

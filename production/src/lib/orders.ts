@@ -152,7 +152,11 @@ export interface AutoView {
     refill?: { on: boolean; max: number };
     /** stocks a day set on the page (absent: the server's default) */
     slots?: number;
+    /** extra strategies run in shadow beside the main one, each with its own day */
+    also?: string[];
   };
+  /** today's record of each extra shadow strategy (null before its plan) */
+  also?: { key: string; label: string; today: AutoView["today"] }[];
   refill_max?: number;
   /** stocks a day for real orders: in use from the next plan, the server's default, the most allowed */
   slots?: number;
@@ -235,6 +239,8 @@ export const resumeToday = () =>
 export const setRefill = (on: boolean, max: number) =>
   call<AutoView>("/orders/auto/refill", json({ on, max }), 30_000);
 /** Stocks a day for real orders (1 to slots_max). Any time; applies from the next plan at 09:31. */
+export const setAlso = (keys: string[]) =>
+  call<AutoView>("/orders/auto/also", json({ keys }), 30_000);
 export const setSlots = (slots: number) =>
   call<AutoView>("/orders/auto/slots", json({ slots }), 30_000);
 export const autoStatus = () => call<AutoView>("/orders/auto", {}, 30_000);

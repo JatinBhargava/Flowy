@@ -134,7 +134,7 @@ def set_state(strategy: str | None, mode: str, now: datetime | None = None, real
                 raise ValueError("live needs FLOWY_REAL_ORDERS=on in the order server's settings")
     st = {"strategy": strategy if mode != "off" else cur.get("strategy"), "mode": mode,
           "changed": now.isoformat(timespec="seconds")}
-    for k in ("loss", "refill", "slots"):
+    for k in ("loss", "refill", "slots", "also"):
         if cur.get(k):
             st[k] = cur[k]
     DIR.mkdir(parents=True, exist_ok=True)
@@ -198,6 +198,36 @@ def set_slots(n) -> dict:
 
 
 REFILL_MAX = 5
+
+
+def set_also(keys: list[str], now: datetime | None = None) -> dict:
+    """Extra strategies run in shadow beside the main one (user, 15 Dec 2026), each with its own day record; they never
+    place an order. Adding one only outside market hours (like changing the strategy); dropping one any time."""
+    now = now or datetime.now(IST)
+    keys = list(dict.fromkeys(str(k) for k in keys or []))
+    bad = [k for k in keys if k not in AUTOMATABLE]
+    if bad:
+        raise ValueError(f"unknown strategy: {', '.join(bad)}")
+    cur = load_state()
+    new = set(keys) - set(cur.get("also") or [])
+    if new and in_market_hours(now):
+        raise ValueError("a shadow strategy can only be added outside market hours: before 09:05 or after 15:40, or "
+                         "at the weekend. Dropping one works any time.")
+    st = {k: v for k, v in cur.items() if k != "also"}
+    if keys:
+        st["also"] = keys
+    DIR.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(st, indent=1))
+    return st
+
+
+def also_keys(st: dict) -> list[str]:
+    """The extra shadow strategies to run today (the main one is never run twice)."""
+    return [k for k in st.get("also") or [] if k in AUTOMATABLE and k != st.get("strategy")]
+
+
+def plan_time(key: str | None) -> time:
+    return time.fromisoformat(book_of(key).get("plan_at", "09:31")) if key in AUTOMATABLE else PLAN_AT
 # shadow only (user, 10 Dec 2026): at each 5-minute close until the last entry time, next in line is rebuilt from a
 # Yahoo rescan of the F&O list ranked by RVOL to that moment (volume 09:15 → the last closed candle over the 20-day
 # average to the same time), keeping stocks with that RVOL ≥ 3.5 whose range is still untouched; refills take from it.
@@ -325,22 +355,24 @@ def apply_loss(rec: dict, loss: dict | None, env: float, now: datetime) -> bool:
     return True
 
 
-def day_file(day: str) -> Path:
-    return DIR / f"{day}.json"
+def day_file(day: str, extra: str | None = None) -> Path:
+    """The day's record: the main strategy's YYYY-MM-DD.json; an extra shadow strategy's YYYY-MM-DD.<key>.json."""
+    return DIR / (f"{day}.{extra}.json" if extra else f"{day}.json")
 
 
-def load_day(day: str) -> dict | None:
+def load_day(day: str, extra: str | None = None) -> dict | None:
     try:
-        return json.loads(day_file(day).read_text())
+        return json.loads(day_file(day, extra).read_text())
     except (OSError, ValueError):
         return None
 
 
 def save_day(rec: dict) -> None:
     DIR.mkdir(parents=True, exist_ok=True)
-    tmp = day_file(rec["day"]).with_suffix(".tmp")
+    f = day_file(rec["day"], rec.get("extra"))
+    tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(rec, indent=1, default=str))
-    tmp.replace(day_file(rec["day"]))
+    tmp.replace(f)
 
 
 def caps_now() -> dict:
@@ -394,7 +426,7 @@ def _or_color(p: dict) -> str | None:
     return range_color(float(o), float(c))
 
 
-def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode: str) -> dict:
+def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode: str, extra: bool = False) -> dict:
     from .intraday5 import SLOTS, red_close_skip
     info = scan.get("info") or {}
     purse, mis = funds(broker)
@@ -440,6 +472,8 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
            "net": 0.0, "halted": None,
            "refill": {"on": bool(rf.get("on")) and mode == "shadow", "max": int(rf.get("max") or 0), "used": 0},
            "entry": bk.get("entry", "stop"), "or_end": bk.get("or_end", "09:30")}
+    if extra:
+        rec["extra"] = strategy                                        # its own file: YYYY-MM-DD.<key>.json
     # every other stock that passed (ranks N+1–25): the next 5 still inside their range are shown on the page as next
     # in line, refreshed at each 5-minute close until the last entry time; never traded (a stopped-out slot stays
     # empty, as in the book and its backtests)
@@ -676,8 +710,15 @@ class GrowwBroker:
     def __init__(self, g):
         self.g = g
         self._bars: dict[str, list[dict]] = {}   # one candle request per stock per check: a broker lives one check
+        self._ltp: dict[str, float] = {}          # the same for prices and funds: the extra shadow strategies share them
+        self._funds: tuple | None = None
 
     def funds(self) -> tuple[float, float | None]:
+        if self._funds is None:
+            self._funds = self._fetch_funds()
+        return self._funds
+
+    def _fetch_funds(self) -> tuple[float, float | None]:
         r = _retry(self.g.get_available_margin_details, timeout=20) or {}
         eq = r.get("equity_margin_details") or {}
         return float(r.get("clear_cash") or 0), (float(eq["mis_balance_available"]) if eq.get("mis_balance_available") is not None else None)
@@ -718,6 +759,12 @@ class GrowwBroker:
         return _retry(self.g.cancel_order, groww_order_id=oid, segment=self.g.SEGMENT_CASH, timeout=15)
 
     def ltp(self, syms: list[str]) -> dict[str, float]:
+        miss = [s for s in dict.fromkeys(syms) if s not in self._ltp]
+        if miss:
+            self._ltp.update(self._fetch_ltp(miss))
+        return {s: self._ltp[s] for s in syms if s in self._ltp}
+
+    def _fetch_ltp(self, syms: list[str]) -> dict[str, float]:
         if not syms:
             return {}
         r = _retry(self.g.get_ltp, tuple(f"NSE_{s}" for s in syms), segment=self.g.SEGMENT_CASH, timeout=15) or {}
@@ -1122,20 +1169,22 @@ class Runner:
 
     def __init__(self):
         self.market = None
-        self.day_scan: tuple | None = None       # (day, strategy, scan): a failed check reuses the 09:31 scan
         self.warmed: str | None = None           # the day the 20 past sessions were loaded before the open
         self.error: str | None = None
         self.last: str | None = None
         self.rescan: dict | None = None          # the latest shadow rescan by RVOL to now: day, bucket, picks
         self.rescan_tried: tuple | None = None   # (day, bucket) of the latest rescan started
+        self.scans: dict[tuple, dict] = {}        # (day, payload) → the plan's scan, shared by strategies on one payload
 
     def tick(self) -> int:
+        """One check: the main strategy (shadow or live), then each extra shadow strategy on the same broker (its
+        candles, prices and funds fetched once). An extra's failure never touches the main one."""
         now = datetime.now(IST)
         st = load_state()
         today = now.date().isoformat()
-        rec = load_day(today)
-        plan_at = time.fromisoformat(book_of(st["strategy"]).get("plan_at", "09:31")) if st.get("strategy") in AUTOMATABLE else PLAN_AT
-        if (now.weekday() < 5 and time(9, 5) <= now.time() < plan_at and st.get("mode") in ("shadow", "live")
+        extras = also_keys(st)
+        first = min([plan_time(st.get("strategy"))] + [plan_time(k) for k in extras])
+        if (now.weekday() < 5 and time(9, 5) <= now.time() < first and st.get("mode") in ("shadow", "live")
                 and st.get("strategy") in AUTOMATABLE and self.warmed != today):
             # before the open: load the 20 past sessions now, so the 09:31 scan only fetches today's candles
             from .scanner import resolve_source
@@ -1147,29 +1196,82 @@ class Runner:
             self.warmed = today
             log.info("autotrade: past sessions loaded before the open")
             return LIVE_EVERY
-        if now.weekday() >= 5 or not plan_at <= now.time() <= STOP_AT:
+        if now.weekday() >= 5 or not first <= now.time() <= STOP_AT:
             return SHADOW_EVERY
+        self._broker = None
+        wait = SHADOW_EVERY
+        if now.time() >= plan_time(st.get("strategy")):
+            wait = self._main(st, today, now)
+        for key in extras:
+            try:
+                wait = min(wait, self._extra(key, st, today))
+            except Exception:                                          # noqa: BLE001
+                log.exception("autotrade: extra shadow strategy %s failed", key)
+        self.last = now.strftime("%H:%M:%S")
+        return wait
+
+    def broker(self):
+        """One broker per check, made when first needed (a Groww login)."""
+        if self._broker is None:
+            from .scanner import _groww
+            self._broker = GrowwBroker(_groww())
+        return self._broker
+
+    def _scan(self, today: str, payload: dict) -> dict | None:
+        """The plan's scan for a payload, once a day (strategies on the same payload share it); None while the range's
+        last candle isn't in yet."""
+        from .scanner_server import Market, run_scan
+        key = (today, json.dumps(payload, sort_keys=True, default=str))
+        if key in self.scans:
+            return self.scans[key]
+        self.market = self.market or Market()
+        scan = run_scan(self.market, {**payload, "cached": False})
+        if any(not p.get("or_done", True) for p in scan.get("picks") or []):
+            return None
+        self.scans = {k: v for k, v in self.scans.items() if k[0] == today}
+        self.scans[key] = scan
+        return scan
+
+    def _extra(self, key: str, st: dict, today: str) -> int:
+        """An extra strategy in shadow: plan at its time, then the same step as the main one (no next in line or
+        refill). Switched off (mode off): only what it has open or waiting is wound down."""
+        from . import intraday5
+        rec = load_day(today, key)
+        wind_down = st.get("mode") not in ("shadow", "live")
+        if rec is None:
+            if wind_down or datetime.now(IST).time() < plan_time(key):
+                return SHADOW_EVERY
+            scan = self._scan(today, {**book_of(key)["payload"], "top": POOL})
+            if scan is None:
+                return LIVE_EVERY
+            caps = {**caps_now(), "refill": None}
+            rec = plan_day(key, scan, self.broker(), caps, datetime.now(IST), "shadow", extra=True)
+        elif wind_down and not any(p["state"] in ("pending", "open") for p in rec["picks"]):
+            return SHADOW_EVERY
+        if apply_loss(rec, st.get("loss"), env_loss(), datetime.now(IST)):
+            save_day(rec)
+        book = book_of(key)
+        le = intraday5.last_entry(book, today)
+        cut = time.fromisoformat(le) if le else ENTRY_CUTOFF
+        step(rec, self.broker(), datetime.now(IST), False, wind_down, book.get("lock"), cut)
+        return LIVE_EVERY
+
+    def _main(self, st: dict, today: str, now: datetime) -> int:
+        """The main strategy (shadow or live): as before 15 Dec 2026."""
+        rec = load_day(today)
         mode = st.get("mode")
         wind_down = mode == "off"
         if wind_down and not (rec and any(p["state"] in ("pending", "open") for p in rec["picks"])):
             return SHADOW_EVERY                                            # off, and nothing of today's left to close
         from . import intraday5
-        from .scanner import _groww
-        broker = GrowwBroker(_groww())
+        broker = self.broker()
         if rec is None:
             if wind_down or st.get("strategy") not in AUTOMATABLE:
                 return SHADOW_EVERY
-            from .scanner_server import Market, run_scan
-            self.market = self.market or Market()
-            got = self.day_scan
-            if got and got[0] == today and got[1] == st["strategy"]:
-                scan = got[2]                                              # the plan failed after the scan: no second scan
-            else:
-                scan = run_scan(self.market, {**book_of(st["strategy"])["payload"], "top": POOL,
-                                               "cached": False})   # 5 to trade + the rest for next in line (shown only)
-                if any(not p.get("or_done", True) for p in scan.get("picks") or []):
-                    return LIVE_EVERY                                      # the range's last candle isn't in yet: retry
-                self.day_scan = (today, st["strategy"], scan)
+            # 5 to trade + the rest for next in line; a plan that failed after the scan reuses it (no second scan)
+            scan = self._scan(today, {**book_of(st["strategy"])["payload"], "top": POOL})
+            if scan is None:
+                return LIVE_EVERY                                          # the range's last candle isn't in yet: retry
             rec = plan_day(st["strategy"], scan, broker, caps_now(), datetime.now(IST), mode)
         live = rec["mode"] == "live"
         from .live_orders import settings
@@ -1198,7 +1300,6 @@ class Runner:
             except Exception:                                          # noqa: BLE001
                 log.exception("next-in-line refresh failed")          # never let it stop the trading step
         step(rec, broker, datetime.now(IST), live, wind_down, book.get("lock"), cut)
-        self.last = now.strftime("%H:%M:%S")
         return LIVE_EVERY                                                  # shadow at live's pace, so the two match
 
     def _rerank(self, rec: dict, today: str, cut: time) -> None:
@@ -1258,5 +1359,7 @@ def view(runner: Runner | None = None) -> dict:
                            for k, v in AUTOMATABLE.items()],
             "loss_default": {"pct": LOSS_PCT, "server_rs": env_loss() or None}, "refill_max": REFILL_MAX,
             "rerank_rvol": RERANK_RVOL, "slots": slots_now(st), "slots_default": SLOTS_DEFAULT, "slots_max": SLOTS_MAX,
-            "today": load_day(now.date().isoformat()), "last_run": runner.last if runner else None,
+            "today": load_day(now.date().isoformat()),
+            "also": [{"key": k, "label": AUTOMATABLE[k], "today": load_day(now.date().isoformat(), k)} for k in also_keys(st)],
+            "last_run": runner.last if runner else None,
             "error": runner.error if runner else None}
