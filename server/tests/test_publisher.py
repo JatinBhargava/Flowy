@@ -143,7 +143,7 @@ def test_the_pulse_saves_every_stocks_price_and_day_range_50_a_request():
 
 
 def test_the_pulse_runs_in_market_hours_on_open_days_only():
-    assert P.pulse_due(_at(9, 15)) and P.pulse_due(_at(15, 31)) and not P.pulse_due(_at(15, 32))
+    assert P.pulse_due(_at(9, 15)) and P.pulse_due(_at(15, 45)) and P.pulse_due(_at(16, 0)) and not P.pulse_due(_at(16, 1))
     assert not P.pulse_due(_at(9, 14)) and not P.pulse_due(_at(11, 0, day=12))            # Saturday
     assert not P.pulse_due(_at(11, 0), closed=True)                                       # a holiday
 

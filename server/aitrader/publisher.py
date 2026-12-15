@@ -7,7 +7,7 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
     live    every 15 minutes, 60 s after each 15-minute close (09:16, 09:46 … 15:16; user, 11 Dec 2026: was every 5):
             the candles already held are reused, so a run downloads only today's; none starts from 09:24 to 09:35, so
             the real-order plan's 09:31 scan has Groww to itself (the 09:30 run waits for the plan, 09:45 at latest)
-    pulse   every 20 s in market hours, on its own thread: every F&O stock's last price and day high / low in batches
+    pulse   every 20 s in market hours (then every 2 minutes to 16:00, for the official close), on its own thread: every F&O stock's last price and day high / low in batches
             of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB).
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
             prices also go to live_prices, and every 60 s the EMA page's presets are re-scanned on the held candles
@@ -46,7 +46,10 @@ QUIET = (time(9, 24), time(9, 36))               # no run starts here: the real-
 DAILY_AT = time(16, 30)
 BEAT_S = 60
 PULSE_KEY, PULSE_S = "/api/orb/pulse", 20
-PULSE_FROM, PULSE_TO = time(9, 15), time(15, 31)
+PULSE_FROM, PULSE_TO = time(9, 15), time(16, 0)
+# after the 15:30 close the pulse goes on every 2 minutes to 16:00 (user, 16 Dec 2026): NSE's official close is set
+# after 15:30 (SOLARINDS 15 Dec: last trade ₹20,020, close ₹20,100) and the night view should end on it
+CLOSE_AT, PULSE_LATE_S = time(15, 31), 120
 KEEP_CACHE_FILES = 3                             # newest data/scanner day caches kept per kind (each holds 20 sessions)
 KEEP_SCAN_DAYS = 30
 ORDERS = Path("runs/autotrade")                  # the order service's state and day records (same working directory)
@@ -199,7 +202,8 @@ def side_loop(sb, stop: threading.Event) -> None:
         if _time.time() - last_beat >= BEAT_S:
             beat(sb)
             last_beat = _time.time()
-        if _time.time() - last_pulse < PULSE_S or not pulse_due(now, load_state(now.date().isoformat()).get("closed")):
+        every = PULSE_S if now.time() <= CLOSE_AT else PULSE_LATE_S
+        if _time.time() - last_pulse < every or not pulse_due(now, load_state(now.date().isoformat()).get("closed")):
             continue
         last_pulse = _time.time()
         try:
@@ -209,7 +213,7 @@ def side_loop(sb, stop: threading.Event) -> None:
                 sb.put(PULSE_KEY, {"day": now.date().isoformat(), "at": now.strftime("%H:%M:%S"), "px": px})
         except Exception as exc:                                         # noqa: BLE001
             log.info("pulse skipped: %s", str(exc)[:120])               # a rate limit or a network blip: next one
-        if cloud.EMA_SCAN and _time.time() - last_ema >= EMA_EVERY:
+        if cloud.EMA_SCAN and now.time() <= CLOSE_AT and _time.time() - last_ema >= EMA_EVERY:
             last_ema = _time.time()
             try:
                 t0 = _time.time()
