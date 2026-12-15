@@ -398,8 +398,13 @@ def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
             continue
         if method == "RUN" and url == "close":              # today's final candles, then the live boards rebuilt on them
             try:
-                from .scanner import resolve_source
-                market.get("fno", 20, source=resolve_source("auto"), force=True)
+                from .scanner import resolve_source, save_next_hist
+                src = resolve_source("auto")
+                _, intra, _, _ = market.get("fno", 20, source=src, force=True)
+                try:                                         # tomorrow's 09:05 load reads these instead of downloading
+                    log.info("past sessions saved for the next session: %s stocks", save_next_hist(intra, src, 20))
+                except Exception:                            # noqa: BLE001
+                    log.exception("past sessions not saved: the next session downloads them")
                 market.srsi.get(force=True)                  # rebuilt in the background: the next GET waits for it
                 market.gfs15.get(force=True)                 # the Pullback board too
                 log.info("final candles loaded (%ss)", round(time.time() - t0))

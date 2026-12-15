@@ -277,3 +277,47 @@ def test_the_rvol_curve_on_each_plan_gives_the_page_the_same_listing_as_the_serv
     for bar in (0, 2, 3, 5, 50):
         page = next((t for t, v in every["rv"] if v >= bar), None)
         assert page == plan(r, ScanConfig(min_rvol=bar))["listed_at"]
+
+
+def test_past_sessions_saved_after_the_close_feed_the_next_mornings_load(tmp_path, monkeypatch):
+    from datetime import datetime as _dt
+    import aitrader.scanner as S
+    monkeypatch.setattr(S, "CACHE", tmp_path)
+    monkeypatch.setattr(S, "resolve_source", lambda s: "groww")
+
+    def days(n_days, last):
+        idx = []
+        d = last
+        while len(idx) < n_days * 75:
+            if d.weekday() < 5:
+                idx = list(pd.date_range(f"{d} 09:15", f"{d} 15:25", freq="5min", tz="Asia/Kolkata")) + idx
+            d = d - pd.Timedelta(days=1)
+        i = pd.DatetimeIndex(idx)
+        return pd.DataFrame({"open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1.0}, index=i)
+
+    tue = pd.Timestamp("2026-12-15").date()
+    intra = {"AAA": days(22, tue), "BBB": days(22, tue)[:-1]}           # BBB stops before the close: left out
+    assert S.save_next_hist(intra, "groww", 20, now=_dt(2026, 12, 15, 16, 40, tzinfo=S.IST)) == 1
+    calls = []
+    monkeypatch.setattr(S, "fetch_intraday", lambda syms, n, period=None, source="yahoo": calls.append(list(syms)) or {})
+    monkeypatch.setattr(S, "refresh_intraday", lambda base, syms, src, now=None: dict(base))
+
+    class Wed(_dt):
+        @classmethod
+        def now(cls, tz=None):
+            return _dt(2026, 12, 16, 9, 5, tzinfo=S.IST)
+
+    monkeypatch.setattr(S, "datetime", Wed)
+    out = S.load_intraday(["AAA", "BBB"], 20, "groww")
+    assert calls == [["BBB"]]                                          # AAA from the file; only BBB downloaded
+    assert len(set(out["AAA"].index.date)) == 20 and max(out["AAA"].index.date) == tue
+
+    class Fri(_dt):                                                     # the file is from Tuesday: Wed and Thu missing
+        @classmethod
+        def now(cls, tz=None):
+            return _dt(2026, 12, 18, 9, 5, tzinfo=S.IST)
+
+    monkeypatch.setattr(S, "datetime", Fri)
+    calls.clear()
+    S.load_intraday(["AAA"], 20, "groww")
+    assert calls == [["AAA"]]                                          # a gap: downloaded, never a stale history

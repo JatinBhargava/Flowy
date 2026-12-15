@@ -315,20 +315,85 @@ def fetch_daily(symbols: list[str]) -> dict[str, pd.DataFrame]:
     return {s: cached[s] for s in symbols if s in cached}
 
 
+def _next_path(src: str) -> Path:
+    """The past sessions saved after the close for the next session's first load (save_next_hist)."""
+    return CACHE / f"intra-next{'-groww' if src == 'groww' else ''}.pkl"
+
+
+def _prev_weekday(d: date) -> date:
+    d -= timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def save_next_hist(intra: dict[str, pd.DataFrame], source: str, sessions: int = 20, now: datetime | None = None) -> int:
+    """After the close (user, 16 Dec 2026): every stock's last ``sessions`` sessions, today's included, so the next
+    session's first load reads them instead of ~220 Groww downloads at 09:05. Only stocks whose candles run to the
+    close are kept. Returns how many were saved."""
+    now = now or datetime.now(IST)
+    today = now.date()
+    out = {}
+    for s, d in intra.items():
+        if d is None or d.empty:
+            continue
+        dates = sorted(set(d.index.date))
+        if dates[-1] != today or d.index[-1].time() < time(15, 25):
+            continue                                                    # not today's full session: left out
+        out[s] = d[np.isin(d.index.date, dates[-sessions:])]
+    if out:
+        CACHE.mkdir(parents=True, exist_ok=True)
+        with _CACHE_LOCK:
+            _write_cache({**out, "_requested": list(out), "_through": today.isoformat(), "_sessions": sessions},
+                         _next_path(resolve_source(source)))
+    return len(out)
+
+
+def _seed_from_next(missing: list[str], sessions: int, src: str, today: date) -> dict[str, pd.DataFrame]:
+    """Past sessions for ``missing`` from the after-close file, if it runs through the previous weekday (a missed day
+    or a holiday in between: none, the download fills them)."""
+    nxt = _read_cache(_next_path(src))
+    if nxt.get("_through") != _prev_weekday(today).isoformat() or int(nxt.get("_sessions") or 0) < sessions:
+        return {}
+    out = {}
+    for s in missing:
+        d = nxt.get(s)
+        if d is None or d.empty:
+            continue
+        d = d[d.index.date < today]
+        dates = sorted(set(d.index.date))
+        if len(dates) >= sessions:
+            out[s] = d[np.isin(d.index.date, dates[-sessions:])]
+    return out
+
+
 def load_intraday(symbols: list[str], sessions: int, source: str = "yahoo") -> dict[str, pd.DataFrame]:
-    """Past sessions come from a cache made once per day; each call downloads only today's candles."""
+    """Past sessions come from a cache made once per day (seeded from the last close's file when it is the previous
+    session's); each call downloads only today's candles."""
     CACHE.mkdir(parents=True, exist_ok=True)
     today = datetime.now(IST).date()
     src = resolve_source(source)
     path = CACHE / f"intra-hist-{today:%Y%m%d}{'-groww' if src == 'groww' else ''}.pkl"
+    full: dict[str, pd.DataFrame] = {}
     with _CACHE_LOCK:
         hist = _read_cache(path)
         have = set(hist.get("_requested", []))
         missing = [s for s in symbols if s not in have]
+        changed = False
+        if missing:
+            seeded = _seed_from_next(missing, sessions, src, today)
+            if seeded:
+                changed = True
+                log.info("past sessions for %d stocks from the last close's file (no download)", len(seeded))
+                hist = {**hist, **seeded, "_requested": list(have) + list(seeded)}
+                have = set(hist["_requested"])
+                missing = [s for s in symbols if s not in have]
         if missing:
             full = fetch_intraday(missing, sessions, source=src)      # only the stocks not cached today
             hist = {**hist, **{s: d[d.index.date < today] for s, d in full.items()},
                     "_requested": list(have) + [s for s in missing if s in full]}  # a failed download is retried next time
+            changed = True
+        if changed:
             _write_cache(hist, path)
     if not missing:
         return refresh_intraday({s: hist[s] for s in symbols if s in hist}, symbols, src)
