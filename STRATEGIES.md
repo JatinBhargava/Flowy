@@ -372,6 +372,11 @@ colour and strong-red from 09:15–09:25, entries from 09:25: ₹2L → ₹4.94L
 (test +0.122R) vs the 15-minute range's ₹6.84L, −12.4 %, 7/7. From 16 Dec 2026 a shadow-only forward test on the
 order server (strategy `orb2_10`, "ORB · RVOL ≥ 2 · 10-min range", planned at 09:26; Live refused).
 
+**1-minute range, 09:15–09:16** (user, 16 Dec 2026; `aitrader/first_minute.py`): RVOL is the first minute's volume
+vs the same minute's 20-session average, the colour and strong-red rules from that candle, the plan at ~09:16.
+**Not backtested**: the history is 5-minute candles (the shortest range tested, 5 minutes, made ₹3.61L vs ₹6.84L for
+15). A shadow-only forward test from 16 Dec 2026 (strategy `orb2_1m`, run beside the others; Live refused).
+
 **Enter after a 5-minute close beyond the range** (`runs/orb2_close_entry_study.py`, user, 15 Dec 2026: "don't trade
 at 09:30, trade after the 5-minute candle close"). Live rules, entries before 15:00, ₹2L, after charges and slippage:
 stop order from 09:30 (paper book) ₹6.52L, −15.3 %, 7/7, +0.099R; re-arm (real orders) ₹5.34L, −16.5 %, 5/7; **every

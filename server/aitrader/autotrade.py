@@ -60,7 +60,7 @@ log = logging.getLogger("autotrade")
 DIR = Path("runs/autotrade")
 STATE = DIR / "state.json"
 AUTOMATABLE = {"orb2": "ORB · RVOL ≥ 2", "orb5": "ORB · RVOL ≥ 5", "orb2c": "ORB · RVOL ≥ 2 · close entry",
-               "orb2_10": "ORB · RVOL ≥ 2 · 10-min range"}
+               "orb2_10": "ORB · RVOL ≥ 2 · 10-min range", "orb2_1m": "ORB · RVOL ≥ 2 · 1-min range"}
 # strategies the order server runs on another book's picks with one change (not Watchlist books themselves)
 AUTO_BOOKS = {
     # user, 15 Dec 2026, a forward test: orb2's picks and rules, but no order rests at the trigger: a 5-minute candle
@@ -78,6 +78,14 @@ AUTO_BOOKS = {
                                  "≥ 2, picked at 09:25 and planned at 09:26, entries from then; the colour and strong-red "
                                  "rules from that range (shadow only: a forward test; the backtest made ₹4.94L to the "
                                  "15-minute range's ₹6.84L)"}),
+    # user, 16 Dec 2026, a forward test with no backtest (the history is 5-minute candles): the range is the 09:15
+    # one-minute candle, RVOL that minute's volume vs its 20-session average (aitrader/first_minute.py), the plan at
+    # ~09:16, shadow fills on 1-minute candles. Shadow only.
+    "orb2_1m": ("orb2", {"scan": "first_minute", "plan_at": "09:16:15", "or_end": "09:16", "bar_min": 1,
+                         "shadow_only": True,
+                         "rule": "ORB · RVOL ≥ 2 on the 09:15 one-minute candle: the 5 loudest by that minute's RVOL "
+                                 "(vs the same minute's 20-session average) ≥ 2, ATR 1.5–6 %, the colour and strong-red "
+                                 "rules from that candle, planned at ~09:16 (shadow only: a forward test, no backtest)"}),
 }
 
 
@@ -803,6 +811,13 @@ class GrowwBroker:
                     out[s] = hl
         return out
 
+    def bars1(self, sym: str, now: datetime) -> list[dict]:
+        """Today's 1-minute candles to now (the 1-minute range strategy's shadow fills), once per check."""
+        key = ("1m", sym)
+        if key not in self._bars:
+            self._bars[key] = self._fetch_bars(sym, now, minutes=1)
+        return self._bars[key]
+
     def bars(self, sym: str, now: datetime) -> list[dict]:
         """Today's 5-minute candles to now. Asked once per check: the entry, stop and lock checks of the same stock
         reuse them (they were up to three requests a stock every 20 s)."""
@@ -810,17 +825,40 @@ class GrowwBroker:
             self._bars[sym] = self._fetch_bars(sym, now)
         return self._bars[sym]
 
-    def _fetch_bars(self, sym: str, now: datetime) -> list[dict]:
+    def _fetch_bars(self, sym: str, now: datetime, minutes: int = 5) -> list[dict]:
         from .data.groww import candles
         _pace()
         df = _retry(candles, self.g, f"NSE-{sym}", f"{now.date()} 09:15:00", now.strftime("%Y-%m-%d %H:%M:%S"),
-                    segment=self.g.SEGMENT_CASH)
+                    segment=self.g.SEGMENT_CASH, interval=self.g.CANDLE_INTERVAL_MIN_1 if minutes == 1 else None)
         if df is None or not len(df):
             return []
         if getattr(df.index, "tz", None) is not None:
             df = df.tz_convert("Asia/Kolkata").tz_localize(None)
         return [{"t": t.strftime("%H:%M"), "o": float(r.open), "h": float(r.high), "l": float(r.low), "c": float(r.close)}
                 for t, r in df.iterrows()]
+
+
+def universe_fno() -> list[str]:
+    from .scanner import universe
+    return universe("fno")
+
+
+def _mins(hhmm: str) -> int:
+    return int(hhmm[:2]) * 60 + int(hhmm[3:5])
+
+
+class MinuteBars:
+    """A broker whose candles are 1-minute ones (bars1); everything else is the broker's own."""
+
+    def __init__(self, broker):
+        self._b = broker
+
+    def __getattr__(self, name):
+        return getattr(self._b, name)
+
+    def bars(self, sym: str, now: datetime) -> list[dict]:
+        fn = getattr(self._b, "bars1", None)
+        return fn(sym, now) if fn else self._b.bars(sym, now)
 
 
 def _bar_of(hhmm: str) -> str:
@@ -833,7 +871,8 @@ def _shadow_cross(px, bars: list[dict], since: str, level: float, up: bool, limi
     has crossed it, else None. Like Groww's order it sees every move, not only the price at each check: any 5-minute
     candle that started after the one it was placed in counts, and a candle that opens beyond the level fills at its
     open (a gap). With `limit` (a stop-limit entry) a gap beyond the limit does not fill, as at Groww."""
-    start = _bar_of(since)
+    one_min = len(bars) > 1 and _mins(bars[1]["t"]) - _mins(bars[0]["t"]) == 1
+    start = since[:5] if one_min else _bar_of(since)                   # 1-minute candles: the minute it was placed in
     for b in bars:
         if b["t"] <= start:
             continue
@@ -1203,6 +1242,7 @@ class Runner:
         self.rescan: dict | None = None          # the latest shadow rescan by RVOL to now: day, bucket, picks
         self.rescan_tried: tuple | None = None   # (day, bucket) of the latest rescan started
         self.scans: dict[tuple, dict] = {}        # (day, payload) → the plan's scan, shared by strategies on one payload
+        self._broker = None
 
     def tick(self) -> int:
         """One check: the main strategy (shadow or live), then each extra shadow strategy on the same broker (its
@@ -1211,6 +1251,7 @@ class Runner:
         st = load_state()
         today = now.date().isoformat()
         extras = also_keys(st)
+        self._broker = None                                            # a fresh Groww client each check
         first = min([plan_time(st.get("strategy"))] + [plan_time(k) for k in extras])
         if (now.weekday() < 5 and time(9, 5) <= now.time() < first and st.get("mode") in ("shadow", "live")
                 and st.get("strategy") in AUTOMATABLE and self.warmed != today):
@@ -1221,12 +1262,17 @@ class Runner:
             self.market.get("fno", 20, source=resolve_source("auto"))
             if st.get("mode") == "shadow":
                 self.market.get("fno", 20, source="yahoo")              # for next in line's 5-minute rescans
+            if "orb2_1m" in extras + [st.get("strategy")]:
+                try:                                                   # the 1-minute range's past sessions (once:
+                    from . import first_minute                         # the morning scans keep them up to date)
+                    first_minute.bootstrap(self.broker().g, universe_fno(), now.date())
+                except Exception:                                      # noqa: BLE001
+                    log.exception("first-minute history not fetched: the strategy skips stocks without it")
             self.warmed = today
             log.info("autotrade: past sessions loaded before the open")
             return LIVE_EVERY
         if now.weekday() >= 5 or not first <= now.time() <= STOP_AT:
             return SHADOW_EVERY
-        self._broker = None
         wait = SHADOW_EVERY
         if now.time() >= plan_time(st.get("strategy")):
             wait = self._main(st, today, now)
@@ -1260,6 +1306,22 @@ class Runner:
         self.scans[key] = scan
         return scan
 
+    def _first_minute(self, today: str, payload: dict) -> dict | None:
+        """The 1-minute range's picks, once a day (aitrader/first_minute.py)."""
+        key = (today, "first_minute")
+        if key not in self.scans:
+            from . import first_minute
+            now = datetime.now(IST)
+            try:
+                scan = first_minute.scan(self.broker().g, payload)
+            except Exception as exc:                                   # noqa: BLE001
+                log.exception("first-minute scan failed")             # planned with no picks: never 130 requests
+                scan = {"picks": [], "info": {"error": f"{type(exc).__name__}: {exc}"[:200]}}   # again every check
+            if not scan["info"].get("fetched") and "error" not in scan["info"] and now.time() < time(9, 20):
+                return None                                            # Groww hasn't the 09:15 minute yet: retry
+            self.scans[key] = scan
+        return self.scans[key]
+
     def _extra(self, key: str, st: dict, today: str) -> int:
         """An extra strategy in shadow: plan at its time, then the same step as the main one (no next in line or
         refill). Switched off (mode off): only what it has open or waiting is wound down."""
@@ -1269,7 +1331,11 @@ class Runner:
         if rec is None:
             if wind_down or datetime.now(IST).time() < plan_time(key):
                 return SHADOW_EVERY
-            scan = self._scan(today, {**book_of(key)["payload"], "top": POOL})
+            bk = book_of(key)
+            if bk.get("scan") == "first_minute":
+                scan = self._first_minute(today, bk["payload"])
+            else:
+                scan = self._scan(today, {**bk["payload"], "top": POOL})
             if scan is None:
                 return LIVE_EVERY
             caps = {**caps_now(), "refill": None}
@@ -1281,7 +1347,8 @@ class Runner:
         book = book_of(key)
         le = intraday5.last_entry(book, today)
         cut = time.fromisoformat(le) if le else ENTRY_CUTOFF
-        step(rec, self.broker(), datetime.now(IST), False, wind_down, book.get("lock"), cut)
+        broker = MinuteBars(self.broker()) if book.get("bar_min") == 1 else self.broker()
+        step(rec, broker, datetime.now(IST), False, wind_down, book.get("lock"), cut)
         return LIVE_EVERY
 
     def _main(self, st: dict, today: str, now: datetime) -> int:
