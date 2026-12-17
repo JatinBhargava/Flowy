@@ -396,6 +396,15 @@ their charges); better in 4 of 7 years (2021, 2023–25 lower), so a small gain.
 test on the order server: strategy `master` ("Master · ORB · RVOL ≥ 2 + breakeven"), orb2's picks and rules with the
 stop moved to the fill at 1R.
 
+**NIFTY 500 instead of the F&O list** (`runs/download_n500.py`, `runs/n500_study.py`, user, 17 Dec 2026). The 283
+NIFTY 500 stocks outside F&O downloaded from Groww (5-min, 2020 → 16 Dec 2026) and the live book (entries before 15:00)
+run on each list, ₹2L after charges: F&O ₹6.25L, −15.6 %, 7/7 years, +0.046R net; **NIFTY 500 ₹2.10L, worst fall
+−62.8 %, 2/7 years** (2020 +₹1.88L, 2021 +₹62k, then every year down: 2026 −₹1.21L), ~0R net; 61 % of its trades are
+outside F&O (their RVOLs are far higher: results and news on quiet stocks, so they take most slots). The stocks
+outside F&O alone lose: −0.040R net, below zero by 2023. At 0.10 / 0.15 % slippage (wider spreads on smaller stocks)
+NIFTY 500 loses everything; with the master's breakeven ₹3.42L, −35 %. **The F&O list stays.** (Today's lists over
+the whole period: survivorship bias in both.)
+
 **Enter after a 5-minute close beyond the range** (`runs/orb2_close_entry_study.py`, user, 15 Dec 2026: "don't trade
 at 09:30, trade after the 5-minute candle close"). Live rules, entries before 15:00, ₹2L, after charges and slippage:
 stop order from 09:30 (paper book) ₹6.52L, −15.3 %, 7/7, +0.099R; re-arm (real orders) ₹5.34L, −16.5 %, 5/7; **every
