@@ -109,6 +109,29 @@ def run_day(live):
     return rec, b
 
 
+@pytest.mark.parametrize("live", [False, True])
+def test_master_moves_the_stop_to_the_entry_at_1r_and_closes_at_breakeven(live):
+    """The master strategy (17 Dec 2026): orb2 plus a stop moved to the entry once a trade reaches 1R."""
+    lock = A.book_of("master")["lock"]
+    assert lock == (2.0, 0.5, 1.0) and A.book_of("master")["shadow_only"]
+    b = FakeBroker()
+    b.move("AAA", 100.0, "09:30")
+    rec = A.plan_day("master", {"picks": [pick("AAA", 101, 99)]}, b, CAPS, at(9, 31), "live" if live else "shadow")
+    A.step(rec, b, at(9, 31, 30), live, lock=lock)
+    b.move("AAA", 101.2, "09:40")                                                          # long fills
+    A.step(rec, b, at(9, 41), live, lock=lock)
+    risk = 101.05 - 99.0
+    b.move("AAA", 101.05 + 1.3 * risk, "09:50")                                            # 1.3R: stop to the entry
+    A.step(rec, b, at(9, 51), live, lock=lock)
+    a = rec["picks"][0]
+    assert a["lock_r"] == 0.0 and abs(a["cur_stop"] - a["fill"]) < 0.01 and "(breakeven)" in a["status"]
+    b.move("AAA", a["fill"] - 0.3, "10:00")                                                # back through the entry: out
+    A.step(rec, b, at(10, 1), live, lock=lock)
+    assert a["state"] == "closed" and a["why"] == "breakeven" and abs(a["exit"] - a["fill"]) < 0.35
+    assert A._lock_level([{"t": "09:40", "h": 101.05 + 2.6 * risk, "l": 101}], "LONG", 101.05, risk, "09:40", lock) == 2.5
+    assert A._lock_level([{"t": "09:40", "h": 101.05 + 0.9 * risk, "l": 101}], "LONG", 101.05, risk, "09:40", lock) is None
+
+
 def test_live_day_orders_in_order():
     rec, b = run_day(live=True)
     a = rec["picks"][0]

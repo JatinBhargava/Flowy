@@ -87,7 +87,7 @@ def plan_pending(now: datetime, base: Path = ORDERS) -> bool:
         st = json.loads((base / "state.json").read_text())
     except (OSError, ValueError):
         return False
-    if st.get("mode") not in ("shadow", "live") or not str(st.get("strategy") or "").startswith("orb"):
+    if st.get("mode") not in ("shadow", "live") or not (str(st.get("strategy") or "").startswith("orb") or st.get("strategy") == "master"):
         return False
     try:
         rec = json.loads((base / f"{now.date().isoformat()}.json").read_text())

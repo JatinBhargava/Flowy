@@ -383,6 +383,19 @@ vs the same minute's 20-session average, the colour and strong-red rules from th
 **Not backtested**: the history is 5-minute candles (the shortest range tested, 5 minutes, made ₹3.61L vs ₹6.84L for
 15). A shadow-only forward test from 16 Dec 2026 (strategy `orb2_1m`, run beside the others; Live refused).
 
+**Win rate vs profit, and the master strategy** (`runs/master_study.py`, user, 17 Dec 2026: "a bot with the best
+rules, always profitable, high win ratio"). Live book (entries before 15:00), ₹2L, after charges, 2020–26, 4,679
+trades: lock exit ₹6.52L, 46.2 % winners, PF 1.10, worst fall −15.2 %, Sharpe 1.09, 7/7 years, 52/83 months up.
+**Higher win rates cost money**: half off at 1R 53.8 % winners but ₹2.38L, −49.3 %, 3/7; a 1R target 54.3 %, ₹2.42L,
+−43.7 % (2023–24 lose); 1.5R 48.5 %, ₹5.15L; 2R ₹6.29L; 3R 44.5 %, ₹6.99L, −13.8 % (≈ the lock). Small wins don't
+pay the ₹4.5L of charges. **Day breakers lose**: no entry after 1 / 2 / 3 stop-outs ₹5.01L / ₹5.97L / ₹6.47L; after
+−1R / −2R closed ₹5.10L / ₹6.18L (a bad morning doesn't predict the afternoon's trades). **VIX** (at 09:25): every band
+is positive (VIX ≥ 20 best a trade: +0.097R net, 48 % winners), no band alone beats trading every day. **Breakeven at
+1R, then the lock: ₹6.83L, worst fall −12.3 %, Sharpe 1.22, 7/7, 53/83 months**, 40.9 % winners (breakeven exits lose
+their charges); better in 4 of 7 years (2021, 2023–25 lower), so a small gain. From 17 Dec 2026 a shadow-only forward
+test on the order server: strategy `master` ("Master · ORB · RVOL ≥ 2 + breakeven"), orb2's picks and rules with the
+stop moved to the fill at 1R.
+
 **Enter after a 5-minute close beyond the range** (`runs/orb2_close_entry_study.py`, user, 15 Dec 2026: "don't trade
 at 09:30, trade after the 5-minute candle close"). Live rules, entries before 15:00, ₹2L, after charges and slippage:
 stop order from 09:30 (paper book) ₹6.52L, −15.3 %, 7/7, +0.099R; re-arm (real orders) ₹5.34L, −16.5 %, 5/7; **every

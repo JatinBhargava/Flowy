@@ -60,7 +60,8 @@ log = logging.getLogger("autotrade")
 DIR = Path("runs/autotrade")
 STATE = DIR / "state.json"
 AUTOMATABLE = {"orb2": "ORB · RVOL ≥ 2", "orb5": "ORB · RVOL ≥ 5", "orb2c": "ORB · RVOL ≥ 2 · close entry",
-               "orb2_10": "ORB · RVOL ≥ 2 · 10-min range", "orb2_1m": "ORB · RVOL ≥ 2 · 1-min range"}
+               "orb2_10": "ORB · RVOL ≥ 2 · 10-min range", "orb2_1m": "ORB · RVOL ≥ 2 · 1-min range",
+               "master": "Master · ORB · RVOL ≥ 2 + breakeven"}
 # strategies the order server runs on another book's picks with one change (not Watchlist books themselves)
 AUTO_BOOKS = {
     # user, 15 Dec 2026, a forward test: orb2's picks and rules, but no order rests at the trigger: a 5-minute candle
@@ -87,6 +88,20 @@ AUTO_BOOKS = {
                                  "(vs the same minute's 20-session average) ≥ 2, ATR 1.5–6 %, the colour and strong-red "
                                  "rules from that candle, planned at ~09:16 (shadow only: a forward test, no backtest)"}),
 }
+
+
+# user, 17 Dec 2026 ("a master bot: the best strategies and rules, high win ratio"). runs/master_study.py tested on the
+# live book (2020–26, ₹2L, after charges) every rule that raises a win rate or caps a bad day: half off at 1R or a 1R
+# target win 54 % of trades but end at ₹2.4L with a −44…−49 % worst fall (charges eat the small wins); stopping the
+# day after 1–3 stop-outs or −1/−2R, and VIX filters, all end lower. Only breakeven at 1R (then the lock) improved
+# profit, worst fall and Sharpe together: ₹6.83L, −12.3 %, Sharpe 1.22, 7/7 vs ₹6.52L, −15.2 %, 1.09 (4 of 7 years
+# better: a small gain). So the master is orb2 with every rule that survived testing plus that stop. Shadow only.
+AUTO_BOOKS["master"] = ("orb2", {"lock": (2.0, 0.5, 1.0), "shadow_only": True,
+                                 "rule": "ORB · RVOL ≥ 2 with every rule that held up in 7 years of tests (the 5 loudest "
+                                         "by the 15-minute range's RVOL ≥ 2, ATR 1.5–6 %, the colour and strong-red "
+                                         "rules, 1 % risk a trade, entries until 15:00, the lock exit) plus a stop moved "
+                                         "to the entry at 1R (backtest ₹2L → ₹6.83L, worst fall −12.3 % vs ₹6.52L, "
+                                         "−15.2 %); shadow only: a forward test"})
 
 
 def book_of(key: str) -> dict:
@@ -669,16 +684,20 @@ def _event(rec: dict, now: datetime, sym: str, what: str, sent: str = "", reply=
 
 
 def _lock_level(bars: list[dict], side: str, entry: float, risk: float, in_at: str, lock) -> float | None:
-    """The lock level in R reached so far (2R, then each 0.5R), from candles after the entry (book: intraday5)."""
+    """The lock level in R reached so far (2R, then each 0.5R), from candles after the entry (book: intraday5).
+    lock = (start, step, breakeven): with a third value, 0 (the stop to the entry) once that many R is reached."""
     if not lock or risk <= 0:
         return None
-    start, step = lock
+    start, step = lock[:2]
+    be = lock[2] if len(lock) > 2 else None
     best = None
     for b in bars:
         if b["t"] < in_at:
             continue
         g = ((b["h"] - entry) if side == "LONG" else (entry - b["l"])) / risk
         best = g if best is None else max(best, g)
+    if best is not None and be is not None and be <= best < start:
+        return 0.0
     if best is None or best < start:
         return None
     return start + int((best - start) / step + 1e-9) * step
@@ -1208,11 +1227,11 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
             if live:
                 st = broker.status(o["stop"])
                 if st["filled"] >= qty or st["state"] in DONE:
-                    exit_px, why = st["avg"] or p["cur_stop"], ("locked" if p.get("lock_r") else "stopped")
+                    exit_px, why = st["avg"] or p["cur_stop"], ("locked" if p.get("lock_r") is not None else "stopped")
             else:
                 got = _shadow_cross(px, broker.bars(sym, now), o.get("stop_at") or p["in_at"], p["cur_stop"], side != "LONG")
                 if got is not None:
-                    exit_px, why = got, ("locked" if p.get("lock_r") else "stopped")
+                    exit_px, why = got, ("locked" if p.get("lock_r") is not None else "stopped")
             if exit_px is None and t >= SQUARE_OFF:
                 if live:
                     try:
@@ -1231,7 +1250,7 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                 why = "squared off 15:14"
             if exit_px is not None:
                 fin, fout, gross, cost = _money(side, float(p["fill"]), float(exit_px), qty, rec["purse"] or 1)
-                label = f"locked {p['lock_r']:g}R" if why == "locked" else why
+                label = ("breakeven" if not p["lock_r"] else f"locked {p['lock_r']:g}R") if why == "locked" else why
                 p.update(state="closed", exit=round(float(exit_px), 2), out_at=now.strftime("%H:%M"), why=label,
                          gross=round(gross, 2), charges=round(cost, 2), net=round(gross - cost, 2))
                 _event(rec, now, sym, f"closed: {label}, net ₹{p['net']:,.2f}")
@@ -1241,24 +1260,24 @@ def step(rec: dict, broker, now: datetime, live: bool, wind_down: bool = False, 
                 risk = abs(entry - p["stop"])
                 lvl = _lock_level(broker.bars(sym, now), side, entry, risk, p["in_at"], lock)
                 if lvl is not None and (p.get("lock_r") is None or lvl > p["lock_r"]):
-                    new = round(entry + sg * lvl * risk, 2)
+                    new = round(entry + sg * lvl * risk, 2) if lvl else round(p.get("fill") or entry, 2)   # 0: breakeven
                     if live:
                         try:
                             kind = p.get("stop_kind", "SLM")
                             lim = None if kind == "SLM" else round(new * (1 - STOP_BUFFER) if out_side == "SELL" else new * (1 + STOP_BUFFER), 1)
                             reply = broker.modify(o["stop"], kind, qty, trigger=new, price=lim)
-                            _event(rec, now, sym, f"stop moved to {lvl:g}R", f"stop → ₹{new:,.2f}", reply)
+                            _event(rec, now, sym, f"stop moved to {lvl:g}R" if lvl else "stop moved to the entry (breakeven)", f"stop → ₹{new:,.2f}", reply)
                         except Exception as exc:                               # noqa: BLE001
                             _event(rec, now, sym, "stop move REFUSED", f"stop → ₹{new:,.2f}", str(exc))
                             continue
                     else:
                         o["stop_at"] = now.strftime("%H:%M")
-                        _event(rec, now, sym, f"would move the stop to {lvl:g}R", f"stop → ₹{new:,.2f}")
+                        _event(rec, now, sym, f"would move the stop to {lvl:g}R" if lvl else "would move the stop to the entry (breakeven)", f"stop → ₹{new:,.2f}")
                     p.update(lock_r=lvl, cur_stop=new)
             if px is not None:
                 open_pnl += sg * (px - p["fill"]) * qty
                 p.update(now=round(px, 2), open_pnl=round(sg * (px - p["fill"]) * qty, 2),
-                         status=f"in since {p['in_at']}, stop ₹{p['cur_stop']:,.2f}" + (f" (locked {p['lock_r']:g}R)" if p.get("lock_r") else ""))
+                         status=f"in since {p['in_at']}, stop ₹{p['cur_stop']:,.2f}" + ((f" (locked {p['lock_r']:g}R)" if p["lock_r"] else " (breakeven)") if p.get("lock_r") is not None else ""))
 
     closed = sum(p.get("net", 0) for p in rec["picks"] if p["state"] == "closed")
     rec["net"] = round(closed, 2)
