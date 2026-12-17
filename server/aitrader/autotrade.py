@@ -704,14 +704,55 @@ def _pace(gap: float = CANDLE_GAP) -> None:
         _PACE["t"] = _time.monotonic()
 
 
+_SWAP: dict[int, tuple] = {}   # id(a Groww client whose token was rejected) → (that client, the one logged in after it)
+
+
+def _client_of(fn, args):
+    """The Groww client a call goes through: the object of a bound method (g.get_ltp) or the first argument
+    (candles(g, ...))."""
+    own = getattr(fn, "__self__", None)
+    return own if own is not None else (args[0] if args else None)
+
+
+def _rebind(fn, args):
+    """The same call on the newest client, when the one it names was replaced after a rejected token."""
+    own = getattr(fn, "__self__", None)
+    if own is not None and id(own) in _SWAP:
+        while id(own) in _SWAP:
+            own = _SWAP[id(own)][1]
+        fn = getattr(own, fn.__name__)
+    elif args and id(args[0]) in _SWAP:
+        g = args[0]
+        while id(g) in _SWAP:
+            g = _SWAP[id(g)][1]
+        args = (g, *args[1:])
+    return fn, args
+
+
 def _retry(fn, *args, tries: int = 5, **kw):
     """A Groww call that waits and tries again when Groww says its rate limit is reached (2, 4, 8, 16 s), instead of
     failing the whole check. Only that error is retried: a refused or timed-out order is never sent twice, and a rate-
-    limited request was not accepted by Groww. The 09:30 cloud job uses the same key, so 09:31 is Groww's busiest minute."""
+    limited request was not accepted by Groww. The 09:30 cloud job uses the same key, so 09:31 is Groww's busiest minute.
+
+    A rejected token (user, 17 Dec 2026: the publisher's morning login made the order server's token invalid at 09:16,
+    and every one of the 1-minute range's ~200 requests failed) logs in again once and sends the call again: a request
+    refused for its token was not accepted either. Later calls naming the old client go to the new one."""
+    from .data.groww import is_auth_error
+    relogged = False
     for i in range(tries):
+        fn, args = _rebind(fn, args)
         try:
             return fn(*args, **kw)
         except Exception as exc:                                           # noqa: BLE001
+            if not relogged and is_auth_error(exc):
+                relogged = True
+                from .scanner import _groww
+                old, new = _client_of(fn, args), _groww(relogin=True)
+                if old is not None and new is not None and new is not old:
+                    _SWAP[id(old)] = (old, new)                        # kept: its id is never reused while mapped
+                    log.info("Groww token rejected: logged in again, call sent again")
+                    continue
+                raise
             if i == tries - 1 or not _rate_limited(exc):
                 raise
             log.info("Groww rate limit: waiting %ss", 2 ** (i + 1))

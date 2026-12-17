@@ -395,6 +395,38 @@ def test_groww_rate_limit_waits_and_retries_other_errors_raise(monkeypatch):
     assert calls == ["r"]                                                  # never sent twice
 
 
+def test_a_rejected_token_logs_in_again_and_later_calls_use_the_new_client(monkeypatch):
+    """17 Dec 2026: another program's login made the order server's token invalid, and all ~200 one-minute candle
+    requests failed. A rejected token now logs in once; the call and later calls naming the old client use the new one."""
+    from aitrader import scanner
+
+    class Client:
+        def __init__(self, ok):
+            self.ok, self.calls = ok, 0
+
+        def get_ltp(self, syms):
+            self.calls += 1
+            if not self.ok:
+                raise Exception("Authentication failed. Your API token has either expired or is invalid.")
+            return {"NSE_A": 1.0}
+
+    old, new = Client(False), Client(True)
+    logins = []
+    monkeypatch.setattr(scanner, "_groww", lambda relogin=False: logins.append(relogin) or new)
+    monkeypatch.setattr(A, "_SWAP", {})
+    assert A._retry(old.get_ltp, ("NSE_A",)) == {"NSE_A": 1.0} and logins == [True]
+    assert A._retry(old.get_ltp, ("NSE_A",)) == {"NSE_A": 1.0} and old.calls == 1 and new.calls == 2   # no 2nd failure
+
+    def candles(g, sym):                                               # candles(g, ...): the client is the first argument
+        return g.get_ltp((sym,))
+    assert A._retry(candles, old, "NSE_A") == {"NSE_A": 1.0} and old.calls == 1
+
+    dead = Client(False)                                               # the new login is rejected too: the error stands
+    monkeypatch.setattr(scanner, "_groww", lambda relogin=False: Client(False))
+    with pytest.raises(Exception, match="Authentication failed"):
+        A._retry(dead.get_ltp, ("NSE_A",))
+
+
 def test_a_failed_check_reuses_the_days_scan(monkeypatch):
     """The 09:31 scan is kept: when the plan fails after it (rate limit on the cash call), the next check plans from the
     same scan instead of downloading ~220 stocks again."""
