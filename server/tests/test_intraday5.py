@@ -83,9 +83,10 @@ def test_colour_rule_books_only_breaks_the_colours_way(tmp_path, monkeypatch):
 
 
 def test_strong_red_rule_books_no_sell_after_a_weak_red_range(tmp_path, monkeypatch):
-    """ORB · RVOL ≥ 2: a red range that closed off its low (above its lowest 30 %) books no sell, even on a clean
-    break down; a strong one does."""
+    """The strong-red rule when on (ORB · RVOL ≥ 2 had it 11–18 Dec 2026): a red range that closed off its low (above
+    its lowest 30 %) books no sell, even on a clean break down; a strong one does."""
     monkeypatch.setitem(I.BOOKS["orb2"], "state", tmp_path / "b.json")
+    monkeypatch.setitem(I.BOOKS["orb2"], "red_close", 0.3)
     down = RANGE + [(99.5, 99.8, 98.5, 98.8)]
     strong = _c(_pick("S", "SHORT", 98.95, 101, 94.85, down), "red") | {"or_open": 100.8, "or_close": 99.3}
     weak = _c(_pick("W", "SHORT", 98.95, 101, 94.85, down), "red") | {"or_open": 100.8, "or_close": 100.2}

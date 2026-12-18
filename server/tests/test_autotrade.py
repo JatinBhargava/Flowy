@@ -350,9 +350,17 @@ def test_colour_rule_trades_the_right_break(colour_on):
     assert rec["picks"][0]["state"] == "open" and rec["picks"][0]["side"] == "LONG"
 
 
-def test_strong_red_rule_skips_a_red_range_that_closed_off_its_low(colour_on):
-    """ORB · RVOL ≥ 2: a sell needs the red range to close in its lowest 30 %; one that closed higher is skipped (and
-    left out of next in line); a green range is not touched by it; an unknown close passes."""
+def test_strong_red_rule_is_off_for_orb2_from_19_dec():
+    from aitrader.intraday5 import BOOKS
+    assert BOOKS["orb2"]["red_close"] is None                          # user, 18 Dec 2026: every red range's sell again
+
+
+def test_strong_red_rule_skips_a_red_range_that_closed_off_its_low(colour_on, monkeypatch):
+    """The rule when switched on (ORB · RVOL ≥ 2 had it 11–18 Dec 2026): a sell needs the red range to close in its
+    lowest 30 %; one that closed higher is skipped (and left out of next in line); a green range is not touched by it;
+    an unknown close passes."""
+    from aitrader.intraday5 import BOOKS
+    monkeypatch.setitem(BOOKS["orb2"], "red_close", 0.3)
     strong = pick("AAA", 101, 99) | {"or_color": "red", "or_open": 100.8, "or_close": 99.4}       # 20 % up the range
     weak = pick("BBB", 101, 99) | {"or_color": "red", "or_open": 100.9, "or_close": 99.8}         # 40 % up
     green = pick("CCC", 101, 99) | {"or_color": "green", "or_open": 99.1, "or_close": 99.5}
@@ -639,6 +647,7 @@ def test_refill_is_shadow_only_and_rerank_drops_broken_ranges():
 def test_rerank_range_is_each_stocks_last_15_minutes(monkeypatch):
     from aitrader.intraday5 import BOOKS
     monkeypatch.setitem(BOOKS["orb2"], "colour", True)
+    monkeypatch.setitem(BOOKS["orb2"], "red_close", 0.3)               # the window's strong-red check, when on
     b = FakeBroker()
     rec = A.plan_day("orb2", {"picks": [pick(f"S{k}", 101, 99) for k in range(5)]}, b,
                      {**CAPS, "max_per_day": None, "refill": {"on": True, "max": 3}}, at(9, 31), "shadow")

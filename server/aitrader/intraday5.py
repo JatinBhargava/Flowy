@@ -52,19 +52,20 @@ BOOKS = {
     # strong red (user, 10 Dec 2026, from 11 Dec): a sell needs the red range to have closed in its lowest 30 %; one that
     # closed off its low (buyers already in by 09:30) is skipped. runs/orb2_short_study.py, orb2_short_rules.py: those
     # shorts made about 0R before charges; the book +0.104R a trade vs +0.093R, ₹2L → ₹6.79L vs ₹6.18L, worst fall
-    # −12.5 % vs −15.8 %, 7/7 years up vs 6/7 (found by slicing the same data: expect less)
+    # −12.5 % vs −15.8 %, 7/7 years up vs 6/7 (found by slicing the same data: expect less). Removed (user, 18 Dec
+    # 2026, from 19 Dec): every red range's sell is taken again; the setting is kept as None so it can come back
     "orb2": {"label": "ORB · RVOL ≥ 2", "state": Path("runs/paper/intraday5_rvol2.json"), "payload": payload(2, 1.5, 6),
               # entries until 15:00 from 12 Dec 2026 (user, 11 Dec: a stock in the day's 5 that hasn't broken out by
               # 12:00 is still traded); through 11 Dec none from 12:00. Backtest (runs/orb2_validation.py): no
               # cut-off +0.048R net a trade, ₹2L → ₹6.48L, worst fall −15.2 % vs 12:00's +0.055R, ₹6.84L, −12.4 %
-              "lock": (2.0, 0.5), "colour": True, "red_close": 0.3, "orders": True,
+              "lock": (2.0, 0.5), "colour": True, "red_close": None, "orders": True,   # strong red off (user, 18 Dec 2026); was 0.3
               "last_entry": "15:00", "last_entry_old": ("2026-12-11", "12:00"),
               "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; only the side the 15-minute "
                       "range's colour points to (buy after a green range, sell after a red one; a break the other way first "
                       "skips the stock, from 10 Dec 2026); exit: no sale at 2R, the stop moves to 2R there and up to each "
                       "further 0.5R reached (from 9 Dec 2026); entries until 15:00 (from 12 Dec 2026; 11 Dec: none from "
-                      "12:00); a sell only after a strong red range, one that closed in its lowest 30% (from "
-                      "11 Dec 2026)",
+                      "12:00); the strong-red rule (a sell only after a red range that closed in its lowest 30%, "
+                      "11–18 Dec 2026) is off from 19 Dec 2026",
               "backtest": "5 a day on ₹2L, 2020–26 (runs/orb2_filters.py, orb2_cutoff_study.py, orb2_short_rules.py): with "
                           "all three rules +0.104R a trade, ₹2L → ₹6.79L, worst fall −12.5%, 7 of 7 years up; with the colour "
                           "rule and no entry from 12:00 +0.093R a trade, ₹2L → ₹6.18L, worst fall −15.8%, 6 of 7 years up (2022 flat); "

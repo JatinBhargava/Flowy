@@ -358,7 +358,8 @@ after a strong red range: shorts +0.118R (2020–23 +0.091, 2024–26 +0.150), 2
 colour rule and the 12:00 cut-off: +0.104R a trade vs +0.093R, ₹2L → ₹6.79L vs ₹6.18L, worst fall −12.5 % vs
 −15.8 %, 7/7 years vs 6/7 (2026 to 26 Nov ₹23k vs ₹45k). The same rule for longs (a green range closed in its top
 30 %) is worse (₹4.39L), and the cut-off was found on the same data, so expect less. **From 11 Dec 2026 the book, its
-automatic trading and next in line sell only after a strong red range.**
+automatic trading and next in line sell only after a strong red range.** **Removed from 19 Dec 2026 (user, 18 Dec): every red
+range's sell is taken again, against the backtest above (₹6.18L vs ₹6.79L, worst fall −15.8 % vs −12.5 %).**
 
 **Ranking (10 Dec 2026)**: the Watchlist's ORB books ranked on today's volume *so far* (`scanner` RVOL), so a stock
 that got loud after its breakout joined a book later in the day (JSWENERGY on 10 Dec: #1 at 13:00, never in the 09:31
