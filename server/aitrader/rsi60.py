@@ -8,6 +8,11 @@ yet, never traded.
             now, as a chart shows it, on the close adjusted for splits and bonuses only (close_raw) like the RSI
             Reversal board; 5-minute RSI 14 > 60 on the last finished 5-minute candle
     SINCE   the 5-minute candle from which all four have stayed above 60 (and the first one today)
+    LEVELS  (user, 18 Dec 2026: "add sl, target"; the RSI Reversal board's rule on this board's candle) entry = the close
+            of the SINCE candle; stop 0.05 below the lowest low of the 15 minutes up to it (that candle and the two
+            before); target 2 × the risk. The board says whether the stop or the target was reached since (both in one
+            candle: the stop, the cautious reading). The 15 minutes stay inside the day (a 09:15 signal: that
+            candle's low). Shown only, never traded.
 
 Light on the 1 GB droplet: once a day a shortlist from the daily files (monthly, weekly and daily RSI all ≥ 55 at
 yesterday's close, so a stock crossing 60 today is still caught); only those get 5-minute candles (Yahoo, the last few
@@ -28,6 +33,7 @@ from .config import IST
 log = logging.getLogger("aitrader.rsi60")
 
 N, LEVEL, PRE, MIN_OPEN = 14, 60.0, 55.0, 200.0
+STOP_BUFFER, TARGET_R, STOP_BARS = 0.05, 2.0, 3
 FREQS = (("m", "M"), ("w", "W-FRI"), ("d", "D"))
 DIR = Path("runs/rsi60")
 M5 = pd.Timedelta(minutes=5)
@@ -130,12 +136,13 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
     with np.errstate(invalid="ignore"):
         ok = (rs["m"] > LEVEL) & (rs["w"] > LEVEL) & (rs["d"] > LEVEL) & (r5 > LEVEL) & (op > MIN_OPEN)
     times = day.index.strftime("%H:%M")
-    since = None
+    since, lv = None, None
     if ok[-1]:
         k = len(ok) - 1
         while k > 0 and ok[k - 1]:
             k -= 1
         since = times[k]
+        lv = levels(d, len(d) - len(day) + k, len(d) - len(day))
     now_r = {k: float(rs[k][-1]) for k, _ in FREQS}
     miss = [lab for lab, v in (("monthly", now_r["m"]), ("weekly", now_r["w"]), ("daily", now_r["d"]), ("5-min", float(r5[-1])))
             if not v > LEVEL]
@@ -145,7 +152,31 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
             "rsi_m": round(now_r["m"], 1), "rsi_w": round(now_r["w"], 1), "rsi_d": round(now_r["d"], 1),
             "rsi_5": round(float(r5[-1]), 1), "all": bool(ok[-1]), "since": since,
             "first": times[int(np.argmax(ok))] if ok.any() else None, "miss": miss, "time": times[-1],
+            **(lv or {}),
             "spark": [round(float(x), 1) for x in r5[-30:]]}
+
+
+def levels(d: pd.DataFrame, i: int, start: int = 0) -> dict | None:
+    """Entry, stop and target for a signal on candle ``i`` of ``d`` (finished 5-minute candles), and what happened
+    after it: the stop or the target reached, and when. The stop's 15 minutes stay inside the day (from ``start``,
+    the session's 09:15 candle): a signal at 09:15 takes that candle's low, not yesterday's."""
+    entry = float(d["close"].iloc[i])
+    sl = round(float(d["low"].iloc[max(start, i - STOP_BARS + 1):i + 1].min()) - STOP_BUFFER, 2)
+    risk = entry - sl
+    if risk <= 0:
+        return None
+    tgt = round(entry + TARGET_R * risk, 2)
+    hit, at = None, None
+    for t, lo, hi in zip(d.index[i + 1:], d["low"].iloc[i + 1:], d["high"].iloc[i + 1:]):
+        if lo <= sl:
+            hit, at = "sl", t.strftime("%H:%M")
+            break
+        if hi >= tgt:
+            hit, at = "target", t.strftime("%H:%M")
+            break
+    last = float(d["close"].iloc[-1])
+    return {"entry": round(entry, 2), "sl": sl, "target": tgt, "risk_pct": round(100 * risk / entry, 2), "hit": hit,
+            "hit_at": at, "r_now": round((last - entry) / risk, 2)}
 
 
 def _session(now: datetime) -> date | None:

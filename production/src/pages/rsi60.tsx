@@ -38,6 +38,13 @@ interface Row {
   first: string | null;
   miss: string[];
   time: string;
+  entry?: number;
+  sl?: number;
+  target?: number;
+  risk_pct?: number;
+  hit?: "sl" | "target" | null;
+  hit_at?: string | null;
+  r_now?: number;
 }
 
 interface Rsi60Response {
@@ -133,7 +140,7 @@ export function Rsi60() {
           <>
             <p className="text-[0.7rem] text-muted-foreground">
               {tt(
-                "Shortlist: monthly, weekly and daily RSI all at least {0} at yesterday's close (built once a day), so a stock crossing {1} today is still caught. \"Since\": the 5-minute candle from which all four have stayed above {1}; \"first\": the first one today.",
+                "Shortlist: monthly, weekly and daily RSI all at least {0} at yesterday's close (built once a day), so a stock crossing {1} today is still caught. \"Since\": the 5-minute candle from which all four have stayed above {1}; \"first\": the first one today. Entry: that candle's close; SL: 0.05 below the lowest low of the 15 minutes up to it; target: 2 × the risk (SL and target in one candle count as SL). Shown only, not tested.",
                 { 0: data.rules?.pre ?? 55, 1: level },
               )}
             </p>
@@ -152,6 +159,9 @@ export function Rsi60() {
                         ["Daily", "text-right"],
                         ["5-min", "text-right"],
                         ["Since"],
+                        ["Entry", "text-right"],
+                        ["SL", "text-right"],
+                        ["Target", "text-right"],
                       ] as [string, string?][]
                     ).map(([h, cls]) => (
                       <TableHead key={h} className={cn("eyebrow h-7 whitespace-nowrap", cls)}>
@@ -206,6 +216,34 @@ export function Rsi60() {
                         ) : (
                           <span className="text-muted-foreground">
                             {tt("not: {0}", { 0: x.miss.map((m) => tt(MISS[m] ?? m)).join(", ") })}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        {x.all && x.entry != null ? price(x.entry) : "—"}
+                        {x.all && x.risk_pct != null && (
+                          <span className="block text-[0.65rem] text-muted-foreground">
+                            {tt("risk {0}%", { 0: x.risk_pct })}
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap text-loss">
+                        {x.all && x.sl != null ? price(x.sl) : "—"}
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        <span className="text-gain">{x.all && x.target != null ? price(x.target) : "—"}</span>
+                        {x.all && x.entry != null && (
+                          <span
+                            className={cn(
+                              "block text-[0.65rem]",
+                              x.hit === "target" ? "text-gain" : x.hit === "sl" ? "text-loss" : "text-muted-foreground",
+                            )}
+                          >
+                            {x.hit === "target"
+                              ? tt("target hit {0}", { 0: x.hit_at ?? "" })
+                              : x.hit === "sl"
+                                ? tt("SL hit {0}", { 0: x.hit_at ?? "" })
+                                : tt("open · {0}R now", { 0: (x.r_now ?? 0).toFixed(2) })}
                           </span>
                         )}
                       </TableCell>

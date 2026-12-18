@@ -48,3 +48,23 @@ def test_stock_flags_the_run_with_all_four_above_60():
     assert out["rsi_m"] > 60 and out["rsi_5"] > 60 and out["miss"] == []
     low = R.stock(df.assign(open=df["open"] - 150), st, session.date(), pd.Timestamp("2026-12-18 10:15").to_pydatetime())
     assert not low["all"] and "open ≤ ₹200" in low["miss"]
+
+
+def test_levels_stop_under_the_last_15_minutes_and_target_2r():
+    t = pd.date_range("2026-12-18 09:15", periods=8, freq="5min")
+    lo = [99, 98.5, 99.2, 99.6, 100.2, 100.5, 101, 102]
+    df = pd.DataFrame({"open": 100.0, "high": [x + 1 for x in lo], "low": lo, "close": [x + .5 for x in lo]}, index=t)
+    lv = R.levels(df, 3)                                               # signal on the 09:30 candle, entry 100.10
+    assert lv["entry"] == 100.1 and lv["sl"] == 98.45 and lv["target"] == round(100.1 + 2 * (100.1 - 98.45), 2)
+    assert lv["hit"] is None                                           # 103 high < 103.40 target
+    up = df.copy(); up.iloc[7, up.columns.get_loc("high")] = 104
+    assert R.levels(up, 3)["hit"] == "target" and R.levels(up, 3)["hit_at"] == "09:50"
+    dn = df.copy(); dn.iloc[5, dn.columns.get_loc("low")] = 98.4
+    assert R.levels(dn, 3)["hit"] == "sl" and R.levels(dn, 3)["hit_at"] == "09:40"
+
+
+def test_a_0915_signal_takes_only_that_candles_low():
+    t = list(pd.date_range("2026-12-17 15:20", periods=2, freq="5min")) + list(pd.date_range("2026-12-18 09:15", periods=3, freq="5min"))
+    df = pd.DataFrame({"open": 100.0, "high": [96, 96, 103, 104, 105], "low": [90, 90, 100, 101, 102],
+                       "close": [95, 95, 102, 103, 104]}, index=pd.DatetimeIndex(t))
+    assert R.levels(df, 2, 2)["sl"] == 99.95                           # not yesterday's 90
