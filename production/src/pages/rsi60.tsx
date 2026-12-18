@@ -2,7 +2,8 @@ import { useState } from "react";
 
 import { Panel } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
-import { Segmented, StockLink } from "@/components/mc";
+import { FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -126,9 +127,26 @@ export function Rsi60() {
   const level = data?.rules?.level ?? 60;
   const level5 = r5 === "55" ? 55 : level;
   const passing = r5 === "55" ? data?.passing_55 : data?.passing;
+  // only stocks whose gap from entry to target is at least this much (empty = all); in % or ₹
+  const [minDelta, setMinDeltaState] = useState<string>(() => localStorage.getItem("rsi60:mindelta") ?? "");
+  const [deltaUnit, setDeltaUnitState] = useState<"delta_pct" | "delta_rs">(
+    () => (localStorage.getItem("rsi60:deltaunit") as "delta_pct" | "delta_rs") || "delta_pct",
+  );
+  const setMinDelta = (v: string) => {
+    setMinDeltaState(v);
+    localStorage.setItem("rsi60:mindelta", v);
+  };
+  const setDeltaUnit = (v: "delta_pct" | "delta_rs") => {
+    setDeltaUnitState(v);
+    localStorage.setItem("rsi60:deltaunit", v);
+  };
+  const minD = Number(minDelta);
+  const deltaOn = minDelta.trim() !== "" && Number.isFinite(minD) && minD > 0;
   const rows = (data?.rows ?? []).map((x) => atLevel(x, r5));
-  const picked = rows.filter((x) =>
-    view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true,
+  const picked = rows.filter(
+    (x) =>
+      (view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true) &&
+      (!deltaOn || (delta(x, deltaUnit) ?? -Infinity) >= minD),
   );
   // the server's order is by 5-minute RSI; by delta: biggest gap to the target first, rows without levels last
   const shown =
@@ -185,6 +203,30 @@ export function Rsi60() {
                 ["55", "> 55"],
               ]}
             />
+            <div className="space-y-1.5">
+              <span className={FIELD_LABEL}>{tt("Delta at least")}</span>
+              <div className="flex items-center gap-1.5">
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={deltaUnit === "delta_pct" ? 0.1 : 1}
+                  value={minDelta}
+                  onChange={(e) => setMinDelta(e.target.value)}
+                  placeholder={tt("any")}
+                  aria-label={tt("Only stocks with a delta of at least")}
+                  className="h-8 w-20 tabular-nums"
+                />
+                <Segmented<"delta_pct" | "delta_rs">
+                  value={deltaUnit}
+                  onChange={setDeltaUnit}
+                  options={[
+                    ["delta_pct", "%"],
+                    ["delta_rs", "₹"],
+                  ]}
+                />
+              </div>
+            </div>
             <Segmented<Sort>
               value={sort}
               onChange={setSort}
@@ -211,7 +253,11 @@ export function Rsi60() {
         ) : !data.ok ? (
           <p className="text-xs text-loss">{data.error}</p>
         ) : !shown.length ? (
-          <p className="text-xs text-muted-foreground">{tt("No stock right now.")}</p>
+          <p className="text-xs text-muted-foreground">
+            {deltaOn
+              ? tt("No stock with a delta of at least {0}{1}.", { 0: minD, 1: deltaUnit === "delta_pct" ? "%" : " ₹" })
+              : tt("No stock right now.")}
+          </p>
         ) : (
           <>
             <p className="text-[0.7rem] text-muted-foreground">
