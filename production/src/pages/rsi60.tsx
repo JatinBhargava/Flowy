@@ -186,8 +186,9 @@ export function Rsi60() {
         }
         title={tt("Stocks above 60 on every timeframe")}
         nav={false}
-        aside={
-          <div className="flex flex-wrap items-end gap-3">
+      >
+        {/* the controls: their own row under the title (they don't fit beside it) */}
+          <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl bg-muted/40 p-3">
             <Segmented<View>
               value={view}
               onChange={setView}
@@ -242,8 +243,6 @@ export function Rsi60() {
               ]}
             />
           </div>
-        }
-      >
         {no55 && (
           <p className="text-xs text-loss">
             {tt(
