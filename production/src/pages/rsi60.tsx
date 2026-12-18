@@ -125,8 +125,11 @@ export function Rsi60() {
     localStorage.setItem("rsi60:r5", v);
   };
   const level = data?.rules?.level ?? 60;
-  const level5 = r5 === "55" ? 55 : level;
-  const passing = r5 === "55" ? data?.passing_55 : data?.passing;
+
+  // a board saved before the switch existed has no "> 55" version: say so, and show > 60 meanwhile
+  const has55 = (data?.rows ?? []).some((x) => x.r5_55);
+  const no55 = r5 === "55" && !!data?.rows?.length && !has55;
+  const passing = r5 === "55" && has55 ? data?.passing_55 : data?.passing;
   // only stocks whose gap from entry to target is at least this much (empty = all); in % or ₹
   const [minDelta, setMinDeltaState] = useState<string>(() => localStorage.getItem("rsi60:mindelta") ?? "");
   const [deltaUnit, setDeltaUnitState] = useState<"delta_pct" | "delta_rs">(
@@ -142,7 +145,8 @@ export function Rsi60() {
   };
   const minD = Number(minDelta);
   const deltaOn = minDelta.trim() !== "" && Number.isFinite(minD) && minD > 0;
-  const rows = (data?.rows ?? []).map((x) => atLevel(x, r5));
+  const rows = (data?.rows ?? []).map((x) => atLevel(x, no55 ? "60" : r5));
+  const level5 = r5 === "55" && !no55 ? 55 : level;
   const picked = rows.filter(
     (x) =>
       (view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true) &&
@@ -240,6 +244,13 @@ export function Rsi60() {
           </div>
         }
       >
+        {no55 && (
+          <p className="text-xs text-loss">
+            {tt(
+              "This saved board is from before the 5-minute > 55 setting existed, so it shows > 60 for now. The > 55 version comes with the next update (every 15 minutes in market hours, 16:30 after the close).",
+            )}
+          </p>
+        )}
         {!data ? (
           <p className="text-xs text-muted-foreground">
             {r.state === "offline" ? r.error : tt("Loading…")}
