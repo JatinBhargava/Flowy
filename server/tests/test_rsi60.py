@@ -84,3 +84,21 @@ def test_odds_take_the_group_then_fall_back(tmp_path, monkeypatch):
     o = R.odds("10:05", 1.5)                                           # group too small (12): its time of day
     assert o["p_target"] == .25 and o["p_basis"] == "09:30–11:00"
     assert R.odds("14:00", 0.5)["p_basis"] == "all signals"           # nothing for that time: all signals
+
+
+def test_the_55_switch_passes_a_5min_rsi_between_55_and_60():
+    session = pd.Timestamp("2026-12-18")
+    t = list(pd.date_range("2026-12-17 09:15", periods=75, freq="5min")) + list(pd.date_range("2026-12-18 09:15", periods=12, freq="5min"))
+    rng = np.random.default_rng(3)
+    c = 300 + np.r_[rng.normal(0, .4, 75).cumsum(), np.zeros(12)]
+    up = np.r_[np.zeros(75), np.tile([.42, -.38], 6)].cumsum()        # a gentle drift up today: 5-min RSI in the 50s
+    c = c + up
+    df = pd.DataFrame({"open": c, "high": c + .3, "low": c - .3, "close": c}, index=pd.DatetimeIndex(t))
+    strong = [250.0, 0.9, 0.1]
+    st = {"m": strong, "w": strong, "d": strong}
+    out = R.stock(df, st, session.date(), pd.Timestamp("2026-12-18 10:15").to_pydatetime())
+    r5 = out["rsi_5"]
+    alt = out["r5_55"]
+    assert alt["all"] == (r5 > 55) and out["all"] == (r5 > 60)
+    if 55 < r5 <= 60:                                                  # the case the switch is for
+        assert not out["all"] and "5-min" in out["miss"] and alt["all"] and alt["miss"] == []

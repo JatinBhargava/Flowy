@@ -52,6 +52,19 @@ interface Row {
   p_avg_r?: number;
   p_basis?: string;
   p_sessions?: number;
+  /** the same with the 5-minute RSI above 55 (the page's switch): passing, SINCE, levels and odds */
+  r5_55?: Partial<Row>;
+}
+
+/** The fields that depend on the 5-minute RSI level: swapped for the "> 55" version on the switch. */
+const LEVEL_FIELDS = ["all", "since", "first", "miss", "entry", "sl", "target", "risk_pct", "hit", "hit_at", "r_now",
+  "p_target", "p_sl", "p_none", "p_n", "p_avg_r", "p_basis", "p_sessions"] as const;
+
+function atLevel(x: Row, r5: R5): Row {
+  if (r5 === "60" || !x.r5_55) return x;
+  const out = { ...x } as Record<string, unknown>;
+  for (const k of LEVEL_FIELDS) delete out[k];
+  return { ...(out as unknown as Row), ...x.r5_55 } as Row;
 }
 
 interface Rsi60Response {
@@ -62,12 +75,14 @@ interface Rsi60Response {
   computed?: string;
   shortlist?: number;
   passing?: number;
+  passing_55?: number;
   rows?: Row[];
   rules?: { level: number; min_open: number; pre: number; list: string };
 }
 
 type View = "all" | "near" | "list";
 type Sort = "rsi" | "delta_pct" | "delta_rs";
+type R5 = "60" | "55";
 
 /** The gap from entry to target, in % or ₹ (null without levels: sorted last). */
 function delta(x: Row, by: Sort): number | null {
@@ -103,8 +118,15 @@ export function Rsi60() {
     setSortState(v);
     localStorage.setItem("rsi60:sort", v);
   };
+  const [r5, setR5State] = useState<R5>(() => (localStorage.getItem("rsi60:r5") as R5) || "60");
+  const setR5 = (v: R5) => {
+    setR5State(v);
+    localStorage.setItem("rsi60:r5", v);
+  };
   const level = data?.rules?.level ?? 60;
-  const rows = data?.rows ?? [];
+  const level5 = r5 === "55" ? 55 : level;
+  const passing = r5 === "55" ? data?.passing_55 : data?.passing;
+  const rows = (data?.rows ?? []).map((x) => atLevel(x, r5));
   const picked = rows.filter((x) =>
     view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true,
   );
@@ -125,7 +147,7 @@ export function Rsi60() {
     <>
       <Hero bold={tt("RSI 60,")} light={tt("every timeframe.")}>
         {tt(
-          "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60, with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Watch only: not backtested, no entry, stop or exit yet, and nothing here is traded.",
+          "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60 (the switch can lower the 5-minute bar to 55), with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Each signal has an entry, SL and target, with how often past signals reached each. Watch only: nothing here is traded.",
         )}
       </Hero>
 
@@ -134,7 +156,7 @@ export function Rsi60() {
           data?.session
             ? tt("{0} · {1} of {2} on today's shortlist pass · checked {3}", {
                 0: data.session,
-                1: data.passing ?? 0,
+                1: passing ?? 0,
                 2: data.shortlist ?? 0,
                 3: data.computed ?? "—",
               })
@@ -149,9 +171,18 @@ export function Rsi60() {
               onChange={setView}
               label={tt("Show")}
               options={[
-                ["all", tt("All four > 60 ({0})", { 0: data?.passing ?? 0 })],
+                ["all", r5 === "55" ? tt("All pass ({0})", { 0: passing ?? 0 }) : tt("All four > 60 ({0})", { 0: passing ?? 0 })],
                 ["near", tt("One short ({0})", { 0: near })],
                 ["list", tt("Whole shortlist ({0})", { 0: rows.length })],
+              ]}
+            />
+            <Segmented<R5>
+              value={r5}
+              onChange={setR5}
+              label={tt("5-min RSI")}
+              options={[
+                ["60", "> 60"],
+                ["55", "> 55"],
               ]}
             />
             <Segmented<Sort>
@@ -247,7 +278,7 @@ export function Rsi60() {
                         <Rsi v={x.rsi_d} level={level} />
                       </TableCell>
                       <TableCell className="text-right">
-                        <Rsi v={x.rsi_5} level={level} />
+                        <Rsi v={x.rsi_5} level={level5} />
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-[0.7rem]">
                         {x.all ? (

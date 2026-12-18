@@ -37,6 +37,7 @@ from .config import IST
 log = logging.getLogger("aitrader.rsi60")
 
 N, LEVEL, PRE, MIN_OPEN = 14, 60.0, 55.0, 200.0
+LEVEL_5_ALT = 55.0       # the page's switch (user, 18 Dec 2026): 5-minute RSI above 55 instead of 60 (the others stay > 60)
 STOP_BUFFER, TARGET_R, STOP_BARS = 0.05, 2.0, 3
 TIME_BUCKETS = (("09:15–09:30", "09:30"), ("09:30–11:00", "11:00"), ("11:00–13:00", "13:00"), ("13:00–15:30", "99:99"))
 RISK_BUCKETS = (("< 0.3%", 0.3), ("0.3–0.6%", 0.6), ("0.6–1%", 1.0), ("≥ 1%", float("inf")))
@@ -127,9 +128,30 @@ def _clean(df: pd.DataFrame) -> pd.DataFrame:
     return d[(t >= time(9, 15)) & (t < time(15, 30))]
 
 
+def _run(ok: np.ndarray, times, d: pd.DataFrame, n_day: int, rs: dict, r5: np.ndarray, op: float, level5: float,
+         odds_key: str) -> dict:
+    """One version of the rule (5-minute RSI above ``level5``): passing now, SINCE / first, what's missing, the levels
+    and their odds."""
+    since, lv = None, None
+    if ok[-1]:
+        k = len(ok) - 1
+        while k > 0 and ok[k - 1]:
+            k -= 1
+        since = times[k]
+        lv = levels(d, len(d) - n_day + k, len(d) - n_day)
+        if lv:
+            lv.update(odds(since, lv["risk_pct"], odds_key) or {})
+    miss = [lab for lab, v, lvl in (("monthly", rs["m"][-1], LEVEL), ("weekly", rs["w"][-1], LEVEL), ("daily", rs["d"][-1], LEVEL),
+                                    ("5-min", r5[-1], level5)) if not float(v) > lvl]
+    if not op > MIN_OPEN:
+        miss.append("open ≤ ₹200")
+    return {"all": bool(ok[-1]), "since": since, "first": times[int(np.argmax(ok))] if ok.any() else None, "miss": miss,
+            **(lv or {})}
+
+
 def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | None:
     """One stock on ``session``: the four RSI on every finished 5-minute candle, the open, and the run of candles
-    with all four above 60."""
+    with all four above 60; under "r5_55" the same with the 5-minute RSI above 55 (the page's switch)."""
     d = _clean(df5)
     d = d[d.index + M5 <= pd.Timestamp(now)]
     day = d[d.index.normalize() == pd.Timestamp(session)]
@@ -143,27 +165,15 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
     rs = {k: rsi_at(st[k], px) for k, _ in FREQS}
     op = float(day["open"].iloc[0])
     with np.errstate(invalid="ignore"):
-        ok = (rs["m"] > LEVEL) & (rs["w"] > LEVEL) & (rs["d"] > LEVEL) & (r5 > LEVEL) & (op > MIN_OPEN)
+        htf = (rs["m"] > LEVEL) & (rs["w"] > LEVEL) & (rs["d"] > LEVEL) & (op > MIN_OPEN)
+        ok, ok55 = htf & (r5 > LEVEL), htf & (r5 > LEVEL_5_ALT)
     times = day.index.strftime("%H:%M")
-    since, lv = None, None
-    if ok[-1]:
-        k = len(ok) - 1
-        while k > 0 and ok[k - 1]:
-            k -= 1
-        since = times[k]
-        lv = levels(d, len(d) - len(day) + k, len(d) - len(day))
-        if lv:
-            lv.update(odds(since, lv["risk_pct"]) or {})
     now_r = {k: float(rs[k][-1]) for k, _ in FREQS}
-    miss = [lab for lab, v in (("monthly", now_r["m"]), ("weekly", now_r["w"]), ("daily", now_r["d"]), ("5-min", float(r5[-1])))
-            if not v > LEVEL]
-    if not op > MIN_OPEN:
-        miss.append("open ≤ ₹200")
+    main = _run(ok, times, d, len(day), rs, r5, op, LEVEL, "60")
     return {"open": round(op, 2), "now": round(float(px[-1]), 2), "chg": round(100 * (px[-1] / op - 1), 2),
             "rsi_m": round(now_r["m"], 1), "rsi_w": round(now_r["w"], 1), "rsi_d": round(now_r["d"], 1),
-            "rsi_5": round(float(r5[-1]), 1), "all": bool(ok[-1]), "since": since,
-            "first": times[int(np.argmax(ok))] if ok.any() else None, "miss": miss, "time": times[-1],
-            **(lv or {}),
+            "rsi_5": round(float(r5[-1]), 1), "time": times[-1], **main,
+            "r5_55": _run(ok55, times, d, len(day), rs, r5, op, LEVEL_5_ALT, "55"),
             "spark": [round(float(x), 1) for x in r5[-30:]]}
 
 
@@ -190,15 +200,18 @@ def levels(d: pd.DataFrame, i: int, start: int = 0) -> dict | None:
             "hit_at": at, "r_now": round((last - entry) / risk, 2)}
 
 
-def odds(t: str, risk_pct: float) -> dict | None:
+def odds(t: str, risk_pct: float, key: str = "60") -> dict | None:
     """The historical rates for a signal at ``t`` (HH:MM) with a stop ``risk_pct`` % away: its time × stop group, else
-    its time of day, else all signals (each needs ODDS_MIN_N). None without the file."""
+    its time of day, else all signals (each needs ODDS_MIN_N). ``key`` "60" or "55": the 5-minute RSI level (the
+    file's top level is 60, "r5_55" the other). None without the file."""
     if "tab" not in _ODDS:
         try:
             _ODDS["tab"] = json.loads(ODDS.read_text())
         except Exception:                                              # noqa: BLE001
             _ODDS["tab"] = None
     tab = _ODDS["tab"]
+    if tab and key != "60":
+        tab = tab.get(f"r5_{key}")
     if not tab:
         return None
     tb = next(lab for lab, end in TIME_BUCKETS if t < end)
@@ -258,7 +271,7 @@ def build(now: datetime) -> dict:
         except Exception:                                              # noqa: BLE001
             log.warning("rsi60: next session's shortlist not built", exc_info=True)
     return {"session": session.isoformat(), "shortlist": len(sl), "rows": rows, "missing": missing,
-            "passing": sum(x["all"] for x in rows),
+            "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows),
             "rules": {"level": LEVEL, "min_open": MIN_OPEN, "pre": PRE, "list": "NIFTY 500"}}
 
 
