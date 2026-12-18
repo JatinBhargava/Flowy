@@ -7,8 +7,8 @@ import { FRESH_MS, age, load as loadSaved, save } from "./store"
  * The daily signal board (aitrader/signal_board.py): every NIFTY 500 stock with its swing, EMA, golden cross,
  * RSI+MA, MTF pullback (monthly / weekly / daily RSI) and RSI-divergence states. Rebuilt by the server after 16:15.
  *
- * The server embeds the board in its HTML pages and has no JSON route for it, so it is read from the server's /rsidiv
- * page (proxied as /__aitrader/rsidiv)
+ * Read from the server's JSON route /api/board (the RSI-divergence page it was once read from was removed, 18 Dec
+ * 2026)
  * (`const DATA = {...};`), once per session (~14 MB), and shared by every page that needs it.
  * If a JSON route `/api/board` is ever added, it is used first.
  */
@@ -70,7 +70,8 @@ export interface BoardRow {
   rsima: { state: string; rsi: number; ma: number }
   gfs: { m: number | null; w: number | null; d: number | null; d_prev: number | null }
   swing: Record<string, { state: string; rsi_ok: boolean; vol_ok: boolean }>
-  rsidiv: Record<string, DivVariant>
+  /** RSI-divergence states: no longer built (removed 18 Dec 2026) */
+  rsidiv?: Record<string, DivVariant>
 }
 
 export interface Board {
@@ -95,7 +96,7 @@ async function fetchBoard(): Promise<Board> {
   } catch {
     /* fall through to the page */
   }
-  const html = await fetch("/__aitrader/rsidiv", { signal: AbortSignal.timeout(90_000) })
+  const html = await fetch("/__aitrader/signals", { signal: AbortSignal.timeout(90_000) })
     .then((r) => r.text())
     .catch(() => {
       throw new Error("The board did not load within 90 s. Is the scanner server running and not busy? Try Reload board.")
@@ -104,7 +105,7 @@ async function fetchBoard(): Promise<Board> {
   if (start < 0) {
     // the server shows a "building the board" page while it scans
     throw new Error(
-      html.includes("Signal board") ? "The board is being built (a few minutes after 16:15). Try again shortly." : "No board data on /rsidiv",
+      html.includes("Signal board") ? "The board is being built (a few minutes after 16:15). Try again shortly." : "No board data on /signals",
     )
   }
   const end = html.indexOf("\n", start)

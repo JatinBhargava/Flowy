@@ -12,7 +12,6 @@ import { Rsi60 } from "@/pages/rsi60";
 import { Lab } from "@/pages/lab";
 import { Me } from "@/pages/me";
 import { Picks } from "@/pages/picks";
-import { RsiDiv } from "@/pages/rsidiv";
 import { Scanner } from "@/pages/scanner";
 
 export default function App() {
@@ -26,7 +25,6 @@ export default function App() {
             <Route path="scanner" element={<Scanner />} />
             <Route path="emascan" element={<EmaScan />} />
             <Route path="gfs15" element={<Gfs15 />} />
-            <Route path="rsidiv" element={<RsiDiv />} />
             <Route path="analysis" element={<Analysis />} />
             <Route path="guide" element={<Guide />} />
             <Route path="srsi" element={<Srsi />} />
@@ -35,6 +33,8 @@ export default function App() {
             <Route path="me" element={<Me />} />
             {/* the RSI board was removed (5 Dec 2026): old links go to the overview */}
             <Route path="rsi" element={<Navigate to="/" replace />} />
+            {/* the Divergence page was removed (18 Dec 2026): old links go to the overview */}
+            <Route path="rsidiv" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </AuthGate>

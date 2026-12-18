@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
  * middle, the others lean away. Each card draws its idea as a small picture and carries its tested numbers as chips.
  * Numbers: STRATEGIES.md and the backtest notes (same as the guide page).
  */
-type Pic = "orb" | "gfs" | "div" | "ema" | "srsi"
+type Pic = "orb" | "gfs" | "ema" | "srsi"
 const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic; chips: string[] }[] = [
   {
     to: "/gfs15",
@@ -19,14 +19,6 @@ const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic
     tone: "#d4e8c2",
     pic: "gfs",
     chips: ["₹2L → ₹8.26L", "2020–26", "+2.3% vs random"],
-  },
-  {
-    to: "/rsidiv",
-    name: "Bullish Divergence",
-    verdict: "Track only",
-    tone: "#e4dcf5",
-    pic: "div",
-    chips: ["₹2L → ₹9.07L", "2008–26", "≈ random per trade"],
   },
   {
     to: "/scanner",
@@ -73,14 +65,6 @@ function Picture({ pic }: { pic: Pic }) {
         <circle cx="125" cy="46" r="5" fill="#7d8b3a" />
       </>
     ),
-    div: (
-      <>
-        <path d="M10 30 L35 62 L55 44 L80 70 L105 40 L150 24" fill="none" stroke={ink} strokeWidth="2.4" />
-        <line x1="35" x2="80" y1="62" y2="70" stroke="#c14a12" strokeWidth="2" />
-        <path d="M10 108 L35 92 L55 98 L80 86 L105 96 L150 90" fill="none" stroke="#7048c4" strokeWidth="2" />
-        <line x1="35" x2="80" y1="92" y2="86" stroke="#00869e" strokeWidth="2" />
-      </>
-    ),
     ema: (
       <>
         <path d="M10 70 C40 72 60 74 80 56 S120 30 150 26" fill="none" stroke="#e3a92f" strokeWidth="2.2" />
@@ -105,7 +89,7 @@ function Picture({ pic }: { pic: Pic }) {
 }
 
 export function StrategyFan() {
-  const [at, setAt] = useState(2)
+  const [at, setAt] = useState(1)   // ORB Breakout
   return (
     <section className="relative overflow-hidden text-center text-[#0b0b0c] dark:text-foreground">
       <p className="mx-auto max-w-xl text-[0.95rem] leading-relaxed text-[#6b6b6b] dark:text-muted-foreground">

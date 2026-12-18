@@ -7,7 +7,7 @@ import { tt } from "@/lib/i18n"
  * its average, blue / amber = fast / slow EMA. Used on each strategy page and in the guide.
  */
 
-export type Rule = "orb" | "gfs15" | "rsidiv" | "ema" | "srsi" | "golden"
+export type Rule = "orb" | "gfs15" | "ema" | "srsi" | "golden"
 
 const C = {
   ink: "currentColor",
@@ -225,41 +225,6 @@ function Gfs15() {
   )
 }
 
-function RsiDiv() {
-  const v = (r: number) => 318 - (r - 20) * 1.6
-  const xs = [50, 90, 130, 170, 210, 250, 290, 330, 370, 410, 450, 490, 530, 570, 610]
-  const price = [60, 82, 108, 140, 152, 128, 118, 136, 160, 166, 140, 116, 96, 80, 68]
-  const avg = [70, 76, 88, 104, 120, 126, 128, 132, 140, 146, 144, 136, 124, 112, 102]
-  const rsi = [58, 50, 40, 32, 31, 44, 48, 41, 36, 37, 47, 56, 61, 64, 66]
-  return (
-    <g>
-      <Path d={pts(xs, price)} color={C.ink} w={2.2} />
-      <Path d={pts(xs.slice(5), avg.slice(5))} color={C.mute} dash="4 4" w={1.6} />
-      <text x={612} y={198} fontSize={12} fill={C.mute} textAnchor="end">
-        {tt("dashed: 10-week average, the trailing exit")}
-      </text>
-      <line x1={210} x2={410} y1={152} y2={166} stroke={C.loss} strokeWidth={2} />
-      <text x={206} y={192} fontSize={12} fill={C.loss} fontWeight={600}>
-        {tt("price: a lower low")}
-      </text>
-      <Step n={1} x={210} y={152} dx={-16} dy={-14} />
-      <Step n={2} x={410} y={166} dx={16} dy={10} />
-      <PaneLabel y={222} text={tt("Weekly RSI")} />
-      <Pane y1={230} y2={318} guides={[30, 40, 60]} v={v}>
-        <Path d={pts(xs, rsi.map(v))} color={C.rsi} w={2} />
-        <line x1={210} x2={410} y1={v(31)} y2={v(37)} stroke={C.gain} strokeWidth={2} />
-      </Pane>
-      <text x={232} y={v(31) + 14} fontSize={12} fill={C.gain} fontWeight={600}>
-        {tt("RSI: a higher low, selling is weaker")}
-      </text>
-      <Step n={3} x={450} y={v(47)} dx={16} dy={-12} color={C.gain} />
-      <text x={612} y={v(40) + 13} fontSize={12} fill={C.gain} fontWeight={600} textAnchor="end">
-        {tt("RSI back above 40: buy next open")}
-      </text>
-    </g>
-  )
-}
-
 function Ema() {
   const v = (r: number) => 318 - (r - 20) * 1.55
   const xs = [50, 90, 130, 170, 210, 250, 290, 330, 370, 410, 450, 490, 530, 570, 610]
@@ -373,7 +338,7 @@ function Golden() {
   )
 }
 
-const DRAW: Record<Rule, () => React.ReactNode> = { orb: Orb, gfs15: Gfs15, rsidiv: RsiDiv, ema: Ema, srsi: Srsi, golden: Golden }
+const DRAW: Record<Rule, () => React.ReactNode> = { orb: Orb, gfs15: Gfs15, ema: Ema, srsi: Srsi, golden: Golden }
 
 export function RuleDiagram({ rule, className }: { rule: Rule; className?: string }) {
   const Draw = DRAW[rule]

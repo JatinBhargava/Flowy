@@ -36,7 +36,7 @@ interface Strategy {
 }
 
 // each strategy card's annotated "how the rule reads a chart" picture
-const RULE_OF: Record<string, Rule> = { orb: "orb", gfs15: "gfs15", rsidiv: "rsidiv", emascan: "ema", srsi: "srsi", golden: "golden" }
+const RULE_OF: Record<string, Rule> = { orb: "orb", gfs15: "gfs15", emascan: "ema", srsi: "srsi", golden: "golden" }
 
 const STRATEGIES: Strategy[] = [
   {
@@ -73,29 +73,6 @@ const STRATEGIES: Strategy[] = [
     result: { became: "₹8,26,000", period: "2020 – 2026, 222 F&O stocks", perYear: "+22.9% a year", worst: "−15%", nifty: "₹4,32,000" },
     honest:
       "8 of 10 trades won, but the average loss (−11%) is bigger than the average win (+7.7%). Against random buys with the same exit it was about +2.3% better per trade. The exact 15-minute timing adds nothing; the daily setup does the work. The test used today's stock list in a mostly rising market, so real results will likely be lower. Every stop-loss tried reduced the profit.",
-  },
-  {
-    id: "rsidiv",
-    name: "Bullish Divergence (weekly)",
-    page: { to: "/rsidiv", label: tt("Divergence page") },
-    verdict: "track",
-    idea: "When a stock makes a second low near its first one, but the selling behind it is clearly weaker, the fall may be ending.",
-    steps: [
-      "Use weekly candles. Find two lows 3 to 7 weeks apart, at prices within 5% of each other.",
-      "At the first low the RSI must be 40 or below (oversold). At the second low the RSI must be at least 3 points higher: the price is as low, but the selling is weaker.",
-      "Wait for confirmation: within 10 weeks, a week must close with the RSI above 40.",
-      "Buy at the next opening price.",
-      "Exit with a trailing rule: a 10% stop-loss at first, then from the 3rd week sell when a week closes below its 10-week average. Never hold more than 26 weeks.",
-    ],
-    result: {
-      became: "₹9,06,753",
-      period: "2008 – 2026, NIFTY 500 stocks",
-      perYear: "+8.3% a year",
-      worst: "−29%",
-      nifty: "₹8,51,206 (worst fall −60%)",
-    },
-    honest:
-      "It ended a little above simply holding NIFTY, with much smaller falls. But each trade did about as well as buying at a random time: the gain comes mostly from the trailing exit riding the market. So it is watched, not trusted.",
   },
   {
     id: "emascan",
@@ -167,7 +144,7 @@ const SCHEDULE: { when: string; what: string }[] = [
   { when: "12:00 – 15:15, every 30 min", what: "The same job, mostly to follow open paper trades. ORB stops making new plans after 11:30." },
   {
     when: "16:30, once",
-    what: "After the close: download the day's prices for about 500 stocks and rebuild the daily board (Bullish Divergence, MTF Pullback, golden cross) and the picks.",
+    what: "After the close: download the day's prices for about 500 stocks and rebuild the daily board (MTF Pullback, golden cross) and the picks.",
   },
   {
     when: "Saturday, Sunday, NSE holidays",
@@ -348,7 +325,7 @@ export function Guide() {
               [
                 tt("Longer term · weeks to months"),
                 tt(
-                  "Bullish divergence on weekly candles, plus a point for a long-term up-trend (price above its 200-day average). Sold on the trailing rule.",
+                  "A weekly RSI pull-back (35–45) while the monthly RSI is above 60, plus a point for a long-term up-trend (price above its 200-day average).",
                 ),
               ],
             ].map(([t, d]) => (

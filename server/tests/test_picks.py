@@ -55,14 +55,15 @@ def test_swing_list_ranks_gfs_setup_above_screen(monkeypatch):
 
 def test_long_list_rewards_up_trend_and_marks_down_trend(monkeypatch):
     monkeypatch.setattr(picks, "_rsi_series", lambda sym: None)
-    sig = {"w5ot": {"state": "signal", "p1": ["2026-09-01", 90], "p2": ["2026-10-01", 88], "rsi1": 30, "rsi2": 35, "score": 50}}
+    pull = {"m": 65, "w": 40, "d": 50}                                   # weekly pull-back in a monthly up-trend
     board = {"rows": [
-        _row("UP", rsidiv=sig, golden={"vs200": 8.0, "state": "holding"}),
-        _row("DOWN", rsidiv=sig, golden={"vs200": -5.0, "state": "below"}),
+        _row("UP", gfs=pull, golden={"vs200": 8.0, "state": "holding"}),
+        _row("DOWN", gfs=pull, golden={"vs200": -5.0, "state": "below"}),
+        _row("DIV", rsidiv={"w5ot": {"state": "signal"}}),               # RSI-Divergence removed (18 Dec 2026): no pick
     ]}
     out = long_list(board)
     assert [p["sym"] for p in out] == ["UP", "DOWN"]
-    assert out[0]["score"] == 3.5 and out[1]["score"] == 1.5
+    assert out[0]["score"] == 2.5 and out[1]["score"] == 0.5
 
 
 def test_today_list_marks_actionable_plans():

@@ -10,6 +10,7 @@ import { fromLow, rsiWords, type FromLow } from "@/lib/rsi"
 import { cn } from "@/lib/utils"
 import { fetchCached } from "@/lib/store"
 
+import { CLOUD } from "@/lib/cloud"
 import { tt } from "@/lib/i18n"
 interface Candles {
   ok: boolean
@@ -72,7 +73,10 @@ export function StockChart({ sym }: { sym: string }) {
     let alive = true
     setData(undefined)
     const qs = new URLSearchParams({ sym, ...(tf === "d" ? { t: "d" } : {}) })
-    fetchCached<Candles>(`/api/rsidiv/detail?${qs}`)
+    // /api/candles (18 Dec 2026; was the RSI-Divergence detail): the website falls back to the old saved copy until the
+    // daily job has saved the new one
+    fetchCached<Candles>(`/api/candles?${qs}`)
+      .catch(() => (CLOUD ? fetchCached<Candles>(`/api/rsidiv/detail?${qs}`) : Promise.reject(new Error("no candles"))))
       .then((d) => alive && setData(d))
       .catch((e) => alive && setData({ ok: false, error: e instanceof Error ? e.message : String(e) } as Candles))
     return () => {

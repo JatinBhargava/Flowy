@@ -7,8 +7,7 @@ GET  /verv          VERV checklist strategy: backtest results and today's six co
 GET  /api/top       today's top 5 buy / sell candidates across all board strategies (analyze page)
 GET  /analyze       one stock: GFS + intraday scanner verdict, optional holding advice, Monte Carlo (/api/analyze?sym=…)
 GET  /api/montecarlo  re-run the analyzer's Monte Carlo (?sym=&days=&drift=none|past&side=&stop=&target=)
-GET  /api/rsidiv/backtest  RSI-Divergence backtest: the last saved result only (runs/rsidiv_backtest.json), never recalculated
-GET  /rsidiv        RSI-Divergence board (double bottom + bullish RSI divergence, weekly candles, swing 3–7)
+GET  /api/candles?sym=X[&t=d]  a stock's weekly (or daily) candles, RSI 14 and 10-week average: the Analysis chart
 GET  /gfs15         GFS 15m: GFS setup (monthly + weekly RSI > 60, daily 35–45) + 15-minute RSI crossing its smoothed MA
 GET  /api/index/intraday, /api/index/chart?name=   NIFTY / BANK NIFTY / FIN NIFTY: ORB plan, GFS 15m state, 15m chart
 GET  /api/analyze/rules?sym=   one stock under the ORB candidate rules and GFS 15m, with its own records
@@ -75,8 +74,6 @@ def records(df: pd.DataFrame) -> list[dict]:
     return [{k: _clean(v) for k, v in r.items()} for r in df.to_dict("records")] if not df.empty else []
 
 
-BOARD_DIV = "w5ot"     # the RSI-Divergence variant the app shows: weekly, swing 5, first low ≤ 40, trailing exit (best tested)
-BOARD_DIVS = ("w3ot", "w5ot", "w7ot", "d3ot", "d5ot", "d7ot")   # the page's switches: weekly / daily × swing 3 / 5 / 7
 
 
 def movers(out: dict, n: int = 8) -> dict:
@@ -87,49 +84,6 @@ def movers(out: dict, n: int = 8) -> dict:
     return {"ok": True, "as_of": out.get("as_of"), "computed": out.get("computed"), "day": rows[0].get("day") if rows else None,
             "up": sum(r["chg"] > 0 for r in rows), "down": sum(r["chg"] < 0 for r in rows), "flat": sum(r["chg"] == 0 for r in rows),
             "gainers": [pick(r) for r in reversed(by[-n:]) if r["chg"] > 0], "losers": [pick(r) for r in by[:n] if r["chg"] < 0]}
-
-
-def trim_detail(d: dict, n: int = 120) -> dict:
-    """The last ``n`` bars of an RSI-Divergence chart, episode indices moved to match (older episodes dropped)."""
-    a = max(0, len(d.get("c", [])) - n)
-    out = {k: (v[a:] if isinstance(v, list) and k != "episodes" else v) for k, v in d.items()}
-    eps = []
-    for e in d.get("episodes", []):
-        if e["p1"]["i"] - a < 0:
-            continue
-        e = {**e, "p1": {**e["p1"], "i": e["p1"]["i"] - a}, "p2": {**e["p2"], "i": e["p2"]["i"] - a}}
-        if e.get("sig") is not None:
-            e["sig"] -= a
-        if e.get("trade"):
-            e["trade"] = {k: (v - a if k in ("in", "out") and isinstance(v, int) else v) for k, v in e["trade"].items()}
-        eps.append(e)
-    out["episodes"] = eps
-    return out
-
-
-def rsidiv_charts(data: dict, key: str = BOARD_DIV) -> dict:
-    """Charts for the stocks the RSI-Div page lists under one variant (``key`` in BOARD_DIVS, e.g. "d5ot":
-    daily, swing 5, first low, trailing exit)."""
-    from .analyze import daily_frame
-    from .rsi_div import detail
-    if key not in BOARD_DIVS:
-        key = BOARD_DIV
-    name, pivot = ("weekly" if key[0] == "w" else "daily"), int(key[1])
-    charts = {}
-    for r in data.get("rows", []):
-        st = ((r.get("rsidiv") or {}).get(key) or {}).get("state")
-        if st in ("signal", "armed", "holding", "closed"):
-            df = daily_frame(r["sym"])
-            if df is not None:
-                charts[r["sym"]] = trim_detail({"ok": True, "sym": r["sym"], **detail(df, name, pivot, right=0, style="trail", both=False)})
-    return {"ok": True, "variant": key, "asof": data.get("asof"), "charts": charts}
-
-
-def lean_board(data: dict) -> dict:
-    """The board with only the weekly and daily variants the app shows (BOARD_DIVS), not all 96 (15.9 MB → about 1.3 MB).
-    The server's own pages and the picks still use the full board."""
-    rows = [{**r, "rsidiv": {k: v for k, v in (r.get("rsidiv") or {}).items() if k in BOARD_DIVS}} for r in data.get("rows", [])]
-    return {**data, "rows": rows, "rsidiv_variant": BOARD_DIV, "rsidiv_variants": list(BOARD_DIVS)}
 
 
 def config_from(payload: dict) -> ScanConfig:
@@ -358,8 +312,6 @@ def make_handler(market: Market, board: Board | None = None):
     from .ema_scan import EmaScanner
     market.emascan = EmaScanner(market)
     board = board or Board()
-    from .rsi_div_backtest import Backtest
-    rd_bt = Backtest(rebuild=False)                             # serves the saved result only; never recalculated here
     from .picks import ORB_PAYLOAD, Picker
 
     def _nifty():
@@ -608,56 +560,34 @@ def make_handler(market: Market, board: Board | None = None):
                 except Exception as exc:
                     log.exception("analyze failed")
                     return self._send(500, json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}).encode())
-            if path == "/api/rsidiv/backtest":
-                try:
-                    return self._send(200, json.dumps(rd_bt.get(), default=str).encode())
-                except Exception as exc:
-                    log.exception("rsidiv backtest api failed")
-                    return self._send(500, json.dumps({"status": "error", "error": f"{type(exc).__name__}: {exc}"}).encode())
-            if path == "/api/rsidiv/details":        # every board stock's divergence chart (the website can't ask one by one)
-                data = board.get()
-                if data is None:
-                    return self._send(200, json.dumps({"status": board.status, "error": board.error}).encode())
-                try:
-                    v = (parse_qs(urlparse(self.path).query).get("v") or [BOARD_DIV])[0]
-                    return self._send(200, json.dumps(rsidiv_charts(data, v), separators=(",", ":"), default=str).encode())
-                except Exception as exc:
-                    log.exception("rsidiv details failed")
-                    return self._send(500, json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}).encode())
-            if path == "/api/rsidiv/detail":
+            if path == "/api/candles":                 # the Analysis chart: candles, RSI 14, 10-week average (no divergence)
                 qs = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 sym = (qs.get("sym") or "").strip().upper()
                 if not SYM_RE.match(sym):
                     return self._send(400, json.dumps({"ok": False, "error": "bad symbol"}).encode())
                 try:
-                    from .analyze import daily_frame
-                    from .rsi_div import detail
+                    from .analyze import chart_candles, daily_frame
                     df = daily_frame(sym)
                     if df is None:
                         return self._send(404, json.dumps({"ok": False, "error": f"no data for {sym}"}).encode())
-                    piv = int(qs["p"]) if qs.get("p") in ("3", "4", "5", "6", "7") else 5
-                    right = int(qs["r"]) if qs.get("r") in ("1", "2") else 0
-                    style = "trail" if qs.get("x") == "trail" else "fixed"
                     tf = "daily" if qs.get("t") == "d" else "weekly"
-                    both = qs.get("o") != "first"
-                    return self._send(200, json.dumps({"ok": True, "sym": sym, **detail(df, tf, piv, right=right, style=style, both=both)}).encode())
+                    return self._send(200, json.dumps({"ok": True, "sym": sym, **chart_candles(df, tf)}).encode())
                 except Exception as exc:
-                    log.exception("rsidiv detail failed")
+                    log.exception("candles failed")
                     return self._send(500, json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}).encode())
             if path == "/api/defaults":
                 return self._send(200, json.dumps({"config": asdict(ScanConfig()), "universes": UNIVERSES}).encode())
-            if path in ("/signals", "/signals.html", "/golden", "/golden.html", "/gfs", "/gfs.html", "/rsidiv", "/rsidiv.html"):
+            if path in ("/signals", "/signals.html", "/golden", "/golden.html", "/gfs", "/gfs.html"):
                 data = board.get()
                 if data is None:
                     return self._send(200, loading_page(board), "text/html; charset=utf-8")
-                page = ("golden.html" if path.startswith("/golden") else "gfs.html" if path.startswith("/gfs")
-                        else "rsidiv.html" if path.startswith("/rsidiv") else "signals.html")
+                page = "golden.html" if path.startswith("/golden") else "gfs.html" if path.startswith("/gfs") else "signals.html"
                 return self._send(200, board_page(data, page).encode(), "text/html; charset=utf-8")
-            if path == "/api/board":                   # the daily board for the React app (lean: one RSI-Div variant)
+            if path == "/api/board":                   # the daily board for the React app
                 data = board.get()
                 if data is None:
                     return self._send(200, json.dumps({"status": board.status, "error": board.error}).encode())
-                return self._send(200, json.dumps(lean_board(data), separators=(",", ":"), default=str).encode())
+                return self._send(200, json.dumps(data, separators=(",", ":"), default=str).encode())
             if path == "/api/signals/status":
                 d = board.data
                 return self._send(200, json.dumps({"status": board.status, "error": board.error,
@@ -746,7 +676,7 @@ def serve(port: int = 8766, open_browser: bool = True, page: str = "/", refresh_
     if refresh_daily:
         board.refresh()
 
-    elif page in ("/signals", "/golden", "/gfs", "/rsidiv"):
+    elif page in ("/signals", "/golden", "/gfs"):
         board.get()                                   # start the scan now if the cached one is out of date
 
     def _daily_refresh():                            # new daily candles each trading day after the 15:30 close

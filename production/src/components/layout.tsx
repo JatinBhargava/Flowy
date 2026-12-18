@@ -35,7 +35,6 @@ const NAV = [
   { to: "/gfs15", label: tt("Pullback"), full: tt("MTF Pullback: multi-timeframe trend pullback"), group: "strategy" },
   { to: "/srsi", label: tt("RSI Reversal"), group: "strategy" },
   { to: "/rsi60", label: tt("RSI 60"), full: tt("RSI 60: monthly, weekly, daily and 5-minute RSI above 60"), group: "strategy" },
-  { to: "/rsidiv", label: tt("Divergence"), full: tt("Bullish Divergence"), group: "strategy" },
   { to: "/analysis", label: tt("Analysis"), full: tt("One-stock analysis"), group: "product" },
   { to: "/lab", label: tt("Lab"), full: tt("Lab: paper experiments, apart from the Watchlist"), group: "product" },
 ] as const
@@ -155,7 +154,7 @@ export function Layout() {
               ) : (
                 <>
                   {tt("The scanner server is not answering on :8766. Start it with")}{" "}
-                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">uv run aitrader scan rsidiv</code>{" "}
+                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">uv run aitrader scan dashboard</code>{" "}
                   {tt("in the AITrader/server folder; this page picks it up within 30 seconds.")}
                 </>
               )}

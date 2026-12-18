@@ -56,7 +56,7 @@ export interface IndexView {
   rsi: { m: number; w: number; d: number };
   lows: { lows: number[]; now: number; rise: number; rising: boolean } | null;
   wlows: { lows: number[]; now: number; rise: number; rising: boolean } | null;
-  rsidiv: string | null;
+  rsidiv?: string | null;   // removed 18 Dec 2026
   signals: string[];
 }
 
@@ -367,7 +367,7 @@ export const HORIZON: Record<
   },
   long: {
     title: tt("Longer term"),
-    sub: tt("Weeks to months · Bullish Divergence weekly, long-term trend"),
+    sub: tt("Weeks to months · weekly pull-back in a monthly up-trend"),
     empty: tt("No stock meets the long-term rules today."),
   },
 };

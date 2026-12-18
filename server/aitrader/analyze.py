@@ -108,6 +108,29 @@ def _clean(v):
     return v
 
 
+def chart_candles(df: pd.DataFrame, tf: str = "weekly", keep: int = 1500) -> dict:
+    """The Analysis chart's data: weekly candles (all) or the last ``keep`` daily ones, RSI 14 and the 10-week average
+    (50 days on daily). Was served by the RSI-Divergence detail, removed with it (user, 18 Dec 2026)."""
+    import numpy as np
+    from .gfs import daily_rsi
+    from .rsi_div import to_weekly
+    b, partial = to_weekly(df) if tf == "weekly" else (df, False)
+    if tf == "daily" and len(b) > keep:
+        b = b.iloc[-keep:]
+    rsi = daily_rsi(b["close"].to_numpy(float), 14)
+    sma10 = b["close"].rolling(10 if tf == "weekly" else 50).mean()
+    r = lambda x: None if x is None or (isinstance(x, float) and np.isnan(x)) else round(float(x), 2)  # noqa: E731
+    return {"tf": tf, "partial": partial, "dates": [d.isoformat() for d in b.index.date],
+            "o": [r(x) for x in b.open], "h": [r(x) for x in b.high], "l": [r(x) for x in b.low], "c": [r(x) for x in b.close],
+            "v": [int(x) for x in b.volume], "rsi": [r(x) for x in rsi], "sma10": [r(x) for x in sma10]}
+
+
+def trim_candles(d: dict, n: int = 260) -> dict:
+    """The last ``n`` bars of chart_candles (the website's saved copy: the chart shows at most 250)."""
+    a = max(0, len(d.get("c", [])) - n)
+    return {k: (v[a:] if isinstance(v, list) else v) for k, v in d.items()}
+
+
 def daily_frame(sym: str) -> pd.DataFrame | None:
     """Daily candles: the NIFTY 500 cache, else a per-stock file in data/daily/extra refreshed once a day."""
     df = load(sym)
@@ -723,13 +746,6 @@ def analyse_stock(sym: str, market=None, holding: dict | None = None, source: st
         log.exception("key points failed")
         points = [{"title": "Key points", "items": [_item("Error", type(exc).__name__, str(exc), "warn")]}]
     try:
-        from .rsi_div import PIVOTS as RD_PIVOTS, history as rd_history
-        rsidiv = {str(k) + sfx: rd_history(df, k, style=sty) for k in RD_PIVOTS          # RSI-Divergence: state + last 5 triggers
-                  for sty, sfx in (("fixed", ""), ("trail", "t"))}                        # per swing size and exit style
-    except Exception as exc:
-        log.exception("rsi divergence history failed")
-        rsidiv = None
-    try:
         season = seasonality(df, _index_daily("^NSEI"))
         if season:
             points.append(season_points(season))
@@ -747,5 +763,5 @@ def analyse_stock(sym: str, market=None, holding: dict | None = None, source: st
         mc = {"ok": False, "why": f"{type(exc).__name__}: {exc}"}
     mc["example"] = setup["example"]
     return {"ok": True, "sym": sym, "query": query if query != sym else None, "alternatives": alts,
-            "row": row, "scan": scan, "verdict": verdict, "points": points, "in_n500": sym in u.index, "mc": mc, "season": season, "rsidiv": rsidiv,
+            "row": row, "scan": scan, "verdict": verdict, "points": points, "in_n500": sym in u.index, "mc": mc, "season": season,
             "built": datetime.now(IST).strftime("%d %b %Y %H:%M")}

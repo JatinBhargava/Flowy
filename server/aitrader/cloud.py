@@ -80,7 +80,6 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     + [("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "daily": [("GET", "/api/board", None), ("GET", "/api/top", None), ("GET", "/api/signals/status", None),
               ("GET", "/api/symbols", None)]
-    + [("GET", f"/api/rsidiv/details?v={k}", None) for k in ("w3ot", "w5ot", "w7ot", "d3ot", "d5ot", "d7ot")]
     # the day's final candles (user, 11 Dec 2026): after hours the live boards never re-download, so the RSI Reversal
     # and Pullback boards kept the last live run's 15:15 prices overnight. One download after the close, then those
     # boards (and the movers built from the RSI board) from those candles; before "picks", so the RSI Reversal and
@@ -281,13 +280,13 @@ def follow_ups(job: str, answers: dict) -> list[str]:
             syms = []
         for sym in syms:                                                     # Analysis: the stock, its rules, its charts
             urls += ["/api/analyze?" + qs({"sym": sym}), "/api/analyze/rules?" + qs({"sym": sym}),
-                     "/api/rsidiv/detail?" + qs({"sym": sym, "t": "d"}), "/api/rsidiv/detail?" + qs({"sym": sym})]
+                     "/api/candles?" + qs({"sym": sym, "t": "d"}), "/api/candles?" + qs({"sym": sym})]
     return list(dict.fromkeys(urls))
 
 
 def save_follow_ups(job: str, answers: dict, port: int, sb: "Supabase | None") -> tuple[int, int]:
     """Fetch and save follow_ups() within FOLLOW_BUDGET seconds; returns (saved, failed)."""
-    from .scanner_server import trim_detail
+    from .analyze import trim_candles
     urls = follow_ups(job, answers)
     deadline = time.time() + FOLLOW_BUDGET.get(job, 0)
 
@@ -300,8 +299,8 @@ def save_follow_ups(job: str, answers: dict, port: int, sb: "Supabase | None") -
             return False
         if code != 200 or not v or (isinstance(v, dict) and (v.get("ok") is False or v.get("error") or still_building(v))):
             return False
-        if url.startswith("/api/rsidiv/detail") and isinstance(v, dict):
-            v = trim_detail(v, 260)                                          # the chart shows at most 250 bars
+        if url.startswith("/api/candles") and isinstance(v, dict):
+            v = trim_candles(v, 260)                                         # the chart shows at most 250 bars
         if sb is not None:
             sb.put(snapshot_key("GET", url), v)
         return True

@@ -145,12 +145,6 @@ def index_view(name: str, symbol: str, kind: str, df: pd.DataFrame | None = None
     vs200, golden = 100 * (c / sma200 - 1), sma50 > sma200
     trend = "up" if c > sma200 and golden else "down" if c < sma200 and not golden else "mixed"
     dl, wl = rsi_lows(d_rsi, lookback=60), rsi_lows(w_series, lookback=52)
-    rd = None
-    try:
-        from .signal_board import rsidiv_status
-        rd = (rsidiv_status(df) or {}).get("w5ot", {}).get("state")
-    except Exception as exc:
-        log.debug("index rsidiv %s: %s", name, exc)
     sig = []
     if m > 60 and w > 60 and 35 <= d <= 45:
         sig.append("MTF pullback buy setup: monthly + weekly RSI > 60, daily 35–45")
@@ -158,8 +152,6 @@ def index_view(name: str, symbol: str, kind: str, df: pd.DataFrame | None = None
         sig.append("MTF pullback sell setup: monthly + weekly RSI < 40, daily 55–65")
     if 35 <= w <= 45 and d > 60 and dl and dl["rising"]:
         sig.append("Your RSI screen: weekly 35–45, daily > 60, daily RSI lows rising")
-    if rd in ("signal", "armed"):
-        sig.append("Bullish divergence weekly " + ("buy" if rd == "signal" else "armed (waiting for RSI to turn up)"))
     if dl and dl["rising"]:
         sig.append(f"Daily RSI moving up from its last lows ({' → '.join(str(x) for x in dl['lows'])})")
     if wl and wl["rising"]:
@@ -167,7 +159,7 @@ def index_view(name: str, symbol: str, kind: str, df: pd.DataFrame | None = None
     pct = lambda n: round(100 * (c / float(close.iloc[-1 - n]) - 1), 2) if len(close) > n else None  # noqa: E731
     return {"name": name, "symbol": symbol, "kind": kind, "asof": close.index[-1].date().isoformat(), "close": round(c, 2),
             "chg": pct(1), "chg_1m": pct(21), "chg_3m": pct(63), "vs200": round(vs200, 2), "golden": bool(golden), "trend": trend,
-            "rsi": {"m": round(m, 1), "w": round(w, 1), "d": round(d, 1)}, "lows": dl, "wlows": wl, "rsidiv": rd, "signals": sig}
+            "rsi": {"m": round(m, 1), "w": round(w, 1), "d": round(d, 1)}, "lows": dl, "wlows": wl, "signals": sig}
 
 
 def index_list() -> list[dict]:
@@ -290,19 +282,14 @@ def swing_list(board: dict, gfs15_rows: list[dict] | None = None, limit: int = 1
 
 
 def long_list(board: dict, limit: int = 10, market: dict | None = None) -> list[dict]:
-    """Weeks to months: RSI-Divergence weekly and weekly pull-backs in a monthly up-trend, scored up for a long-term up-trend."""
+    """Weeks to months: weekly pull-backs in a monthly up-trend, scored up for a long-term up-trend (RSI-Divergence
+    removed, user 18 Dec 2026)."""
     out = []
     for r in board.get("rows", []):
         if r.get("stale") or not r.get("close"):
             continue
         g, gold = r.get("gfs") or {}, r.get("golden") or {}
-        rd = ((r.get("rsidiv") or {}).get("w5ot")) or {}
         hits = []
-        if rd.get("state") == "signal":
-            hits.append(_hit(2.0, f"Bullish divergence weekly buy (roadmap variant): lows {rd.get('p1', ['', ''])[1]} → "
-                                  f"{rd.get('p2', ['', ''])[1]}, RSI {rd.get('rsi1')} → {rd.get('rsi2')}, strength {rd.get('score')}", "nifty"))
-        elif rd.get("state") == "armed":
-            hits.append(_hit(1.0, "Bullish divergence weekly armed: two lows found, waiting for RSI to turn up", "nifty"))
         m, w = g.get("m"), g.get("w")
         if m is not None and w is not None and m > 60 and 35 <= w <= 45:
             hits.append(_hit(1.0, f"Weekly RSI {w:.0f} pulled back to 35–45 while monthly RSI {m:.0f} is above 60", "screen"))
@@ -322,9 +309,8 @@ def long_list(board: dict, limit: int = 10, market: dict | None = None) -> list[
         hits += _backdrop(r, market)
         out.append(_item(r, "long", hits, {
             "rsi": {"m": m, "w": w, "d": g.get("d")}, "lows": wl, "vs200": vs200, "hi52": r.get("hi52"),
-            "plan": {"side": "LONG", "entry": r["close"], "sell_below": rd.get("sell_below"),
-                     "exit_rule": "Trailing exit: sell after a weekly close below the 10-week average"
-                     if rd.get("state") in ("signal", "armed") else "Review if the weekly close falls below the 10-week average"}}))
+            "plan": {"side": "LONG", "entry": r["close"], "sell_below": None,
+                     "exit_rule": "Review if the weekly close falls below the 10-week average"}}))
     out.sort(key=lambda p: (-p["score"], p["sym"]))
     return out[:limit]
 

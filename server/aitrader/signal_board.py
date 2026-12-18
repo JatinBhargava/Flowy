@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from . import ema_cross, gfs, rsi_div, rsi_ma
+from . import ema_cross, gfs, rsi_ma
 from .swing import SwingConfig, backtest
 from .web import render
 
@@ -361,26 +361,6 @@ def gfs_status(df: pd.DataFrame) -> dict | None:
             "short": {v: _gfs_side(df, L, "short", v) for v in GFS_VARIANTS}}
 
 
-def rsidiv_status(df: pd.DataFrame) -> dict:
-    """RSI-Divergence on weekly candles at swing sizes 3–7, with Low 2 confirmed after the full swing size or after
-    2 / 1 weeks (keys "w5", "w5r2", "w5r1"; see rsi_div.variant_key)."""
-    out = {}
-    recent = df.iloc[-1250:]                           # daily candles: the last ~5 years are enough for today's state
-    for tf, pre, data, pivots in (("weekly", "w", df, rsi_div.PIVOTS), ("daily", "d", recent, rsi_div.DAILY_PIVOTS)):
-        for k in pivots:
-            for r in rsi_div.RIGHTS:
-                for ob in rsi_div.OVERSOLD:            # "w5" both lows ≤ 40, "w5o" first low only
-                    key = pre + rsi_div.variant_key(k, r, ob)
-                    if key in out:
-                        continue
-                    try:                               # one detection, both exit styles ("w5" fixed, "w5t" trailing)
-                        st = rsi_div.run_styles(data, tf, k, right=r, both=ob)
-                        out[key], out[key + "t"] = st["fixed"], st["trail"]
-                    except Exception as exc:           # a stock with too little history
-                        log.debug("rsidiv %s: %s", key, exc)
-    return out
-
-
 _NIFTY_RET: pd.Series | None = None
 
 
@@ -413,7 +393,7 @@ def stock_row(sym: str, df: pd.DataFrame | None = None) -> dict | None:
             "chg": _f(100 * (c[-1] / c[-2] - 1)), "vol": _f(v[-1] / avg) if avg else None,
             "hi52": _f(100 * (c[-1] / df["high"].iloc[-252:].max() - 1), 1), "bars": len(df),
             "swing": {str(k): swing_status(df, k) for k in PIVOTS}, "ema": ema_status(df), "golden": golden_status(df),
-            "rsima": rsi_ma_status(df), "gfs": gfs_status(df), "rsidiv": rsidiv_status(df)}
+            "rsima": rsi_ma_status(df), "gfs": gfs_status(df)}   # RSI-Divergence removed (user, 18 Dec 2026)
 
 
 # --------------------------------------------------------------------------- board + simulator pages
@@ -480,7 +460,7 @@ def sim_page(sym: str) -> Path:
     src, out = STOCKS / f"{sym}.csv", SIMDIR / f"{sym}.html"
     code = Path(__file__).parent
     newest = max(src.stat().st_mtime, *(f.stat().st_mtime for f in (code / "signal_board.py", code / "swing_ui.py",
-                                                                      code / "ema_cross.py", code / "rsi_ma.py", code / "gfs.py", code / "rsi_div.py", code / "web" / "swing_sim.html")))
+                                                                      code / "ema_cross.py", code / "rsi_ma.py", code / "gfs.py", code / "web" / "swing_sim.html")))
     if out.exists() and out.stat().st_mtime >= newest:
         return out
     u = universe()
@@ -554,7 +534,6 @@ class Board:
 # Fresh "act at the next open" signals from every strategy on the board. Weights follow how each did in its
 # NIFTY 500 backtest (none has a proven edge: these rank today's candidates, they are not predictions).
 BUY_SIGNALS = (  # (weight, label, test)
-    (3.0, "RSI-Divergence weekly buy (swing 5, trailing exit)", lambda r: _rd(r, "w5ot").get("state") == "signal"),
     (2.0, "GFS buy (monthly + weekly RSI > 60, daily 35–45)", lambda r: _gl(r, "swing") == "entry"),
     (1.0, "GFS buy zone (signal a few days old)", lambda r: _gl(r, "swing") == "zone"),
     (2.0, "Golden cross today (SMA 50 above 200)", lambda r: (r.get("golden") or {}).get("state") == "golden"),
@@ -563,7 +542,6 @@ BUY_SIGNALS = (  # (weight, label, test)
     (0.5, "RSI above its average, RSI > 40", lambda r: (r.get("rsima") or {}).get("state") == "buy"),
 )
 SELL_SIGNALS = (
-    (2.0, "RSI-Divergence trade below its sell level", lambda r: _rd_sell(r)),
     (2.0, "Death cross today (SMA 50 below 200)", lambda r: (r.get("golden") or {}).get("state") == "death"),
     (2.0, "GFS short (futures; monthly + weekly RSI < 40)", lambda r: _gs(r) == "entry"),
     (1.5, "GFS exit (daily RSI above 60 after a GFS buy)", lambda r: _gl(r, "rule") == "exit"),
@@ -572,21 +550,12 @@ SELL_SIGNALS = (
 )
 
 
-def _rd(r: dict, k: str) -> dict:
-    return (r.get("rsidiv") or {}).get(k) or {}
-
-
 def _gl(r: dict, kind: str):
     return (((r.get("gfs") or {}).get("long") or {}).get(kind) or {}).get("state")
 
 
 def _gs(r: dict):
     return (((r.get("gfs") or {}).get("short") or {}).get("swing") or {}).get("state")
-
-
-def _rd_sell(r: dict) -> bool:
-    s = _rd(r, "w5ot")
-    return s.get("state") == "holding" and (s.get("bars") or 0) >= 3 and s.get("sell_below") is not None and s["close"] < s["sell_below"]
 
 
 def _trend(r: dict) -> str:
@@ -609,13 +578,11 @@ def top_picks(data: dict, n: int = 5) -> dict:
         score -= 0.5 * sum(w for w, _, test in (SELL_SIGNALS if side == "buy" else BUY_SIGNALS) if _safe(test, r))
         atr, c = r.get("atr") or 0.02 * r["close"], r["close"]
         sgn = 1 if side == "buy" else -1
-        rd = _rd(r, "w5ot")
         return {"sym": r["sym"], "name": r.get("name", ""), "industry": r.get("industry", ""), "close": c, "chg": r.get("chg"),
                 "score": round(score, 2), "signals": [lab for _, lab in sorted(hits, reverse=True)], "trend": tr,
                 "beta": r.get("beta"), "fno": bool(r.get("lot")), "lot": r.get("lot"),
                 "stop": round(c - sgn * 2 * atr, 2), "target": round(c + sgn * 4 * atr, 2), "atr": round(atr, 2),
-                "weekly_provisional": bool(rd.get("state") == "signal" and rd.get("partial")),
-                "sell_below": rd.get("sell_below") if side == "sell" else None}
+                "weekly_provisional": False, "sell_below": None}
 
     rows = [r for r in data.get("rows", []) if not r.get("stale") and r.get("close")]
     out = {}
