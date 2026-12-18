@@ -256,6 +256,9 @@ def plan_time(key: str | None) -> time:
 # average to the same time), keeping stocks with that RVOL ≥ 3.5 whose range is still untouched; refills take from it.
 # runs/orb2_rerank_sweep.py: 3.5 gave ₹6.75–6.96L vs ₹6.18L without refills, but 3.0 and 4.0 were near flat: a test
 RERANK_RVOL = .1
+RERANK_WINDOW = 3        # the re-ranked list's range moves with time (user, 18 Dec 2026): each stock's last 15 minutes
+                         # (its last 3 closed 5-minute candles) at each rescan, not 09:15–09:30; colour and strong-red
+                         # rules on that window too. On 18 Dec at 11:10 all 187 on the list had left their 09:15 range
 RESCAN_TOP = 0           # every stock that passes (0 = all), not only the top 25 (user, 16 Dec 2026): on 15 Dec all 20
                          # of the top 25 had left their range or failed strong-red by the first freed slot (09:44)
 
@@ -523,17 +526,33 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
 
 def _set_bench(rec: dict) -> None:
     old = {b["sym"]: b.get("now") for b in rec.get("bench") or []}
-    rec["bench"] = [{**{k: b[k] for k in ("sym", "rank", "rvol", "or_color", "sides")},
+    rec["bench"] = [{**{k: b[k] for k in ("sym", "rank", "rvol", "or_color", "sides") if k in b},
+                     **({"win": b["win"]} if b.get("win") else {}),
                      **({"now": old[b["sym"]]} if old.get(b["sym"]) is not None else {})}
                     for b in rec.get("pool") or [] if b["state"] == "waiting"][:5]
     rec["bench_out"] = sum(1 for b in rec.get("pool") or [] if b["state"] != "waiting")
 
 
+def _window(p: dict, n: int = RERANK_WINDOW) -> dict | None:
+    """The stock's range over its last n closed candles (the scan's): high, low, open, close, colour, the candles' span
+    ("10:55–11:10") and the first time after it. None without n candles (the scan's own 09:15 range is used then)."""
+    bars = (p.get("candles") or [])[-n:]
+    if len(bars) < n:
+        return None
+    o, c = float(bars[0]["o"]), float(bars[-1]["c"])
+    end = bars[-1]["t"]
+    end = f"{(_mins(end) + 5) // 60:02d}:{(_mins(end) + 5) % 60:02d}"
+    from .scanner import range_color
+    return {"or_high": max(float(b["h"]) for b in bars), "or_low": min(float(b["l"]) for b in bars), "or_open": o,
+            "or_close": c, "or_color": range_color(o, c), "win": f"{bars[0]['t']}–{end}", "win_end": end}
+
+
 def rerank_pool(rec: dict, scan_picks: list[dict], bucket: str, as_of: str | None = None) -> None:
     """Shadow only: next in line from a rescan ranked by RVOL to now (the scan's picks, highest first, all with
-    RVOL ≥ RERANK_RVOL and ATR inside the book's band). Today's five and earlier refills are left out; the colour and
-    strong-red rules apply; a range already left (its candles in the scan) is out. A stock that falls under the RVOL
-    bar drops off the list until it rises again."""
+    RVOL ≥ RERANK_RVOL and ATR inside the book's band). Today's five and earlier refills are left out. Each stock's
+    range is its last 15 minutes (_window), so it moves with time; the colour and strong-red rules apply to that
+    window. A pick without those candles keeps its 09:15 range, and is out once that range was left. A stock that falls
+    under the RVOL bar drops off the list until it rises again."""
     from .intraday5 import red_close_skip
     colour = bool(rec.get("colour"))
     red_close = book_of(rec["strategy"]).get("red_close") if colour else None
@@ -546,16 +565,21 @@ def rerank_pool(rec: dict, scan_picks: list[dict], bucket: str, as_of: str | Non
         rv = float(p.get("rvol") or 0)
         if not rv >= RERANK_RVOL:
             continue
+        w = _window(p)
+        if w:
+            p = {**p, **w}
         col = _or_color(p)
         only = {"green": "LONG", "red": "SHORT"}.get(col or "") if colour else None
         sd = sides(p)
         out = ("flat range: the colour rule has no side" if colour and not only else red_close_skip(p, red_close)
-               or left.get(p["symbol"]) or _broken({"sides": sd}, p.get("candles") or [], None, rec.get("or_end", "09:30")))
+               or (None if w else left.get(p["symbol"])
+                   or _broken({"sides": sd}, p.get("candles") or [], None, rec.get("or_end", "09:30"))))
         pool.append({"sym": p["symbol"], "rank": len(pool) + 1, "rvol": round(rv, 1), "or_color": col,
                      "or_high": p["or_high"], "or_low": p["or_low"], "only": only, "sides": sd,
-                     "state": "out" if out else "waiting", "why": out})
+                     "state": "out" if out else "waiting", "why": out,
+                     **({"win": w["win"], "win_end": w["win_end"]} if w else {})})
     rec["pool"], rec["pool_at"] = pool, bucket
-    rec["rerank"] = {"min": RERANK_RVOL, "at": bucket, "as_of": as_of}
+    rec["rerank"] = {"min": RERANK_RVOL, "at": bucket, "as_of": as_of, "win_min": RERANK_WINDOW * 5}
     rec["bench_at"] = None                                         # the price check runs again on the new list
     _set_bench(rec)
 
@@ -570,7 +594,8 @@ def refresh_bench(rec: dict, broker, now: datetime, cutoff: time) -> bool:
     if rec.get("bench_at") == cur:
         return False
     rec["bench_at"] = cur
-    waiting = [b for b in pool if b["state"] == "waiting"]
+    _check_windows(pool, broker, cur)
+    waiting = [b for b in pool if b["state"] == "waiting" and not b.get("win_end")]
     days = _day_ranges(broker, [b["sym"] for b in waiting])          # one batch request, not one per stock
     for b in waiting:
         got = days.get(b["sym"])
@@ -580,6 +605,26 @@ def refresh_bench(rec: dict, broker, now: datetime, cutoff: time) -> bool:
             b["state"], b["why"] = "out", why
     _set_bench(rec)
     return True
+
+
+def _check_windows(pool: list[dict], broker, cur: str, keep: int = 5, chunk: int = 10) -> None:
+    """The moving ranges (_window): the day's high and low would count candles before the window, so the price now
+    rules a stock out instead, top of the list first, in batches of `chunk`, until `keep` are left inside their window.
+    The next rescan builds every window again."""
+    for i in range(0, len(pool), chunk):
+        part = [b for b in pool[i:i + chunk] if b["state"] == "waiting" and b.get("win_end")]
+        if sum(b["state"] == "waiting" for b in pool[:i]) >= keep:
+            return
+        if not part:
+            continue
+        try:
+            px = broker.ltp([b["sym"] for b in part]) or {}
+        except Exception:                                              # noqa: BLE001
+            log.warning("next-in-line price check failed", exc_info=True)
+            return
+        for b in part:
+            if (why := _broken(b, [], px.get(b["sym"]))):
+                b["state"], b["why"] = "out", f"{why} ({cur}; its range {b['win']})"
 
 
 def _day_ranges(broker, syms: list[str]) -> dict[str, tuple[float, float]]:
@@ -642,13 +687,17 @@ def refill_slot(rec: dict, broker, now: datetime, cutoff: time) -> bool:
     _, mis = funds(broker)
     waiting = [b for b in rec["pool"] if b["state"] == "waiting"]
     # the whole F&O list can be waiting: one batch request for every stock's day high / low (50 a call) rules out the
-    # broken ranges; per-stock candles only if that request isn't available
-    days = _day_ranges(broker, [b["sym"] for b in waiting])
+    # broken ranges; per-stock candles only if that request isn't available. A moving range (_window) is checked on
+    # its own candles since the window and the price now, one stock at a time from the top
+    days = _day_ranges(broker, [b["sym"] for b in waiting if not b.get("win_end")])
     cur = _bar_of(now.strftime("%H:%M"))
     for b in waiting:
         got = days.get(b["sym"])
-        why = (_broken_day(b, *got, cur) if got else
+        why = (_broken(b, broker.bars(b["sym"], now), (broker.ltp([b["sym"]]) or {}).get(b["sym"]), b["win_end"])
+               if b.get("win_end") else _broken_day(b, *got, cur) if got else
                _broken(b, broker.bars(b["sym"], now), (broker.ltp([b["sym"]]) or {}).get(b["sym"]), rec.get("or_end", "09:30")))
+        if why and b.get("win"):
+            why = f"{why} (its range {b['win']})"
         if why:
             b["state"], b["why"] = "out", why
             continue
@@ -668,10 +717,12 @@ def refill_slot(rec: dict, broker, now: datetime, cutoff: time) -> bool:
         picks.append({"sym": b["sym"], "rvol": b["rvol"], "or_high": b.get("or_high"), "or_low": b.get("or_low"),
                       "or_color": b.get("or_color"), "only": b.get("only"), "sides": sd, "skip": None, "state": "waiting",
                       "orders": {}, "lock_r": None, "refill": True, "rank": b["rank"],
+                      **({"win": b["win"]} if b.get("win") else {}),
                       "status": f"refill: {gone['sym']}'s slot"})
         rf["used"] = rf.get("used", 0) + 1
         _event(rec, now, b["sym"], f"refill {rf['used']}/{rf['max']}: takes {gone['sym']}'s slot "
-                                   f"({gone.get('why') or gone.get('status') or gone['state']}); rank {b['rank']}, RVOL to now {b['rvol']}")
+                                   f"({gone.get('why') or gone.get('status') or gone['state']}); rank {b['rank']}, RVOL to now {b['rvol']}"
+                                   + (f", range {b['win']}" if b.get("win") else ""))
         _set_bench(rec)
         return True
     _set_bench(rec)

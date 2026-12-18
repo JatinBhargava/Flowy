@@ -227,10 +227,16 @@ function NextInLine({
     <Panel
       eyebrow={
         rr
-          ? tt("By RVOL so far ≥ {0}, still in their range · {1}", {
-              0: rr.min,
-              1: rr.at,
-            })
+          ? rr.win_min
+            ? tt("By RVOL so far ≥ {0}, inside their last {2} minutes · {1}", {
+                0: rr.min,
+                1: rr.at,
+                2: rr.win_min,
+              })
+            : tt("By RVOL so far ≥ {0}, still in their range · {1}", {
+                0: rr.min,
+                1: rr.at,
+              })
           : day?.bench_at
             ? refillOn
               ? tt("Next 5 by RVOL still in their range · checked {0}", {
@@ -254,13 +260,27 @@ function NextInLine({
       {refill}
       {!bench.length ? (
         <p className="text-xs text-muted-foreground">
-          {day
-            ? tt("Not in today's plan (planned before this list existed).")
-            : tt("Appears with the plan at 09:31.")}
+          {day?.bench_out
+            ? tt(
+                rr?.win_min
+                  ? "None left: all {0} on the list are outside their last 15 minutes or fail the colour rules."
+                  : "None left: all {0} on the list already left their range or fail the colour rules.",
+                { 0: day.bench_out },
+              )
+            : day
+              ? tt("Not in today's plan (planned before this list existed).")
+              : tt("Appears with the plan at 09:31.")}
         </p>
       ) : (
         <>
-          {rr ? (
+          {rr?.win_min ? (
+            <p className="mb-2 text-[0.7rem] text-muted-foreground">
+              {tt(
+                "Re-ranked at each 5-minute close by RVOL from 09:15 to now (Yahoo, data to {0}). The range moves with time: each stock's high and low over its last {2} minutes, and the colour rules on that window. {1} more on the list are out (price outside that window, or the colour rules).",
+                { 0: rr.as_of ?? rr.at, 1: day?.bench_out ?? 0, 2: rr.win_min },
+              )}
+            </p>
+          ) : rr ? (
             <p className="mb-2 text-[0.7rem] text-muted-foreground">
               {tt(
                 "Re-ranked at each 5-minute close by RVOL from 09:15 to now (Yahoo, data to {0}); {1} more on that list already left their range or fail the colour rules.",
@@ -313,6 +333,7 @@ function NextInLine({
                       <span className="block text-[0.65rem] text-muted-foreground">
                         {rr ? tt("RVOL so far") : "RVOL"} {b.rvol}
                         <RangeColour colour={b.or_color} />
+                        {b.win && <span className="block">{b.win}</span>}
                       </span>
                     </TableCell>
                     <TableCell className="text-right text-gain">

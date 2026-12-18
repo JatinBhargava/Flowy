@@ -139,6 +139,8 @@ export interface AutoBench {
     SHORT: { entry: number; stop: number };
   };
   now?: number;
+  /** a re-ranked stock's moving range: its last 15 minutes ("10:55–11:10") */
+  win?: string;
 }
 export interface AutoView {
   ok: boolean;
@@ -209,7 +211,7 @@ export interface AutoView {
     refill?: { on: boolean; max: number; used: number };
     bench_out?: number;
     /** shadow: the last rescan by RVOL to now (its 5-minute candle, the bar, the data's time) */
-    rerank?: { min: number; at: string; as_of?: string | null };
+    rerank?: { min: number; at: string; as_of?: string | null; win_min?: number };
     events: {
       at: string;
       sym: string;

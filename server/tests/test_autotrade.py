@@ -636,6 +636,63 @@ def test_refill_is_shadow_only_and_rerank_drops_broken_ranges():
     assert [x["sym"] for x in rec["bench"]] == ["L2"] and rec["rerank"]["min"] == A.RERANK_RVOL
 
 
+def test_rerank_range_is_each_stocks_last_15_minutes(monkeypatch):
+    from aitrader.intraday5 import BOOKS
+    monkeypatch.setitem(BOOKS["orb2"], "colour", True)
+    b = FakeBroker()
+    rec = A.plan_day("orb2", {"picks": [pick(f"S{k}", 101, 99) for k in range(5)]}, b,
+                     {**CAPS, "max_per_day": None, "refill": {"on": True, "max": 3}}, at(9, 31), "shadow")
+
+    def c(t, o, h, l, cl):
+        return {"t": t, "o": o, "h": h, "l": l, "c": cl}
+    # broke its 09:15 range long ago, but quiet inside 10:55–11:10 now: on the list, with that window as its range
+    early = [c("09:30", 100, 103, 99.5, 102.5), c("10:00", 102, 106, 102, 105)]
+    m1 = {**pick("M1", 101, 99, rvol=9), "candles": early + [c("10:55", 104, 105.5, 103.8, 104.2),
+                                                             c("11:00", 104.2, 105, 104, 104.6),
+                                                             c("11:05", 104.6, 105.2, 104.1, 105)]}
+    # a red window that closed off its low: the strong-red rule on the window
+    m2 = {**pick("M2", 101, 99, rvol=8), "candles": [c("10:55", 50, 50.5, 48, 49), c("11:00", 49, 49.6, 48.2, 49.4),
+                                                     c("11:05", 49.4, 49.9, 49, 49.8)]}
+    m3 = pick("M3", 101, 99, rvol=7)                                  # no candles: its 09:15 range, as before
+    A.rerank_pool(rec, [m1, m2, m3], "11:10", "11:10")
+    one = rec["pool"][0]
+    assert (one["or_high"], one["or_low"], one["win"], one["win_end"], one["or_color"]) == (105.5, 103.8, "10:55–11:10", "11:10", "green")
+    assert one["state"] == "waiting" and one["sides"]["LONG"]["entry"] == 105.55 and one["only"] == "LONG"
+    assert rec["pool"][1]["state"] == "out" and "closed off its low" in rec["pool"][1]["why"]
+    assert "win" not in rec["pool"][2] and rec["rerank"]["win_min"] == 15
+    assert rec["bench"][0]["win"] == "10:55–11:10"
+    # between rescans the price now rules a moving range out (not the day's high, which is far above it)
+    b.px["M1"] = 105.6
+    assert A.refresh_bench(rec, b, at(11, 12), time(12, 0))
+    assert one["state"] == "out" and one["why"].startswith("above the range now") and "10:55–11:10" in one["why"]
+    # the next rescan builds the window again: back on the list
+    m1["candles"] = m1["candles"] + [c("11:10", 105, 106, 104.9, 105.4)]
+    A.rerank_pool(rec, [m1], "11:15")
+    assert rec["pool"][0]["state"] == "waiting" and rec["pool"][0]["win"] == "11:00–11:15"
+
+
+def test_refill_checks_a_moving_range_on_candles_since_the_window():
+    b = FakeBroker()
+    rec = A.plan_day("orb5", {"picks": [pick("AAA", 101, 99)]}, b, {**CAPS, "max_per_day": None, "refill": {"on": True, "max": 3}},
+                     at(9, 31), "shadow")
+    b.move("AAA", 100.0, "09:25")
+    A.step(rec, b, at(9, 31, 30), False, lock=LOCK)
+    b.move("AAA", 101.2, "09:40"); A.step(rec, b, at(9, 41), False, lock=LOCK)
+    b.move("AAA", 98.9, "09:45"); A.step(rec, b, at(9, 46), False, lock=LOCK)        # stopped: the slot frees
+
+    def win(sym, rvol, lo):
+        return {**pick(sym, 101, 99, rvol=rvol), "candles": [{"t": t, "o": lo + .5, "h": lo + 1, "l": lo, "c": lo + .5}
+                                                             for t in ("09:30", "09:35", "09:40")]}
+    for sym, px in (("W1", 200.0), ("W2", 300.5)):
+        b.move(sym, 250.0, "09:00")                                    # far outside its window before it: no matter
+        b.move(sym, px, "09:45")
+    A.rerank_pool(rec, [win("W1", 9, 300), win("W2", 8, 300)], "09:45")  # both windows 300–301
+    assert A.refill_slot(rec, b, at(9, 47), time(12, 0))
+    assert rec["pool"][0]["state"] == "out" and "09:30–09:45" in rec["pool"][0]["why"]   # W1 fell out at 09:45
+    new = rec["picks"][-1]
+    assert new["sym"] == "W2" and new["win"] == "09:30–09:45" and new["sides"]["LONG"]["entry"] == 301.05
+
+
 def test_runner_rescans_in_the_background_after_each_5_minute_close(monkeypatch):
     import aitrader.scanner_server as SS
     calls = []
