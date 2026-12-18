@@ -4,7 +4,6 @@ import { AuthGate } from "@/components/auth-gate";
 import { Layout } from "@/components/layout";
 import { Analysis } from "@/pages/analysis";
 import { EmaScan } from "@/pages/emascan";
-import { Gfs15 } from "@/pages/gfs15";
 import { Guide } from "@/pages/guide";
 import { Overview } from "@/pages/overview";
 import { Srsi } from "@/pages/srsi";
@@ -24,7 +23,6 @@ export default function App() {
             <Route path="picks" element={<Picks />} />
             <Route path="scanner" element={<Scanner />} />
             <Route path="emascan" element={<EmaScan />} />
-            <Route path="gfs15" element={<Gfs15 />} />
             <Route path="analysis" element={<Analysis />} />
             <Route path="guide" element={<Guide />} />
             <Route path="srsi" element={<Srsi />} />
@@ -35,6 +33,8 @@ export default function App() {
             <Route path="rsi" element={<Navigate to="/" replace />} />
             {/* the Divergence page was removed (18 Dec 2026): old links go to the overview */}
             <Route path="rsidiv" element={<Navigate to="/" replace />} />
+            {/* the MTF Pullback page was removed (18 Dec 2026) */}
+            <Route path="gfs15" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </AuthGate>

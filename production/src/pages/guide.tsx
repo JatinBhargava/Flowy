@@ -36,7 +36,7 @@ interface Strategy {
 }
 
 // each strategy card's annotated "how the rule reads a chart" picture
-const RULE_OF: Record<string, Rule> = { orb: "orb", gfs15: "gfs15", emascan: "ema", srsi: "srsi", golden: "golden" }
+const RULE_OF: Record<string, Rule> = { orb: "orb", emascan: "ema", srsi: "srsi", golden: "golden" }
 
 const STRATEGIES: Strategy[] = [
   {
@@ -57,22 +57,6 @@ const STRATEGIES: Strategy[] = [
     result: { became: "₹5,17,940", period: "Jan 2020 – Nov 2026", perYear: "+14.9% a year", worst: "−23%", nifty: "₹4,25,021" },
     honest:
       "The only rule that made money in every one of 7 years (about +0.09R a trade). Most of the gain came in 2020; since then it grew about 7% a year. It needs ₹2 lakh or more: on a ₹30,000 account the ₹20 brokerage per order eats all the profit.",
-  },
-  {
-    id: "gfs15",
-    name: "MTF Pullback (strong stock, short dip)",
-    page: { to: "/gfs15", label: tt("MTF Pullback page") },
-    verdict: "thin",
-    idea: "Buy a stock that is strong over months and weeks, but has just dipped for a few days, at the moment the dip starts to turn up.",
-    steps: [
-      "The stock must be strong long-term: RSI above 60 on monthly candles and on weekly candles. (RSI is a 0–100 strength score; above 60 is strong.)",
-      "It must have dipped short-term: RSI on daily candles between 35 and 45.",
-      "Watch 15-minute candles: buy on the next candle after the 15-minute RSI crosses above its own smoothed average, the first sign of the bounce.",
-      "Sell after a day closes with the daily RSI above 60 again. The page also shows a 20% stop-loss as a safety guide.",
-    ],
-    result: { became: "₹8,26,000", period: "2020 – 2026, 222 F&O stocks", perYear: "+22.9% a year", worst: "−15%", nifty: "₹4,32,000" },
-    honest:
-      "8 of 10 trades won, but the average loss (−11%) is bigger than the average win (+7.7%). Against random buys with the same exit it was about +2.3% better per trade. The exact 15-minute timing adds nothing; the daily setup does the work. The test used today's stock list in a mostly rising market, so real results will likely be lower. Every stop-loss tried reduced the profit.",
   },
   {
     id: "emascan",
@@ -139,7 +123,7 @@ const DROPPED: { name: string; what: string; result: string }[] = [
 const SCHEDULE: { when: string; what: string }[] = [
   {
     when: "09:15 – 11:30, every 15 min",
-    what: "New morning ideas: the ORB scan, index plans, MTF Pullback, the EMA crossover scans, the paper journal and today's picks.",
+    what: "New morning ideas: the ORB scan, index plans, the EMA crossover scans, the paper journal and today's picks.",
   },
   { when: "12:00 – 15:15, every 30 min", what: "The same job, mostly to follow open paper trades. ORB stops making new plans after 11:30." },
   {

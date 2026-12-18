@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from aitrader.index_intraday import gfs15_row, orb_row
+from aitrader.index_intraday import orb_row
 
 
 def _five_min(days=25, drift=0.0, seed=1):
@@ -38,13 +38,6 @@ def test_orb_row_marks_the_range_as_forming_early_in_the_day():
     early = df5[df5.index < last_day + pd.Timedelta(hours=9, minutes=25)]
     r = orb_row("NIFTY 50", early, _daily(), now=last_day + pd.Timedelta(hours=9, minutes=25))
     assert not r["or_done"] and r["state"] == "forming"
-
-
-def test_gfs15_row_has_the_live_board_shape():
-    r = gfs15_row("NIFTY BANK", _five_min(), _daily(), now=pd.Timestamp("2026-12-05 18:00"))
-    assert r is not None and r["is_index"] and r["sym"] == "NIFTY BANK"
-    assert {"m", "w", "d", "rsi", "ma", "state", "spark", "spark_setup"} <= set(r)
-    assert len(r["spark"][0]) == 50
 
 
 def test_monthly_contracts_keep_the_last_expiry_of_each_month_in_the_window():

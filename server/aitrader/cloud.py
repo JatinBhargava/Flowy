@@ -60,9 +60,9 @@ EMA_PRESETS = [
     {"tf": "15", "side": "long", "rule": "A", "ma": "sma9", "window": 3, "age": 3, "mkt": 0, "minrisk": 0},
 ]
 
-# Backtest results (/api/gfs15/results, /api/emascan/backtest) are built on your computer (runs/), so the runner can't
+# Backtest results (/api/emascan/backtest, the lab's) are built on your computer (runs/), so the runner can't
 # make them: publish them from there with `uv run aitrader cloud results` after a new backtest.
-RESULTS = [("GET", "/api/gfs15/results", None), ("GET", "/api/emascan/backtest", None), ("GET", "/api/lab/exits", None),
+RESULTS = [("GET", "/api/emascan/backtest", None), ("GET", "/api/lab/exits", None),
            ("GET", "/api/lab/options", None)]
 FOLLOW_BUDGET = {"live": 240, "daily": 1500}   # seconds a run may spend on follow-up answers (charts, Analysis)
 # the EMA Cross page's scans and journal: off 10 Dec 2026 (Groww candle calls, about 90 s a run, share the rate
@@ -72,7 +72,7 @@ PICK_DAYS = 10                                  # past days of the Watchlist kep
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     # the ORB page (user, 11 Dec 2026): one scan of every stock; the page applies its own RVOL / ATR settings to it
-    "live": [("POST", "/api/scan", ORB_ANY), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
+    "live": [("POST", "/api/scan", ORB_ANY), ("GET", "/api/index/intraday", None),
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None), ("GET", "/api/rsi60/live", None)]
     + ([("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS] + [("GET", "/api/emascan/journal", None)]
@@ -81,11 +81,10 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     "daily": [("GET", "/api/board", None), ("GET", "/api/top", None), ("GET", "/api/signals/status", None),
               ("GET", "/api/symbols", None)]
     # the day's final candles (user, 11 Dec 2026): after hours the live boards never re-download, so the RSI Reversal
-    # and Pullback boards kept the last live run's 15:15 prices overnight. One download after the close, then those
-    # boards (and the movers built from the RSI board) from those candles; before "picks", so the RSI Reversal and
-    # MTF Pullback books settle on them too.
+    # board kept the last live run's 15:15 prices overnight. One download after the close, then that board (and the
+    # movers built from it) from those candles; before "picks", so the RSI Reversal book settles on them too.
     + [("RUN", "close", None), ("RUN", "archive", None), ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None), ("GET", "/api/movers", None),
-       ("GET", "/api/gfs15/live", None), ("GET", "/api/rsi60/live", None)]
+       ("GET", "/api/rsi60/live", None)]
     + [
               ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "results": RESULTS,
@@ -258,12 +257,8 @@ def follow_ups(job: str, answers: dict) -> list[str]:
         # no ORB stock charts (user, 11 Dec 2026): a card's chart is drawn from the candles in the scan itself
         idx = answers.get("/api/index/intraday") or {}
         names = {x.get("symbol") or x.get("name") for x in idx.get("orb") or []}
-        names |= {x.get("sym") for x in idx.get("gfs15") or [] if x.get("sym")}
-        for n in sorted(x for x in names if x):                              # index cards: ORB (5 min), Pullback (15 min)
+        for n in sorted(x for x in names if x):                              # index cards: ORB (5 min) and 15 min
             urls += ["/api/index/chart?" + qs({"name": n, "tf": 5}), "/api/index/chart?" + qs({"name": n})]
-        for r in (answers.get("/api/gfs15/live") or {}).get("rows") or []:   # Pullback board: 15-minute chart
-            if r.get("sym") and not r.get("is_index"):
-                urls.append("/api/emascan/chart?" + qs({"sym": r["sym"], "tf": 15, "ma": "rma14"}))
         for p in EMA_PRESETS:                                                # EMA Cross presets: that row's chart
             for r in (answers.get("/api/emascan?" + urlencode(p)) or {}).get("rows") or []:
                 sym = r.get("symbol") or r.get("sym")
@@ -405,7 +400,6 @@ def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
                 except Exception:                            # noqa: BLE001
                     log.exception("past sessions not saved: the next session downloads them")
                 market.srsi.get(force=True)                  # rebuilt in the background: the next GET waits for it
-                market.gfs15.get(force=True)                 # the Pullback board too
                 market.rsi60.get(force=True)                 # the RSI 60 board (and the next session's shortlist)
                 log.info("final candles loaded (%ss)", round(time.time() - t0))
             except Exception:                                # noqa: BLE001
@@ -417,7 +411,6 @@ def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
                 with market.picker.lock:
                     market.picker.build_daily(force=True)
                     market.picker.build_today(cached=True)   # also the ORB and RSI Reversal books
-                    market.picker.update_gfs5()              # the MTF Pullback book (from the board this run loaded)
                 log.info("picks rebuilt (%ss)", round(time.time() - t0))
                 push_orders(sb)                              # the order books (ORB · RVOL ≥ 2, Rotation), entries since the morning
             except Exception:                                # noqa: BLE001

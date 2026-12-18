@@ -10,16 +10,8 @@ import { cn } from "@/lib/utils"
  * middle, the others lean away. Each card draws its idea as a small picture and carries its tested numbers as chips.
  * Numbers: STRATEGIES.md and the backtest notes (same as the guide page).
  */
-type Pic = "orb" | "gfs" | "ema" | "srsi"
+type Pic = "orb" | "ema" | "srsi"
 const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic; chips: string[] }[] = [
-  {
-    to: "/gfs15",
-    name: "MTF Pullback",
-    verdict: "Small edge, with caveats",
-    tone: "#d4e8c2",
-    pic: "gfs",
-    chips: ["₹2L → ₹8.26L", "2020–26", "+2.3% vs random"],
-  },
   {
     to: "/scanner",
     name: "ORB Breakout",
@@ -58,13 +50,6 @@ function Picture({ pic }: { pic: Pic }) {
         <circle cx="100" cy="50" r="5" fill="#00869e" />
       </>
     ),
-    gfs: (
-      <>
-        <path d="M10 40 L40 30 L70 22 L95 52 L110 66 L125 46 L150 26" fill="none" stroke={ink} strokeWidth="2.4" />
-        <rect x="88" y="44" width="40" height="30" rx="4" fill="#7d8b3a" opacity="0.3" />
-        <circle cx="125" cy="46" r="5" fill="#7d8b3a" />
-      </>
-    ),
     ema: (
       <>
         <path d="M10 70 C40 72 60 74 80 56 S120 30 150 26" fill="none" stroke="#e3a92f" strokeWidth="2.2" />
@@ -89,7 +74,7 @@ function Picture({ pic }: { pic: Pic }) {
 }
 
 export function StrategyFan() {
-  const [at, setAt] = useState(1)   // ORB Breakout
+  const [at, setAt] = useState(0)   // ORB Breakout
   return (
     <section className="relative overflow-hidden text-center text-[#0b0b0c] dark:text-foreground">
       <p className="mx-auto max-w-xl text-[0.95rem] leading-relaxed text-[#6b6b6b] dark:text-muted-foreground">

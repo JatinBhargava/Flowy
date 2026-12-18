@@ -125,7 +125,7 @@ export interface PicksResponse {
   gapsell?: Intraday5;
   /** the RSI Reversal intraday paper book (aitrader/srsi5.py) */
   srsi?: Intraday5;
-  gfs15?: Gfs5;
+  gfs15?: Gfs5;   // the MTF Pullback book: no longer sent (removed 18 Dec 2026)
 }
 
 /** The MTF Pullback paper portfolio (aitrader/gfs5.py): board buy signals, 5 slots, daily RSI > 60 exit or a 20% stop. */

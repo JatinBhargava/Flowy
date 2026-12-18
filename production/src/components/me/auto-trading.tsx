@@ -46,7 +46,6 @@ const ALL: { key: string; label: string }[] = [
   { key: "orb2_10", label: "ORB · RVOL 2 · 10-min range" },
   { key: "orb2_1m", label: "ORB · RVOL 2 · 1-min range" },
   { key: "master", label: "Master · ORB · RVOL 2 + breakeven" },
-  { key: "gfs15", label: "MTF Pullback" },
   { key: "srsi", label: "RSI Reversal" },
 ];
 const MODE_LABEL: Record<string, string> = {

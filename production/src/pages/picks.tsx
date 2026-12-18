@@ -24,7 +24,6 @@ import {
   type PicksResponse,
   type Portfolio,
   type Intraday5,
-  type Gfs5,
   type BookOrder,
 } from "@/lib/picks";
 import { cn } from "@/lib/utils";
@@ -896,7 +895,6 @@ type Book =
   | "orb2"
   | "orb2rot"
   | "gapsell"
-  | "gfs15"
   | "srsi";
 
 /** The paper portfolios in one row of tabs: pick one, see its panel. */
@@ -952,14 +950,6 @@ function Portfolios({ data }: { data: PicksResponse }) {
       value: data.gapsell?.equity,
       ret: data.gapsell?.ret,
       ok: !!data.gapsell,
-    },
-    {
-      k: "gfs15",
-      label: tt("MTF Pullback"),
-      kind: tt("swing, days–weeks"),
-      value: data.gfs15?.value,
-      ret: data.gfs15?.ret,
-      ok: !!data.gfs15,
     },
     {
       k: "srsi",
@@ -1034,7 +1024,6 @@ function Portfolios({ data }: { data: PicksResponse }) {
           <GapWatchPanel p={data.gapsell} />
         </>
       )}
-      {book === "gfs15" && data.gfs15 && <GfsPanel p={data.gfs15} />}
       {book === "srsi" && data.srsi && (
         <IntradayPanel
           p={data.srsi}
@@ -1052,99 +1041,3 @@ function Portfolios({ data }: { data: PicksResponse }) {
   );
 }
 
-/** The MTF Pullback swing book: open positions with their stop, and the last closed trades. */
-function GfsPanel({ p }: { p: Gfs5 }) {
-  return (
-    <Panel
-      eyebrow={tt("Paper only · swing, held days to weeks · {0} with {1}{2}", {
-        0: p.started
-          ? `started ${p.started}`
-          : "starts on the next trading day",
-        1: rupees(p.capital),
-        2: p.asof ? ` · board ${p.asof}` : "",
-      })}
-      title={tt("MTF Pullback portfolio of 5")}
-      dot="olive"
-      aside={
-        <p className="max-w-md text-right text-[0.68rem] text-muted-foreground">
-          {p.rule}
-        </p>
-      }
-    >
-      <div className="mb-3 grid gap-3 sm:grid-cols-4">
-        <Tile
-          value={rupees(p.value)}
-          label={tt("Purse now")}
-          note={tt("cash {0}", { 0: rupees(p.cash) })}
-        />
-        <Tile
-          value={<Signed value={p.ret}>{pct(p.ret, 1)}</Signed>}
-          label={tt("Since start")}
-          note={tt("realised {0}", { 0: rupees(p.realised) })}
-        />
-        <Tile
-          value={`${p.positions.length}/5`}
-          label={tt("Slots used")}
-          note={
-            p.skipped
-              ? tt("{0} signals skipped (full)", { 0: p.skipped })
-              : tt("no signal skipped")
-          }
-        />
-        <Tile
-          value={p.trades}
-          label={tt("Closed trades")}
-          note={p.win == null ? "—" : tt("{0}% won", { 0: p.win })}
-        />
-      </div>
-      <TradeLog
-        caption={tt("Holding now")}
-        rows={p.positions.map((r) => ({
-          key: r.sym,
-          sym: r.sym,
-          qty: r.qty,
-          inPx: r.entry,
-          inDay: r.since,
-          inAt: r.at?.slice(-5),
-          now: r.price,
-          value: r.value,
-          stop: r.stop,
-          ret: r.ret,
-          pnl: r.qty * (r.price - r.entry),
-        }))}
-        cols={["qty", "now", "value", "held", "levels", "ret", "pnl"]}
-        empty={tt(
-          "No open position. A buy comes when a stock's monthly and weekly RSI are above 60, its daily RSI is 35–45 and the 15-minute RSI crosses above its average (the MTF Pullback board's \"Buy now\").",
-        )}
-      />
-      <div className="mt-5 space-y-2">
-        <TradeLog
-          caption={tt("Closed trades")}
-          rows={p.closed.map((c) => ({
-            key: c.sym + c.out,
-            sym: c.sym,
-            qty: c.qty,
-            inPx: c.entry,
-            inDay: c.since,
-            inAt: c.at?.slice(-5),
-            outPx: c.exit,
-            outDay: c.out.slice(0, 10),
-            outAt: c.out.slice(11, 16),
-            why: c.why,
-            ret: c.ret,
-            pnl: c.pnl,
-          }))}
-          cols={["qty", "exit", "held", "why", "ret", "pnl"]}
-          empty={tt(
-            "None yet. A position is sold after a daily close with RSI above 60 (the next morning), or at its 20% stop.",
-          )}
-        />
-        <p className="text-[0.68rem] text-muted-foreground">
-          {tt(
-            "Backtest, F&O 2020–26, ₹2L in 5 slots: ₹7.03L with the 20% stop (20% a year), ₹8.26L with no stop; today's F&O list and a bull market flatter it. Average hold about 6 weeks; 80% of trades won, but the losers averaged −11%.",
-          )}
-        </p>
-      </div>
-    </Panel>
-  );
-}

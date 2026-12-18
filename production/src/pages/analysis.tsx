@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/tooltip";
 import type { BoardRow } from "@/lib/board";
 import {
-  Gfs15Analysis,
   OrbAnalysis,
   RulesSummary,
   type RulesResponse,
@@ -129,7 +128,7 @@ export function Analysis() {
       .finally(() => id === reqId.current && setBusy(false));
   }, [sym, fetchQuery]);
 
-  // ORB + MTF Pullback for the resolved symbol (a company name resolves in the main analysis first)
+  // ORB for the resolved symbol (a company name resolves in the main analysis first)
   const [rules, setRules] = useState<RulesResponse>();
   const resolved = data?.ok ? data.sym : null;
   useEffect(() => {
@@ -151,7 +150,6 @@ export function Analysis() {
             built: "",
             orb: { ok: false, why: String(e) },
             orb_record: { ok: false, why: String(e) },
-            gfs15: { ok: false, why: String(e) },
           }),
       );
     return () => {
@@ -191,7 +189,7 @@ export function Analysis() {
               "Each stock you hold ranked against NIFTY 500 on momentum, trend, distance from its high and volatility (rules tested 2010–2026), with a verdict, what to do about size and tax, and a check of the portfolio as a whole. Information, not advice.",
             )
           : tt(
-              "Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB and MTF Pullback status. Information, not advice.",
+              "Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB status. Information, not advice.",
             )}
       </Hero>
 
@@ -388,17 +386,8 @@ function Report({
 }) {
   const r = d.row;
   const action = d.verdict.action;
-  // the intraday cards matter on an in-play day or with a MTF pullback setup / signal; otherwise their one-line summaries are enough
-  const live =
-    !!rules?.orb?.in_play ||
-    [
-      "buy",
-      "sell",
-      "setup_below",
-      "setup_above",
-      "ssetup_below",
-      "ssetup_above",
-    ].includes(rules?.gfs15?.state ?? "");
+  // the intraday card matters on an in-play day; otherwise its one-line summary is enough
+  const live = !!rules?.orb?.in_play;
   const [showRules, setShowRules] = useState(false);
 
   return (
@@ -509,12 +498,12 @@ function Report({
       {/* the stock's chart with RSI, its last three lows and where RSI is moving */}
       <StockChart sym={d.sym} />
 
-      {/* the two intraday rule sets on this stock */}
+      {/* the intraday rule set on this stock */}
       <motion.section variants={rise} className="flex flex-col gap-3">
         <div>
           <p className="eyebrow">{tt("Intraday rules · paper only")}</p>
           <h3 className="font-heading text-xl font-bold tracking-tight">
-            {tt("ORB and MTF Pullback on")} {d.sym}
+            {tt("ORB on")} {d.sym}
           </h3>
         </div>
         <RulesSummary data={rules} />
@@ -524,34 +513,12 @@ function Report({
             className="font-heading self-start text-xs font-semibold underline decoration-mustard decoration-2 underline-offset-2"
           >
             {showRules
-              ? tt("Hide the ORB and MTF Pullback details")
-              : tt(
-                  "Show the ORB and MTF Pullback details (nothing to act on today)",
-                )}
+              ? tt("Hide the ORB details")
+              : tt("Show the ORB details (nothing to act on today)")}
           </button>
         )}
       </motion.section>
       {(live || showRules) && <OrbAnalysis data={rules} />}
-      {(live || showRules) && (
-        <Gfs15Analysis
-          data={rules}
-          dailyHist={
-            (
-              r.gfs as unknown as {
-                long?: {
-                  swing?: {
-                    hist?: {
-                      n: number;
-                      win: number | null;
-                      avg: number | null;
-                    };
-                  };
-                };
-              }
-            )?.long?.swing?.hist ?? null
-          }
-        />
-      )}
 
       {/* the points, three across */}
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">

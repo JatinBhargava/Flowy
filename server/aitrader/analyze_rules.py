@@ -4,8 +4,6 @@
              is RVOL ≥ 5: +0.049R a trade 2020–26 vs +0.005R at RVOL ≥ 2), ATR 2.5–6 %, price ≥ ₹100, not in the F&O ban: today's opening range,
              plan and state from the scanner's own code, a pass / fail check per rule, and this stock's own ORB record
              on the 5-minute history on disk (2020–26 where available), every day it was in play.
-    GFS 15m  monthly + weekly RSI > 60 and daily RSI 35–45, triggered by the 15-minute RSI crossing its RMA 14:
-             ``gfs15.status`` on the same candles, and the stock's GFS daily record from the signal board.
 
 A single stock's record is a small sample: it describes the stock, it does not prove an edge.
 """
@@ -128,54 +126,11 @@ def orb_view(sym: str, market=None, keep: dict | None = None) -> dict:
             "in_play": v["in_play"], "why": v["why"], "checks": checks, "plan": pick}
 
 
-def _today_intra(sym: str, market=None) -> pd.DataFrame | None:
-    if market is None:
-        return None
-    for _key, st in getattr(market, "data", {}).items():
-        if sym in st.get("intra", {}):
-            return st["intra"][sym]
-    return None
-
-
-def gfs15_view(sym: str, market=None, intra: pd.DataFrame | None = None) -> dict:
-    """GFS 15m state now, the three RSIs against their zones, and the stock's recent 15-minute signals."""
-    from .gfs15 import status
-    from .signal_board import load
-    intra = intra if intra is not None else _today_intra(sym, market)
-    if intra is None:
-        from .scanner import fetch_intraday, resolve_source
-        try:
-            intra = fetch_intraday([sym], 20, source=resolve_source("auto")).get(sym)
-        except Exception as exc:
-            log.warning("gfs15 view %s: %s", sym, exc)
-    daily = load(sym)
-    if intra is None or intra.empty or daily is None:
-        return {"ok": False, "why": "no 15-minute or daily candles for this stock"}
-    if intra.index.tz is not None:
-        intra = intra.tz_convert("Asia/Kolkata").tz_localize(None)
-    s = status(intra, daily, now=datetime.now(IST).replace(tzinfo=None))
-    if s is None:
-        return {"ok": False, "why": "not enough 15-minute history (needs about 60 candles)"}
-    m, w, d = s["m"], s["w"], s["d"]
-    checks = [
-        {"rule": "Monthly RSI > 60 (buy) / < 40 (sell)", "value": f"{m:.1f}", "ok": m > 60, "sell_ok": m < 40},
-        {"rule": "Weekly RSI > 60 (buy) / < 40 (sell)", "value": f"{w:.1f}", "ok": w > 60, "sell_ok": w < 40},
-        {"rule": "Daily RSI 35–45 (buy) / 55–65 (sell)", "value": f"{d:.1f}", "ok": 35 <= d <= 45, "sell_ok": 55 <= d <= 65},
-        {"rule": "15-minute RSI crosses its RMA 14 (the trigger)", "value": f"{s['rsi']:.1f} vs {s['ma']:.1f}",
-         "ok": s["state"] == "buy", "sell_ok": s["state"] == "sell"},
-    ]
-    sigs = sorted((x for x in s["signals"] if x["exit"] == "d60"), key=lambda x: (x["day"], x["time"]))[-6:]
-    return {"ok": True, **{k: s[k] for k in ("time", "day", "close", "m", "w", "d", "d_prev", "rsi", "ma", "state", "trend", "strend",
-                                             "spark", "spark_setup", "spark_ssetup")},
-            "checks": checks, "signals": sigs}
-
-
 def analyse_rules(sym: str, market=None) -> dict:
     sym = sym.strip().upper()
     out = {"ok": True, "sym": sym, "built": datetime.now(IST).strftime("%d %b %Y %H:%M")}
-    keep: dict = {}                                 # the ORB view's candles, reused by GFS 15m (one download, not two)
-    for key, fn in (("orb", lambda: orb_view(sym, market, keep)), ("orb_record", lambda: orb_record(sym)),
-                    ("gfs15", lambda: gfs15_view(sym, market, keep.get("intra")))):
+    keep: dict = {}
+    for key, fn in (("orb", lambda: orb_view(sym, market, keep)), ("orb_record", lambda: orb_record(sym))):   # MTF Pullback removed 18 Dec 2026
         try:
             out[key] = fn()
         except Exception as exc:

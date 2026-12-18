@@ -7,7 +7,7 @@ import { tt } from "@/lib/i18n"
  * its average, blue / amber = fast / slow EMA. Used on each strategy page and in the guide.
  */
 
-export type Rule = "orb" | "gfs15" | "ema" | "srsi" | "golden"
+export type Rule = "orb" | "ema" | "srsi" | "golden"
 
 const C = {
   ink: "currentColor",
@@ -181,50 +181,6 @@ function Orb() {
   )
 }
 
-function Gfs15() {
-  const v = (r: number) => 318 - (r - 20) * 1.55 // RSI 20..80 → 318..225
-  const xs = [50, 90, 130, 170, 210, 250, 290, 330, 370, 410, 450, 490, 530, 570, 610]
-  const price = [150, 138, 124, 110, 98, 92, 104, 122, 134, 128, 112, 96, 82, 70, 62]
-  const rsi = [58, 61, 64, 66, 67, 63, 52, 43, 38, 41, 49, 56, 61, 65, 67]
-  return (
-    <g>
-      <g fontSize={12} fontWeight={600}>
-        <rect x={44} y={22} width={150} height={20} rx={10} fill={C.band} />
-        <text x={56} y={36} fill={C.gain}>
-          {tt("Monthly RSI > 60 ✓")}
-        </text>
-        <rect x={200} y={22} width={142} height={20} rx={10} fill={C.band} />
-        <text x={212} y={36} fill={C.gain}>
-          {tt("Weekly RSI > 60 ✓")}
-        </text>
-      </g>
-      <Path d={pts(xs, price)} color={C.ink} w={2.2} />
-      <text x={262} y={150} fontSize={12} fill={C.mute}>
-        {tt("a short dip inside a strong trend")}
-      </text>
-      <HLine y={196} x1={370} color={C.loss} label={tt("20% stop (a safety guide)")} />
-      <PaneLabel y={222} text={tt("Daily RSI")} />
-      <Pane y1={230} y2={318} guides={[35, 45, 60]} v={v}>
-        <rect x={40} y={v(45)} width={580} height={v(35) - v(45)} fill={C.band} />
-        <Path d={pts(xs, rsi.map(v))} color={C.rsi} w={2} />
-      </Pane>
-      <text x={44} y={v(45) - 4} fontSize={11.5} fill={C.gain} fontWeight={600}>
-        {tt("dip zone 35–45")}
-      </text>
-      <Step n={1} x={370} y={v(38)} dx={0} dy={18} color={C.gain} />
-      <text x={392} y={v(38) + 22} fontSize={12} fill={C.gain} fontWeight={600}>
-        {tt("15-min RSI crosses its average: buy")}
-      </text>
-      <Step n={2} x={530} y={v(61)} dx={-2} dy={-18} color={C.loss} />
-      <text x={612} y={v(61) + 20} fontSize={12} fill={C.loss} fontWeight={600} textAnchor="end">
-        {tt("daily RSI back above 60: sell")}
-      </text>
-      <line x1={370} x2={370} y1={134} y2={v(38)} stroke={C.gain} strokeDasharray="2 3" />
-      <line x1={530} x2={530} y1={82} y2={v(61)} stroke={C.loss} strokeDasharray="2 3" />
-    </g>
-  )
-}
-
 function Ema() {
   const v = (r: number) => 318 - (r - 20) * 1.55
   const xs = [50, 90, 130, 170, 210, 250, 290, 330, 370, 410, 450, 490, 530, 570, 610]
@@ -338,7 +294,7 @@ function Golden() {
   )
 }
 
-const DRAW: Record<Rule, () => React.ReactNode> = { orb: Orb, gfs15: Gfs15, ema: Ema, srsi: Srsi, golden: Golden }
+const DRAW: Record<Rule, () => React.ReactNode> = { orb: Orb, ema: Ema, srsi: Srsi, golden: Golden }
 
 export function RuleDiagram({ rule, className }: { rule: Rule; className?: string }) {
   const Draw = DRAW[rule]

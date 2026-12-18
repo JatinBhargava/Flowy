@@ -10,7 +10,6 @@ same code as the stocks:
              loses −0.08 to −0.12R a trade after costs on every index; 60 minutes is the best change that held up
              out of sample (before costs +0.05 to +0.10R vs +0.02 to +0.05R), but after costs it is still −0.07 to
              +0.01R and negative every year since 2023. Reference only: no edge.
-    GFS 15m  ``gfs15.status`` with the index's monthly / weekly / daily RSI (daily candles from Yahoo).
 
 The candles are held in memory and fetched again at most every 3 minutes in market hours (3 Groww requests), and
 once after the close.
@@ -147,20 +146,6 @@ def fut_label(r: float | None) -> str | None:
     return "busy" if r >= FUT_BUSY else "quiet" if r < FUT_QUIET else "normal"
 
 
-def gfs15_row(name: str, df5: pd.DataFrame, daily: pd.DataFrame | None, now: datetime) -> dict | None:
-    """``gfs15.status`` for one index, in the live board's row shape."""
-    from .gfs15 import status
-    if df5 is None or df5.empty or daily is None:
-        return None
-    now_naive = pd.Timestamp(now).tz_localize(None) if pd.Timestamp(now).tzinfo else pd.Timestamp(now)
-    try:
-        r = status(df5, daily, now=now_naive)
-    except Exception as exc:
-        log.warning("index gfs15 %s: %s", name, exc)
-        return None
-    return {"sym": name, "name": name + " (index)", "is_index": True, **r} if r else None
-
-
 class IndexIntraday:
     """Holds the three indices' 5-minute candles; ``get()`` refreshes them when they are stale (never in a page's way
     for long: 3 Groww calls)."""
@@ -288,9 +273,7 @@ class IndexIntraday:
                     orb.append(o)
             except Exception as exc:
                 log.warning("index orb %s: %s", name, exc)
-            g = gfs15_row(name, df5, daily, now)
-            if g:
-                gfs.append(g)
+            # no MTF Pullback (GFS 15m) state any more (removed with its page, user 18 Dec 2026)
         return {"ok": bool(data), "error": self.error, "as_of": datetime.fromtimestamp(self.t, IST).strftime("%d %b %H:%M") if self.t else None,
                 "market_open": _market_open(now), "orb": orb, "gfs15": gfs}
 

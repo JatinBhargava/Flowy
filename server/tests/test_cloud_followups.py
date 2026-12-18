@@ -16,18 +16,16 @@ def test_qs_matches_the_browser():
 def test_live_follow_ups_cover_what_a_click_opens():
     a = {"POST /api/scan": {"all": [{"symbol": "M&M"}], "picks": [{"symbol": "M&M"}]},   # no ORB chart files any more
          "/api/index/intraday": {"orb": [{"symbol": "NIFTY 50"}], "gfs15": []},
-         "/api/gfs15/live": {"rows": [{"sym": "TCS"}, {"sym": "NIFTY 50", "is_index": True}]},
+         "/api/gfs15/live": {"rows": [{"sym": "TCS"}]},               # the Pullback board (removed 18 Dec 2026): no chart
          "/api/emascan?" + urlencode(EMA_PRESETS[0]): {"rows": [{"symbol": "INFY"}]}}
     urls = follow_ups("live", a)
     assert urls == ["/api/index/chart?name=NIFTY+50&tf=5", "/api/index/chart?name=NIFTY+50",
-                    "/api/emascan/chart?sym=TCS&tf=15&ma=rma14",
                     "/api/emascan/chart?" + urlencode(EMA_PRESETS[0]) + "&sym=INFY"]
     assert follow_ups("live", {}) == []
 
 
 def test_results_job_is_separate():
-    assert [u for _, u, _ in JOBS["results"]] == ["/api/gfs15/results", "/api/emascan/backtest", "/api/lab/exits",
-                                                  "/api/lab/options"]
+    assert [u for _, u, _ in JOBS["results"]] == ["/api/emascan/backtest", "/api/lab/exits", "/api/lab/options"]
     assert all(u not in [x for _, x, _ in JOBS["daily"] + JOBS["live"]] for _, u, _ in JOBS["results"])
 
 
@@ -44,7 +42,7 @@ def test_the_daily_job_reloads_the_final_candles_then_the_rsi_board_before_the_p
     close, srsi, picks = steps.index(("RUN", "close")), steps.index(("GET", "/api/srsi/live")), steps.index(("RUN", "picks"))
     assert close < srsi < picks                                         # the book settles on the final board
     assert ("GET", "/api/srsi/charts") in steps and ("GET", "/api/movers") in steps
-    assert close < steps.index(("GET", "/api/gfs15/live")) < picks               # the Pullback board as well
+    assert not any("gfs15" in u for _, u in steps + [(m, u) for m, u, _ in JOBS["live"]])   # Pullback removed 18 Dec 2026
     assert ("RUN", "close") not in [(m, u) for m, u, _ in JOBS["live"]]  # live runs keep their own refresh
 
 

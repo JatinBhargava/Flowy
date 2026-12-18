@@ -8,12 +8,10 @@ GET  /api/top       today's top 5 buy / sell candidates across all board strateg
 GET  /analyze       one stock: GFS + intraday scanner verdict, optional holding advice, Monte Carlo (/api/analyze?sym=…)
 GET  /api/montecarlo  re-run the analyzer's Monte Carlo (?sym=&days=&drift=none|past&side=&stop=&target=)
 GET  /api/candles?sym=X[&t=d]  a stock's weekly (or daily) candles, RSI 14 and 10-week average: the Analysis chart
-GET  /gfs15         GFS 15m: GFS setup (monthly + weekly RSI > 60, daily 35–45) + 15-minute RSI crossing its smoothed MA
-GET  /api/index/intraday, /api/index/chart?name=   NIFTY / BANK NIFTY / FIN NIFTY: ORB plan, GFS 15m state, 15m chart
-GET  /api/analyze/rules?sym=   one stock under the ORB candidate rules and GFS 15m, with its own records
+GET  /api/index/intraday, /api/index/chart?name=   NIFTY / BANK NIFTY / FIN NIFTY: ORB plan, 15m chart
+GET  /api/analyze/rules?sym=   one stock under the ORB candidate rules, with its own records
 POST /api/holdings            {holdings: [{sym, qty, avg, buy_date?}]} → a verdict per holding + portfolio checks (aitrader/holdings.py)
 GET  /api/picks[?day=YYYY-MM-DD]   the daily picks (aitrader/picks.py) and their track record; POST /api/picks/run rebuilds
-GET  /api/gfs15/live, /api/gfs15/results   that board's live states and its backtest (runs/gfs15_results.py)
 GET  /api/rsi60/live  RSI 60 board: NIFTY 500 stocks with monthly, weekly, daily and 5-minute RSI 14 > 60 and open > ₹200, watch only
 GET  /api/srsi/live, /api/srsi/charts  Smoothed RSI board (and every stock's chart); /api/movers: top gainers / losers: 5m then 15m RSI 14 crossing its RMA 14 in 30–40 (buy) / 60–70 (sell), watch only
 GET  /rsimtf        RSI MTF 15m: 4h + 1h RSI > 60, 15m RSI 35–45 crossing its smoothed MA, SL 5% trailing, exit 15m RSI > 60
@@ -301,14 +299,13 @@ def make_handler(market: Market, board: Board | None = None):
     market.mtf = LiveCache(market, mtf_board)
     from .ema_rsi import live_board as er_board
     market.emarsi = LiveCache(market, er_board)
-    from .gfs15 import live_board as g15_board
-    market.gfs15 = LiveCache(market, g15_board, max_age=900)    # served from memory; rebuilt at most every 15 min in market hours
+    # the MTF Pullback (GFS 15m) board, its page and its paper book: removed (user, 18 Dec 2026)
     from .srsi import live_board as srsi_board
     market.srsi = LiveCache(market, srsi_board, max_age=900)    # Smoothed RSI board (watch only), every 15 min at most
     from .rsi60 import Board as Rsi60Board
     market.rsi60 = Rsi60Board()                                 # RSI 60 board (watch only): NIFTY 500, its own candles
     from .index_intraday import INDEXES, IndexIntraday
-    market.indices = IndexIntraday()                            # NIFTY / BANK / FIN 5-minute candles for the ORB and GFS 15m pages
+    market.indices = IndexIntraday()                            # NIFTY / BANK / FIN 5-minute candles for the ORB page
     from .ema_scan import EmaScanner
     market.emascan = EmaScanner(market)
     board = board or Board()
@@ -319,25 +316,19 @@ def make_handler(market: Market, board: Board | None = None):
         n = _index_daily("^NSEI")
         return None if n is None else n["close"].astype(float)
 
-    def _g15_rows():
-        out = market.gfs15.out or {}
-        return out.get("rows") if out.get("ok") else None
     # daily picks (runs/picks/): reads the board and caches the server already holds; never trades
     from .intraday5 import BOOKS as INTRA_BOOKS
 
     def _book_scan(payload):
         return lambda cached: run_scan(market, {**payload, "cached": cached})
 
-    def _g15_live():
-        out = market.gfs15.get()                                   # starts a background rebuild when stale
-        return out.get("rows") if out.get("ok") else None
     def _nifty1m():
         from .nifty_orb import fetch_today
         return fetch_today()
     market.picker = Picker(board=lambda: board.get() or board.data, scan=lambda cached: run_scan(market, {**ORB_PAYLOAD, "cached": cached}),
-                           gfs15=_g15_rows, nifty=_nifty, books={k: _book_scan(b["payload"]) for k, b in INTRA_BOOKS.items()},
+                           nifty=_nifty, books={k: _book_scan(b["payload"]) for k, b in INTRA_BOOKS.items()},
                            books_now={k: _book_scan({**b["payload"], "rvol_window": "now"}) for k, b in INTRA_BOOKS.items()},
-                           gfs15_live=_g15_live, srsi=lambda: market.srsi.get(),
+                           srsi=lambda: market.srsi.get(),
                            intra=lambda: market.get("fno", 20)[1],
                            frames=lambda: market.get("fno", 20, source=resolve_source("auto"), cached=True)[1:3])
     from .lab import Lab                                             # experiments, apart from the Watchlist
@@ -392,16 +383,6 @@ def make_handler(market: Market, board: Board | None = None):
                     log.exception("verv live failed")
                     out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
                 return self._send(200, json.dumps(out, default=str).encode())
-            if path in ("/gfs15", "/gfs15.html"):
-                return self._send(200, render("gfs15.html").encode(), "text/html; charset=utf-8")
-            if path == "/api/gfs15/results":            # the GFS 15m backtest (built by runs/gfs15_results.py)
-                f = Path("runs/gfs15_results.json")
-                if not f.exists():
-                    return self._send(200, json.dumps({"status": "missing"}).encode())
-                return self._send(200, b'{"status": "ready", ' + f.read_bytes().lstrip()[1:])
-            if path == "/api/gfs15/live":               # GFS setup + 15-minute RSI / MA cross, every F&O stock (cached, see LiveCache)
-                force = parse_qs(urlparse(self.path).query).get("force", ["0"])[0] == "1"
-                return self._send(200, json.dumps(market.gfs15.get(force), default=str).encode())
             if path in ("/rsimtf", "/rsimtf.html"):
                 return self._send(200, render("rsimtf.html").encode(), "text/html; charset=utf-8")
             if path == "/api/srsi/live":               # Smoothed RSI: 5m then 15m RSI crossing its RMA 14 (aitrader/srsi.py)
@@ -717,7 +698,7 @@ def serve(port: int = 8766, open_browser: bool = True, page: str = "/", refresh_
         market.emascan._ensure_base()
     url = f"http://127.0.0.1:{port}{page}"
     print(f"Scanner UI: http://127.0.0.1:{port}/   Signal board: http://127.0.0.1:{port}/signals   "
-          f"Golden cross: http://127.0.0.1:{port}/golden   GFS: http://127.0.0.1:{port}/gfs   GFS 15m: http://127.0.0.1:{port}/gfs15   RSI MTF: http://127.0.0.1:{port}/rsimtf   "
+          f"Golden cross: http://127.0.0.1:{port}/golden   GFS: http://127.0.0.1:{port}/gfs   RSI MTF: http://127.0.0.1:{port}/rsimtf   "
           f"EMA 5/15 + RSI: http://127.0.0.1:{port}/emarsi   EMA scanner: http://127.0.0.1:{port}/emascan")
     print("(Ctrl+C to stop; paper only, no orders)")
     if open_browser:

@@ -237,9 +237,9 @@ def today_list(scan: dict | None) -> list[dict]:
     return out
 
 
-def swing_list(board: dict, gfs15_rows: list[dict] | None = None, limit: int = 10, market: dict | None = None) -> list[dict]:
-    """Days to weeks: GFS setups (optionally confirmed by the 15-minute trigger) and the user's RSI screen."""
-    g15 = {r["sym"]: r for r in (gfs15_rows or [])}
+def swing_list(board: dict, limit: int = 10, market: dict | None = None) -> list[dict]:
+    """Days to weeks: GFS setups and the user's RSI screen (the 15-minute trigger point went with the MTF Pullback
+    board, 18 Dec 2026)."""
     out = []
     for r in board.get("rows", []):
         if r.get("stale") or not r.get("close"):
@@ -251,9 +251,6 @@ def swing_list(board: dict, gfs15_rows: list[dict] | None = None, limit: int = 1
             hits.append(_hit(2.0, "MTF pullback buy setup today: monthly + weekly RSI > 60, daily RSI 35–45", "thin"))
         elif st == "zone":
             hits.append(_hit(1.5, "MTF pullback buy zone: the setup appeared a few days ago and still holds", "thin"))
-        t = g15.get(r["sym"])
-        if t and t.get("state") == "buy":
-            hits.append(_hit(0.5, "15-minute RSI just crossed above its average (the MTF Pullback trigger)", "thin"))
         lows = None
         w, d = g.get("w"), g.get("d")
         if w is not None and d is not None and 35 <= w <= 45 and d > 60:
@@ -385,14 +382,13 @@ class Picker:
     """Runs inside the scanner server. ``tick()`` (every few minutes) rebuilds the swing and long lists when a new daily
     board is ready, and the intraday list from 09:35 to 15:15 every 30 minutes (once more after the close).
     Every input is a callable so the job never blocks a web request: board() → dict | None, scan(cached) → dict,
-    gfs15() → list of live rows | None, nifty() → close Series | None, indices() → index views."""
+    nifty() → close Series | None, indices() → index views."""
 
-    def __init__(self, board, scan, gfs15=None, nifty=None, indices=index_list, books=None, gfs15_live=None, srsi=None,
+    def __init__(self, board, scan, nifty=None, indices=index_list, books=None, srsi=None,
                  intra=None, frames=None, books_now=None):
-        self.board, self.scan, self.gfs15, self.nifty, self.indices = board, scan, gfs15, nifty, indices
+        self.board, self.scan, self.nifty, self.indices = board, scan, nifty, indices
         self.books = books or {}               # book → scan(cached): the ORB scans for the intraday paper books (aitrader/intraday5.py)
         self.books_now = books_now or {}       # book → scan(cached) on today's volume so far: the books' late movers (shown only)
-        self.gfs15_live = gfs15_live           # () → the live GFS 15m board rows, refreshed when stale (for aitrader/gfs5.py)
         self.srsi = srsi                       # () → the RSI Reversal board the server last built (for aitrader/srsi5.py)
         self.intra = intra                     # () → {sym: 5-minute candles} the ORB scan loaded (to time older trades)
         self.frames = frames                   # () → (intra, daily) of the ORB scan's source: the Rotation book (rotate5.py)
@@ -411,11 +407,6 @@ class Picker:
         if not force and cur.get("asof") == b.get("asof") and cur.get("swing") is not None and "indices" in cur:
             self.update_portfolio()                       # idempotent: does nothing for a price date it already marked
             return cur
-        rows = None
-        try:
-            rows = self.gfs15() if self.gfs15 else None
-        except Exception as exc:
-            log.debug("picks: gfs15 rows unavailable: %s", exc)
         try:
             indices = self.indices() if self.indices else []
         except Exception as exc:
@@ -423,7 +414,7 @@ class Picker:
             indices = []
         mk = _market(indices)
         out = save_day(day, {"asof": b.get("asof"), "board_built": b.get("built"), "built": datetime.now(IST).strftime("%d %b %Y %H:%M"),
-                             "indices": indices, "swing": swing_list(b, rows, market=mk), "long": long_list(b, market=mk)})
+                             "indices": indices, "swing": swing_list(b, market=mk), "long": long_list(b, market=mk)})
         self.update_portfolio()
         return out
 
@@ -476,18 +467,6 @@ class Picker:
         except Exception:
             log.exception("srsi5 update failed")
 
-    def update_gfs5(self) -> None:
-        """The GFS 15m paper portfolio (aitrader/gfs5.py): every tick, on the board's latest rows."""
-        if not self.gfs15_live:
-            return
-        try:
-            rows = self.gfs15_live()
-            if rows:
-                from . import gfs5
-                gfs5.update(rows)
-        except Exception:
-            log.exception("gfs5 update failed")
-
     def update_portfolio(self) -> None:
         """The monthly 5-stock paper portfolio (aitrader/portfolio5.py): marked at every new daily board."""
         try:
@@ -511,7 +490,6 @@ class Picker:
         try:
             self.status = "running"
             self.build_daily()
-            self.update_gfs5()
             self.update_srsi5()
             now = datetime.now(IST)
             if now.weekday() < 5:
@@ -538,8 +516,8 @@ class Picker:
         except Exception:
             n = None
         from . import portfolio5
-        from . import gapsell5, gfs5, intraday5, rotate5, srsi5
+        from . import gapsell5, intraday5, rotate5, srsi5
         return {"ok": cur is not None, "status": self.status, "error": self.error, "days": ds[-30:], "picks": cur,
                 "evidence": EVIDENCE, "record": track_record(b, n), "portfolio": portfolio5.view(portfolio5.load()),
-                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "intraday_rot": rotate5.view(), "gapsell": gapsell5.view(), "gfs15": gfs5.view(),
+                "intraday": intraday5.view("orb5"), "intraday_rvol2": intraday5.view("orb2"), "intraday_rot": rotate5.view(), "gapsell": gapsell5.view(),
                 "srsi": srsi5.view()}

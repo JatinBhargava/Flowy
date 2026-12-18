@@ -3,16 +3,13 @@ import { Check, Minus, X } from "lucide-react"
 
 import { Signed, rise } from "@/components/dash/motion"
 import { Panel, Stillness } from "@/components/dash/panel"
-import { RsiBar } from "@/components/mc"
 import { TradeChart } from "@/components/scanner/trade-chart"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { Chart15, Spark, type LiveRow } from "@/pages/gfs15"
-import { pct } from "@/lib/format"
 import type { Plan } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
 
 import { tt } from "@/lib/i18n"
-/* GET /api/analyze/rules: one stock under the ORB candidate rules and MTF Pullback (server/aitrader/analyze_rules.py). */
+/* GET /api/analyze/rules: one stock under the ORB candidate rules (server/aitrader/analyze_rules.py). */
 
 interface Check {
   rule: string
@@ -42,21 +39,6 @@ export interface RulesResponse {
     by_year?: { year: number; trades: number; avg_r: number }[]
     last?: { day: string; side: string; rvol: number; reason: string; r: number }[]
   }
-  gfs15?: Partial<LiveRow> & { ok: boolean; why?: string; checks?: Check[] }
-}
-
-const GFS_STATE: Record<string, string> = {
-  buy: "Buy now: the 15-minute trigger fired on the latest candle",
-  sell: "Sell now: the 15-minute trigger fired (mirror)",
-  setup_below: "Buy setup: waiting for the 15-minute RSI to cross above its average",
-  setup_above: "Buy setup: 15-minute RSI already above its average (wait for a fresh cross)",
-  ssetup_above: "Sell setup: waiting for the 15-minute RSI to cross below its average",
-  ssetup_below: "Sell setup: 15-minute RSI already below its average",
-  near: "Near a buy: up-trend, daily RSI 45–52 (not yet pulled back to 35–45)",
-  snear: "Near a sell: down-trend, daily RSI 48–55",
-  trend: "Up-trend only: monthly + weekly RSI > 60, but daily RSI is not in 35–45",
-  strend: "Down-trend only: monthly + weekly RSI < 40, but daily RSI is not in 55–65",
-  none: "No MTF pullback setup: monthly and weekly RSI are not both above 60 (or both below 40)",
 }
 
 function CheckRow({ c, sell }: { c: Check; sell?: boolean }) {
@@ -185,107 +167,14 @@ export function OrbAnalysis({ data }: { data?: RulesResponse }) {
   )
 }
 
-/** MTF Pullback: the three RSIs against their zones, the 15-minute trigger, the state, recent signals and the chart. */
-export function Gfs15Analysis({ data, dailyHist }: { data?: RulesResponse; dailyHist?: { n: number; win: number | null; avg: number | null } | null }) {
-  const g = data?.gfs15
-  const row = g?.ok ? ({ ...g, sym: data!.sym, name: data!.sym, signals: g.signals ?? [] } as LiveRow) : null
-  const rule = { lookback: 49, minRise: 3, count: 3, higherLows: true }
-  return (
-    <motion.div variants={rise} className="flex flex-col gap-4">
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.15fr] [&>*]:min-w-0">
-        <Panel eyebrow={g?.ok ? tt("MTF Pullback · {0} {1}", { 0: g.day, 1: g.time }) : tt("MTF Pullback")} title={g?.ok ? GFS_STATE[g.state ?? "none"]?.split(":")[0] ?? tt("MTF Pullback") : tt("MTF Pullback")} dot="mustard">
-          {!data ? (
-            <Stillness>{tt("Reading the 15-minute candles…")}</Stillness>
-          ) : !g?.ok ? (
-            <Stillness>{g?.why ?? tt("No data.")}</Stillness>
-          ) : (
-            <>
-              <p className="text-sm">{GFS_STATE[g.state ?? "none"]}</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    [tt("Monthly"), g.m, undefined, g.strend ? 40 : 60],
-                    [tt("Weekly"), g.w, undefined, g.strend ? 40 : 60],
-                    [tt("Daily"), g.d, (g.strend ? [55, 65] : [35, 45]) as [number, number], undefined],
-                  ] as const
-                ).map(([k, v, zone, tick]) => (
-                  <div key={k}>
-                    <p className="eyebrow !text-[0.55rem]">{k} {tt("RSI")}</p>
-                    <RsiBar v={v ?? null} zone={zone as [number, number] | undefined} tick={tick} label={tt("{0} RSI", { 0: k })} />
-                  </div>
-                ))}
-              </div>
-              <div className="grid grid-cols-[1fr_auto] gap-x-2">
-                <span className="eyebrow">{tt("Rule")}</span>
-                <span className="eyebrow">{tt("Now")}</span>
-              </div>
-              <ul className="-mt-2 space-y-1.5">
-                {g.checks?.map((c) => <CheckRow key={c.rule} c={c} sell={!!g.strend} />)}
-              </ul>
-              <div className="flex items-center gap-3">
-                <Spark r={row!} rule={rule} />
-                <span className="text-[0.7rem] text-muted-foreground">
-                  {tt("Last 50 × 15m: RSI (blue) and its RMA 14 (red); hover for each candle")}
-                </span>
-              </div>
-            </>
-          )}
-        </Panel>
-
-        <Panel eyebrow={tt("Recent 15-minute signals (RSI 60 exit) and the daily MTF pullback record")} title={tt("Its MTF pullback history")} dot="olive">
-          {!data ? (
-            <Stillness>…</Stillness>
-          ) : (
-            <>
-              {g?.ok && (g.signals ?? []).length > 0 ? (
-                <ul className="space-y-1 text-xs tabular-nums">
-                  {(g.signals ?? []).map((s) => (
-                    <li key={s.day + s.time} className="flex justify-between gap-2 rounded-md bg-muted/50 px-2 py-1">
-                      <span>
-                        {s.time} · {s.side === "short" ? "sell" : "buy"} {tt("at")} {s.entry} {tt("· daily RSI")} {s.d}
-                      </span>
-                      <Signed value={s.ret}>{pct(s.ret, 2)}</Signed>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-xs text-muted-foreground">{tt("No MTF pullback 15-minute signal in the last ~20 sessions of candles held.")}</p>
-              )}
-              <div className="rounded-lg border border-border px-3 py-2 text-xs">
-                <p className="eyebrow mb-1">{tt("MTF pullback daily rule on this stock, since 2008")}</p>
-                {dailyHist && dailyHist.n ? (
-                  <p className="tabular-nums">
-                    {dailyHist.n} {tt("trades ·")} {dailyHist.win}{tt("% won · average")} {pct(dailyHist.avg, 2)} {tt("a trade")}
-                  </p>
-                ) : (
-                  <p className="text-muted-foreground">{tt("No MTF pullback daily trade on this stock in its history.")}</p>
-                )}
-              </div>
-              <p className="text-[0.7rem] text-muted-foreground">
-                {tt("On all F&O stocks 2020–26 the MTF pullback setup beat a random entry, but the 15-minute cross itself added nothing over buying at a random time on the setup day: treat the trigger as timing, not as the edge.")}
-              </p>
-            </>
-          )}
-        </Panel>
-      </div>
-      {row && <Chart15 row={row} rule={rule} />}
-    </motion.div>
-  )
-}
-
-/** A strip saying which of the two rule sets the stock passes now, for the top of the section. */
+/** A strip saying whether the stock passes the ORB rules now, for the top of the section (MTF Pullback removed 18 Dec 2026). */
 export function RulesSummary({ data }: { data?: RulesResponse }) {
   if (!data) return null
   const items = [
     { k: "ORB today", ok: !!data.orb?.in_play, text: data.orb?.ok ? (data.orb.in_play ? "passes RVOL ≥ 2, ATR 2.5–6%" : data.orb.why) : data.orb?.why },
-    {
-      k: "MTF Pullback",
-      ok: ["buy", "setup_below", "setup_above"].includes(data.gfs15?.state ?? ""),
-      text: data.gfs15?.ok ? GFS_STATE[data.gfs15.state ?? "none"]?.split(":")[0] : data.gfs15?.why,
-    },
   ]
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid gap-3">
       {items.map((x) => (
         <div key={x.k} className={cn("mc-card flex items-center gap-3 px-3.5 py-2.5", x.ok && "ring-4 ring-olive/60")}>
           {x.ok ? <Check aria-hidden className="size-5 text-olive" strokeWidth={3} /> : <X aria-hidden className="size-5 text-muted-foreground" />}

@@ -46,7 +46,7 @@ def test_swing_list_ranks_gfs_setup_above_screen(monkeypatch):
         _row("NOTHING"),
         _row("STALE", stale=True, gfs={"m": 70, "w": 65, "d": 40, "long": {"swing": {"state": "entry"}}}),
     ]}
-    out = swing_list(board, [{"sym": "GFS", "state": "buy"}])
+    out = swing_list(board)
     assert [p["sym"] for p in out] == ["GFS", "SCREEN"]
     assert out[0]["evidence"] == "thin" and out[1]["evidence"] == "screen"
     assert out[0]["score"] > out[1]["score"]
