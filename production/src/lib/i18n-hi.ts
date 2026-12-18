@@ -979,6 +979,7 @@ export const HI: Record<string, string> = {
   "Show the ORB details (nothing to act on today)": "ORB विवरण दिखाएँ (आज करने को कुछ नहीं)",
   "New morning ideas: the ORB scan, index plans, the EMA crossover scans, the paper journal and today's picks.": "सुबह के नए आइडिया: ORB स्कैन, इंडेक्स प्लान, EMA क्रॉसओवर स्कैन, पेपर जर्नल और आज की पिक्स।",
   "Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB status. Information, not advice.": "ट्रेंड, NIFTY के मुक़ाबले रिटर्न, अहम लेवल, जोखिम, लिक्विडिटी, बाज़ार का मूड और आने वाली घटनाएँ, साथ में आज का ORB हाल। जानकारी, सलाह नहीं।",
+  "+{0} from entry ({1})": "एंट्री से +{0} ({1})",
   "Not in today's plan (planned before this list existed).": "आज के प्लान में नहीं (यह सूची बनने से पहले प्लान हुआ)।",
   "Appears with the plan at 09:31.": "09:31 पर प्लान के साथ दिखेगा।",
   "above the range": "रेंज के ऊपर",

@@ -979,6 +979,7 @@ export const HINGLISH: Record<string, string> = {
   "Show the ORB details (nothing to act on today)": "ORB details dikhayein (aaj karne ko kuch nahi)",
   "New morning ideas: the ORB scan, index plans, the EMA crossover scans, the paper journal and today's picks.": "Subah ke naye ideas: ORB scan, index plans, EMA crossover scans, paper journal aur aaj ki picks.",
   "Trend, returns against NIFTY, key levels, risk, liquidity, market mood and upcoming events, plus today's ORB status. Information, not advice.": "Trend, NIFTY ke muqable returns, key levels, risk, liquidity, market ka mood aur aane wale events, saath mein aaj ka ORB status. Jaankari, advice nahi.",
+  "+{0} from entry ({1})": "entry se +{0} ({1})",
   "Not in today's plan (planned before this list existed).": "Aaj ke plan mein nahi (yeh list banne se pehle plan hua).",
   "Appears with the plan at 09:31.": "09:31 par plan ke saath dikhega.",
   "above the range": "range ke upar",

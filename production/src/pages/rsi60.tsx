@@ -243,6 +243,14 @@ export function Rsi60() {
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         <span className="text-gain">{x.all && x.target != null ? price(x.target) : "—"}</span>
+                        {x.all && x.entry != null && x.target != null && (
+                          <span className="block text-[0.65rem] text-gain">
+                            {tt("+{0} from entry ({1})", {
+                              0: price(Math.round((x.target - x.entry) * 100) / 100),
+                              1: pct((100 * (x.target - x.entry)) / x.entry),
+                            })}
+                          </span>
+                        )}
                         {x.all && x.entry != null && (
                           <span
                             className={cn(
