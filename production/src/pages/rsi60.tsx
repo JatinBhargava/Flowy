@@ -1,0 +1,222 @@
+import { useState } from "react";
+
+import { Panel } from "@/components/dash/panel";
+import { Hero } from "@/components/layout";
+import { Segmented, StockLink } from "@/components/mc";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { dataOf, usePoll } from "@/lib/api";
+import { pct, price } from "@/lib/format";
+import { tt } from "@/lib/i18n";
+import { FRESH_MS } from "@/lib/store";
+import { cn } from "@/lib/utils";
+
+/*
+ * RSI 60 board (server: aitrader/rsi60.py, /api/rsi60/live). The user's rules (18 Dec 2026): NIFTY 500 stocks whose
+ * monthly, weekly, daily and 5-minute RSI 14 are all above 60, with the day's open above ₹200. Watch only: not
+ * backtested, no entry / stop / exit yet, never traded.
+ */
+
+interface Row {
+  sym: string;
+  name: string;
+  open: number;
+  now: number;
+  chg: number;
+  rsi_m: number;
+  rsi_w: number;
+  rsi_d: number;
+  rsi_5: number;
+  all: boolean;
+  since: string | null;
+  first: string | null;
+  miss: string[];
+  time: string;
+}
+
+interface Rsi60Response {
+  ok: boolean;
+  loading?: boolean;
+  error?: string;
+  session?: string;
+  computed?: string;
+  shortlist?: number;
+  passing?: number;
+  rows?: Row[];
+  rules?: { level: number; min_open: number; pre: number; list: string };
+}
+
+type View = "all" | "near" | "list";
+
+const MISS: Record<string, string> = {
+  monthly: "monthly",
+  weekly: "weekly",
+  daily: "daily",
+  "5-min": "5-min",
+  "open ≤ ₹200": "open ≤ ₹200",
+};
+
+function Rsi({ v, level }: { v: number; level: number }) {
+  return (
+    <span className={cn("tabular-nums", v > level ? "text-gain font-semibold" : "text-muted-foreground")}>
+      {v.toFixed(1)}
+    </span>
+  );
+}
+
+export function Rsi60() {
+  const r = usePoll<Rsi60Response>("/api/rsi60/live", FRESH_MS);
+  const data = dataOf(r);
+  const [view, setView] = useState<View>("all");
+  const level = data?.rules?.level ?? 60;
+  const rows = data?.rows ?? [];
+  const shown = rows.filter((x) =>
+    view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true,
+  );
+  const near = rows.filter((x) => !x.all && x.miss.length === 1).length;
+
+  return (
+    <>
+      <Hero bold={tt("RSI 60,")} light={tt("every timeframe.")}>
+        {tt(
+          "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60, with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Watch only: not backtested, no entry, stop or exit yet, and nothing here is traded.",
+        )}
+      </Hero>
+
+      <Panel
+        eyebrow={
+          data?.session
+            ? tt("{0} · {1} of {2} on today's shortlist pass · checked {3}", {
+                0: data.session,
+                1: data.passing ?? 0,
+                2: data.shortlist ?? 0,
+                3: data.computed ?? "—",
+              })
+            : tt("Watch only")
+        }
+        title={tt("Stocks above 60 on every timeframe")}
+        nav={false}
+        aside={
+          <Segmented<View>
+            value={view}
+            onChange={setView}
+            label={tt("Show")}
+            options={[
+              ["all", tt("All four > 60 ({0})", { 0: data?.passing ?? 0 })],
+              ["near", tt("One short ({0})", { 0: near })],
+              ["list", tt("Whole shortlist ({0})", { 0: rows.length })],
+            ]}
+          />
+        }
+      >
+        {!data ? (
+          <p className="text-xs text-muted-foreground">
+            {r.state === "offline" ? r.error : tt("Loading…")}
+          </p>
+        ) : data.loading ? (
+          <p className="text-xs text-muted-foreground">
+            {tt(
+              "The server is building the board: the daily shortlist from the NIFTY 500 daily candles, then today's 5-minute candles for those stocks (under a minute). This page updates by itself.",
+            )}
+          </p>
+        ) : !data.ok ? (
+          <p className="text-xs text-loss">{data.error}</p>
+        ) : !shown.length ? (
+          <p className="text-xs text-muted-foreground">{tt("No stock right now.")}</p>
+        ) : (
+          <>
+            <p className="text-[0.7rem] text-muted-foreground">
+              {tt(
+                "Shortlist: monthly, weekly and daily RSI all at least {0} at yesterday's close (built once a day), so a stock crossing {1} today is still caught. \"Since\": the 5-minute candle from which all four have stayed above {1}; \"first\": the first one today.",
+                { 0: data.rules?.pre ?? 55, 1: level },
+              )}
+            </p>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    {(
+                      [
+                        ["#"],
+                        ["Stock"],
+                        ["Open", "text-right"],
+                        ["Now", "text-right"],
+                        ["Monthly", "text-right"],
+                        ["Weekly", "text-right"],
+                        ["Daily", "text-right"],
+                        ["5-min", "text-right"],
+                        ["Since"],
+                      ] as [string, string?][]
+                    ).map(([h, cls]) => (
+                      <TableHead key={h} className={cn("eyebrow h-7 whitespace-nowrap", cls)}>
+                        {tt(h)}
+                      </TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {shown.map((x, i) => (
+                    <TableRow key={x.sym} className="text-xs tabular-nums">
+                      <TableCell className="text-muted-foreground">{i + 1}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <StockLink sym={x.sym} />
+                        <span className="block max-w-[14rem] truncate text-[0.65rem] text-muted-foreground">
+                          {x.name}
+                        </span>
+                      </TableCell>
+                      <TableCell
+                        className={cn("text-right", x.open > (data.rules?.min_open ?? 200) ? "" : "text-loss")}
+                      >
+                        {price(x.open)}
+                      </TableCell>
+                      <TableCell className="text-right whitespace-nowrap">
+                        {price(x.now)}
+                        <span className={cn("block text-[0.65rem]", x.chg >= 0 ? "text-gain" : "text-loss")}>
+                          {pct(x.chg)}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Rsi v={x.rsi_m} level={level} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Rsi v={x.rsi_w} level={level} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Rsi v={x.rsi_d} level={level} />
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Rsi v={x.rsi_5} level={level} />
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-[0.7rem]">
+                        {x.all ? (
+                          <>
+                            {x.since}
+                            {x.first && x.first !== x.since && (
+                              <span className="block text-muted-foreground">
+                                {tt("first {0}", { 0: x.first })}
+                              </span>
+                            )}
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">
+                            {tt("not: {0}", { 0: x.miss.map((m) => tt(MISS[m] ?? m)).join(", ") })}
+                          </span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
+      </Panel>
+    </>
+  );
+}

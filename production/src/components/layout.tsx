@@ -34,6 +34,7 @@ const NAV = [
   { to: "/emascan", label: tt("EMA Cross"), full: tt("EMA Crossover"), group: "strategy" },
   { to: "/gfs15", label: tt("Pullback"), full: tt("MTF Pullback: multi-timeframe trend pullback"), group: "strategy" },
   { to: "/srsi", label: tt("RSI Reversal"), group: "strategy" },
+  { to: "/rsi60", label: tt("RSI 60"), full: tt("RSI 60: monthly, weekly, daily and 5-minute RSI above 60"), group: "strategy" },
   { to: "/rsidiv", label: tt("Divergence"), full: tt("Bullish Divergence"), group: "strategy" },
   { to: "/analysis", label: tt("Analysis"), full: tt("One-stock analysis"), group: "product" },
   { to: "/lab", label: tt("Lab"), full: tt("Lab: paper experiments, apart from the Watchlist"), group: "product" },

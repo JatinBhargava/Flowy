@@ -15,6 +15,7 @@ GET  /api/analyze/rules?sym=   one stock under the ORB candidate rules and GFS 1
 POST /api/holdings            {holdings: [{sym, qty, avg, buy_date?}]} → a verdict per holding + portfolio checks (aitrader/holdings.py)
 GET  /api/picks[?day=YYYY-MM-DD]   the daily picks (aitrader/picks.py) and their track record; POST /api/picks/run rebuilds
 GET  /api/gfs15/live, /api/gfs15/results   that board's live states and its backtest (runs/gfs15_results.py)
+GET  /api/rsi60/live  RSI 60 board: NIFTY 500 stocks with monthly, weekly, daily and 5-minute RSI 14 > 60 and open > ₹200, watch only
 GET  /api/srsi/live, /api/srsi/charts  Smoothed RSI board (and every stock's chart); /api/movers: top gainers / losers: 5m then 15m RSI 14 crossing its RMA 14 in 30–40 (buy) / 60–70 (sell), watch only
 GET  /rsimtf        RSI MTF 15m: 4h + 1h RSI > 60, 15m RSI 35–45 crossing its smoothed MA, SL 5% trailing, exit 15m RSI > 60
 GET  /api/rsimtf/live, /api/rsimtf/results  that board's live states and its backtest (runs/rsimtf_results.py)
@@ -350,6 +351,8 @@ def make_handler(market: Market, board: Board | None = None):
     market.gfs15 = LiveCache(market, g15_board, max_age=900)    # served from memory; rebuilt at most every 15 min in market hours
     from .srsi import live_board as srsi_board
     market.srsi = LiveCache(market, srsi_board, max_age=900)    # Smoothed RSI board (watch only), every 15 min at most
+    from .rsi60 import Board as Rsi60Board
+    market.rsi60 = Rsi60Board()                                 # RSI 60 board (watch only): NIFTY 500, its own candles
     from .index_intraday import INDEXES, IndexIntraday
     market.indices = IndexIntraday()                            # NIFTY / BANK / FIN 5-minute candles for the ORB and GFS 15m pages
     from .ema_scan import EmaScanner
@@ -454,6 +457,9 @@ def make_handler(market: Market, board: Board | None = None):
                 out = market.srsi.get(force=qs.get("force") == ["1"])
                 out.pop("charts", None)                 # served on their own (/api/srsi/charts), only when a chart opens
                 return self._send(200, json.dumps(out, default=str).encode())
+            if path == "/api/rsi60/live":              # RSI 60: monthly, weekly, daily and 5-min RSI > 60, open > ₹200 (aitrader/rsi60.py)
+                qs = parse_qs(urlparse(self.path).query)
+                return self._send(200, json.dumps(market.rsi60.get(force=qs.get("force") == ["1"]), default=str).encode())
             if path == "/api/movers":                  # the day's top gainers / losers and breadth, F&O stocks (from the srsi board)
                 out = market.srsi.get()
                 if not out.get("ok"):

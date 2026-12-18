@@ -8,6 +8,7 @@ import { Gfs15 } from "@/pages/gfs15";
 import { Guide } from "@/pages/guide";
 import { Overview } from "@/pages/overview";
 import { Srsi } from "@/pages/srsi";
+import { Rsi60 } from "@/pages/rsi60";
 import { Lab } from "@/pages/lab";
 import { Me } from "@/pages/me";
 import { Picks } from "@/pages/picks";
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="analysis" element={<Analysis />} />
             <Route path="guide" element={<Guide />} />
             <Route path="srsi" element={<Srsi />} />
+            <Route path="rsi60" element={<Rsi60 />} />
             <Route path="lab" element={<Lab />} />
             <Route path="me" element={<Me />} />
             {/* the RSI board was removed (5 Dec 2026): old links go to the overview */}

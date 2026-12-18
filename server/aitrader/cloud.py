@@ -74,7 +74,7 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     # the ORB page (user, 11 Dec 2026): one scan of every stock; the page applies its own RVOL / ATR settings to it
     "live": [("POST", "/api/scan", ORB_ANY), ("GET", "/api/index/intraday", None), ("GET", "/api/gfs15/live", None),
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
-             ("GET", "/api/movers", None)]
+             ("GET", "/api/movers", None), ("GET", "/api/rsi60/live", None)]
     + ([("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS] + [("GET", "/api/emascan/journal", None)]
        if EMA_SCAN else [])
     + [("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
@@ -86,7 +86,7 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     # boards (and the movers built from the RSI board) from those candles; before "picks", so the RSI Reversal and
     # MTF Pullback books settle on them too.
     + [("RUN", "close", None), ("RUN", "archive", None), ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None), ("GET", "/api/movers", None),
-       ("GET", "/api/gfs15/live", None)]
+       ("GET", "/api/gfs15/live", None), ("GET", "/api/rsi60/live", None)]
     + [
               ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "results": RESULTS,
@@ -407,6 +407,7 @@ def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
                     log.exception("past sessions not saved: the next session downloads them")
                 market.srsi.get(force=True)                  # rebuilt in the background: the next GET waits for it
                 market.gfs15.get(force=True)                 # the Pullback board too
+                market.rsi60.get(force=True)                 # the RSI 60 board (and the next session's shortlist)
                 log.info("final candles loaded (%ss)", round(time.time() - t0))
             except Exception:                                # noqa: BLE001
                 failed += 1
