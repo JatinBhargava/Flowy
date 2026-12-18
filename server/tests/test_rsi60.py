@@ -68,3 +68,19 @@ def test_a_0915_signal_takes_only_that_candles_low():
     df = pd.DataFrame({"open": 100.0, "high": [96, 96, 103, 104, 105], "low": [90, 90, 100, 101, 102],
                        "close": [95, 95, 102, 103, 104]}, index=pd.DatetimeIndex(t))
     assert R.levels(df, 2, 2)["sl"] == 99.95                           # not yesterday's 90
+
+
+def test_odds_take_the_group_then_fall_back(tmp_path, monkeypatch):
+    import json
+    tab = {"sessions": 58, "all": {"n": 900, "target": .2, "sl": .55, "none": .25, "avg_r": -.06},
+           "by_time": {"09:30–11:00": {"n": 300, "target": .25, "sl": .6, "none": .15, "avg_r": -.02}},
+           "cells": {"09:30–11:00": {"< 0.3%": {"n": 100, "target": .37, "sl": .62, "none": .01, "avg_r": .1},
+                                     "≥ 1%": {"n": 12, "target": .5, "sl": .1, "none": .4, "avg_r": .9}}}}
+    f = tmp_path / "odds.json"
+    f.write_text(json.dumps(tab))
+    monkeypatch.setattr(R, "ODDS", f)
+    monkeypatch.setattr(R, "_ODDS", {})
+    assert R.odds("10:05", 0.2)["p_target"] == .37                     # its own group
+    o = R.odds("10:05", 1.5)                                           # group too small (12): its time of day
+    assert o["p_target"] == .25 and o["p_basis"] == "09:30–11:00"
+    assert R.odds("14:00", 0.5)["p_basis"] == "all signals"           # nothing for that time: all signals

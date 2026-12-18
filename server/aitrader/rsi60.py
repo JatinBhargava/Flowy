@@ -13,6 +13,10 @@ yet, never traded.
             before); target 2 × the risk. The board says whether the stop or the target was reached since (both in one
             candle: the stop, the cautious reading). The 15 minutes stay inside the day (a 09:15 signal: that
             candle's low). Shown only, never traded.
+    ODDS    (user, 18 Dec 2026: "add probability that stock will hit target or sl") how often the same rule's signals
+            reached the target first, the stop first, or neither by the close, over the sessions Yahoo keeps 5-minute
+            candles for (runs/rsi60_odds.py → aitrader/rsi60_odds.json), by signal time × stop size; a group with
+            fewer than ODDS_MIN_N signals falls back to its time of day, then to all signals. History, not a forecast.
 
 Light on the 1 GB droplet: once a day a shortlist from the daily files (monthly, weekly and daily RSI all ≥ 55 at
 yesterday's close, so a stock crossing 60 today is still caught); only those get 5-minute candles (Yahoo, the last few
@@ -34,6 +38,11 @@ log = logging.getLogger("aitrader.rsi60")
 
 N, LEVEL, PRE, MIN_OPEN = 14, 60.0, 55.0, 200.0
 STOP_BUFFER, TARGET_R, STOP_BARS = 0.05, 2.0, 3
+TIME_BUCKETS = (("09:15–09:30", "09:30"), ("09:30–11:00", "11:00"), ("11:00–13:00", "13:00"), ("13:00–15:30", "99:99"))
+RISK_BUCKETS = (("< 0.3%", 0.3), ("0.3–0.6%", 0.6), ("0.6–1%", 1.0), ("≥ 1%", float("inf")))
+ODDS_MIN_N = 30
+ODDS = Path(__file__).with_name("rsi60_odds.json")
+_ODDS: dict = {}
 FREQS = (("m", "M"), ("w", "W-FRI"), ("d", "D"))
 DIR = Path("runs/rsi60")
 M5 = pd.Timedelta(minutes=5)
@@ -143,6 +152,8 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
             k -= 1
         since = times[k]
         lv = levels(d, len(d) - len(day) + k, len(d) - len(day))
+        if lv:
+            lv.update(odds(since, lv["risk_pct"]) or {})
     now_r = {k: float(rs[k][-1]) for k, _ in FREQS}
     miss = [lab for lab, v in (("monthly", now_r["m"]), ("weekly", now_r["w"]), ("daily", now_r["d"]), ("5-min", float(r5[-1])))
             if not v > LEVEL]
@@ -177,6 +188,27 @@ def levels(d: pd.DataFrame, i: int, start: int = 0) -> dict | None:
     last = float(d["close"].iloc[-1])
     return {"entry": round(entry, 2), "sl": sl, "target": tgt, "risk_pct": round(100 * risk / entry, 2), "hit": hit,
             "hit_at": at, "r_now": round((last - entry) / risk, 2)}
+
+
+def odds(t: str, risk_pct: float) -> dict | None:
+    """The historical rates for a signal at ``t`` (HH:MM) with a stop ``risk_pct`` % away: its time × stop group, else
+    its time of day, else all signals (each needs ODDS_MIN_N). None without the file."""
+    if "tab" not in _ODDS:
+        try:
+            _ODDS["tab"] = json.loads(ODDS.read_text())
+        except Exception:                                              # noqa: BLE001
+            _ODDS["tab"] = None
+    tab = _ODDS["tab"]
+    if not tab:
+        return None
+    tb = next(lab for lab, end in TIME_BUCKETS if t < end)
+    rb = next(lab for lab, top in RISK_BUCKETS if risk_pct < top)
+    for basis, cell in ((f"{tb} · stop {rb}", (tab.get("cells") or {}).get(tb, {}).get(rb)),
+                        (tb, (tab.get("by_time") or {}).get(tb)), ("all signals", tab.get("all"))):
+        if cell and cell.get("n", 0) >= ODDS_MIN_N:
+            return {"p_target": cell["target"], "p_sl": cell["sl"], "p_none": cell["none"], "p_n": cell["n"],
+                    "p_avg_r": cell["avg_r"], "p_basis": basis, "p_sessions": tab.get("sessions")}
+    return None
 
 
 def _session(now: datetime) -> date | None:

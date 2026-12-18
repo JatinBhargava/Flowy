@@ -45,6 +45,14 @@ interface Row {
   hit?: "sl" | "target" | null;
   hit_at?: string | null;
   r_now?: number;
+  /** history of the same rule (aitrader/rsi60_odds.json): target first, stop first, neither by the close */
+  p_target?: number;
+  p_sl?: number;
+  p_none?: number;
+  p_n?: number;
+  p_avg_r?: number;
+  p_basis?: string;
+  p_sessions?: number;
 }
 
 interface Rsi60Response {
@@ -140,7 +148,7 @@ export function Rsi60() {
           <>
             <p className="text-[0.7rem] text-muted-foreground">
               {tt(
-                "Shortlist: monthly, weekly and daily RSI all at least {0} at yesterday's close (built once a day), so a stock crossing {1} today is still caught. \"Since\": the 5-minute candle from which all four have stayed above {1}; \"first\": the first one today. Entry: that candle's close; SL: 0.05 below the lowest low of the 15 minutes up to it; target: 2 × the risk (SL and target in one candle count as SL). Shown only, not tested.",
+                "Shortlist: monthly, weekly and daily RSI all at least {0} at yesterday's close (built once a day), so a stock crossing {1} today is still caught. \"Since\": the 5-minute candle from which all four have stayed above {1}; \"first\": the first one today. Entry: that candle's close; SL: 0.05 below the lowest low of the 15 minutes up to it; target: 2 × the risk (SL and target in one candle count as SL). Odds: how often this rule's past signals of the same time of day and stop size reached the target or the SL first (hover for the details); history, not a forecast. Shown only, never traded.",
                 { 0: data.rules?.pre ?? 55, 1: level },
               )}
             </p>
@@ -162,6 +170,7 @@ export function Rsi60() {
                         ["Entry", "text-right"],
                         ["SL", "text-right"],
                         ["Target", "text-right"],
+                        ["Odds", "text-right"],
                       ] as [string, string?][]
                     ).map(([h, cls]) => (
                       <TableHead key={h} className={cn("eyebrow h-7 whitespace-nowrap", cls)}>
@@ -245,6 +254,36 @@ export function Rsi60() {
                                 ? tt("SL hit {0}", { 0: x.hit_at ?? "" })
                                 : tt("open · {0}R now", { 0: (x.r_now ?? 0).toFixed(2) })}
                           </span>
+                        )}
+                      </TableCell>
+                      <TableCell
+                        className="text-right whitespace-nowrap"
+                        title={
+                          x.all && x.p_n != null
+                            ? tt(
+                                "{0} past signals ({1}, last {2} sessions): target first {3}%, SL first {4}%, neither by the close {5}%; average {6}R before charges",
+                                {
+                                  0: x.p_n,
+                                  1: x.p_basis ?? "",
+                                  2: x.p_sessions ?? "—",
+                                  3: Math.round((x.p_target ?? 0) * 100),
+                                  4: Math.round((x.p_sl ?? 0) * 100),
+                                  5: Math.round((x.p_none ?? 0) * 100),
+                                  6: (x.p_avg_r ?? 0).toFixed(2),
+                                },
+                              )
+                            : undefined
+                        }
+                      >
+                        {x.all && x.p_target != null ? (
+                          <>
+                            <span className="text-gain">{tt("target {0}%", { 0: Math.round(x.p_target * 100) })}</span>
+                            <span className="block text-[0.65rem] text-loss">
+                              {tt("SL {0}%", { 0: Math.round((x.p_sl ?? 0) * 100) })}
+                            </span>
+                          </>
+                        ) : (
+                          "—"
                         )}
                       </TableCell>
                     </TableRow>
