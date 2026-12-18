@@ -14,7 +14,6 @@ import {
 import { dataOf, usePoll } from "@/lib/api";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { FRESH_MS } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 /*
@@ -69,6 +68,8 @@ interface Rsi60Response {
 
 type View = "all" | "near" | "list";
 
+const POLL_MS = 5 * 60_000;
+
 const MISS: Record<string, string> = {
   monthly: "monthly",
   weekly: "weekly",
@@ -86,7 +87,8 @@ function Rsi({ v, level }: { v: number; level: number }) {
 }
 
 export function Rsi60() {
-  const r = usePoll<Rsi60Response>("/api/rsi60/live", FRESH_MS);
+  // every 5 minutes (user, 18 Dec 2026): the droplet saves the board every 15, so the page is at most ~20 minutes behind
+  const r = usePoll<Rsi60Response>("/api/rsi60/live", POLL_MS);
   const data = dataOf(r);
   const [view, setView] = useState<View>("all");
   const level = data?.rules?.level ?? 60;
