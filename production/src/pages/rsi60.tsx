@@ -67,6 +67,13 @@ interface Rsi60Response {
 }
 
 type View = "all" | "near" | "list";
+type Sort = "rsi" | "delta_pct" | "delta_rs";
+
+/** The gap from entry to target, in % or ₹ (null without levels: sorted last). */
+function delta(x: Row, by: Sort): number | null {
+  if (!x.all || x.entry == null || x.target == null) return null;
+  return by === "delta_rs" ? x.target - x.entry : (100 * (x.target - x.entry)) / x.entry;
+}
 
 const POLL_MS = 5 * 60_000;
 
@@ -91,11 +98,27 @@ export function Rsi60() {
   const r = usePoll<Rsi60Response>("/api/rsi60/live", POLL_MS);
   const data = dataOf(r);
   const [view, setView] = useState<View>("all");
+  const [sort, setSortState] = useState<Sort>(() => (localStorage.getItem("rsi60:sort") as Sort) || "rsi");
+  const setSort = (v: Sort) => {
+    setSortState(v);
+    localStorage.setItem("rsi60:sort", v);
+  };
   const level = data?.rules?.level ?? 60;
   const rows = data?.rows ?? [];
-  const shown = rows.filter((x) =>
+  const picked = rows.filter((x) =>
     view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true,
   );
+  // the server's order is by 5-minute RSI; by delta: biggest gap to the target first, rows without levels last
+  const shown =
+    sort === "rsi"
+      ? picked
+      : [...picked].sort((a, b) => {
+          const da = delta(a, sort);
+          const db = delta(b, sort);
+          if (da == null) return db == null ? 0 : 1;
+          if (db == null) return -1;
+          return db - da;
+        });
   const near = rows.filter((x) => !x.all && x.miss.length === 1).length;
 
   return (
@@ -120,16 +143,28 @@ export function Rsi60() {
         title={tt("Stocks above 60 on every timeframe")}
         nav={false}
         aside={
-          <Segmented<View>
-            value={view}
-            onChange={setView}
-            label={tt("Show")}
-            options={[
-              ["all", tt("All four > 60 ({0})", { 0: data?.passing ?? 0 })],
-              ["near", tt("One short ({0})", { 0: near })],
-              ["list", tt("Whole shortlist ({0})", { 0: rows.length })],
-            ]}
-          />
+          <div className="flex flex-wrap items-end gap-3">
+            <Segmented<View>
+              value={view}
+              onChange={setView}
+              label={tt("Show")}
+              options={[
+                ["all", tt("All four > 60 ({0})", { 0: data?.passing ?? 0 })],
+                ["near", tt("One short ({0})", { 0: near })],
+                ["list", tt("Whole shortlist ({0})", { 0: rows.length })],
+              ]}
+            />
+            <Segmented<Sort>
+              value={sort}
+              onChange={setSort}
+              label={tt("Sort")}
+              options={[
+                ["rsi", tt("5-min RSI")],
+                ["delta_pct", tt("Delta %")],
+                ["delta_rs", tt("Delta ₹")],
+              ]}
+            />
+          </div>
         }
       >
         {!data ? (
