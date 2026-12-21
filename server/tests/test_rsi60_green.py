@@ -54,7 +54,7 @@ def test_track_and_advise_follow_a_pick_after_it_drops_out(tmp_path, monkeypatch
     assert lv["entry"] == 100.5 and lv["sl"] == 99.85                            # 09:15–09:20 low 99.9 − 0.05
     assert lv["best_at"] == "09:35"
     rows = [{"sym": "AAA", "name": "Aaa Ltd.", "all": True, "since": "09:20", "time": "09:25", "miss": [],
-             "rsi_5": 70, "rsi_d": 65}]
+             "rsi_5": 70, "rsi_d": 65, "entry": 100.5, "target": 101.8}]
     now = datetime(2026, 12, 21, 9, 30)
     g = G.advise(rows, {"AAA": d}, date(2026, 12, 21), now, fetch_news=False)
     assert [c["sym"] for c in g["cards"]] == ["AAA"]
@@ -64,3 +64,21 @@ def test_track_and_advise_follow_a_pick_after_it_drops_out(tmp_path, monkeypatch
     g2 = G.advise(rows2, {"AAA": d}, date(2026, 12, 21), datetime(2026, 12, 21, 9, 55), fetch_news=False)
     c = g2["cards"][0]
     assert c["sym"] == "AAA" and not c["in_top"] and c["verdict"] == "TIGHTEN"   # broke, still above entry
+
+
+def test_picks_the_55_version_top_10_by_target_delta(tmp_path, monkeypatch):
+    monkeypatch.setattr(G, "DIR", tmp_path)
+    monkeypatch.setattr(G, "nifty", lambda *a: None)
+    d = _day([100, 100.5, 101, 101.2, 101.4, 101.3, 101.0, 100.9])
+    frames, rows = {}, []
+    for k in range(12):                                   # 12 pass at > 55 only, with gaps of 1.0 … 2.1 %
+        sym = f"S{k:02d}"
+        frames[sym] = d
+        rows.append({"sym": sym, "name": sym, "all": False, "since": None, "miss": ["5-min"], "rsi_5": 58, "rsi_d": 65,
+                     "r5_55": {"all": True, "since": "09:20", "miss": [], "entry": 100.0, "target": 101.0 + k / 10}})
+    rows.append({"sym": "NOPE", "name": "NOPE", "all": True, "since": "09:20", "miss": [], "rsi_5": 70, "rsi_d": 65,
+                 "entry": 100.0, "target": 109.0, "r5_55": {"all": False, "since": None, "miss": ["daily"]}})
+    g = G.advise(rows, frames, date(2026, 12, 21), datetime(2026, 12, 21, 9, 30), fetch_news=False)
+    picked = {c["sym"] for c in g["cards"]}
+    assert len(picked) == G.TOP == 10 and "NOPE" not in picked             # the > 55 version decides
+    assert picked == {f"S{k:02d}" for k in range(2, 12)}                    # the widest 10 gaps: S11 … S02

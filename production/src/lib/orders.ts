@@ -260,3 +260,34 @@ export interface Funds {
   at?: string;
 }
 export const walletFunds = () => call<Funds>("/orders/funds", {}, 20_000);
+
+/** Mr. Green on the owner's open Groww positions (order service /orders/green; read only, refused for anyone else). */
+export interface GreenPosition {
+  sym: string;
+  qty: number;
+  side: "long" | "short";
+  product: string;
+  avg: number;
+  px: number;
+  pnl: number;
+  pct: number;
+  verdict: "HOLD" | "TIGHTEN" | "EXIT";
+  why: string;
+  sl: number | null;
+  target: number | null;
+  rsi5: number | null;
+  followed: boolean;
+  notes: string[];
+  green: { verdict?: string; why?: string; ai?: { read: string; impact: string; risk: string } | null } | null;
+}
+export interface GreenPositions {
+  ok: boolean;
+  error?: string;
+  at?: string;
+  positions?: GreenPosition[];
+  open?: number;
+  pnl_open?: number;
+  realised?: number;
+  market_open?: boolean;
+}
+export const greenPositions = () => call<GreenPositions>("/orders/green", {}, 30_000);

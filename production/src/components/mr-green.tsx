@@ -1,10 +1,13 @@
-import { ChevronDown, ExternalLink, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Bell, BellRing, ChevronDown, ExternalLink, Sparkles, TriangleAlert, Wallet, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Dialog } from "radix-ui";
-import { Fragment, type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { StockLink } from "@/components/mc";
+import { dataOf, usePoll } from "@/lib/api";
+import { CLOUD } from "@/lib/cloud";
 import { price } from "@/lib/format";
+import { greenPositions, ORDERS_AVAILABLE, type GreenPosition, type GreenPositions } from "@/lib/orders";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -170,7 +173,7 @@ function StockLines({ c, start }: { c: GreenCard; start: number }) {
     </Line>,
     <Line key="n" i={i++} className="-mt-1 truncate text-[0.65rem] text-muted-foreground">
       {c.name} · {tt("in at {0}", { 0: c.since })}
-      {!c.in_top && !finished(c) && ` · ${tt("off the top 5, still followed")}`}
+      {!c.in_top && !finished(c) && ` · ${tt("off the top 10, still followed")}`}
     </Line>,
     <Line key="w" i={i++} className="font-medium">
       <Lit text={c.why} />
@@ -266,17 +269,159 @@ function StockLines({ c, start }: { c: GreenCard; start: number }) {
   );
 }
 
+// ------------------------------------------------------------------ the owner's own Groww positions
+
+const POS_MS = 30_000;
+const REFUSED = /owner|sign in|sign-in|Flowy's website|No order service/i;
+const inr = (v: number) => `${v >= 0 ? "+" : "−"}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
+
+/** The owner's open positions with Mr. Green's calls, every 30 s (the order service; null for anyone else, who is
+ *  refused once and not asked again). ``alert``: the last position that turned to Exit or Tighten SL. */
+function usePositions(): { pos: GreenPositions | null; alert: GreenPosition | null; clear: () => void } {
+  const [pos, setPos] = useState<GreenPositions | null>(null);
+  const [alert, setAlert] = useState<GreenPosition | null>(null);
+  const seen = useRef<Record<string, string>>({});
+  useEffect(() => {
+    if (!CLOUD || !ORDERS_AVAILABLE) return;
+    let alive = true;
+    let t = 0;
+    const load = () =>
+      greenPositions()
+        .then((x) => {
+          if (!alive) return;
+          if (!x.ok && REFUSED.test(x.error ?? "")) {
+            window.clearInterval(t);                                  // not the owner: stop asking
+            return;
+          }
+          setPos(x);
+          for (const p of x.positions ?? []) {
+            const was = seen.current[p.sym];
+            if ((p.verdict === "EXIT" || p.verdict === "TIGHTEN") && was !== p.verdict) {
+              setAlert(p);
+              if (typeof Notification !== "undefined" && Notification.permission === "granted")
+                new Notification(`Mr. Green: ${p.sym} · ${p.verdict === "EXIT" ? "Exit" : "Tighten SL"}`, {
+                  body: p.why,
+                  tag: `green-${p.sym}`,
+                });
+            }
+            seen.current[p.sym] = p.verdict;
+          }
+        })
+        .catch((e: Error) => {
+          if (alive && REFUSED.test(e.message)) window.clearInterval(t);
+        });
+    load();
+    t = window.setInterval(load, POS_MS);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, []);
+  return { pos, alert, clear: () => setAlert(null) };
+}
+
+const PBADGE: Record<GreenPosition["verdict"], Verdict> = { EXIT: "EXIT", TIGHTEN: "TIGHTEN", HOLD: "HOLD" };
+
+/** One of the owner's positions in the pane, as lines. */
+function PositionLines({ p, start }: { p: GreenPosition; start: number }) {
+  let i = start;
+  const ai = p.green?.ai;
+  return (
+    <section
+      className={cn(
+        "space-y-1.5 rounded-lg border-l-4 bg-card py-2 pr-2 pl-3 shadow-sm",
+        p.verdict === "EXIT" ? "border-loss" : p.verdict === "TIGHTEN" ? "border-mustard" : "border-gain",
+      )}
+    >
+      <Line i={i++} className="flex items-center gap-2">
+        <StockLink sym={p.sym} />
+        <Badge v={PBADGE[p.verdict]} />
+        <span className="ml-auto text-right tabular-nums">
+          <b className={p.pnl >= 0 ? "text-gain" : "text-loss"}>{inr(p.pnl)}</b>
+          <span className={cn("ml-1", p.pct >= 0 ? "text-gain" : "text-loss")}>
+            ({p.pct >= 0 ? "+" : ""}
+            {p.pct.toFixed(2)}%)
+          </span>
+        </span>
+      </Line>
+      <Line i={i++} className="-mt-1 text-[0.65rem] text-muted-foreground">
+        {tt(p.side === "long" ? "Long" : "Short")} {Math.abs(p.qty)} · {p.product}
+        {p.followed && ` · ${tt("Mr. Green follows it")}`}
+      </Line>
+      <Line i={i++} className="font-medium">
+        <Lit text={p.why} />
+      </Line>
+      <Line i={i++} className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+        <span>
+          {tt("Avg")} <b>{price(p.avg)}</b>
+        </span>
+        <span>
+          {tt("Now")} <b>{price(p.px)}</b>
+        </span>
+        {p.sl != null && (
+          <span>
+            {tt("SL")} <b className="text-loss">{price(p.sl)}</b>
+          </span>
+        )}
+        {p.target != null && (
+          <span>
+            {tt("Target")} <b className="text-gain">{price(p.target)}</b>
+          </span>
+        )}
+      </Line>
+      {ai && (
+        <Line i={i++} className="flex gap-1.5">
+          <Sparkles className="mt-0.5 size-3.5 shrink-0" />
+          <span>
+            <b>{tt("Claude's read")}:</b> <Lit text={ai.read} />
+            {ai.risk && <span className="text-loss"> {tt("Risk: {0}", { 0: ai.risk })}</span>}
+          </span>
+        </Line>
+      )}
+      {p.notes.map((n, k) => (
+        <Line key={n} i={start + 4 + (ai ? 1 : 0) + k} className="flex gap-1.5 text-muted-foreground">
+          <span className="mt-[0.45rem] size-1 shrink-0 rounded-full bg-muted-foreground/50" />
+          <span>
+            <Lit text={n} />
+          </span>
+        </Line>
+      ))}
+    </section>
+  );
+}
+
+/** Ask the browser to show Mr. Green's alerts (a position turning to Exit or Tighten SL) as notifications. */
+function AlertsButton() {
+  const can = typeof Notification !== "undefined";
+  const [perm, setPerm] = useState(can ? Notification.permission : "denied");
+  if (!can || perm === "denied") return null;
+  return (
+    <button
+      type="button"
+      onClick={() => void Notification.requestPermission().then(setPerm)}
+      disabled={perm === "granted"}
+      title={perm === "granted" ? tt("Notifications on for your positions") : tt("Notify me when a position needs action")}
+      className={cn("rounded-md p-1 hover:bg-muted", perm === "granted" && "text-gain")}
+    >
+      {perm === "granted" ? <BellRing className="size-4" /> : <Bell className="size-4" />}
+    </button>
+  );
+}
+
 function Pane({
   g,
   computed,
   open,
   onOpenChange,
+  pos,
 }: {
   g?: Green;
   computed?: string;
   open: boolean;
   onOpenChange: (v: boolean) => void;
+  pos: GreenPositions | null;
 }) {
+  const mine = pos?.positions ?? [];
   const cards = g?.cards ?? [];
   const live = cards.filter((c) => !finished(c));
   const ended = cards.filter(finished);
@@ -314,11 +459,49 @@ function Pane({
                       </span>
                     </div>
                   )}
+                  {pos && <AlertsButton />}
                   <Dialog.Close className="rounded-md p-1 hover:bg-muted" aria-label={tt("Close")}>
                     <X className="size-4" />
                   </Dialog.Close>
                 </header>
                 <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs leading-snug">
+                  {pos && (
+                    <div className="space-y-2.5">
+                      <Line i={0} className="flex items-center gap-2">
+                        <Wallet className="size-4" />
+                        <b className="text-sm">{tt("Your Groww positions")}</b>
+                        <span className="ml-auto text-muted-foreground">{pos.at}</span>
+                      </Line>
+                      {!pos.ok ? (
+                        <Line i={1} className="text-loss">
+                          {pos.error}
+                        </Line>
+                      ) : mine.length === 0 ? (
+                        <Line i={1} className="text-muted-foreground">
+                          {tt("No open positions. Realised today: {0}", { 0: inr(pos.realised ?? 0) })}
+                        </Line>
+                      ) : (
+                        <>
+                          <Line i={1} className="tabular-nums text-muted-foreground">
+                            {tt("Open {0}: {1} · realised today {2}", {
+                              0: mine.length,
+                              1: inr(pos.pnl_open ?? 0),
+                              2: inr(pos.realised ?? 0),
+                            })}
+                          </Line>
+                          {mine.map((p, j) => (
+                            <PositionLines key={p.sym} p={p} start={2 + j * 6} />
+                          ))}
+                        </>
+                      )}
+                      <p className="text-[0.65rem] text-muted-foreground">
+                        {tt(
+                          "Read only: Mr. Green checks your Groww positions every 30 s and never places, changes or cancels an order. SL: Mr. Green's if he follows the stock, else the 15-minute low (high for a short); rules, not a forecast.",
+                        )}
+                      </p>
+                    </div>
+                  )}
+                  {g && <p className="eyebrow pt-1">{tt("Mr. Green's picks")}</p>}
                   {!g ? (
                     <Line i={0} className="text-muted-foreground">
                       {tt(
@@ -354,7 +537,7 @@ function Pane({
                       )}
                       <p className="border-t pt-3 text-[0.65rem] text-muted-foreground">
                         {tt(
-                          "Mr. Green takes the board's top 5 (all four RSI above 60, the highest 5-minute RSI first) at the board's entry, and follows each until the SL, the target or 15:10, even after it drops off the top 5. His calls are fixed rules on the board's numbers: SL to the entry at +1R, to +1R at +1.5R, out when the setup breaks below the entry, square off at 15:10. News: Google News headlines naming the company from the last 2 days, marked red or green by keywords, not read. He updates with the board every 5 minutes. Watch only: rules, not a forecast, and this rule's history favours the SL.",
+                          "Mr. Green takes the board's 5-minute RSI > 55 version (monthly, weekly and daily RSI above 60, 5-minute above 55): the 10 that pass with the widest gap from the entry to the target, at that version's entry, and follows each until the SL, the target or 15:10, even after it drops off the top 10. His calls are fixed rules on the board's numbers: SL to the entry at +1R, to +1R at +1.5R, out when the setup breaks below the entry, square off at 15:10. News: Google News headlines naming the company from the last 2 days, marked red or green by keywords. He updates with the board every 5 minutes. Watch only: rules, not a forecast, and this rule's history favours the SL.",
                         )}
                         {g.ai?.on &&
                           ` ${tt(
@@ -394,6 +577,10 @@ function Ticker({ c }: { c: GreenCard }) {
 /** Mr. Green in the corner: a short window that keeps updating; a click opens the pane. */
 export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: string }) {
   const [open, setOpen] = useState(false);
+  const { pos, alert, clear } = usePositions();
+  const mine = pos?.positions ?? [];
+  const mineAct = mine.filter((p) => p.verdict !== "HOLD").length;
+  const urgent = mine[0];                                         // the server sorts Exit, Tighten, then Hold
   const [folded, setFolded] = useState(() => localStorage.getItem("rsi60:green-folded") === "1");
   const fold = (v: boolean) => {
     setFolded(v);
@@ -413,7 +600,7 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
 
   return (
     <>
-      <Pane g={g} computed={computed} open={open} onOpenChange={setOpen} />
+      <Pane g={g} computed={computed} open={open} onOpenChange={setOpen} pos={pos} />
       {!open && (
         <div className="fixed right-3 bottom-3 z-40 sm:right-5 sm:bottom-5">
           {folded ? (
@@ -424,7 +611,9 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
             >
               <span className="size-2 animate-pulse rounded-full bg-gain" />
               {tt("Mr. Green")}
-              {act > 0 && <span className="rounded-full bg-loss px-1.5 text-[0.65rem] text-white">{act}</span>}
+              {act + mineAct > 0 && (
+                <span className="rounded-full bg-loss px-1.5 text-[0.65rem] text-white">{act + mineAct}</span>
+              )}
             </button>
           ) : (
             <motion.div
@@ -463,9 +652,33 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
               </div>
               <button
                 type="button"
-                onClick={() => setOpen(true)}
+                onClick={() => {
+                  clear();
+                  setOpen(true);
+                }}
                 className="block w-full space-y-1.5 px-3 pt-1 pb-2.5 text-left"
               >
+                {alert && (
+                  <span className="flex items-start gap-1.5 rounded-lg bg-loss/10 p-1.5 font-medium text-loss">
+                    <BellRing className="mt-0.5 size-3.5 shrink-0" />
+                    <span className="line-clamp-2">
+                      {alert.sym}: {tt(alert.verdict === "EXIT" ? "Exit" : "Tighten SL")}. {alert.why}
+                    </span>
+                  </span>
+                )}
+                {urgent && (
+                  <span className="flex items-center gap-1.5 rounded-lg bg-muted/60 px-1.5 py-1">
+                    <Wallet className="size-3.5 shrink-0" />
+                    <b>{urgent.sym}</b>
+                    <Badge v={PBADGE[urgent.verdict]} className="px-1.5 py-0 text-[0.6rem]" />
+                    <b className={cn("tabular-nums", urgent.pnl >= 0 ? "text-gain" : "text-loss")}>{inr(urgent.pnl)}</b>
+                    {mine.length > 1 && (
+                      <span className="ml-auto text-[0.65rem] text-muted-foreground">
+                        {tt("+{0} more", { 0: mine.length - 1 })}
+                      </span>
+                    )}
+                  </span>
+                )}
                 <p className="line-clamp-2 leading-snug">
                   {g?.summary ? <Lit text={g.summary} /> : tt("Starts with the server's next update.")}
                 </p>
@@ -492,4 +705,12 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
       )}
     </>
   );
+}
+
+/** Mr. Green on every page (user, 21 Dec 2026: "keep checking my positions … keep me update"): the saved RSI 60 board
+ *  for his picks (every minute), the owner's positions from the order service (every 30 s). */
+export function MrGreenEverywhere() {
+  const r = usePoll<{ ok: boolean; computed?: string; green?: Green }>("/api/rsi60/live", 60_000);
+  const data = dataOf(r);
+  return <MrGreenDock g={data?.ok ? data.green : undefined} computed={data?.computed} />;
 }

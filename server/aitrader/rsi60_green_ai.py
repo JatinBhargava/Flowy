@@ -8,8 +8,8 @@ what the news is and whether it matters today. It never makes the hold / exit ca
             through a restart).
     HOW     in the background (AI_WORKERS threads): the board never waits; a reading shows from the next 5-minute
             update. Claude Opus 5.5 at low effort, web search (max AI_SEARCHES), server-side fallback on a refusal.
-    COST    roughly $0.03–0.10 a reading (the searches' pages are most of the input): with AI_MAX_CALLS = 40, at
-            most a few dollars a day, usually well under.
+    COST    roughly $0.03–0.10 a reading (the searches' pages are most of the input): with AI_MAX_CALLS = 80, at
+            most about $3–8 a day, usually well under.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ log = logging.getLogger("aitrader.rsi60.green.ai")
 AI_MODEL = "claude-opus-5-5"
 AI_EFFORT = "low"
 AI_SEARCHES = 2
-AI_MAX_CALLS = 40
+AI_MAX_CALLS = 80          # 40 until 21 Dec 2026, when Mr. Green went from 5 stocks to 10
 AI_WORKERS = 2
 AI_TIMEOUT = 120.0
 DIR = Path("runs/rsi60")

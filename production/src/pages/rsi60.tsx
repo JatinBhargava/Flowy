@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Panel } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
 import { FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
-import { type Green, MrGreenDock } from "@/components/mr-green";
+import { type Green } from "@/components/mr-green";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -626,13 +626,8 @@ export function Rsi60() {
         )}
       </Panel>
 
-      {/* Mr. Green: a short window in the corner that keeps updating; a click opens his pane */}
-      {data?.ok && (
-        <>
-          <div aria-hidden className="h-28" />{/* room under the table, so the window never sits on the last row */}
-          <MrGreenDock g={data.green} computed={data.computed} />
-        </>
-      )}
+      {/* Mr. Green's window is in the layout now (every page): components/mr-green.tsx MrGreenEverywhere */}
+      <div aria-hidden className="h-28" />{/* room under the table, so his window never sits on the last row */}
     </>
   );
 }

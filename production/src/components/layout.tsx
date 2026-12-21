@@ -9,6 +9,7 @@ import { TickerTape } from "@/components/nav/ticker"
 import { WalletChip } from "@/components/nav/wallet"
 import { AutoSectionBar } from "@/components/nav/section-bar"
 import { Breath, EASE, SPRING } from "@/components/dash/motion"
+import { MrGreenEverywhere } from "@/components/mr-green"
 import { dataOf, usePoll, type SignalStatus } from "@/lib/api"
 import { CLOUD } from "@/lib/cloud"
 import { FRESH_MS } from "@/lib/store"
@@ -166,6 +167,8 @@ export function Layout() {
 
           <SiteFooter />
         </div>
+        {/* Mr. Green: his window in the corner on every page; the owner's positions, everyone's picks */}
+        <MrGreenEverywhere />
       </TooltipProvider>
     </MotionConfig>
   )

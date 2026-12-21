@@ -6,6 +6,7 @@ aitrader/live_orders.py (off unless FLOWY_REAL_ORDERS=on, preview + one-time 60 
 cash only, market hours, audit log in runs/orders/).
 
     GET  /orders           settings, today's log, today's Groww orders
+    GET  /orders/green     Mr. Green on the owner's open Groww positions: hold / tighten / exit (green_positions.py; read only)
     POST /orders/preview   {sym, side, qty, product, order_type, price}  → the checked order and a one-time code
     POST /orders/place     {code}                                        → sent to Groww
 
@@ -152,6 +153,15 @@ def make_handler(cfg: dict, runner=None):
                     try:
                         self._send(200, wallet())
                     except Exception as exc:                              # noqa: BLE001
+                        self._send(200, {"ok": False, "error": f"Groww didn't answer: {exc}"})
+                return
+            if self.path.rstrip("/") == "/orders/green":                # Mr. Green on the owner's open positions
+                if self._gate():
+                    try:
+                        from . import green_positions
+                        self._send(200, green_positions.view())
+                    except Exception as exc:                              # noqa: BLE001
+                        log.exception("green positions failed")
                         self._send(200, {"ok": False, "error": f"Groww didn't answer: {exc}"})
                 return
             if self.path.rstrip("/") == "/orders/auto":                 # automatic trading: state + today's log

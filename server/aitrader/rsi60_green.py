@@ -2,15 +2,18 @@
 stocks and fetch the latest info about them and in real time help whether to hold or exit and other important
 things"). Watch only: he reads the board, he never trades.
 
-    PICKS   the board's top 5 that pass (all four RSI > 60, the board's order: the highest 5-minute RSI first), each
-            taken at the board's entry on its SINCE candle. A stock he picked stays followed until its trade ends (the
-            SL, the target or the close), even after it drops out of the top 5: that's when an exit call matters.
+    PICKS   (user, 21 Dec 2026: "use rsi 55 and top 10 … target delta high to low") the board's 5-minute RSI > 55
+            version (monthly, weekly, daily RSI > 60, 5-minute > 55): the 10 that pass with the widest gap from the
+            entry to the target (Delta %, high to low), each taken at that version's entry on its SINCE candle. (Was
+            the top 5 of the > 60 version by 5-minute RSI, the same day.) A stock he picked stays followed until its
+            trade ends (the SL, the target or the close), even after it drops out of the top 10: that's when an exit
+            call matters.
             Saved per session (runs/rsi60/green-YYYYMMDD.json), so a restart keeps them.
     CALL    one of HOLD, TIGHTEN (move the SL up), EXIT, BOOKED (target reached), OUT (SL hit), with the reason, from
             fixed rules on the board's own numbers (no model, no forecast):
               target / SL reached                 → BOOKED / OUT
               15:10 or later                      → EXIT (intraday: don't carry it)
-              the setup broke (any RSI ≤ 60), below entry → EXIT; in profit → TIGHTEN to the entry
+              the setup broke (an RSI at or under its level), below entry → EXIT; in profit → TIGHTEN to the entry
               +1.5R or more                       → TIGHTEN, SL to +1R
               +1R or more                         → TIGHTEN, SL to the entry (breakeven)
               gave back from +1R or more to under +0.25R → TIGHTEN, SL to the entry
@@ -41,7 +44,8 @@ import pandas as pd
 
 log = logging.getLogger("aitrader.rsi60.green")
 
-TOP = 5
+TOP = 10
+LEVEL5 = "55"            # which version of the board's rule he follows: the 5-minute RSI above 55 (the page's switch)
 EXIT_AT = "15:10"
 NEWS_TTL, NEWS_N, NEWS_TIMEOUT = 900.0, 4, 6.0     # 15 minutes, 4 headlines, 6 s a request
 DIR = Path("runs/rsi60")
@@ -209,7 +213,7 @@ def call(lv: dict, row: dict | None, t: str) -> tuple[str, str, float | None]:
     broke = row is not None and not row.get("all")
     if row is None or broke:
         what = ", ".join(row.get("miss") or []) if row else "its candles"
-        why = f"The setup broke ({what} no longer above 60)"
+        why = f"The setup broke ({what} no longer above its level)"
         if r < 0:
             return "EXIT", f"{why} and it's {r:+.2f}R, below the entry: the reason to hold is gone.", None
         return "TIGHTEN", f"{why}, still {r:+.2f}R: move the SL to the entry {e:,.2f}, or book it.", e
@@ -223,7 +227,7 @@ def call(lv: dict, row: dict | None, t: str) -> tuple[str, str, float | None]:
                            f"entry {e:,.2f}."), e
     if r <= -0.7:
         return "HOLD", f"{r:+.2f}R, close to the SL {sl:,.2f}: let the SL decide, no averaging down.", sl
-    return "HOLD", f"All four RSI still above 60, {r:+.2f}R. SL {sl:,.2f}, target {lv['target']:,.2f}.", sl
+    return "HOLD", f"The RSI still pass (monthly, weekly, daily > 60, 5-min > 55), {r:+.2f}R. SL {sl:,.2f}, target {lv['target']:,.2f}.", sl
 
 
 def notes(lv: dict, row: dict | None, mkt: dict | None) -> list[str]:
@@ -296,6 +300,16 @@ def _save(session: date, st: dict) -> None:
         old.unlink(missing_ok=True)
 
 
+def at_level(x: dict) -> dict:
+    """A board row read at LEVEL5: its "r5_55" fields (passing, SINCE, levels, odds) over the > 60 ones."""
+    return {**x, **x["r5_55"]} if LEVEL5 == "55" and x.get("r5_55") else x
+
+
+def delta_pct(x: dict) -> float:
+    """The gap from the entry to the target, in % of the entry (the page's "Delta %")."""
+    return 100 * (x["target"] - x["entry"]) / x["entry"]
+
+
 def advise(rows: list[dict], frames: dict[str, pd.DataFrame], session: date, now: datetime,
            fetch_news: bool = True) -> dict:
     """Mr. Green's cards for the board ``rows`` (the board's order), from each stock's finished 5-minute candles
@@ -304,7 +318,11 @@ def advise(rows: list[dict], frames: dict[str, pd.DataFrame], session: date, now
     st = _load(session)
     follow: dict = st.setdefault("follow", {})
     t_now = None
-    top = [x for x in rows if x.get("all") and x.get("since")][:TOP]
+    # the 5-minute RSI > 55 version of each row (user, 21 Dec 2026: "use rsi 55 and top 10 … target delta high to
+    # low"): passing now, its own SINCE, entry and target; the 10 with the widest gap from the entry to the target (in %)
+    rows = [at_level(x) for x in rows]
+    passing = [x for x in rows if x.get("all") and x.get("since") and x.get("entry") and x.get("target")]
+    top = sorted(passing, key=lambda x: -delta_pct(x))[:TOP]
     by = {x["sym"]: x for x in rows}
 
     def candles(sym):
@@ -363,7 +381,8 @@ def advise(rows: list[dict], frames: dict[str, pd.DataFrame], session: date, now
 
 def _summary(cards: list[dict], day_r: float, t: str | None) -> str:
     if not cards:
-        return "Nothing to follow yet: no stock passes all four RSI above 60. I pick the top 5 when they do."
+        return ("Nothing to follow yet: no stock passes (monthly, weekly, daily RSI > 60, 5-min > 55). I pick the top 10 "
+                "by target delta when they do.")
     ex = [c["sym"] for c in cards if c["verdict"] == "EXIT"]
     ti = [c["sym"] for c in cards if c["verdict"] == "TIGHTEN"]
     fl = [c["sym"] for c in cards if c["verdict"] in ("HOLD", "TIGHTEN") and (
