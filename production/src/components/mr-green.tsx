@@ -8,6 +8,7 @@ import { dataOf, usePoll } from "@/lib/api";
 import { CLOUD } from "@/lib/cloud";
 import { price } from "@/lib/format";
 import { greenPositions, ORDERS_AVAILABLE, type GreenPosition, type GreenPositions } from "@/lib/orders";
+import { CLOSED_KEY, greenClosed, ist, SHOW_EVENT } from "@/lib/green";
 import type { Pulse } from "@/lib/scanner";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -136,11 +137,11 @@ function Lit({ text }: { text: string }) {
   );
 }
 
-function Badge({ v, className }: { v: Verdict; className?: string }) {
-  const [label, cls] = BADGE[v];
+function Badge({ v, className, label }: { v: Verdict; className?: string; label?: string }) {
+  const [word, cls] = BADGE[v];
   return (
     <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.7rem] font-semibold", cls, className)}>
-      {tt(label)}
+      {label ?? tt(word)}
     </span>
   );
 }
@@ -578,19 +579,48 @@ function Ticker({ c }: { c: GreenCard }) {
 }
 
 /** Mr. Green in the corner: a short window that keeps updating; a click opens the pane. */
+// ------------------------------------------------------------------ the window: closing it, market hours
+
+function Count({ n, v }: { n: number; v: Verdict }) {
+  if (!n) return null;
+  return <Badge v={v} className="px-1.5 py-0 text-[0.65rem]" label={`${n} ${tt(BADGE[v][0])}`} />;
+}
+
+/** Mr. Green in the corner: a short window that keeps updating; a click opens the pane; ✕ closes it for the day. */
 export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: string }) {
   const [open, setOpen] = useState(false);
   const { pos, alert, clear } = usePositions();
   const mine = pos?.positions ?? [];
-  const mineAct = mine.filter((p) => p.verdict !== "HOLD").length;
   const urgent = mine[0];                                         // the server sorts Exit, Tighten, then Hold
   const [folded, setFolded] = useState(() => localStorage.getItem("rsi60:green-folded") === "1");
   const fold = (v: boolean) => {
     setFolded(v);
     localStorage.setItem("rsi60:green-folded", v ? "1" : "0");
   };
+  const [closed, setClosed] = useState(greenClosed);
+  const close = () => {
+    localStorage.setItem(CLOSED_KEY, ist().day);
+    setClosed(true);
+  };
+  useEffect(() => {
+    const show = () => setClosed(false);
+    window.addEventListener(SHOW_EVENT, show);
+    return () => window.removeEventListener(SHOW_EVENT, show);
+  }, []);
+  // one of your positions turning to Exit or Tighten SL brings the window back, even when closed
+  const [seenAlert, setSeenAlert] = useState<GreenPosition | null>(null);
+  if (alert && alert !== seenAlert) {
+    setSeenAlert(alert);
+    if (closed) {
+      localStorage.removeItem(CLOSED_KEY);
+      setClosed(false);
+    }
+  }
+  const mkt = ist();
   const live = (g?.cards ?? []).filter((c) => !finished(c));
-  const act = live.filter((c) => c.verdict === "EXIT" || c.verdict === "TIGHTEN").length;
+  const n = (v: Verdict) => live.filter((c) => c.verdict === v).length;
+  // "to act" only while the market is open: after 15:30 the day's exits are done
+  const act = mkt.open ? n("EXIT") + n("TIGHTEN") + mine.filter((p) => p.verdict !== "HOLD").length : 0;
   // the line turns to the next stock every 4 s
   const [k, setK] = useState(0);
   useEffect(() => {
@@ -600,29 +630,41 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
   }, [live.length]);
   const stamp = g?.at ?? null;
   const cur = live.length ? live[k % live.length] : undefined;
+  const openPane = () => {
+    clear();
+    setOpen(true);
+  };
 
   return (
     <>
       <Pane g={g} computed={computed} open={open} onOpenChange={setOpen} pos={pos} />
-      {!open && (
+      {!open && !closed && (
         <div className="fixed right-3 bottom-3 z-40 sm:right-5 sm:bottom-5">
           {folded ? (
-            <button
-              type="button"
-              onClick={() => fold(false)}
-              className="flex items-center gap-2 rounded-full border bg-card px-3 py-2 text-xs font-semibold shadow-lg"
-            >
-              <span className="size-2 animate-pulse rounded-full bg-gain" />
-              {tt("Mr. Green")}
-              {act + mineAct > 0 && (
-                <span className="rounded-full bg-loss px-1.5 text-[0.65rem] text-white">{act + mineAct}</span>
-              )}
-            </button>
+            <div className="flex items-center rounded-full border bg-card shadow-lg">
+              <button
+                type="button"
+                onClick={() => fold(false)}
+                className="flex items-center gap-2 py-2 pr-2 pl-3 text-xs font-semibold"
+              >
+                <span className={cn("size-2 rounded-full", mkt.open ? "animate-pulse bg-gain" : "bg-muted-foreground")} />
+                {tt("Mr. Green")}
+                {act > 0 && <span className="rounded-full bg-loss px-1.5 text-[0.65rem] text-white">{act}</span>}
+              </button>
+              <button
+                type="button"
+                onClick={close}
+                aria-label={tt("Close Mr. Green for today")}
+                className="mr-1 rounded-full p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
           ) : (
             <motion.div
               initial={{ y: 30, opacity: 0 }}
               animate={{ y: 0, opacity: 1 }}
-              className="relative w-[19rem] rounded-2xl border bg-card text-xs shadow-xl"
+              className="relative w-[min(20rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border bg-card text-xs shadow-xl"
             >
               {/* a new board: a green ring flashes and fades (keyed on the board's time, so it plays once each) */}
               {stamp && (
@@ -635,34 +677,39 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
                   className="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-gain"
                 />
               )}
-              <div className="flex items-center gap-2 px-3 pt-2.5">
-                <span className="size-2 animate-pulse rounded-full bg-gain" />
+              <header className="flex items-center gap-2 border-b py-2 pr-1.5 pl-3">
+                <span className={cn("size-2 shrink-0 rounded-full", mkt.open ? "animate-pulse bg-gain" : "bg-muted-foreground")} />
                 <b className="text-sm">{tt("Mr. Green")}</b>
-                <span className="text-muted-foreground">
-                  {g?.live ?? g?.at ?? computed ?? ""}
+                <span className="truncate text-muted-foreground">
+                  {mkt.open ? (g?.live ?? g?.at ?? computed ?? "") : tt("market closed")}
                 </span>
                 {act > 0 && (
-                  <span className="rounded-full bg-loss px-1.5 text-[0.65rem] font-semibold text-white">
+                  <span className="shrink-0 rounded-full bg-loss px-1.5 text-[0.65rem] font-semibold text-white">
                     {tt("{0} to act", { 0: act })}
                   </span>
                 )}
-                <button
-                  type="button"
-                  onClick={() => fold(true)}
-                  aria-label={tt("Fold")}
-                  className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                >
-                  <ChevronDown className="size-4" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  clear();
-                  setOpen(true);
-                }}
-                className="block w-full space-y-1.5 px-3 pt-1 pb-2.5 text-left"
-              >
+                <span className="ml-auto flex shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => fold(true)}
+                    aria-label={tt("Fold")}
+                    title={tt("Fold")}
+                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <ChevronDown className="size-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={close}
+                    aria-label={tt("Close Mr. Green for today")}
+                    title={tt("Close Mr. Green for today")}
+                    className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </span>
+              </header>
+              <button type="button" onClick={openPane} className="block w-full space-y-2 px-3 py-2.5 text-left">
                 {alert && (
                   <span className="flex items-start gap-1.5 rounded-lg bg-loss/10 p-1.5 font-medium text-loss">
                     <BellRing className="mt-0.5 size-3.5 shrink-0" />
@@ -672,7 +719,7 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
                   </span>
                 )}
                 {urgent && (
-                  <span className="flex items-center gap-1.5 rounded-lg bg-muted/60 px-1.5 py-1">
+                  <span className="flex items-center gap-1.5 rounded-lg bg-muted/60 px-2 py-1">
                     <Wallet className="size-3.5 shrink-0" />
                     <b>{urgent.sym}</b>
                     <Badge v={PBADGE[urgent.verdict]} className="px-1.5 py-0 text-[0.6rem]" />
@@ -684,23 +731,46 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
                     )}
                   </span>
                 )}
-                <p className="line-clamp-2 leading-snug">
-                  {g?.summary ? <Lit text={g.summary} /> : tt("Starts with the server's next update.")}
-                </p>
-                {cur && (
-                  <div className="h-5 overflow-hidden">
+                {g?.cards?.length ? (
+                  <span className="flex flex-wrap items-center gap-1">
+                    {mkt.open ? (
+                      <>
+                        <Count n={n("EXIT")} v="EXIT" />
+                        <Count n={n("TIGHTEN")} v="TIGHTEN" />
+                        <Count n={n("HOLD")} v="HOLD" />
+                      </>
+                    ) : (
+                      <span className="text-muted-foreground">
+                        {tt("{0} trades today", { 0: g.cards.length })}
+                      </span>
+                    )}
+                    {g.day_r != null && (
+                      <span className="ml-auto text-muted-foreground">
+                        {tt("day")}{" "}
+                        <b className={cn("tabular-nums", g.day_r >= 0 ? "text-gain" : "text-loss")}>{rr(g.day_r)}</b>
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="block leading-snug text-muted-foreground">
+                    {g?.summary ?? tt("Starts with the server's next update.")}
+                  </span>
+                )}
+                {cur && mkt.open && (
+                  <span className="block h-5 overflow-hidden">
                     <AnimatePresence mode="wait" initial={false}>
-                      <motion.div
+                      <motion.span
                         key={cur.sym}
+                        className="block"
                         initial={{ y: 14, opacity: 0 }}
                         animate={{ y: 0, opacity: 1 }}
                         exit={{ y: -14, opacity: 0 }}
                         transition={{ duration: 0.25 }}
                       >
                         <Ticker c={cur} />
-                      </motion.div>
+                      </motion.span>
                     </AnimatePresence>
-                  </div>
+                  </span>
                 )}
                 <span className="block text-[0.65rem] font-medium text-gain">{tt("Open the details →")}</span>
               </button>
