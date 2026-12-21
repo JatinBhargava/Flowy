@@ -2,8 +2,9 @@
 update what to do"). Read only: it never places, changes or cancels an order. Served by the order service to the
 signed-in owner only (GET /orders/green, order_service.py), never saved where the public website reads.
 
-    WHAT     every open NSE cash position (quantity not 0, intraday MIS or delivery CNC), long or short, from Groww
-             (positions every CACHE_S at most, last prices with them); the day's realised P&L of all positions.
+    WHAT     every open cash position (intraday MIS or delivery CNC), long or short, from Groww (positions every CACHE_S
+             at most, last prices with them), one per stock: the NSE and BSE rows added up, so a buy on one exchange
+             and a sell on the other is a closed trade; the day's realised P&L, each such pair counted once.
     LEVELS   from the stock's 5-minute candles (Yahoo, so Groww's limit is untouched): RSI 14 and the 15-minute low
              (long) / high (short) of the last three finished candles. If Mr. Green follows the stock on the RSI 60
              board (the saved board, read from Supabase like the website does), his SL and target are used instead,
@@ -42,25 +43,45 @@ _CACHE: dict = {"t": 0.0, "v": None, "candles": (0.0, {}), "board": (0.0, None)}
 
 # ---------------------------------------------------------------- inputs
 
-def open_positions(raw: dict) -> list[dict]:
-    """The open NSE cash positions from Groww's positions answer, plus the day's realised P&L over all of them."""
-    out = []
+def _by_stock(raw: dict) -> dict[str, list[dict]]:
+    """Groww's NSE cash position rows, grouped by stock: one stock can have a row per exchange (bought on NSE, sold
+    on BSE: two rows, +25 and −25, each carrying the pair's realised P&L)."""
+    out: dict[str, list[dict]] = {}
     for p in (raw or {}).get("positions") or []:
-        if str(p.get("segment") or "CASH").upper() != "CASH":
-            continue
-        q = int(p.get("quantity") or 0)
+        if str(p.get("segment") or "CASH").upper() == "CASH":
+            out.setdefault(p["trading_symbol"], []).append(p)
+    return out
+
+
+def _realised(rows: list[dict]) -> float:
+    """A stock's realised P&L: once when every exchange row repeats the same figure (Groww's cross-exchange pair),
+    else their sum."""
+    vals = [round(float(p.get("realised_pnl") or 0), 2) for p in rows]
+    return vals[0] if len(vals) > 1 and len(set(vals)) == 1 else sum(vals)
+
+
+def open_positions(raw: dict) -> list[dict]:
+    """The open positions, one per stock: the exchanges' quantities added up (a buy on NSE and a sell on BSE of the
+    same size is closed, not two open positions); the average price of the side still open."""
+    out = []
+    for sym, rows in _by_stock(raw).items():
+        q = sum(int(p.get("quantity") or 0) for p in rows)
         if q == 0:
             continue
-        avg = float(p.get("net_price") or 0) or float(p.get("net_carry_forward_price") or 0)
+        same = [p for p in rows if int(p.get("quantity") or 0) * q > 0]        # the rows on the open side
+        w = sum(abs(int(p["quantity"])) for p in same)
+        avg = sum(abs(int(p["quantity"])) * (float(p.get("net_price") or 0) or float(p.get("net_carry_forward_price") or 0))
+                  for p in same) / w if w else 0.0
         if avg <= 0:
             continue
-        out.append({"sym": p["trading_symbol"], "qty": q, "avg": round(avg, 2),
-                    "product": str(p.get("product") or "").upper(), "realised": float(p.get("realised_pnl") or 0)})
+        products = {str(p.get("product") or "").upper() for p in same}
+        out.append({"sym": sym, "qty": q, "avg": round(avg, 2), "product": "MIS" if "MIS" in products else products.pop(),
+                    "realised": _realised(rows), "exchanges": sorted({str(p.get("exchange") or "") for p in rows})})
     return out
 
 
 def realised(raw: dict) -> float:
-    return round(sum(float(p.get("realised_pnl") or 0) for p in (raw or {}).get("positions") or []), 2)
+    return round(sum(_realised(rows) for rows in _by_stock(raw).values()), 2)
 
 
 def _candles(syms: list[str], now: datetime) -> dict:
@@ -156,6 +177,9 @@ def call(p: dict, px: float, lv: dict, card: dict | None, row: dict | None, t: s
                 "sl": sl_keep, "target": target, "rsi5": rsi, "followed": followed, "notes": notes,
                 "green": {k: card.get(k) for k in ("verdict", "why", "ai")} if card else None}
 
+    if p["product"] == "MIS" and t >= "15:30":
+        return out("EXIT", f"The market has closed and this intraday (MIS) position still shows open ({pct:+.2f}%, "
+                           f"₹{pnl:,.0f}): Groww squares these off itself; check the order book that it did.")
     if p["product"] == "MIS" and t >= MIS_EXIT:
         return out("EXIT", f"{t}: square off now ({pct:+.2f}%, ₹{pnl:,.0f}). Groww closes MIS itself near 15:20, "
                            f"with a fee.")

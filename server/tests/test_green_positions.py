@@ -19,6 +19,23 @@ def test_open_positions_and_realised():
     assert P.realised(RAW) == 120.5
 
 
+def test_a_buy_on_nse_and_a_sell_on_bse_is_one_closed_trade():
+    # 21 Dec 2026, the owner's account: DRREDDY bought 25 on NSE at 1345.10, sold 25 on BSE at 1340; both rows carry
+    # the pair's realised P&L
+    raw = {"positions": [
+        {"trading_symbol": "DRREDDY", "exchange": "BSE", "segment": "CASH", "product": "MIS", "quantity": -25,
+         "net_price": 1340.0, "realised_pnl": -127.5},
+        {"trading_symbol": "DRREDDY", "exchange": "NSE", "segment": "CASH", "product": "MIS", "quantity": 25,
+         "net_price": 1345.1, "realised_pnl": -127.5},
+        {"trading_symbol": "XYZ", "exchange": "NSE", "segment": "CASH", "product": "MIS", "quantity": 15,
+         "net_price": 100.0, "realised_pnl": 0},
+        {"trading_symbol": "XYZ", "exchange": "BSE", "segment": "CASH", "product": "MIS", "quantity": -5,
+         "net_price": 101.0, "realised_pnl": 0}]}
+    pos = P.open_positions(raw)
+    assert [(p["sym"], p["qty"], p["avg"]) for p in pos] == [("XYZ", 10, 100.0)]
+    assert P.realised(raw) == -127.5                                                  # once, not twice
+
+
 def _p(qty=10, avg=100.0, product="MIS"):
     return {"sym": "AAA", "qty": qty, "avg": avg, "product": product, "realised": 0}
 
