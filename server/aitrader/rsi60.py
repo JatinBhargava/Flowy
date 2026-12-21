@@ -22,6 +22,8 @@ yet, never traded.
             at its low but never more than 0.5 × the daily ATR 14 below the entry, no target: at 2R the stop moves to
             2R, then to each further 0.5R; entries until 15:00, squared off 15:14. Plus the range's colour (ORB2 buys
             only after a green one), the side broken first, and what that buy did today. Shown only.
+    GREEN   (user, 21 Dec 2026: "a live helper called mr.green") the top 5 followed until their trade ends, with a
+            hold / tighten / exit call, notes and the latest headlines: aitrader/rsi60_green.py, under "green".
 
 Light on the 1 GB droplet: once a day a shortlist from the daily files (monthly, weekly and daily RSI all ≥ 55 at
 yesterday's close, so a stock crossing 60 today is still caught); only those get 5-minute candles (Yahoo, the last few
@@ -336,13 +338,19 @@ def build(now: datetime) -> dict:
             continue
         rows.append({"sym": r["sym"], "name": r["name"], **s})
     rows.sort(key=lambda x: (not x["all"], -(x["rsi_5"] or 0)))
+    try:                                                               # Mr. Green: the top 5 followed, hold or exit
+        from .rsi60_green import advise
+        green = advise(rows, intra, session, now)
+    except Exception as exc:                                           # noqa: BLE001
+        log.warning("rsi60: Mr. Green failed", exc_info=True)
+        green = {"error": f"{type(exc).__name__}: {exc}"}
     if now.time() >= time(15, 30) and session == now.date():          # after the close (the 16:30 daily job, on
         try:                                                           # today's daily candles): the next session's
             shortlist(_next_weekday(session))                          # shortlist now, not at 09:16 next to the plan
         except Exception:                                              # noqa: BLE001
             log.warning("rsi60: next session's shortlist not built", exc_info=True)
     return {"session": session.isoformat(), "shortlist": len(sl), "rows": rows, "missing": missing,
-            "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows),
+            "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows), "green": green,
             "rules": {"level": LEVEL, "min_open": MIN_OPEN, "pre": PRE, "list": "NIFTY 500"}}
 
 

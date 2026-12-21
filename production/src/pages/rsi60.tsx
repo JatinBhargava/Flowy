@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Panel } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
 import { FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
+import { type Green, MrGreen } from "@/components/mr-green";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -105,6 +106,8 @@ interface Rsi60Response {
   passing_55?: number;
   rows?: Row[];
   rules?: { level: number; min_open: number; pre: number; list: string };
+  /** Mr. Green, the live helper: the top 5 followed with a hold / tighten / exit call (aitrader/rsi60_green.py) */
+  green?: Green;
 }
 
 type View = "all" | "near" | "list";
@@ -360,6 +363,8 @@ export function Rsi60() {
           "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60 (the switch can lower the 5-minute bar to 55), with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Each signal has an entry, SL and target, with how often past signals reached each. Watch only: nothing here is traded.",
         )}
       </Hero>
+
+      {data?.ok && <MrGreen g={data.green} computed={data.computed} />}
 
       <Panel
         eyebrow={
