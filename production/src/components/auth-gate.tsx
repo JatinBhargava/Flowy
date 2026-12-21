@@ -1,3 +1,5 @@
+import { LogOut, UserRound, Wallet } from "lucide-react";
+import { Popover } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
@@ -62,8 +64,8 @@ export function GoogleButton({ className = "" }: { className?: string }) {
 
 /**
  * On the website, once supabase/auth.sql is applied: a signed-out visitor sees the public home page at "/" and a
- * "sign in to see this" card on every other page; any signed-in Google account sees the whole site (their email and a
- * Sign out button bottom-left). Running on your own computer never asks.
+ * "sign in to see this" card on every other page; any signed-in Google account sees the whole site (an account icon
+ * bottom-left: their email, My portfolio, Sign out). Running on your own computer never asks.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>("checking");
@@ -106,21 +108,54 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return (
     <>
       {children}
-      <div className="fixed bottom-3 left-3 z-40 flex items-center gap-2 rounded-full border border-border bg-card/95 py-1 pr-1 pl-3 text-[0.7rem] text-muted-foreground shadow-sm backdrop-blur">
-        <span className="max-w-48 truncate">{session()?.email}</span>
-        <Link
-          to="/me"
-          className="rounded-full bg-foreground px-2.5 py-1 font-medium text-background hover:opacity-90"
-        >
-          {tt("My portfolio")}
-        </Link>
-        <button
-          onClick={signOut}
-          className="rounded-full bg-muted px-2.5 py-1 font-medium text-foreground hover:bg-accent"
-        >
-          {tt("Sign out")}
-        </button>
-      </div>
+      <AccountButton />
     </>
+  );
+}
+
+/** The account in the bottom-left corner (user, 21 Dec 2026): only an icon; a tap opens the email, My portfolio and
+ *  Sign out. (Mr. Green's window is in the bottom-right corner.) */
+function AccountButton() {
+  const [open, setOpen] = useState(false);
+  const email = session()?.email ?? "";
+  return (
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger
+        aria-label={tt("Account")}
+        title={email}
+        className="fixed bottom-3 left-3 z-40 grid size-10 place-items-center rounded-full border border-border bg-card/95 text-foreground shadow-md backdrop-blur hover:bg-accent sm:bottom-5 sm:left-5"
+      >
+        <UserRound className="size-5" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Content
+          side="top"
+          align="start"
+          sideOffset={8}
+          className="z-50 w-64 rounded-xl border border-border bg-card p-1.5 text-sm shadow-xl"
+        >
+          <p className="px-2.5 pt-1.5 pb-2 text-xs text-muted-foreground">
+            {tt("Signed in as")}
+            <span className="block truncate font-medium text-foreground">{email}</span>
+          </p>
+          <Link
+            to="/me"
+            onClick={() => setOpen(false)}
+            className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted"
+          >
+            <Wallet className="size-4" />
+            {tt("My portfolio")}
+          </Link>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-loss hover:bg-muted"
+          >
+            <LogOut className="size-4" />
+            {tt("Sign out")}
+          </button>
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }
