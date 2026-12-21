@@ -1919,4 +1919,6 @@ export const HI: Record<string, string> = {
   "Risk: {0}": "जोखिम: {0}",
   "The news or the call has changed since: a new read comes with the next update.": "इसके बाद ख़बर या सलाह बदली है: नई राय अगले अपडेट में आएगी।",
   "Claude's read: Claude (Opus 5.5) reads each stock's latest news, with two web searches of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today. It never makes the hold or exit call.": "Claude की राय: Claude (Opus 5.5) हर स्टॉक की ताज़ा ख़बरें पढ़ता है, अपनी दो वेब सर्च के साथ, और बताता है कि आज उनका असर है या नहीं। दोबारा तभी पूछा जाता है जब कोई हेडलाइन या सलाह बदले; आज {1} में से {0} बार पढ़ा गया। होल्ड या एग्ज़िट का फ़ैसला वह कभी नहीं करता।",
+  "Mr. Green · live helper": "मिस्टर ग्रीन · लाइव सहायक",
+  "Mr. Green starts with the server's next update: it updates itself outside market hours (after 15:35), so he is here from the next board after that and live from the next session's first picks.": "मिस्टर ग्रीन सर्वर के अगले अपडेट से शुरू होंगे: सर्वर बाज़ार के समय के बाहर (15:35 के बाद) अपडेट होता है, इसलिए वे उसके बाद के बोर्ड से दिखेंगे और अगले सेशन के पहले पिक्स से लाइव होंगे।",
 }

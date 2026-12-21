@@ -218,7 +218,17 @@ function Card({ c }: { c: GreenCard }) {
 }
 
 export function MrGreen({ g, computed }: { g: Green | undefined; computed?: string }) {
-  if (!g) return null;
+  // a board saved by a server from before Mr. Green (it updates itself outside market hours): say so, don't hide him
+  if (!g)
+    return (
+      <Panel dot="olive" eyebrow={tt("Mr. Green · live helper")} title={tt("Hold or exit: the top 5, followed live")}>
+        <p className="text-sm text-muted-foreground">
+          {tt(
+            "Mr. Green starts with the server's next update: it updates itself outside market hours (after 15:35), so he is here from the next board after that and live from the next session's first picks.",
+          )}
+        </p>
+      </Panel>
+    );
   const cards = g.cards ?? [];
   const live = cards.filter((c) => c.verdict !== "BOOKED" && c.verdict !== "OUT");
   const done = cards.filter((c) => c.verdict === "BOOKED" || c.verdict === "OUT");
