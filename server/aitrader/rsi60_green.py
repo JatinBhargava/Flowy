@@ -20,7 +20,8 @@ things"). Watch only: he reads the board, he never trades.
             the NIFTY's move since the entry, the ORB · RVOL ≥ 2 view of the stock, the rule's history (odds).
     NEWS    the latest headlines (Google News, India edition, the last 2 days; cached NEWS_TTL seconds), each marked
             "+" / "−" by keywords (results, block deals, SEBI, downgrades, orders, upgrades…) so a red flag is seen.
-            Keyword marks, not a reading of the article.
+            Keyword marks, not a reading of the article; with ANTHROPIC_API_KEY set, Claude reads the news too
+            (aitrader/rsi60_green_ai.py, under each card's "ai"), never changing the call.
 """
 from __future__ import annotations
 
@@ -346,11 +347,17 @@ def advise(rows: list[dict], frames: dict[str, pd.DataFrame], session: date, now
         for c in live:
             c["news"] = got.get(c["sym"], [])
             c["red_flag"] = next((n["title"] for n in c["news"] if n["tone"] == "-"), None)
+    try:                                                               # Claude's reading of the news (with a key)
+        from .rsi60_green_ai import attach
+        ai = attach(live, session, t_now)
+    except Exception as exc:                                           # noqa: BLE001
+        log.warning("green: the news desk failed", exc_info=True)
+        ai = {"on": False, "error": f"{type(exc).__name__}: {exc}"}
     booked = sum(c["verdict"] == "BOOKED" for c in cards)
     out_n = sum(c["verdict"] == "OUT" for c in cards)
     open_r = [c["r_now"] for c in cards if c["verdict"] not in ("BOOKED", "OUT")]
     day_r = 2 * booked - out_n + sum(open_r)
-    return {"at": t_now, "cards": cards, "followed": len(follow), "booked": booked, "out": out_n, "open": len(open_r),
+    return {"at": t_now, "cards": cards, "ai": ai, "followed": len(follow), "booked": booked, "out": out_n, "open": len(open_r),
             "day_r": round(day_r, 2), "summary": _summary(cards, day_r, t_now)}
 
 
@@ -359,7 +366,9 @@ def _summary(cards: list[dict], day_r: float, t: str | None) -> str:
         return "Nothing to follow yet: no stock passes all four RSI above 60. I pick the top 5 when they do."
     ex = [c["sym"] for c in cards if c["verdict"] == "EXIT"]
     ti = [c["sym"] for c in cards if c["verdict"] == "TIGHTEN"]
-    fl = [c["sym"] for c in cards if c.get("red_flag") and c["verdict"] in ("HOLD", "TIGHTEN")]
+    fl = [c["sym"] for c in cards if c["verdict"] in ("HOLD", "TIGHTEN") and (
+        c.get("red_flag") or (c.get("ai") and not c["ai"]["stale"] and (c["ai"]["impact"] == "negative"
+                                                                      or c["ai"]["event_soon"])))]
     parts = []
     if ex:
         parts.append(f"Exit {', '.join(ex)}.")

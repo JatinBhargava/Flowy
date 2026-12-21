@@ -1911,4 +1911,12 @@ export const HINGLISH: Record<string, string> = {
   "Mr. Green:": "Mr. Green:",
   "Finished today ({0})": "Aaj khatam hue ({0})",
   "Mr. Green takes the board's top 5 (all four RSI above 60, the highest 5-minute RSI first) at the board's entry, and follows each until the SL, the target or 15:10, even after it drops off the top 5. His calls are fixed rules on the board's numbers: SL to the entry at +1R, to +1R at +1.5R, out when the setup breaks below the entry, square off at 15:10. News: Google News headlines naming the company from the last 2 days, marked red or green by keywords, not read. He updates with the board every 5 minutes. Watch only: rules, not a forecast, and this rule's history favours the SL.": "Mr. Green board ke top 5 (chaaron RSI 60 se upar, sabse ooncha 5-minute RSI pehle) board ki entry par lete hain, aur har ek ko SL, target ya 15:10 tak follow karte hain, top 5 se hatne ke baad bhi. Unki calls board ke numbers par fixed rules hain: +1R par SL entry par, +1.5R par SL +1R par, setup toote aur price entry se neeche ho to exit, 15:10 par square off. News: pichhle 2 din ki Google News headlines jinme company ka naam ho, keywords se laal ya hari, padhi nahi gayi. Har 5 minute mein board ke saath update. Sirf dekhne ke liye: rules hain, forecast nahi, aur is rule ki history SL ki taraf jhuki hai.",
+  "Claude's read": "Claude ki raay",
+  "Bad for holding": "Hold ke liye bura",
+  "Supports it": "Saath deti hai",
+  "Nothing material": "Kuch khaas nahi",
+  "Event soon": "Jaldi event",
+  "Risk: {0}": "Risk: {0}",
+  "The news or the call has changed since: a new read comes with the next update.": "Iske baad news ya call badli hai: nayi raay agle update mein aayegi.",
+  "Claude's read: Claude (Opus 5.5) reads each stock's latest news, with two web searches of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today. It never makes the hold or exit call.": "Claude ki raay: Claude (Opus 5.5) har stock ki latest news padhta hai, apni do web searches ke saath, aur batata hai ki aaj uska asar hai ya nahi. Dobara tabhi poochha jaata hai jab koi headline ya call badle; aaj {1} mein se {0} reads use hue. Hold ya exit ka faisla woh kabhi nahi karta.",
 }

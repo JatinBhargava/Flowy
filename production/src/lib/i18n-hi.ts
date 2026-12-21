@@ -1911,4 +1911,12 @@ export const HI: Record<string, string> = {
   "Mr. Green:": "मिस्टर ग्रीन:",
   "Finished today ({0})": "आज पूरे हुए ({0})",
   "Mr. Green takes the board's top 5 (all four RSI above 60, the highest 5-minute RSI first) at the board's entry, and follows each until the SL, the target or 15:10, even after it drops off the top 5. His calls are fixed rules on the board's numbers: SL to the entry at +1R, to +1R at +1.5R, out when the setup breaks below the entry, square off at 15:10. News: Google News headlines naming the company from the last 2 days, marked red or green by keywords, not read. He updates with the board every 5 minutes. Watch only: rules, not a forecast, and this rule's history favours the SL.": "मिस्टर ग्रीन बोर्ड के टॉप 5 (चारों RSI 60 से ऊपर, सबसे ऊँचा 5-मिनट RSI पहले) बोर्ड की एंट्री पर लेते हैं, और हर एक को SL, टारगेट या 15:10 तक देखते रहते हैं, टॉप 5 से हटने के बाद भी। उनकी सलाह बोर्ड के आँकड़ों पर तय नियम है: +1R पर SL एंट्री पर, +1.5R पर SL +1R पर, सेटअप टूटे और भाव एंट्री से नीचे हो तो बाहर, 15:10 पर स्क्वेयर ऑफ़। ख़बरें: पिछले 2 दिन की Google News हेडलाइन जिनमें कंपनी का नाम हो, कीवर्ड से लाल या हरी, पढ़ी नहीं गईं। हर 5 मिनट में बोर्ड के साथ अपडेट। सिर्फ़ देखने के लिए: नियम हैं, भविष्यवाणी नहीं, और इस नियम का इतिहास SL की तरफ़ झुका है।",
+  "Claude's read": "Claude की राय",
+  "Bad for holding": "होल्ड के लिए बुरा",
+  "Supports it": "साथ देती है",
+  "Nothing material": "कुछ ख़ास नहीं",
+  "Event soon": "जल्द इवेंट",
+  "Risk: {0}": "जोखिम: {0}",
+  "The news or the call has changed since: a new read comes with the next update.": "इसके बाद ख़बर या सलाह बदली है: नई राय अगले अपडेट में आएगी।",
+  "Claude's read: Claude (Opus 5.5) reads each stock's latest news, with two web searches of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today. It never makes the hold or exit call.": "Claude की राय: Claude (Opus 5.5) हर स्टॉक की ताज़ा ख़बरें पढ़ता है, अपनी दो वेब सर्च के साथ, और बताता है कि आज उनका असर है या नहीं। दोबारा तभी पूछा जाता है जब कोई हेडलाइन या सलाह बदले; आज {1} में से {0} बार पढ़ा गया। होल्ड या एग्ज़िट का फ़ैसला वह कभी नहीं करता।",
 }

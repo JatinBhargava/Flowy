@@ -5,6 +5,7 @@ description = "NIFTY 5-minute EMA/RSI/VWAP/ADX options strategy: simulator, pape
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "anthropic>=1.0",
     "numpy>=1.26",
     "pandas>=2.2",
     "yfinance>=0.2.50",

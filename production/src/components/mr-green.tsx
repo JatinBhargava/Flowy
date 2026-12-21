@@ -1,4 +1,4 @@
-import { ExternalLink, TriangleAlert } from "lucide-react";
+import { ExternalLink, Sparkles, TriangleAlert } from "lucide-react";
 
 import { Panel } from "@/components/dash/panel";
 import { StockLink } from "@/components/mc";
@@ -46,6 +46,17 @@ export interface GreenCard {
   now: number;
   news: GreenNews[];
   red_flag: string | null;
+  /** Claude's reading of the news (only with a key on the server); stale: the headlines or the call changed since */
+  ai?: GreenAi;
+}
+
+export interface GreenAi {
+  read: string;
+  impact: "negative" | "positive" | "mixed" | "none";
+  event_soon: boolean;
+  risk: string;
+  at: string | null;
+  stale: boolean;
 }
 
 export interface Green {
@@ -58,6 +69,41 @@ export interface Green {
   day_r?: number;
   summary?: string;
   error?: string;
+  /** the news desk: on with a key; Claude's readings today and the day's cap */
+  ai?: { on: boolean; calls?: number; max?: number; pending?: string[]; error?: string };
+}
+
+const IMPACT: Record<GreenAi["impact"], [string, string]> = {
+  negative: ["Bad for holding", "bg-loss/10 text-loss"],
+  positive: ["Supports it", "bg-gain/10 text-gain"],
+  mixed: ["Mixed", "bg-mustard/15"],
+  none: ["Nothing material", "bg-muted/60 text-muted-foreground"],
+};
+
+function AiRead({ a }: { a: GreenAi }) {
+  const [label, cls] = IMPACT[a.impact];
+  return (
+    <div className={cn("space-y-1 rounded-lg p-2 leading-snug", a.impact === "none" ? "bg-muted/40" : cls.split(" ")[0])}>
+      <p className="flex flex-wrap items-center gap-1.5">
+        <Sparkles className="size-3.5" />
+        <span className="font-semibold">{tt("Claude's read")}</span>
+        <span className={cn("rounded-full px-1.5 text-[0.65rem] font-medium", cls)}>{tt(label)}</span>
+        {a.event_soon && (
+          <span className="rounded-full bg-mustard px-1.5 text-[0.65rem] font-medium text-[var(--on-mustard)]">
+            {tt("Event soon")}
+          </span>
+        )}
+        {a.at && <span className="text-[0.65rem] text-muted-foreground">{a.at}</span>}
+      </p>
+      <p>{a.read}</p>
+      {a.risk && <p className="text-[0.7rem] text-loss">{tt("Risk: {0}", { 0: a.risk })}</p>}
+      {a.stale && (
+        <p className="text-[0.65rem] text-muted-foreground">
+          {tt("The news or the call has changed since: a new read comes with the next update.")}
+        </p>
+      )}
+    </div>
+  );
 }
 
 const BADGE: Record<Verdict, [string, string]> = {
@@ -131,6 +177,8 @@ function Card({ c }: { c: GreenCard }) {
           <span>{tt("Check this news before holding: {0}", { 0: c.red_flag })}</span>
         </p>
       )}
+
+      {c.ai && <AiRead a={c.ai} />}
 
       {c.notes.length > 0 && (
         <ul className="list-disc space-y-0.5 pl-4 text-[0.7rem] leading-snug text-muted-foreground">
@@ -225,6 +273,14 @@ export function MrGreen({ g, computed }: { g: Green | undefined; computed?: stri
               "Mr. Green takes the board's top 5 (all four RSI above 60, the highest 5-minute RSI first) at the board's entry, and follows each until the SL, the target or 15:10, even after it drops off the top 5. His calls are fixed rules on the board's numbers: SL to the entry at +1R, to +1R at +1.5R, out when the setup breaks below the entry, square off at 15:10. News: Google News headlines naming the company from the last 2 days, marked red or green by keywords, not read. He updates with the board every 5 minutes. Watch only: rules, not a forecast, and this rule's history favours the SL.",
             )}
           </p>
+          {g.ai?.on && (
+            <p className="text-[0.7rem] text-muted-foreground">
+              {tt(
+                "Claude's read: Claude (Opus 5.5) reads each stock's latest news, with two web searches of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today. It never makes the hold or exit call.",
+                { 0: g.ai.calls ?? 0, 1: g.ai.max ?? 0 },
+              )}
+            </p>
+          )}
         </>
       )}
     </Panel>
