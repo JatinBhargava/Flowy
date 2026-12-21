@@ -8,6 +8,8 @@ things"). Watch only: he reads the board, he never trades.
             the top 5 of the > 60 version by 5-minute RSI, the same day.) A stock he picked stays followed until its
             trade ends (the SL, the target or the close), even after it drops out of the top 10: that's when an exit
             call matters.
+    ALERTS  (user, 21 Dec 2026) a Telegram (or Gmail) message when the top 5's members change: who came in (with the
+            entry, SL, target and delta), who went out, the top 5 now. aitrader/notify.py; market hours only.
             Saved per session (runs/rsi60/green-YYYYMMDD.json), so a restart keeps them.
     CALL    one of HOLD, TIGHTEN (move the SL up), EXIT, BOOKED (target reached), OUT (SL hit), with the reason, from
             fixed rules on the board's own numbers (no model, no forecast):
@@ -300,6 +302,54 @@ def _save(session: date, st: dict) -> None:
         old.unlink(missing_ok=True)
 
 
+ALERT_TOP = 5
+ALERT_FROM, ALERT_TO = "09:15", "15:30"
+
+
+def _line(x: dict) -> str:
+    sl = f" · SL {x['sl']:,.2f}" if x.get("sl") is not None else ""
+    return (f"{x['sym']}: entry {x['entry']:,.2f}{sl} · target {x['target']:,.2f} "
+            f"(+{delta_pct(x):.2f}%) since {x.get('since')}")
+
+
+def top5_message(old: list[str], top: list[dict], t: str) -> tuple[str, str] | None:
+    """(subject, text) when the top 5's members differ from ``old`` (a stock in or out; a new order alone is no
+    change), else None."""
+    now5 = top[:ALERT_TOP]
+    new = [x for x in now5 if x["sym"] not in old]
+    gone = [s for s in old if s not in {x["sym"] for x in now5}]
+    if not new and not gone:
+        return None
+    first = not old
+    lines = []
+    if new:
+        lines += ["New in the top 5:" if not first else "Today's first top 5:"] + [f"+ {_line(x)}" for x in new]
+    if gone:
+        lines += ["Out of the top 5:"] + [f"− {s}" for s in gone]
+    lines += ["", "Top 5 now (target delta, high to low): " + (", ".join(x["sym"] for x in now5) or "none"),
+              "Watch only: the board's rule (RSI 55), not a forecast."]
+    head = (f"Mr. Green {t}: " + ("first top 5" if first else
+                                   ", ".join([f"+{x['sym']}" for x in new] + [f"−{s}" for s in gone])))
+    return head, "\n".join(lines)
+
+
+def top5_changed(st: dict, top: list[dict], session: date, now: datetime) -> None:
+    """A message to the owner's phone (aitrader/notify.py) when the top 5 changes, in market hours on the session's own
+    day only (never on an after-hours or weekend rebuild); the last top 5 sent is kept in the day's state."""
+    t = now.strftime("%H:%M")
+    if now.date() != session or not ALERT_FROM <= t <= ALERT_TO:
+        return
+    old = st.get("top5") or []
+    msg = top5_message(old, top, t)
+    st["top5"] = [x["sym"] for x in top[:ALERT_TOP]]
+    if msg is None:
+        return
+    from .notify import channel, send
+    if channel():
+        import threading
+        threading.Thread(target=send, args=msg, daemon=True, name="notify").start()
+
+
 def at_level(x: dict) -> dict:
     """A board row read at LEVEL5: its "r5_55" fields (passing, SINCE, levels, odds) over the > 60 ones."""
     return {**x, **x["r5_55"]} if LEVEL5 == "55" and x.get("r5_55") else x
@@ -354,6 +404,7 @@ def advise(rows: list[dict], frames: dict[str, pd.DataFrame], session: date, now
                       "rsi": {k: row.get(f"rsi_{k}") for k in ("m", "w", "d", "5")} if row else None,
                       **{k: lv[k] for k in ("since", "entry", "sl", "target", "risk_pct", "hit", "hit_at", "r_now",
                                             "best_r", "best_at", "now")}})
+    top5_changed(st, top, session, now)
     _save(session, st)
     order = {"EXIT": 0, "TIGHTEN": 1, "HOLD": 2, "BOOKED": 3, "OUT": 4}
     cards.sort(key=lambda c: (order[c["verdict"]], not c["in_top"]))

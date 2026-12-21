@@ -82,3 +82,31 @@ def test_picks_the_55_version_top_10_by_target_delta(tmp_path, monkeypatch):
     picked = {c["sym"] for c in g["cards"]}
     assert len(picked) == G.TOP == 10 and "NOPE" not in picked             # the > 55 version decides
     assert picked == {f"S{k:02d}" for k in range(2, 12)}                    # the widest 10 gaps: S11 … S02
+
+
+def _x(sym, d):
+    return {"sym": sym, "entry": 100.0, "sl": 99.0, "target": 100.0 + d, "since": "10:00"}
+
+
+def test_top5_message_only_on_a_change_of_members():
+    top = [_x(s, d) for s, d in (("A", 5), ("B", 4), ("C", 3), ("D", 2), ("E", 1), ("F", 0.5))]
+    head, text = G.top5_message([], top, "09:25")
+    assert head == "Mr. Green 09:25: first top 5" and "+ A: entry 100.00" in text and "F" not in text.split("now")[1]
+    assert G.top5_message(["E", "D", "C", "B", "A"], top, "09:30") is None           # same five, new order: nothing
+    head, text = G.top5_message(["A", "B", "C", "D", "Z"], top, "09:35")
+    assert head == "Mr. Green 09:35: +E, −Z" and "− Z" in text
+
+
+def test_top5_alert_in_market_hours_on_the_day_only(monkeypatch):
+    sent = []
+    import aitrader.notify as N
+    monkeypatch.setattr(N, "channel", lambda: "telegram")
+    monkeypatch.setattr(N, "send", lambda s, t: sent.append(s))
+    monkeypatch.setattr("threading.Thread", lambda target, args, **k: type("T", (), {"start": lambda self: target(*args)})())
+    top = [_x("A", 2), _x("B", 1)]
+    st = {}
+    G.top5_changed(st, top, date(2026, 12, 22), datetime(2026, 12, 22, 16, 30))     # after hours: nothing, no state
+    assert sent == [] and "top5" not in st
+    G.top5_changed(st, top, date(2026, 12, 22), datetime(2026, 12, 22, 9, 25))
+    G.top5_changed(st, top, date(2026, 12, 22), datetime(2026, 12, 22, 9, 30))      # unchanged: no second message
+    assert sent == ["Mr. Green 09:25: first top 5"] and st["top5"] == ["A", "B"]
