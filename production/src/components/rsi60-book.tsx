@@ -81,7 +81,7 @@ export function RecordBook({ book }: { book?: Book }) {
   if (!book) return null;
   if (book.error)
     return (
-      <Panel eyebrow={tt("Paper")} title={tt("Record book: trading this board")} nav={false}>
+      <Panel className="mt-6" eyebrow={tt("Paper")} title={tt("Record book: trading this board")} nav={false}>
         <p className="text-xs text-loss">{book.error}</p>
       </Panel>
     );
@@ -102,6 +102,7 @@ export function RecordBook({ book }: { book?: Book }) {
   );
   return (
     <Panel
+      className="mt-6"
       eyebrow={tt("Paper · since {0} · ₹{1} · {2} slots", {
         0: book.started ?? "—",
         1: book.capital.toLocaleString("en-IN"),
