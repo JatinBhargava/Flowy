@@ -81,7 +81,7 @@ export interface Green {
   summary?: string;
   error?: string;
   /** the news desk: on with a key; Claude's readings today and the day's cap */
-  ai?: { on: boolean; calls?: number; max?: number; pending?: string[]; error?: string };
+  ai?: { on: boolean; calls?: number; max?: number; pending?: string[]; error?: string; usd?: number; model?: string };
 }
 
 const BADGE: Record<Verdict, [string, string]> = {
@@ -541,8 +541,8 @@ function Pane({
                         )}
                         {g.ai?.on &&
                           ` ${tt(
-                            "Claude's read: Claude (Opus 5.5) reads each stock's latest news, with two web searches of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today. It never makes the hold or exit call.",
-                            { 0: g.ai.calls ?? 0, 1: g.ai.max ?? 0 },
+                            "Claude's read: Claude (Haiku 5.5) reads each stock's latest news, with one web search of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today, costing {2} so far. It never makes the hold or exit call.",
+                            { 0: g.ai.calls ?? 0, 1: g.ai.max ?? 0, 2: `$${(g.ai.usd ?? 0).toFixed(2)}` },
                           )}`}
                       </p>
                     </>
