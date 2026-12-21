@@ -7,7 +7,7 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
     live    every 15 minutes, 60 s after each 15-minute close (09:16, 09:46 … 15:16; user, 11 Dec 2026: was every 5):
             the candles already held are reused, so a run downloads only today's; none starts from 09:24 to 09:35, so
             the real-order plan's 09:31 scan has Groww to itself (the 09:30 run waits for the plan, 09:45 at latest)
-    pulse   every 20 s in market hours (then every 2 minutes to 16:00, for the official close), on its own thread: every F&O stock's last price and day high / low in batches
+    pulse   every 20 s in market hours (then every 2 minutes to 16:00, for the official close), on its own thread: every F&O stock's (and the RSI 60 board's) last price and day high / low in batches
             of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB).
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
             prices also go to live_prices. (The EMA page's presets were re-scanned here every 60 s until the page was
@@ -179,6 +179,15 @@ def pulse_once(g, syms: list[str]) -> dict[str, list[float]]:
 _SESSION: dict = {}                              # the day's cloud.Session, set by main(): its market holds the candles
 
 
+def pulse_syms(fno: list[str]) -> list[str]:
+    """The pulse's stocks: every F&O stock, plus the RSI 60 board's (user, 21 Dec 2026: "new price in 20 secs in the
+    rsi60 board"; its NIFTY 500 shortlist, about 100, many of them F&O already) from the board held in this process."""
+    s = _SESSION.get("s")
+    out = getattr(getattr(getattr(s, "market", None), "rsi60", None), "out", None) or {}
+    extra = {r["sym"] for r in out.get("rows") or []} - set(fno)
+    return list(fno) + sorted(extra)
+
+
 def side_loop(sb, stop: threading.Event) -> None:
     """The heartbeat every BEAT_S and, in market hours, the live-price pulse every PULSE_S: on its own thread, so
     neither waits for a run."""
@@ -196,7 +205,7 @@ def side_loop(sb, stop: threading.Event) -> None:
         last_pulse = _time.time()
         try:
             syms = syms or universe("fno")
-            px = pulse_once(_groww(), syms)
+            px = pulse_once(_groww(), pulse_syms(syms))
             if px:
                 sb.put(PULSE_KEY, {"day": now.date().isoformat(), "at": now.strftime("%H:%M:%S"), "px": px})
         except Exception as exc:                                         # noqa: BLE001

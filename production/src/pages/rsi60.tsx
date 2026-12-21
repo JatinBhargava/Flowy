@@ -16,6 +16,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { dataOf, usePoll } from "@/lib/api";
+import type { Pulse } from "@/lib/scanner";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -87,6 +88,25 @@ interface Orb2 {
 /** The fields that depend on the 5-minute RSI level: swapped for the "> 55" version on the switch. */
 const LEVEL_FIELDS = ["all", "since", "first", "miss", "entry", "sl", "target", "risk_pct", "hit", "hit_at", "r_now",
   "p_target", "p_sl", "p_none", "p_n", "p_avg_r", "p_basis", "p_sessions"] as const;
+
+/** A row at the pulse's last price (publisher.py: every 20 s, Groww): Now, today's %, and R now for each level's
+ *  signal. The RSI, SINCE and the SL / target hits stay the board's (its 5-minute candles, every 5 minutes). */
+function withPulse(x: Row, q: Pulse | undefined, day: string | undefined): Row {
+  const p = q && q.day === day ? q.px[x.sym] : undefined;
+  if (!p) return x;
+  const last = p[0];
+  const r = (v: Partial<Row>) =>
+    v.entry != null && v.sl != null && v.entry > v.sl && !v.hit
+      ? { r_now: Math.round((100 * (last - v.entry)) / (v.entry - v.sl)) / 100 }
+      : {};
+  return {
+    ...x,
+    now: last,
+    chg: Math.round(10_000 * (last / x.open - 1)) / 100,
+    ...r(x),
+    r5_55: x.r5_55 ? { ...x.r5_55, ...r(x.r5_55) } : x.r5_55,
+  };
+}
 
 function atLevel(x: Row, r5: R5): Row {
   if (r5 === "60" || !x.r5_55) return x;
@@ -291,6 +311,9 @@ export function Rsi60() {
   // at most ~6 minutes behind the last finished candle
   const r = usePoll<Rsi60Response>("/api/rsi60/live", POLL_MS);
   const data = dataOf(r);
+  // the last price every 20 s (user, 21 Dec 2026): the publisher's pulse now carries the board's stocks too
+  const pulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false));
+  const livePx = !!pulse && pulse.day === data?.session;
   const [view, setView] = useState<View>("all");
   const [sort, setSortState] = useState<Sort>(() => {
     const v = localStorage.getItem("rsi60:sort") as Sort;
@@ -331,7 +354,7 @@ export function Rsi60() {
   };
   const minD = Number(minDelta);
   const deltaOn = minDelta.trim() !== "" && Number.isFinite(minD) && minD > 0;
-  const rows = (data?.rows ?? []).map((x) => atLevel(x, no55 ? "60" : r5));
+  const rows = (data?.rows ?? []).map((x) => atLevel(withPulse(x, pulse, data?.session), no55 ? "60" : r5));
   const level5 = r5 === "55" && !no55 ? 55 : level;
   const picked = rows.filter(
     (x) =>
@@ -372,7 +395,7 @@ export function Rsi60() {
                 1: passing ?? 0,
                 2: data.shortlist ?? 0,
                 3: data.computed ?? "—",
-              })
+              }) + (livePx ? ` · ${tt("prices live {0}", { 0: pulse.at })}` : "")
             : tt("Watch only")
         }
         title={tt("Stocks above 60 on every timeframe")}

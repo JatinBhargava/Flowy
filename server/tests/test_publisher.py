@@ -172,3 +172,12 @@ def test_rsi60_every_5_minutes_after_the_candle_and_off_at_the_plan():
     assert rsi60_due(at(15, 35, 51), "15:30") is None
     assert rsi60_due(at(10, 0, 51, day=19), None) is None              # Saturday
     assert rsi60_due(at(10, 0, 51), None, closed=True) is None         # a holiday
+
+
+def test_the_pulse_adds_the_rsi60_boards_stocks(monkeypatch):
+    class S:
+        market = type("M", (), {"rsi60": type("B", (), {"out": {"rows": [{"sym": "AAA"}, {"sym": "ZZZ"}]}})()})()
+    monkeypatch.setitem(P._SESSION, "s", S())
+    assert P.pulse_syms(["AAA", "BBB"]) == ["AAA", "BBB", "ZZZ"]                 # F&O first, the board's others after
+    monkeypatch.setitem(P._SESSION, "s", None)
+    assert P.pulse_syms(["AAA"]) == ["AAA"]                                     # no board yet: F&O only
