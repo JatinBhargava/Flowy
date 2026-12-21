@@ -8,6 +8,7 @@ import { dataOf, usePoll } from "@/lib/api";
 import { CLOUD } from "@/lib/cloud";
 import { price } from "@/lib/format";
 import { greenPositions, ORDERS_AVAILABLE, type GreenPosition, type GreenPositions } from "@/lib/orders";
+import type { Pulse } from "@/lib/scanner";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -80,6 +81,8 @@ export interface Green {
   day_r?: number;
   summary?: string;
   error?: string;
+  /** the pulse's time when his open trades are at its live prices (set on the page, not by the server) */
+  live?: string;
   /** the news desk: on with a key; Claude's readings today and the day's cap */
   ai?: { on: boolean; calls?: number; max?: number; pending?: string[]; error?: string; usd?: number; model?: string };
 }
@@ -635,7 +638,9 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
               <div className="flex items-center gap-2 px-3 pt-2.5">
                 <span className="size-2 animate-pulse rounded-full bg-gain" />
                 <b className="text-sm">{tt("Mr. Green")}</b>
-                <span className="text-muted-foreground">{g?.at ?? computed ?? ""}</span>
+                <span className="text-muted-foreground">
+                  {g?.live ?? g?.at ?? computed ?? ""}
+                </span>
                 {act > 0 && (
                   <span className="rounded-full bg-loss px-1.5 text-[0.65rem] font-semibold text-white">
                     {tt("{0} to act", { 0: act })}
@@ -710,7 +715,24 @@ export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: 
 /** Mr. Green on every page (user, 21 Dec 2026: "keep checking my positions … keep me update"): the saved RSI 60 board
  *  for his picks (every minute), the owner's positions from the order service (every 30 s). */
 export function MrGreenEverywhere() {
-  const r = usePoll<{ ok: boolean; computed?: string; green?: Green }>("/api/rsi60/live", 60_000);
+  const r = usePoll<{ ok: boolean; computed?: string; session?: string; green?: Green }>("/api/rsi60/live", 60_000);
   const data = dataOf(r);
-  return <MrGreenDock g={data?.ok ? data.green : undefined} computed={data?.computed} />;
+  // the last price every 20 s (the publisher's pulse, which carries the board's stocks): his open trades' Now and R
+  const pulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false));
+  const g = data?.ok ? withPulse(data.green, pulse, data.session) : undefined;
+  return <MrGreenDock g={g} computed={data?.computed} />;
+}
+
+/** Mr. Green's open trades at the pulse's last price: Now, R now and the day's R; the call and its reasons stay the
+ *  5-minute board's. ``live``: the pulse's time, shown in his window. */
+function withPulse(g: Green | undefined, q: Pulse | undefined, day: string | undefined): Green | undefined {
+  if (!g?.cards || !q || q.day !== day) return g;
+  const cards = g.cards.map((c) => {
+    const p = q.px[c.sym];
+    if (!p || finished(c) || c.entry <= c.sl) return c;
+    return { ...c, now: p[0], r_now: Math.round((100 * (p[0] - c.entry)) / (c.entry - c.sl)) / 100 };
+  });
+  const open = cards.filter((c) => !finished(c)).reduce((a, c) => a + c.r_now, 0);
+  const day_r = Math.round(100 * (2 * (g.booked ?? 0) - (g.out ?? 0) + open)) / 100;
+  return { ...g, cards, day_r, live: q.at };
 }
