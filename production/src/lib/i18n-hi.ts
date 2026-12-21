@@ -1964,9 +1964,4 @@ export const HI: Record<string, string> = {
   "By day": "दिन के हिसाब से",
   "{0} trades · {1} targets · {2} SL": "{0} ट्रेड · {1} टारगेट · {2} SL",
   "Paper only. ₹2,00,000 in 5 slots, each a fifth of the book at the start of the day. The board's RSI 55 version: on each finished 5-minute candle the free slots take the passing stocks with the widest gap from the entry to the target, one trade a stock a day, at the board's entry, SL and 2R target. A slot is refilled only when its trade hits the SL or the target; no new trades after 15:00; anything open is squared off at 15:10. 0.05% slippage on each fill and Groww's intraday charges. Worked out again from the candles on every board. This rule's history favours the SL: a test, not a recommendation.": "सिर्फ़ पेपर। ₹2,00,000, 5 स्लॉट में, हर स्लॉट दिन की शुरुआत में बुक का पाँचवाँ हिस्सा। बोर्ड का RSI 55 रूप: हर पूरी हुई 5-मिनट कैंडल पर खाली स्लॉट पास होने वाले वे स्टॉक लेते हैं जिनमें एंट्री से टारगेट का फ़ासला सबसे बड़ा हो, एक स्टॉक दिन में एक बार, बोर्ड की एंट्री, SL और 2R टारगेट पर। स्लॉट तभी भरता है जब उसका ट्रेड SL या टारगेट पर ख़त्म हो; 15:00 के बाद नया ट्रेड नहीं; जो खुला है वह 15:10 पर स्क्वेयर ऑफ़। हर फ़िल पर 0.05% स्लिपेज और Groww के इंट्राडे चार्ज। हर बोर्ड पर कैंडल से दोबारा हिसाब। इस नियम का इतिहास SL की तरफ़ झुका है: यह परीक्षण है, सलाह नहीं।",
-  "Close Mr. Green for today": "आज के लिए मिस्टर ग्रीन बंद करें",
-  "market closed": "बाज़ार बंद",
-  "{0} trades today": "आज {0} ट्रेड",
-  "day": "दिन",
-  "Show Mr. Green": "मिस्टर ग्रीन दिखाएँ",
 }

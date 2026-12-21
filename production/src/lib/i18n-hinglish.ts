@@ -1964,9 +1964,4 @@ export const HINGLISH: Record<string, string> = {
   "By day": "Din ke hisaab se",
   "{0} trades · {1} targets · {2} SL": "{0} trades · {1} targets · {2} SL",
   "Paper only. ₹2,00,000 in 5 slots, each a fifth of the book at the start of the day. The board's RSI 55 version: on each finished 5-minute candle the free slots take the passing stocks with the widest gap from the entry to the target, one trade a stock a day, at the board's entry, SL and 2R target. A slot is refilled only when its trade hits the SL or the target; no new trades after 15:00; anything open is squared off at 15:10. 0.05% slippage on each fill and Groww's intraday charges. Worked out again from the candles on every board. This rule's history favours the SL: a test, not a recommendation.": "Sirf paper. ₹2,00,000, 5 slots mein, har slot din ki shuruaat mein book ka paanchwa hissa. Board ka RSI 55 version: har poori hui 5-minute candle par khali slots woh passing stocks lete hain jinme entry se target ka gap sabse bada ho, ek stock din mein ek baar, board ki entry, SL aur 2R target par. Slot tabhi bharta hai jab uska trade SL ya target par khatam ho; 15:00 ke baad naya trade nahi; jo open hai woh 15:10 par square off. Har fill par 0.05% slippage aur Groww ke intraday charges. Har board par candles se dobara hisaab. Is rule ki history SL ki taraf jhuki hai: yeh test hai, salaah nahi.",
-  "Close Mr. Green for today": "Aaj ke liye Mr. Green band karein",
-  "market closed": "market band",
-  "{0} trades today": "aaj {0} trades",
-  "day": "din",
-  "Show Mr. Green": "Mr. Green dikhayein",
 }

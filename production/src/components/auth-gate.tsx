@@ -1,11 +1,10 @@
-import { BellRing, Eye, LogOut, Send, UserRound, Wallet } from "lucide-react";
+import { BellRing, LogOut, Send, UserRound, Wallet } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
 import { PublicHome } from "@/components/public-home";
 import { access, session, signIn, signOut, takeRedirect } from "@/lib/auth";
-import { greenClosed, showGreen } from "@/lib/green";
 import { tt } from "@/lib/i18n";
 import { botName, myLink, newCode, unlink, type TelegramLink } from "@/lib/telegram";
 
@@ -149,19 +148,6 @@ function AccountButton() {
             {tt("My portfolio")}
           </Link>
           {open && <TelegramItem />}
-          {open && greenClosed() && (
-            <button
-              type="button"
-              onClick={() => {
-                showGreen();
-                setOpen(false);
-              }}
-              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-muted"
-            >
-              <Eye className="size-4" />
-              {tt("Show Mr. Green")}
-            </button>
-          )}
           <button
             type="button"
             onClick={() => void signOut()}
