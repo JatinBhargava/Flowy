@@ -1,6 +1,8 @@
+import { ChevronDown, X } from "lucide-react";
+import { useState } from "react";
+
 import { Panel } from "@/components/dash/panel";
 import { StockLink } from "@/components/mc";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -52,18 +54,30 @@ export interface Book {
 
 const inr = (v: number) => `${v >= 0 ? "+" : "−"}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 const sign = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground");
-const WHY: Record<string, string> = { SL: "text-loss", target: "text-gain", "15:10": "text-muted-foreground" };
+const rr = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
+const WHY: Record<string, string> = {
+  SL: "bg-loss/15 text-loss",
+  target: "bg-gain/15 text-gain",
+  "15:10": "bg-muted text-muted-foreground",
+};
+const SHUT = "rsi60:book-shut";
 
 function Stat({ label, value, cls }: { label: string; value: string; cls?: string }) {
   return (
-    <div className="rounded-xl bg-muted/40 px-3 py-2">
+    <div className="min-w-20">
       <p className="text-[0.65rem] text-muted-foreground uppercase">{label}</p>
-      <p className={cn("text-base font-semibold tabular-nums", cls)}>{value}</p>
+      <p className={cn("text-sm font-semibold tabular-nums", cls)}>{value}</p>
     </div>
   );
 }
 
 export function RecordBook({ book }: { book?: Book }) {
+  // closed (user, 21 Dec 2026: "make it closable"): one line instead of the whole book; remembered in the browser
+  const [shut, setShutState] = useState(() => localStorage.getItem(SHUT) === "1");
+  const setShut = (v: boolean) => {
+    setShutState(v);
+    localStorage.setItem(SHUT, v ? "1" : "0");
+  };
   if (!book) return null;
   if (book.error)
     return (
@@ -72,7 +86,20 @@ export function RecordBook({ book }: { book?: Book }) {
       </Panel>
     );
   const total = book.equity - book.capital;
+  const today = book.today.net + (book.today.final ? 0 : book.unrealised);
   const slots = Array.from({ length: book.rules.slots }, (_, k) => book.open[k]);
+  const toggle = (
+    <button
+      type="button"
+      onClick={() => setShut(!shut)}
+      aria-expanded={!shut}
+      aria-label={shut ? tt("Open the record book") : tt("Close the record book")}
+      title={shut ? tt("Open the record book") : tt("Close the record book")}
+      className="grid size-8 shrink-0 place-items-center rounded-full border text-muted-foreground hover:bg-muted hover:text-foreground"
+    >
+      {shut ? <ChevronDown className="size-4" /> : <X className="size-4" />}
+    </button>
+  );
   return (
     <Panel
       eyebrow={tt("Paper · since {0} · ₹{1} · {2} slots", {
@@ -83,121 +110,166 @@ export function RecordBook({ book }: { book?: Book }) {
       title={tt("Record book: trading this board")}
       nav={false}
       aside={
-        <div className="text-right tabular-nums">
-          <p className="text-xl font-semibold">₹{Math.round(book.equity).toLocaleString("en-IN")}</p>
-          <p className={cn("text-xs font-medium", sign(total))}>
-            {inr(total)} ({((100 * total) / book.capital).toFixed(2)}%)
-          </p>
+        <div className="flex items-start gap-3">
+          <div className="text-right tabular-nums">
+            <p className="text-xl leading-tight font-semibold">₹{Math.round(book.equity).toLocaleString("en-IN")}</p>
+            <p className={cn("text-xs font-medium", sign(total))}>
+              {inr(total)} ({((100 * total) / book.capital).toFixed(2)}%)
+            </p>
+          </div>
+          {toggle}
         </div>
       }
     >
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-        <Stat label={tt("Today")} value={inr(book.today.net + (book.today.final ? 0 : book.unrealised))} cls={sign(book.today.net + book.unrealised)} />
-        <Stat label={tt("Booked")} value={inr(book.realised)} cls={sign(book.realised)} />
-        <Stat label={tt("Open now")} value={inr(book.unrealised)} cls={sign(book.unrealised)} />
-        <Stat label={tt("Trades")} value={String(book.trades)} />
-        <Stat label={tt("Win rate")} value={book.win_rate == null ? "—" : `${Math.round(book.win_rate * 100)}%`} />
-        <Stat label={tt("Avg R")} value={book.avg_r == null ? "—" : `${book.avg_r >= 0 ? "+" : ""}${book.avg_r.toFixed(2)}R`} cls={sign(book.avg_r ?? 0)} />
-        <Stat label={tt("Charges")} value={`₹${Math.round(book.charges).toLocaleString("en-IN")}`} />
-      </div>
+      {shut ? (
+        <button
+          type="button"
+          onClick={() => setShut(false)}
+          className="flex flex-wrap items-center gap-x-4 gap-y-1 text-left text-xs tabular-nums text-muted-foreground hover:text-foreground"
+        >
+          <span>
+            {tt("Today")} <b className={sign(today)}>{inr(today)}</b>
+          </span>
+          <span>{tt("{0} open", { 0: book.open.length })}</span>
+          <span>{tt("{0} trades", { 0: book.trades })}</span>
+          {book.win_rate != null && <span>{tt("win {0}%", { 0: Math.round(book.win_rate * 100) })}</span>}
+          <span className="font-medium text-gain">{tt("Open the record book →")}</span>
+        </button>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-x-6 gap-y-3 rounded-xl bg-muted/40 px-4 py-3">
+            <Stat label={tt("Today")} value={inr(today)} cls={sign(today)} />
+            <Stat label={tt("Booked")} value={inr(book.realised)} cls={sign(book.realised)} />
+            <Stat label={tt("Open now")} value={inr(book.unrealised)} cls={sign(book.unrealised)} />
+            <Stat label={tt("Trades")} value={String(book.trades)} />
+            <Stat label={tt("Win rate")} value={book.win_rate == null ? "—" : `${Math.round(book.win_rate * 100)}%`} />
+            <Stat label={tt("Avg R")} value={book.avg_r == null ? "—" : rr(book.avg_r)} cls={sign(book.avg_r ?? 0)} />
+            <Stat label={tt("Charges")} value={`₹${Math.round(book.charges).toLocaleString("en-IN")}`} />
+          </div>
 
-      <div>
-        <p className="eyebrow mb-2">{tt("The 5 slots now")}</p>
-        <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {slots.map((t, k) =>
-            t ? (
-              <div key={t.sym} className="rounded-xl border p-2.5 text-xs tabular-nums">
-                <div className="flex items-center justify-between">
-                  <StockLink sym={t.sym} />
-                  <b className={sign(t.r_now ?? 0)}>
-                    {(t.r_now ?? 0) >= 0 ? "+" : ""}
-                    {(t.r_now ?? 0).toFixed(2)}R
-                  </b>
-                </div>
-                <p className="text-muted-foreground">
-                  {tt("{0} × {1} at {2}", { 0: t.qty, 1: price(t.entry), 2: t.in_at })}
-                </p>
-                <p>
-                  {tt("SL")} <b className="text-loss">{price(t.sl)}</b> · {tt("Target")}{" "}
-                  <b className="text-gain">{price(t.target)}</b>
-                </p>
-                <p className={cn("font-medium", sign(t.pnl_now ?? 0))}>
-                  {tt("Now {0} · {1}", { 0: price(t.now ?? t.entry), 1: inr(t.pnl_now ?? 0) })}
-                </p>
-              </div>
-            ) : (
-              <div
-                key={`free-${k}`}
-                className="grid min-h-20 place-items-center rounded-xl border-2 border-dashed text-xs text-muted-foreground"
-              >
-                {tt("Free")}
-              </div>
-            ),
-          )}
-        </div>
-      </div>
-
-      {book.closed.length > 0 && (
-        <div className="overflow-x-auto">
-          <p className="eyebrow mb-1">{tt("Closed trades")}</p>
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                {["Day", "Stock", "In", "Out", "Exit", "Qty", "R", "Net"].map((h) => (
-                  <TableHead key={h} className={cn("eyebrow h-7", ["Qty", "R", "Net"].includes(h) && "text-right")}>
-                    {tt(h)}
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {book.closed.map((t) => (
-                <TableRow key={`${t.day}-${t.sym}`} className="text-xs tabular-nums">
-                  <TableCell className="whitespace-nowrap text-muted-foreground">{t.day.slice(5)}</TableCell>
-                  <TableCell>
-                    <StockLink sym={t.sym} />
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {t.in_at} · {price(t.entry)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap">
-                    {t.out_at} · {price(t.exit ?? 0)}
-                  </TableCell>
-                  <TableCell className={cn("font-medium", WHY[t.why ?? ""])}>{t.why}</TableCell>
-                  <TableCell className="text-right">{t.qty}</TableCell>
-                  <TableCell className={cn("text-right", sign(t.r ?? 0))}>
-                    {(t.r ?? 0) >= 0 ? "+" : ""}
-                    {(t.r ?? 0).toFixed(2)}
-                  </TableCell>
-                  <TableCell className={cn("text-right font-medium", sign(t.net ?? 0))} title={tt("Gross {0}, charges ₹{1}", { 0: inr(t.gross ?? 0), 1: (t.charges ?? 0).toFixed(2) })}>
-                    {inr(t.net ?? 0)}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </div>
-      )}
-
-      {book.days.length > 0 && (
-        <div className="space-y-1 text-xs tabular-nums">
-          <p className="eyebrow">{tt("By day")}</p>
-          {book.days.map((d) => (
-            <div key={d.day} className="flex flex-wrap gap-x-4 border-b py-1 last:border-0">
-              <span className="w-20 text-muted-foreground">{d.day}</span>
-              <span>{tt("{0} trades · {1} targets · {2} SL", { 0: d.trades, 1: d.targets, 2: d.sls })}</span>
-              <span className={cn("font-medium", sign(d.net))}>{inr(d.net)}</span>
-              <span className="ml-auto">₹{Math.round(d.equity).toLocaleString("en-IN")}</span>
+          <section className="space-y-2">
+            <p className="eyebrow">{tt("The 5 slots now")}</p>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {slots.map((t, k) =>
+                t ? (
+                  <div key={t.sym} className="space-y-0.5 rounded-xl border p-2.5 text-xs tabular-nums">
+                    <div className="flex items-center justify-between gap-2">
+                      <StockLink sym={t.sym} />
+                      <b className={sign(t.r_now ?? 0)}>{rr(t.r_now ?? 0)}</b>
+                    </div>
+                    <p className="text-muted-foreground">
+                      {tt("{0} × {1} at {2}", { 0: t.qty, 1: price(t.entry), 2: t.in_at })}
+                    </p>
+                    <p className="flex justify-between gap-2">
+                      <span className="text-loss">{price(t.sl)}</span>
+                      <span className="text-gain">{price(t.target)}</span>
+                    </p>
+                    <p className={cn("font-medium", sign(t.pnl_now ?? 0))}>{inr(t.pnl_now ?? 0)}</p>
+                  </div>
+                ) : (
+                  <div
+                    key={`free-${k}`}
+                    className="grid min-h-[5.5rem] place-items-center rounded-xl border-2 border-dashed text-xs text-muted-foreground"
+                  >
+                    {tt("Free")}
+                  </div>
+                ),
+              )}
             </div>
-          ))}
-        </div>
-      )}
+          </section>
 
-      <p className="text-[0.7rem] text-muted-foreground">
-        {tt(
-          "Paper only. ₹2,00,000 in 5 slots, each a fifth of the book at the start of the day. The board's RSI 55 version: on each finished 5-minute candle the free slots take the passing stocks with the widest gap from the entry to the target, one trade a stock a day, at the board's entry, SL and 2R target. A slot is refilled only when its trade hits the SL or the target; no new trades after 15:00; anything open is squared off at 15:10. 0.05% slippage on each fill and Groww's intraday charges. Worked out again from the candles on every board. This rule's history favours the SL: a test, not a recommendation.",
-        )}
-      </p>
+          {book.closed.length > 0 && (
+            <section className="space-y-2">
+              <p className="eyebrow">
+                {tt("Closed trades")} <span className="normal-case">({book.trades})</span>
+              </p>
+              <div className="max-h-[26rem] overflow-auto rounded-xl border">
+                <table className="w-full text-xs tabular-nums">
+                  <thead className="sticky top-0 z-10 bg-card text-[0.65rem] text-muted-foreground uppercase">
+                    <tr className="border-b">
+                      <th className="px-3 py-2 text-left font-medium">{tt("Day")}</th>
+                      <th className="px-3 py-2 text-left font-medium">{tt("Stock")}</th>
+                      <th className="px-3 py-2 text-left font-medium">{tt("Time")}</th>
+                      <th className="px-3 py-2 text-right font-medium">{tt("Entry → exit")}</th>
+                      <th className="px-3 py-2 text-left font-medium">{tt("Exit")}</th>
+                      <th className="px-3 py-2 text-right font-medium">{tt("Qty")}</th>
+                      <th className="px-3 py-2 text-right font-medium">R</th>
+                      <th className="px-3 py-2 text-right font-medium">{tt("Net")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {book.closed.map((t) => (
+                      <tr key={`${t.day}-${t.sym}`} className="border-b last:border-0 hover:bg-muted/40">
+                        <td className="px-3 py-1.5 whitespace-nowrap text-muted-foreground">{t.day.slice(5)}</td>
+                        <td className="px-3 py-1.5">
+                          <StockLink sym={t.sym} />
+                        </td>
+                        <td className="px-3 py-1.5 whitespace-nowrap">
+                          {t.in_at} → {t.out_at}
+                        </td>
+                        <td className="px-3 py-1.5 text-right whitespace-nowrap">
+                          {price(t.entry)} → {price(t.exit ?? 0)}
+                        </td>
+                        <td className="px-3 py-1.5">
+                          <span className={cn("rounded-full px-1.5 py-0.5 text-[0.65rem] font-semibold", WHY[t.why ?? ""])}>
+                            {t.why}
+                          </span>
+                        </td>
+                        <td className="px-3 py-1.5 text-right">{t.qty}</td>
+                        <td className={cn("px-3 py-1.5 text-right", sign(t.r ?? 0))}>{rr(t.r ?? 0)}</td>
+                        <td
+                          className={cn("px-3 py-1.5 text-right font-medium whitespace-nowrap", sign(t.net ?? 0))}
+                          title={tt("Gross {0}, charges ₹{1}", { 0: inr(t.gross ?? 0), 1: (t.charges ?? 0).toFixed(2) })}
+                        >
+                          {inr(t.net ?? 0)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          {book.days.length > 0 && (
+            <section className="space-y-2">
+              <p className="eyebrow">{tt("By day")}</p>
+              <div className="overflow-x-auto rounded-xl border">
+                <table className="w-full text-xs tabular-nums">
+                  <thead className="text-[0.65rem] text-muted-foreground uppercase">
+                    <tr className="border-b">
+                      <th className="px-3 py-2 text-left font-medium">{tt("Day")}</th>
+                      <th className="px-3 py-2 text-right font-medium">{tt("Trades")}</th>
+                      <th className="px-3 py-2 text-right font-medium">{tt("Targets")}</th>
+                      <th className="px-3 py-2 text-right font-medium">SL</th>
+                      <th className="px-3 py-2 text-right font-medium">{tt("Net")}</th>
+                      <th className="px-3 py-2 text-right font-medium">{tt("Equity")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {book.days.map((d) => (
+                      <tr key={d.day} className="border-b last:border-0">
+                        <td className="px-3 py-1.5 whitespace-nowrap">{d.day}</td>
+                        <td className="px-3 py-1.5 text-right">{d.trades}</td>
+                        <td className="px-3 py-1.5 text-right text-gain">{d.targets}</td>
+                        <td className="px-3 py-1.5 text-right text-loss">{d.sls}</td>
+                        <td className={cn("px-3 py-1.5 text-right font-medium", sign(d.net))}>{inr(d.net)}</td>
+                        <td className="px-3 py-1.5 text-right">₹{Math.round(d.equity).toLocaleString("en-IN")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
+
+          <p className="text-[0.7rem] text-muted-foreground">
+            {tt(
+              "Paper only. ₹2,00,000 in 5 slots, each a fifth of the book at the start of the day. The board's RSI 55 version: on each finished 5-minute candle the free slots take the passing stocks with the widest gap from the entry to the target, one trade a stock a day, at the board's entry, SL and 2R target. A slot is refilled only when its trade hits the SL or the target; no new trades after 15:00; anything open is squared off at 15:10. 0.05% slippage on each fill and Groww's intraday charges. Worked out again from the candles on every board. This rule's history favours the SL: a test, not a recommendation.",
+            )}
+          </p>
+        </>
+      )}
     </Panel>
   );
 }
