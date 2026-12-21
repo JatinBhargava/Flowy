@@ -1943,4 +1943,9 @@ export const HINGLISH: Record<string, string> = {
   "Claude's read: Claude (Haiku 5.5) reads each stock's latest news, with one web search of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today, costing {2} so far. It never makes the hold or exit call.": "Claude ki raay: Claude (Haiku 5.5) har stock ki latest news padhta hai, apni ek web search ke saath, aur batata hai ki aaj uska asar hai ya nahi. Dobara tabhi poochha jaata hai jab koi headline ya call badle; aaj {1} mein se {0} reads use hue, ab tak {2} kharch. Hold ya exit ka faisla woh kabhi nahi karta.",
   "Signed in as": "Signed in as",
   "prices live {0}": "prices live {0}",
+  "Telegram alerts on": "Telegram alerts on",
+  "Connect Telegram": "Telegram connect karein",
+  "Tap Start in Telegram, then come back": "Telegram mein Start dabayein, phir wapas aayein",
+  "Couldn't start: try again": "Shuru nahi hua: phir try karein",
+  "Mr. Green's top-5 alerts on your phone": "Mr. Green ke top-5 alerts aapke phone par",
 }

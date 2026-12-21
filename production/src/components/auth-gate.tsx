@@ -1,4 +1,4 @@
-import { LogOut, UserRound, Wallet } from "lucide-react";
+import { BellRing, LogOut, Send, UserRound, Wallet } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
@@ -6,6 +6,7 @@ import { Link, useLocation } from "react-router";
 import { PublicHome } from "@/components/public-home";
 import { access, session, signIn, signOut, takeRedirect } from "@/lib/auth";
 import { tt } from "@/lib/i18n";
+import { botName, myLink, newCode, unlink, type TelegramLink } from "@/lib/telegram";
 
 type State = "checking" | "open" | "signin" | "ok";
 
@@ -146,6 +147,7 @@ function AccountButton() {
             <Wallet className="size-4" />
             {tt("My portfolio")}
           </Link>
+          {open && <TelegramItem />}
           <button
             type="button"
             onClick={() => void signOut()}
@@ -157,5 +159,84 @@ function AccountButton() {
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+/** Mr. Green's alerts on Telegram: Connect (a one-time code, then the bot in Telegram), or connected · Stop. */
+function TelegramItem() {
+  const [bot, setBot] = useState<string | null | undefined>(undefined);
+  const [link, setLink] = useState<TelegramLink | null | undefined>(undefined);
+  const [busy, setBusy] = useState<"wait" | "error" | null>(null);
+  useEffect(() => {
+    void botName().then(setBot);
+    void myLink()
+      .then(setLink)
+      .catch(() => setLink(null));
+  }, []);
+  // after Connect: look for the link every 3 s for 2 minutes (the bot links the chat when Telegram opens it)
+  useEffect(() => {
+    if (busy !== "wait") return;
+    let n = 0;
+    const t = window.setInterval(() => {
+      n += 1;
+      void myLink().then((l) => {
+        if (l) {
+          setLink(l);
+          setBusy(null);
+        }
+      });
+      if (n >= 40) setBusy(null);
+    }, 3000);
+    return () => window.clearInterval(t);
+  }, [busy]);
+  if (!bot || link === undefined) return null;
+  const connect = async () => {
+    const w = window.open("about:blank", "_blank");            // opened on the tap itself, so it isn't blocked
+    try {
+      const code = await newCode();
+      const url = `https://t.me/${bot}?start=${code}`;
+      if (w) w.location.href = url;
+      else window.location.href = url;
+      setBusy("wait");
+    } catch {
+      w?.close();
+      setBusy("error");
+    }
+  };
+  if (link)
+    return (
+      <div className="flex items-center gap-2 rounded-lg px-2.5 py-2">
+        <BellRing className="size-4 text-gain" />
+        <span className="min-w-0 flex-1 truncate text-xs">
+          {tt("Telegram alerts on")}
+          {link.name && <span className="block truncate text-muted-foreground">{link.name}</span>}
+        </span>
+        <button
+          type="button"
+          onClick={() => void unlink().then(() => setLink(null))}
+          className="rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted hover:text-foreground"
+        >
+          {tt("Stop")}
+        </button>
+      </div>
+    );
+  return (
+    <button
+      type="button"
+      onClick={() => void connect()}
+      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left hover:bg-muted"
+    >
+      <Send className="size-4" />
+      <span className="flex-1">
+        {tt("Connect Telegram")}
+        <span className="block text-[0.7rem] text-muted-foreground">
+          {busy === "wait"
+            ? tt("Tap Start in Telegram, then come back")
+            : busy === "error"
+              ? tt("Couldn't start: try again")
+              : tt("Mr. Green's top-5 alerts on your phone")}
+        </span>
+      </span>
+    </button>
   );
 }

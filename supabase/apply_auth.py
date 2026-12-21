@@ -5,6 +5,7 @@
     python3 supabase/apply_auth.py lock     # supabase/auth.sql: data readable only by invited, signed-in accounts
     python3 supabase/apply_auth.py users    # supabase/users.sql: each user's own paper account and holdings
     python3 supabase/apply_auth.py orders   # supabase/orders.sql: the paper books' order book (paper_book_orders)
+    python3 supabase/apply_auth.py telegram # supabase/telegram.sql: Mr. Green's Telegram alerts (codes and linked chats)
     python3 supabase/apply_auth.py unlock   # supabase/unlock.sql: back to the open site
     python3 supabase/apply_auth.py status   # what is on (no secrets printed)
 
@@ -76,6 +77,9 @@ if __name__ == "__main__":
     elif what == "orders":
         sql((ROOT / "supabase" / "orders.sql").read_text())
         print("paper book order book: table paper_book_orders and its read rule in place")
+    elif what == "telegram":
+        sql((ROOT / "supabase" / "telegram.sql").read_text())
+        print("Telegram alerts: tables telegram_codes and telegram_links and their rules in place")
     elif what == "unlock":
         sql((ROOT / "supabase" / "unlock.sql").read_text())
         print("unlocked: the site is open again (invite list kept)")

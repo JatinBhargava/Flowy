@@ -1943,4 +1943,9 @@ export const HI: Record<string, string> = {
   "Claude's read: Claude (Haiku 5.5) reads each stock's latest news, with one web search of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today, costing {2} so far. It never makes the hold or exit call.": "Claude की राय: Claude (Haiku 5.5) हर स्टॉक की ताज़ा ख़बरें पढ़ता है, अपनी एक वेब सर्च के साथ, और बताता है कि आज उनका असर है या नहीं। दोबारा तभी पूछा जाता है जब कोई हेडलाइन या सलाह बदले; आज {1} में से {0} बार पढ़ा गया, अब तक {2} खर्च। होल्ड या एग्ज़िट का फ़ैसला वह कभी नहीं करता।",
   "Signed in as": "साइन इन:",
   "prices live {0}": "भाव लाइव {0}",
+  "Telegram alerts on": "Telegram अलर्ट चालू",
+  "Connect Telegram": "Telegram जोड़ें",
+  "Tap Start in Telegram, then come back": "Telegram में Start दबाएँ, फिर वापस आएँ",
+  "Couldn't start: try again": "शुरू नहीं हो सका: फिर कोशिश करें",
+  "Mr. Green's top-5 alerts on your phone": "मिस्टर ग्रीन के टॉप-5 अलर्ट आपके फ़ोन पर",
 }

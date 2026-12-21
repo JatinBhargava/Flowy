@@ -34,7 +34,7 @@ export interface Position {
 /** True when this browser can keep a personal account: the website, signed in. */
 export const PERSONAL = CLOUD;
 
-async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await accessToken();
   if (!token) throw new Error("Sign in to keep your own portfolio");
   const r = await fetch(`${BASE}/rest/v1/${path}`, {

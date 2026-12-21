@@ -14,6 +14,8 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
             removed, 21 Dec 2026.)
     rsi60   every 5 minutes, 50 s after each 5-minute close (09:20 … 15:30, none 09:29–09:34), on its own thread:
             the RSI 60 board (Yahoo only), saved as "/api/rsi60/live"
+    telegram  (with TELEGRAM_BOT_TOKEN) Mr. Green's bot, on its own thread: links users' Telegram chats
+            (aitrader/telegram_bot.py); his top-5 alerts go out from the RSI 60 board (aitrader/notify.py)
     daily   16:30 (the daily board), as the cloud job
     closed  a weekday with no candles by 09:45 (a holiday): nothing more that day, as the cloud job
 
@@ -271,6 +273,8 @@ def main() -> None:
     from .cloud import Supabase
     threading.Thread(target=side_loop, args=(Supabase(), threading.Event()), daemon=True).start()
     threading.Thread(target=rsi60_loop, args=(Supabase(), threading.Event()), daemon=True, name="rsi60").start()
+    from . import telegram_bot                                         # Mr. Green's Telegram bot: links users' chats
+    telegram_bot.start(Supabase())
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()
