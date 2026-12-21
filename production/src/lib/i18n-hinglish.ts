@@ -1921,4 +1921,12 @@ export const HINGLISH: Record<string, string> = {
   "Claude's read: Claude (Opus 5.5) reads each stock's latest news, with two web searches of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today. It never makes the hold or exit call.": "Claude ki raay: Claude (Opus 5.5) har stock ki latest news padhta hai, apni do web searches ke saath, aur batata hai ki aaj uska asar hai ya nahi. Dobara tabhi poochha jaata hai jab koi headline ya call badle; aaj {1} mein se {0} reads use hue. Hold ya exit ka faisla woh kabhi nahi karta.",
   "Mr. Green · live helper": "Mr. Green · live helper",
   "Mr. Green starts with the server's next update: it updates itself outside market hours (after 15:35), so he is here from the next board after that and live from the next session's first picks.": "Mr. Green server ke agle update se shuru honge: server market hours ke bahar (15:35 ke baad) update hota hai, isliye woh uske baad ke board se dikhenge aur agle session ke pehle picks se live honge.",
+  "Mr. Green": "Mr. Green",
+  "Live helper · checked {0} · updates every 5 minutes": "Live helper · {0} par check · har 5 minute mein update",
+  "in at {0}": "{0} par entry",
+  "was {0}": "pehle {0}",
+  "{0} to act": "{0} par action",
+  "Fold": "Chhota karein",
+  "Starts with the server's next update.": "Server ke agle update se shuru honge.",
+  "Open the details →": "Details kholein →",
 }

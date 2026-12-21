@@ -1,15 +1,23 @@
-import { ExternalLink, Sparkles, TriangleAlert } from "lucide-react";
+import { ChevronDown, ExternalLink, Sparkles, TriangleAlert, X } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { Dialog } from "radix-ui";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 
-import { Panel } from "@/components/dash/panel";
 import { StockLink } from "@/components/mc";
 import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /*
- * Mr. Green, the RSI 60 board's live helper (server: aitrader/rsi60_green.py, the board's "green"). The user's ask
- * (21 Dec 2026): take the top 5, fetch the latest about them, say in real time whether to hold or exit and what else
- * matters. Fixed rules on the board's own numbers plus the latest headlines; saved with the board every 5 minutes.
+ * Mr. Green, the RSI 60 board's live helper (server: aitrader/rsi60_green.py and rsi60_green_ai.py, the board's
+ * "green"). The user (21 Dec 2026): not a big board, a short window in a corner that keeps updating; a click opens a
+ * pane at the side with the details line by line, the important figures highlighted.
+ *
+ *   window   fixed bottom-right: his summary, a line that turns through the followed stocks every few seconds, how
+ *            many need doing something; a ring flashes when a new board comes in. Can be folded to a pill.
+ *   pane     slides in from the right (non-modal: the page stays usable; Esc or ✕ closes): each stock as a few lines
+ *            that come in one after another; the call, R, SL and target, Claude's read and the risks in colour, the
+ *            figures in the server's sentences in bold.
  * The call, the reasons and the notes come from the server in English.
  */
 
@@ -21,6 +29,15 @@ export interface GreenNews {
   url: string;
   at: string | null;
   tone: "+" | "-" | "";
+}
+
+export interface GreenAi {
+  read: string;
+  impact: "negative" | "positive" | "mixed" | "none";
+  event_soon: boolean;
+  risk: string;
+  at: string | null;
+  stale: boolean;
 }
 
 export interface GreenCard {
@@ -50,15 +67,6 @@ export interface GreenCard {
   ai?: GreenAi;
 }
 
-export interface GreenAi {
-  read: string;
-  impact: "negative" | "positive" | "mixed" | "none";
-  event_soon: boolean;
-  risk: string;
-  at: string | null;
-  stale: boolean;
-}
-
 export interface Green {
   at?: string | null;
   cards?: GreenCard[];
@@ -73,39 +81,6 @@ export interface Green {
   ai?: { on: boolean; calls?: number; max?: number; pending?: string[]; error?: string };
 }
 
-const IMPACT: Record<GreenAi["impact"], [string, string]> = {
-  negative: ["Bad for holding", "bg-loss/10 text-loss"],
-  positive: ["Supports it", "bg-gain/10 text-gain"],
-  mixed: ["Mixed", "bg-mustard/15"],
-  none: ["Nothing material", "bg-muted/60 text-muted-foreground"],
-};
-
-function AiRead({ a }: { a: GreenAi }) {
-  const [label, cls] = IMPACT[a.impact];
-  return (
-    <div className={cn("space-y-1 rounded-lg p-2 leading-snug", a.impact === "none" ? "bg-muted/40" : cls.split(" ")[0])}>
-      <p className="flex flex-wrap items-center gap-1.5">
-        <Sparkles className="size-3.5" />
-        <span className="font-semibold">{tt("Claude's read")}</span>
-        <span className={cn("rounded-full px-1.5 text-[0.65rem] font-medium", cls)}>{tt(label)}</span>
-        {a.event_soon && (
-          <span className="rounded-full bg-mustard px-1.5 text-[0.65rem] font-medium text-[var(--on-mustard)]">
-            {tt("Event soon")}
-          </span>
-        )}
-        {a.at && <span className="text-[0.65rem] text-muted-foreground">{a.at}</span>}
-      </p>
-      <p>{a.read}</p>
-      {a.risk && <p className="text-[0.7rem] text-loss">{tt("Risk: {0}", { 0: a.risk })}</p>}
-      {a.stale && (
-        <p className="text-[0.65rem] text-muted-foreground">
-          {tt("The news or the call has changed since: a new read comes with the next update.")}
-        </p>
-      )}
-    </div>
-  );
-}
-
 const BADGE: Record<Verdict, [string, string]> = {
   EXIT: ["Exit", "bg-loss text-white"],
   TIGHTEN: ["Tighten SL", "bg-mustard text-[var(--on-mustard)]"],
@@ -114,9 +89,17 @@ const BADGE: Record<Verdict, [string, string]> = {
   OUT: ["Out", "bg-loss/15 text-loss"],
 };
 
-const rr = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
+const IMPACT: Record<GreenAi["impact"], [string, string]> = {
+  negative: ["Bad for holding", "bg-loss/15 text-loss"],
+  positive: ["Supports it", "bg-gain/15 text-gain"],
+  mixed: ["Mixed", "bg-mustard/25"],
+  none: ["Nothing material", "bg-muted text-muted-foreground"],
+};
 
-/** "2026-12-21T06:37:00+00:00" → "2h ago" (or "3d ago"). */
+const rr = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}R`;
+const finished = (c: GreenCard) => c.verdict === "BOOKED" || c.verdict === "OUT";
+
+/** "2026-12-21T06:37:00+00:00" → "2h ago". */
 function ago(iso: string | null): string {
   if (!iso) return "";
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60_000));
@@ -125,174 +108,388 @@ function ago(iso: string | null): string {
   return tt("{0}d ago", { 0: Math.round(m / 1440) });
 }
 
-function Card({ c }: { c: GreenCard }) {
-  const [label, cls] = BADGE[c.verdict];
-  const done = c.verdict === "BOOKED" || c.verdict === "OUT";
+// the figures in the server's sentences: R, %, prices, times. R and % take their sign's colour.
+const FIGURE = /([+−-]?\d+(?:\.\d+)?R\b|[+−-]?\d+(?:\.\d+)?%|\b\d{2}:\d{2}\b|₹?\d{1,3}(?:,\d{2,3})*(?:\.\d+)?)/g;
+
+/** Server text with its figures in bold (R and % in green or red by sign). */
+function Lit({ text }: { text: string }) {
+  const parts = text.split(FIGURE);
   return (
-    <article
-      className={cn(
-        "flex flex-col gap-2 rounded-xl border bg-card p-3 text-xs",
-        c.verdict === "EXIT" && "ring-2 ring-loss",
-        c.verdict === "TIGHTEN" && "ring-1 ring-mustard",
-        done && "opacity-80",
-      )}
-    >
-      <header className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <StockLink sym={c.sym} />
-          <span className="block truncate text-[0.65rem] text-muted-foreground">
-            {c.name}
-            {!c.in_top && !done && ` · ${tt("off the top 5, still followed")}`}
-          </span>
-        </div>
-        <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.7rem] font-semibold", cls)}>{tt(label)}</span>
-      </header>
-
-      <p className="leading-snug font-medium">{c.why}</p>
-
-      <dl className="grid grid-cols-4 gap-1 tabular-nums">
-        {(
-          [
-            ["Now", price(c.now), ""],
-            ["Entry", price(c.entry), ""],
-            ["SL", price(c.sl_now ?? c.sl), "text-loss"],
-            ["Target", price(c.target), "text-gain"],
-          ] as const
-        ).map(([k, v, vc]) => (
-          <div key={k}>
-            <dt className="text-[0.6rem] text-muted-foreground uppercase">{tt(k)}</dt>
-            <dd className={cn("whitespace-nowrap", vc)}>{v}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="text-[0.7rem] text-muted-foreground">
-        {tt("In at {0}", { 0: c.since })} ·{" "}
-        <span className={c.r_now >= 0 ? "text-gain" : "text-loss"}>{tt("{0} now", { 0: rr(c.r_now) })}</span>
-        {c.sl_now != null && c.sl_now !== c.sl && ` · ${tt("SL was {0}", { 0: price(c.sl) })}`}
-      </p>
-
-      {c.red_flag && (
-        <p className="flex gap-1.5 rounded-lg bg-loss/10 p-2 text-loss">
-          <TriangleAlert className="mt-px size-3.5 shrink-0" />
-          <span>{tt("Check this news before holding: {0}", { 0: c.red_flag })}</span>
-        </p>
-      )}
-
-      {c.ai && <AiRead a={c.ai} />}
-
-      {c.notes.length > 0 && (
-        <ul className="list-disc space-y-0.5 pl-4 text-[0.7rem] leading-snug text-muted-foreground">
-          {c.notes.map((n) => (
-            <li key={n}>{n}</li>
-          ))}
-        </ul>
-      )}
-
-      {c.news.length > 0 && (
-        <div className="space-y-1 border-t pt-2">
-          <p className="eyebrow">{tt("Latest news")}</p>
-          <ul className="space-y-1">
-            {c.news.slice(0, 3).map((n) => (
-              <li key={n.url} className="flex gap-1.5 leading-snug">
-                <span
-                  className={cn(
-                    "mt-1 size-1.5 shrink-0 rounded-full",
-                    n.tone === "+" ? "bg-gain" : n.tone === "-" ? "bg-loss" : "bg-muted-foreground/40",
-                  )}
-                />
-                <a href={n.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
-                  {n.title}
-                  <span className="text-[0.65rem] text-muted-foreground">
-                    {" "}
-                    · {n.source} · {ago(n.at)}
-                    <ExternalLink className="ml-0.5 inline size-2.5" />
-                  </span>
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </article>
+    <>
+      {parts.map((p, i) => {
+        if (i % 2 === 0) return <Fragment key={i}>{p}</Fragment>;
+        const signed = /[R%]$/.test(p);
+        const tone = !signed ? "" : /^[−-]/.test(p) ? "text-loss" : /^\+/.test(p) ? "text-gain" : "";
+        return (
+          <b key={i} className={cn("font-semibold tabular-nums", tone)}>
+            {p}
+          </b>
+        );
+      })}
+    </>
   );
 }
 
-export function MrGreen({ g, computed }: { g: Green | undefined; computed?: string }) {
-  // a board saved by a server from before Mr. Green (it updates itself outside market hours): say so, don't hide him
-  if (!g)
-    return (
-      <Panel dot="olive" eyebrow={tt("Mr. Green · live helper")} title={tt("Hold or exit: the top 5, followed live")}>
-        <p className="text-sm text-muted-foreground">
-          {tt(
-            "Mr. Green starts with the server's next update: it updates itself outside market hours (after 15:35), so he is here from the next board after that and live from the next session's first picks.",
+function Badge({ v, className }: { v: Verdict; className?: string }) {
+  const [label, cls] = BADGE[v];
+  return (
+    <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[0.7rem] font-semibold", cls, className)}>
+      {tt(label)}
+    </span>
+  );
+}
+
+/** One line of the pane: it comes in after the one before it. */
+function Line({ i, children, className }: { i: number; children: ReactNode; className?: string }) {
+  const still = useReducedMotion();
+  return (
+    <motion.div
+      initial={still ? false : { opacity: 0, x: 14 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ delay: Math.min(i, 40) * 0.045, duration: 0.25, ease: [0.22, 0.61, 0.36, 1] }}
+      className={className}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
+/** How many lines StockLines draws for a card (so the next stock's lines come in after them). */
+const lineCount = (c: GreenCard) =>
+  4 + (c.ai ? 1 : 0) + (c.red_flag ? 1 : 0) + c.notes.length + Math.min(2, c.news.length);
+
+/** A stock in the pane, as lines; ``start``: the index of its first line in the pane (the order they come in). */
+function StockLines({ c, start }: { c: GreenCard; start: number }) {
+  let i = start;
+  const sl = c.sl_now ?? c.sl;
+  const lines: ReactNode[] = [
+    <Line key="h" i={i++} className="flex items-center gap-2">
+      <StockLink sym={c.sym} />
+      <Badge v={c.verdict} />
+      <b className={cn("ml-auto tabular-nums", c.r_now >= 0 ? "text-gain" : "text-loss")}>{rr(c.r_now)}</b>
+    </Line>,
+    <Line key="n" i={i++} className="-mt-1 truncate text-[0.65rem] text-muted-foreground">
+      {c.name} · {tt("in at {0}", { 0: c.since })}
+      {!c.in_top && !finished(c) && ` · ${tt("off the top 5, still followed")}`}
+    </Line>,
+    <Line key="w" i={i++} className="font-medium">
+      <Lit text={c.why} />
+    </Line>,
+    <Line key="l" i={i++} className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
+      <span>
+        {tt("Now")} <b>{price(c.now)}</b>
+      </span>
+      <span>
+        {tt("SL")} <b className="text-loss">{price(sl)}</b>
+        {c.sl_now != null && c.sl_now !== c.sl && (
+          <span className="text-muted-foreground"> ({tt("was {0}", { 0: price(c.sl) })})</span>
+        )}
+      </span>
+      <span>
+        {tt("Target")} <b className="text-gain">{price(c.target)}</b>
+      </span>
+    </Line>,
+  ];
+  if (c.ai) {
+    const [label, cls] = IMPACT[c.ai.impact];
+    lines.push(
+      <Line key="ai" i={i++} className={cn("space-y-1 rounded-lg p-2", c.ai.impact === "none" ? "bg-muted/50" : cls.split(" ")[0])}>
+        <p className="flex flex-wrap items-center gap-1.5">
+          <Sparkles className="size-3.5" />
+          <span className="font-semibold">{tt("Claude's read")}</span>
+          <span className={cn("rounded-full px-1.5 text-[0.65rem] font-semibold", cls)}>{tt(label)}</span>
+          {c.ai.event_soon && (
+            <span className="rounded-full bg-mustard px-1.5 text-[0.65rem] font-semibold text-[var(--on-mustard)]">
+              {tt("Event soon")}
+            </span>
           )}
         </p>
-      </Panel>
-    );
-  const cards = g.cards ?? [];
-  const live = cards.filter((c) => c.verdict !== "BOOKED" && c.verdict !== "OUT");
-  const done = cards.filter((c) => c.verdict === "BOOKED" || c.verdict === "OUT");
-  return (
-    <Panel
-      dot="olive"
-      eyebrow={tt("Mr. Green · live helper · checked {0}", { 0: g.at ?? computed ?? "—" })}
-      title={tt("Hold or exit: the top 5, followed live")}
-      aside={
-        cards.length > 0 && g.day_r != null ? (
-          <div className="text-right text-xs tabular-nums">
-            <span className={cn("text-base font-semibold", g.day_r >= 0 ? "text-gain" : "text-loss")}>
-              {rr(g.day_r)}
-            </span>
-            <span className="block text-muted-foreground">
-              {tt("{0} open · {1} booked · {2} out", { 0: g.open ?? 0, 1: g.booked ?? 0, 2: g.out ?? 0 })}
-            </span>
-          </div>
-        ) : undefined
-      }
-    >
-      {g.error ? (
-        <p className="text-xs text-loss">{tt("Mr. Green is unwell: {0}", { 0: g.error })}</p>
-      ) : (
-        <>
-          {g.summary && (
-            <p className="rounded-xl bg-gain/10 p-3 text-sm leading-snug">
-              <span className="font-semibold text-gain">{tt("Mr. Green:")}</span> {g.summary}
-            </p>
-          )}
-          {live.length > 0 && (
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {live.map((c) => (
-                <Card key={c.sym} c={c} />
-              ))}
-            </div>
-          )}
-          {done.length > 0 && (
-            <details className="text-xs">
-              <summary className="cursor-pointer text-muted-foreground">
-                {tt("Finished today ({0})", { 0: done.length })}
-              </summary>
-              <div className="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {done.map((c) => (
-                  <Card key={c.sym} c={c} />
-                ))}
-              </div>
-            </details>
-          )}
-          <p className="text-[0.7rem] text-muted-foreground">
-            {tt(
-              "Mr. Green takes the board's top 5 (all four RSI above 60, the highest 5-minute RSI first) at the board's entry, and follows each until the SL, the target or 15:10, even after it drops off the top 5. His calls are fixed rules on the board's numbers: SL to the entry at +1R, to +1R at +1.5R, out when the setup breaks below the entry, square off at 15:10. News: Google News headlines naming the company from the last 2 days, marked red or green by keywords, not read. He updates with the board every 5 minutes. Watch only: rules, not a forecast, and this rule's history favours the SL.",
-            )}
+        <p>
+          <Lit text={c.ai.read} />
+        </p>
+        {c.ai.risk && <p className="font-medium text-loss">{tt("Risk: {0}", { 0: c.ai.risk })}</p>}
+        {c.ai.stale && (
+          <p className="text-[0.65rem] text-muted-foreground">
+            {tt("The news or the call has changed since: a new read comes with the next update.")}
           </p>
-          {g.ai?.on && (
-            <p className="text-[0.7rem] text-muted-foreground">
-              {tt(
-                "Claude's read: Claude (Opus 5.5) reads each stock's latest news, with two web searches of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today. It never makes the hold or exit call.",
-                { 0: g.ai.calls ?? 0, 1: g.ai.max ?? 0 },
-              )}
-            </p>
+        )}
+      </Line>,
+    );
+  }
+  if (c.red_flag) {
+    lines.push(
+      <Line key="f" i={i++} className="flex gap-1.5 font-medium text-loss">
+        <TriangleAlert className="mt-0.5 size-3.5 shrink-0" />
+        <span>{tt("Check this news before holding: {0}", { 0: c.red_flag })}</span>
+      </Line>,
+    );
+  }
+  for (const n of c.notes) {
+    lines.push(
+      <Line key={`n-${n}`} i={i++} className="flex gap-1.5 text-muted-foreground">
+        <span className="mt-[0.45rem] size-1 shrink-0 rounded-full bg-muted-foreground/50" />
+        <span>
+          <Lit text={n} />
+        </span>
+      </Line>,
+    );
+  }
+  for (const n of c.news.slice(0, 2)) {
+    lines.push(
+      <Line key={`x-${n.url}`} i={i++} className="flex gap-1.5">
+        <span
+          className={cn(
+            "mt-1.5 size-1.5 shrink-0 rounded-full",
+            n.tone === "+" ? "bg-gain" : n.tone === "-" ? "bg-loss" : "bg-muted-foreground/40",
           )}
-        </>
+        />
+        <a href={n.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+          {n.title}
+          <span className="text-[0.65rem] text-muted-foreground">
+            {" "}
+            · {n.source} · {ago(n.at)}
+            <ExternalLink className="ml-0.5 inline size-2.5" />
+          </span>
+        </a>
+      </Line>,
+    );
+  }
+  return (
+    <section
+      className={cn(
+        "space-y-1.5 border-l-2 py-1 pl-3",
+        c.verdict === "EXIT" ? "border-loss" : c.verdict === "TIGHTEN" ? "border-mustard" : "border-gain/50",
       )}
-    </Panel>
+    >
+      {lines}
+    </section>
+  );
+}
+
+function Pane({
+  g,
+  computed,
+  open,
+  onOpenChange,
+}: {
+  g?: Green;
+  computed?: string;
+  open: boolean;
+  onOpenChange: (v: boolean) => void;
+}) {
+  const cards = g?.cards ?? [];
+  const live = cards.filter((c) => !finished(c));
+  const ended = cards.filter(finished);
+  const [showEnded, setShowEnded] = useState(false);
+  // where each stock's lines start in the pane (after the summary), so they come in one stock after another
+  const starts = live.reduce<number[]>((a, _c, j) => [...a, j === 0 ? 2 : a[j - 1] + lineCount(live[j - 1])], []);
+  return (
+    <Dialog.Root open={open} onOpenChange={onOpenChange} modal={false}>
+      <AnimatePresence>
+        {open && (
+          <Dialog.Portal forceMount>
+            <Dialog.Content forceMount asChild onInteractOutside={(e) => e.preventDefault()}>
+              <motion.aside
+                initial={{ x: "100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "100%" }}
+                transition={{ type: "spring", stiffness: 260, damping: 30 }}
+                className="fixed inset-y-0 right-0 z-50 flex w-full flex-col border-l bg-background shadow-2xl sm:w-[26rem]"
+              >
+                <header className="flex items-start gap-3 border-b p-4">
+                  <span className="mt-1.5 size-2.5 shrink-0 animate-pulse rounded-full bg-gain" />
+                  <div className="min-w-0 flex-1">
+                    <Dialog.Title className="font-heading text-lg leading-tight font-semibold">
+                      {tt("Mr. Green")}
+                    </Dialog.Title>
+                    <Dialog.Description className="text-xs text-muted-foreground">
+                      {tt("Live helper · checked {0} · updates every 5 minutes", { 0: g?.at ?? computed ?? "—" })}
+                    </Dialog.Description>
+                  </div>
+                  {cards.length > 0 && g?.day_r != null && (
+                    <div className="text-right text-xs tabular-nums">
+                      <b className={cn("text-base", g.day_r >= 0 ? "text-gain" : "text-loss")}>{rr(g.day_r)}</b>
+                      <span className="block text-muted-foreground">
+                        {tt("{0} open · {1} booked · {2} out", { 0: g.open ?? 0, 1: g.booked ?? 0, 2: g.out ?? 0 })}
+                      </span>
+                    </div>
+                  )}
+                  <Dialog.Close className="rounded-md p-1 hover:bg-muted" aria-label={tt("Close")}>
+                    <X className="size-4" />
+                  </Dialog.Close>
+                </header>
+                <div className="flex-1 space-y-4 overflow-y-auto p-4 text-xs leading-snug">
+                  {!g ? (
+                    <Line i={0} className="text-muted-foreground">
+                      {tt(
+                        "Mr. Green starts with the server's next update: it updates itself outside market hours (after 15:35), so he is here from the next board after that and live from the next session's first picks.",
+                      )}
+                    </Line>
+                  ) : g.error ? (
+                    <Line i={0} className="text-loss">
+                      {tt("Mr. Green is unwell: {0}", { 0: g.error })}
+                    </Line>
+                  ) : (
+                    <>
+                      {g.summary && (
+                        <Line i={0} className="rounded-xl bg-gain/10 p-3 text-sm">
+                          <Lit text={g.summary} />
+                        </Line>
+                      )}
+                      {live.map((c, j) => (
+                        <StockLines key={c.sym} c={c} start={starts[j]} />
+                      ))}
+                      {ended.length > 0 && (
+                        <div className="space-y-3">
+                          <button
+                            type="button"
+                            onClick={() => setShowEnded((v) => !v)}
+                            className="flex items-center gap-1 text-muted-foreground hover:text-foreground"
+                          >
+                            <ChevronDown className={cn("size-3.5 transition-transform", showEnded && "rotate-180")} />
+                            {tt("Finished today ({0})", { 0: ended.length })}
+                          </button>
+                          {showEnded && ended.map((c) => <StockLines key={c.sym} c={c} start={0} />)}
+                        </div>
+                      )}
+                      <p className="border-t pt-3 text-[0.65rem] text-muted-foreground">
+                        {tt(
+                          "Mr. Green takes the board's top 5 (all four RSI above 60, the highest 5-minute RSI first) at the board's entry, and follows each until the SL, the target or 15:10, even after it drops off the top 5. His calls are fixed rules on the board's numbers: SL to the entry at +1R, to +1R at +1.5R, out when the setup breaks below the entry, square off at 15:10. News: Google News headlines naming the company from the last 2 days, marked red or green by keywords, not read. He updates with the board every 5 minutes. Watch only: rules, not a forecast, and this rule's history favours the SL.",
+                        )}
+                        {g.ai?.on &&
+                          ` ${tt(
+                            "Claude's read: Claude (Opus 5.5) reads each stock's latest news, with two web searches of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today. It never makes the hold or exit call.",
+                            { 0: g.ai.calls ?? 0, 1: g.ai.max ?? 0 },
+                          )}`}
+                      </p>
+                    </>
+                  )}
+                </div>
+              </motion.aside>
+            </Dialog.Content>
+          </Dialog.Portal>
+        )}
+      </AnimatePresence>
+    </Dialog.Root>
+  );
+}
+
+/** The line the window turns through: one stock, its call, R, Claude's verdict and a warning sign. */
+function Ticker({ c }: { c: GreenCard }) {
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <b>{c.sym}</b>
+      <Badge v={c.verdict} className="px-1.5 py-0 text-[0.6rem]" />
+      <b className={cn("tabular-nums", c.r_now >= 0 ? "text-gain" : "text-loss")}>{rr(c.r_now)}</b>
+      {c.ai && c.ai.impact !== "none" && (
+        <span className={cn("truncate rounded-full px-1.5 text-[0.6rem] font-semibold", IMPACT[c.ai.impact][1])}>
+          {tt(IMPACT[c.ai.impact][0])}
+        </span>
+      )}
+      {(c.red_flag || c.ai?.event_soon) && <TriangleAlert className="size-3 shrink-0 text-loss" />}
+    </span>
+  );
+}
+
+/** Mr. Green in the corner: a short window that keeps updating; a click opens the pane. */
+export function MrGreenDock({ g, computed }: { g: Green | undefined; computed?: string }) {
+  const [open, setOpen] = useState(false);
+  const [folded, setFolded] = useState(() => localStorage.getItem("rsi60:green-folded") === "1");
+  const fold = (v: boolean) => {
+    setFolded(v);
+    localStorage.setItem("rsi60:green-folded", v ? "1" : "0");
+  };
+  const live = (g?.cards ?? []).filter((c) => !finished(c));
+  const act = live.filter((c) => c.verdict === "EXIT" || c.verdict === "TIGHTEN").length;
+  // the line turns to the next stock every 4 s
+  const [k, setK] = useState(0);
+  useEffect(() => {
+    if (live.length < 2) return;
+    const t = setInterval(() => setK((v) => v + 1), 4000);
+    return () => clearInterval(t);
+  }, [live.length]);
+  const stamp = g?.at ?? null;
+  const cur = live.length ? live[k % live.length] : undefined;
+
+  return (
+    <>
+      <Pane g={g} computed={computed} open={open} onOpenChange={setOpen} />
+      {!open && (
+        <div className="fixed right-3 bottom-3 z-40 sm:right-5 sm:bottom-5">
+          {folded ? (
+            <button
+              type="button"
+              onClick={() => fold(false)}
+              className="flex items-center gap-2 rounded-full border bg-card px-3 py-2 text-xs font-semibold shadow-lg"
+            >
+              <span className="size-2 animate-pulse rounded-full bg-gain" />
+              {tt("Mr. Green")}
+              {act > 0 && <span className="rounded-full bg-loss px-1.5 text-[0.65rem] text-white">{act}</span>}
+            </button>
+          ) : (
+            <motion.div
+              initial={{ y: 30, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              className="relative w-[19rem] rounded-2xl border bg-card text-xs shadow-xl"
+            >
+              {/* a new board: a green ring flashes and fades (keyed on the board's time, so it plays once each) */}
+              {stamp && (
+                <motion.span
+                  key={stamp}
+                  aria-hidden
+                  initial={{ opacity: 1 }}
+                  animate={{ opacity: 0 }}
+                  transition={{ duration: 1.6, delay: 0.3 }}
+                  className="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-gain"
+                />
+              )}
+              <div className="flex items-center gap-2 px-3 pt-2.5">
+                <span className="size-2 animate-pulse rounded-full bg-gain" />
+                <b className="text-sm">{tt("Mr. Green")}</b>
+                <span className="text-muted-foreground">{g?.at ?? computed ?? ""}</span>
+                {act > 0 && (
+                  <span className="rounded-full bg-loss px-1.5 text-[0.65rem] font-semibold text-white">
+                    {tt("{0} to act", { 0: act })}
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => fold(true)}
+                  aria-label={tt("Fold")}
+                  className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                >
+                  <ChevronDown className="size-4" />
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                className="block w-full space-y-1.5 px-3 pt-1 pb-2.5 text-left"
+              >
+                <p className="line-clamp-2 leading-snug">
+                  {g?.summary ? <Lit text={g.summary} /> : tt("Starts with the server's next update.")}
+                </p>
+                {cur && (
+                  <div className="h-5 overflow-hidden">
+                    <AnimatePresence mode="wait" initial={false}>
+                      <motion.div
+                        key={cur.sym}
+                        initial={{ y: 14, opacity: 0 }}
+                        animate={{ y: 0, opacity: 1 }}
+                        exit={{ y: -14, opacity: 0 }}
+                        transition={{ duration: 0.25 }}
+                      >
+                        <Ticker c={cur} />
+                      </motion.div>
+                    </AnimatePresence>
+                  </div>
+                )}
+                <span className="block text-[0.65rem] font-medium text-gain">{tt("Open the details →")}</span>
+              </button>
+            </motion.div>
+          )}
+        </div>
+      )}
+    </>
   );
 }
