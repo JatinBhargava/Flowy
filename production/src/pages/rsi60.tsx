@@ -1,4 +1,4 @@
-import { Info } from "lucide-react";
+import { ArrowDown, ArrowUp, Info } from "lucide-react";
 import { useState } from "react";
 
 import { Panel } from "@/components/dash/panel";
@@ -108,7 +108,28 @@ interface Rsi60Response {
 }
 
 type View = "all" | "near" | "list";
-type Sort = "rsi" | "delta_pct" | "delta_rs";
+/** "rsi": the server's order (passing first, then 5-minute RSI); the rest: a column (tap its header) or a delta */
+type Sort =
+  | "rsi"
+  | "delta_pct"
+  | "delta_rs"
+  | "sym"
+  | "open"
+  | "now"
+  | "rsi_m"
+  | "rsi_w"
+  | "rsi_d"
+  | "rsi_5"
+  | "since"
+  | "entry"
+  | "sl"
+  | "target"
+  | "odds";
+type Dir = "asc" | "desc";
+const SORTS: readonly Sort[] = ["rsi", "delta_pct", "delta_rs", "sym", "open", "now", "rsi_m", "rsi_w", "rsi_d",
+  "rsi_5", "since", "entry", "sl", "target", "odds"];
+/** the first tap on a header: A→Z and earliest time first for text, biggest first for numbers */
+const FIRST_DIR: Partial<Record<Sort, Dir>> = { rsi: "asc", sym: "asc", since: "asc" };
 type R5 = "60" | "55";
 
 /** The gap from entry to target, in % or ₹ (null without levels: sorted last). */
@@ -116,6 +137,53 @@ function delta(x: Row, by: Sort): number | null {
   if (!x.all || x.entry == null || x.target == null) return null;
   return by === "delta_rs" ? x.target - x.entry : (100 * (x.target - x.entry)) / x.entry;
 }
+
+/** What a column sorts on (null: no value, always last). "Now" sorts on today's % change, "Odds" on target first. */
+function sortValue(x: Row, by: Sort): number | string | null {
+  switch (by) {
+    case "delta_pct":
+    case "delta_rs":
+      return delta(x, by);
+    case "sym":
+      return x.sym;
+    case "open":
+      return x.open;
+    case "now":
+      return x.chg;
+    case "rsi_m":
+    case "rsi_w":
+    case "rsi_d":
+    case "rsi_5":
+      return x[by];
+    case "since":
+      return x.all ? x.since : null;
+    case "entry":
+    case "sl":
+    case "target":
+      return x.all ? (x[by] ?? null) : null;
+    case "odds":
+      return x.all ? (x.p_target ?? null) : null;
+    default:
+      return null;
+  }
+}
+
+/** The table's columns: label, the sort it sets on a tap, alignment. */
+const COLUMNS: [string, Sort, string?][] = [
+  ["#", "rsi"],
+  ["Stock", "sym"],
+  ["Open", "open", "text-right"],
+  ["Now", "now", "text-right"],
+  ["Monthly", "rsi_m", "text-right"],
+  ["Weekly", "rsi_w", "text-right"],
+  ["Daily", "rsi_d", "text-right"],
+  ["5-min", "rsi_5", "text-right"],
+  ["Since", "since"],
+  ["Entry", "entry", "text-right"],
+  ["SL", "sl", "text-right"],
+  ["Target", "target", "text-right"],
+  ["Odds", "odds", "text-right"],
+];
 
 const POLL_MS = 60_000;
 
@@ -221,11 +289,19 @@ export function Rsi60() {
   const r = usePoll<Rsi60Response>("/api/rsi60/live", POLL_MS);
   const data = dataOf(r);
   const [view, setView] = useState<View>("all");
-  const [sort, setSortState] = useState<Sort>(() => (localStorage.getItem("rsi60:sort") as Sort) || "rsi");
-  const setSort = (v: Sort) => {
+  const [sort, setSortState] = useState<Sort>(() => {
+    const v = localStorage.getItem("rsi60:sort") as Sort;
+    return SORTS.includes(v) ? v : "rsi";
+  });
+  const [dir, setDirState] = useState<Dir>(() => (localStorage.getItem("rsi60:sortdir") as Dir) || FIRST_DIR[sort] || "desc");
+  const setSort = (v: Sort, d: Dir = FIRST_DIR[v] ?? "desc") => {
     setSortState(v);
+    setDirState(d);
     localStorage.setItem("rsi60:sort", v);
+    localStorage.setItem("rsi60:sortdir", d);
   };
+  // a tap on a header sorts by that column; a second tap on the same one turns the order round
+  const tapSort = (v: Sort) => setSort(v, v === sort ? (dir === "asc" ? "desc" : "asc") : (FIRST_DIR[v] ?? "desc"));
   const [r5, setR5State] = useState<R5>(() => (localStorage.getItem("rsi60:r5") as R5) || "60");
   const setR5 = (v: R5) => {
     setR5State(v);
@@ -259,17 +335,22 @@ export function Rsi60() {
       (view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true) &&
       (!deltaOn || (delta(x, deltaUnit) ?? -Infinity) >= minD),
   );
-  // the server's order is by 5-minute RSI; by delta: biggest gap to the target first, rows without levels last
+  // "rsi": the server's order (passing first, then 5-minute RSI), turned round on "desc"; any other: by that value in
+  // the chosen direction, rows without one (no levels, not passing) always last
   const shown =
     sort === "rsi"
-      ? picked
+      ? dir === "asc"
+        ? picked
+        : [...picked].reverse()
       : [...picked].sort((a, b) => {
-          const da = delta(a, sort);
-          const db = delta(b, sort);
-          if (da == null) return db == null ? 0 : 1;
-          if (db == null) return -1;
-          return db - da;
+          const va = sortValue(a, sort);
+          const vb = sortValue(b, sort);
+          if (va == null) return vb == null ? 0 : 1;
+          if (vb == null) return -1;
+          const c = typeof va === "string" ? va.localeCompare(String(vb)) : va - (vb as number);
+          return dir === "asc" ? c : -c;
         });
+  const sortLabel = COLUMNS.find(([, k]) => k === sort)?.[0];
   const near = rows.filter((x) => !x.all && x.miss.length === 1).length;
 
   return (
@@ -341,12 +422,16 @@ export function Rsi60() {
             </div>
             <Segmented<Sort>
               value={sort}
-              onChange={setSort}
+              onChange={(v) => setSort(v)}
               label={tt("Sort")}
               options={[
                 ["rsi", tt("5-min RSI")],
                 ["delta_pct", tt("Delta %")],
                 ["delta_rs", tt("Delta ₹")],
+                // a column chosen by tapping its header: shown here too, with its direction
+                ...(sort !== "rsi" && sort !== "delta_pct" && sort !== "delta_rs" && sortLabel
+                  ? ([[sort, `${tt(sortLabel)} ${dir === "asc" ? "↑" : "↓"}`]] as const)
+                  : []),
               ]}
             />
           </div>
@@ -387,27 +472,30 @@ export function Rsi60() {
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    {(
-                      [
-                        ["#"],
-                        ["Stock"],
-                        ["Open", "text-right"],
-                        ["Now", "text-right"],
-                        ["Monthly", "text-right"],
-                        ["Weekly", "text-right"],
-                        ["Daily", "text-right"],
-                        ["5-min", "text-right"],
-                        ["Since"],
-                        ["Entry", "text-right"],
-                        ["SL", "text-right"],
-                        ["Target", "text-right"],
-                        ["Odds", "text-right"],
-                      ] as [string, string?][]
-                    ).map(([h, cls]) => (
-                      <TableHead key={h} className={cn("eyebrow h-7 whitespace-nowrap", cls)}>
-                        {tt(h)}
-                      </TableHead>
-                    ))}
+                    {COLUMNS.map(([h, key, cls]) => {
+                      const on = sort === key;
+                      const Arrow = dir === "asc" ? ArrowUp : ArrowDown;
+                      return (
+                        <TableHead
+                          key={h}
+                          className={cn("eyebrow h-7 whitespace-nowrap", cls)}
+                          aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => tapSort(key)}
+                            title={tt(key === "now" ? "Sort by today's % change" : key === "odds" ? "Sort by the odds of the target first" : "Sort by this column")}
+                            className={cn(
+                              "inline-flex items-center gap-0.5 hover:text-foreground",
+                              on && "text-foreground",
+                            )}
+                          >
+                            {tt(h)}
+                            {on && <Arrow className="size-3" />}
+                          </button>
+                        </TableHead>
+                      );
+                    })}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
