@@ -76,8 +76,8 @@ AUTO_BOOKS = {
     # vs ₹6.84L, −12 %, 7/7 on the 15-minute range. Shadow only.
     "orb2_10": ("orb2", {"payload_extra": {"or_minutes": 10}, "plan_at": "09:26", "or_end": "09:25", "shadow_only": True,
                          "rule": "ORB · RVOL ≥ 2 on a 10-minute range (09:15–09:25): the 5 loudest by the range's RVOL "
-                                 "≥ 2, picked at 09:25 and planned at 09:26, entries from then; the colour and strong-red "
-                                 "rules from that range (shadow only: a forward test; the backtest made ₹4.94L to the "
+                                 "≥ 2, picked at 09:25 and planned at 09:26, entries from then; the side broken first (the colour "
+                                 "rule off from 22 Dec 2026) (shadow only: a forward test; the backtest made ₹4.94L to the "
                                  "15-minute range's ₹6.84L)"}),
     # user, 16 Dec 2026, a forward test with no backtest (the history is 5-minute candles): the range is the 09:15
     # one-minute candle, RVOL that minute's volume vs its 20-session average (aitrader/first_minute.py), the plan at
@@ -85,8 +85,8 @@ AUTO_BOOKS = {
     "orb2_1m": ("orb2", {"scan": "first_minute", "plan_at": "09:16:15", "or_end": "09:16", "bar_min": 1,
                          "shadow_only": True,
                          "rule": "ORB · RVOL ≥ 2 on the 09:15 one-minute candle: the 5 loudest by that minute's RVOL "
-                                 "(vs the same minute's 20-session average) ≥ 2, ATR 1.5–6 %, the colour and strong-red "
-                                 "rules from that candle, planned at ~09:16 (shadow only: a forward test, no backtest)"}),
+                                 "(vs the same minute's 20-session average) ≥ 2, ATR 1.5–6 %, the side broken first "
+                                 "(the colour rule off from 22 Dec 2026), planned at ~09:16 (shadow only: a forward test, no backtest)"}),
 }
 
 
@@ -97,6 +97,7 @@ AUTO_BOOKS = {
 # profit, worst fall and Sharpe together: ₹6.83L, −12.3 %, Sharpe 1.22, 7/7 vs ₹6.52L, −15.2 %, 1.09 (4 of 7 years
 # better: a small gain). So the master is orb2 with every rule that survived testing plus that stop. Shadow only.
 AUTO_BOOKS["master"] = ("orb2", {"lock": (2.0, 0.5, 1.0), "shadow_only": True,
+                                 "colour_until": None,   # keeps the colour rule after orb2 dropped it (21 Dec 2026)
                                  "rule": "ORB · RVOL ≥ 2 with every rule that held up in 7 years of tests (the 5 loudest "
                                          "by the 15-minute range's RVOL ≥ 2, ATR 1.5–6 %, the colour and strong-red "
                                          "rules, 1 % risk a trade, entries until 15:00, the lock exit) plus a stop moved "
@@ -455,7 +456,7 @@ def _or_color(p: dict) -> str | None:
 
 
 def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode: str, extra: bool = False) -> dict:
-    from .intraday5 import SLOTS, red_close_skip
+    from .intraday5 import SLOTS, colour_on, red_close_skip
     info = scan.get("info") or {}
     purse, mis = funds(broker)
     rs, why = day_loss(purse, caps.get("loss"), caps.get("max_day_loss") or 0)
@@ -465,7 +466,7 @@ def plan_day(strategy: str, scan: dict, broker, caps: dict, now: datetime, mode:
     caps["slots"] = slots = int(caps.get("slots") or SLOTS)
     picks, n = [], 0
     bk = book_of(strategy)
-    colour = bool(bk.get("colour"))
+    colour = colour_on(bk, now.date())
     red_close = bk.get("red_close") if colour else None
     for p in (scan.get("picks") or [])[:slots]:
         if p.get("or_high") is None or p.get("or_low") is None:
@@ -1555,11 +1556,11 @@ class Runner:
 
 
 def view(runner: Runner | None = None) -> dict:
-    from .intraday5 import last_entry
+    from .intraday5 import colour_on, last_entry
     now = datetime.now(IST)
     st = load_state()
     return {"ok": True, "state": st, "modes": list(MODES), "market_hours": in_market_hours(now),
-            "strategies": [{"key": k, "label": v, "rule": book_of(k)["rule"], "colour": bool(book_of(k).get("colour")),
+            "strategies": [{"key": k, "label": v, "rule": book_of(k)["rule"], "colour": colour_on(book_of(k), now.date()),
                             "red_close": book_of(k).get("red_close"), "shadow_only": bool(book_of(k).get("shadow_only")),
                             "last_entry": last_entry(book_of(k), now.date()) or ENTRY_CUTOFF.strftime("%H:%M")}
                            for k, v in AUTOMATABLE.items()],

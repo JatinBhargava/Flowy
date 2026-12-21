@@ -54,15 +54,18 @@ BOOKS = {
     # shorts made about 0R before charges; the book +0.104R a trade vs +0.093R, ₹2L → ₹6.79L vs ₹6.18L, worst fall
     # −12.5 % vs −15.8 %, 7/7 years up vs 6/7 (found by slicing the same data: expect less). Removed (user, 18 Dec
     # 2026, from 19 Dec): every red range's sell is taken again; the setting is kept as None so it can come back
+    # colour rule off (user, 21 Dec 2026, from 22 Dec): the side broken first is traded whatever the range's colour, as
+    # before 10 Dec; colour_until keeps it on the days booked with it. The backtest that brought it in had it better on
+    # every count (+0.087R vs +0.065R a trade, worst fall −17.7 % vs −30.5 %, 7/7 years up vs 4/7)
     "orb2": {"label": "ORB · RVOL ≥ 2", "state": Path("runs/paper/intraday5_rvol2.json"), "payload": payload(2, 1.5, 6),
               # entries until 15:00 from 12 Dec 2026 (user, 11 Dec: a stock in the day's 5 that hasn't broken out by
               # 12:00 is still traded); through 11 Dec none from 12:00. Backtest (runs/orb2_validation.py): no
               # cut-off +0.048R net a trade, ₹2L → ₹6.48L, worst fall −15.2 % vs 12:00's +0.055R, ₹6.84L, −12.4 %
-              "lock": (2.0, 0.5), "colour": True, "red_close": None, "orders": True,   # strong red off (user, 18 Dec 2026); was 0.3
+              "lock": (2.0, 0.5), "colour": True, "colour_until": "2026-12-21", "red_close": None, "orders": True,   # strong red off (user, 18 Dec 2026); was 0.3
               "last_entry": "15:00", "last_entry_old": ("2026-12-11", "12:00"),
               "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; only the side the 15-minute "
                       "range's colour points to (buy after a green range, sell after a red one; a break the other way first "
-                      "skips the stock, from 10 Dec 2026); exit: no sale at 2R, the stop moves to 2R there and up to each "
+                      "skips the stock, 10–21 Dec 2026; off from 22 Dec 2026: the side broken first); exit: no sale at 2R, the stop moves to 2R there and up to each "
                       "further 0.5R reached (from 9 Dec 2026); entries until 15:00 (from 12 Dec 2026; 11 Dec: none from "
                       "12:00); the strong-red rule (a sell only after a red range that closed in its lowest 30%, "
                       "11–18 Dec 2026) is off from 19 Dec 2026",
@@ -107,6 +110,19 @@ def last_entry(cfg: dict, day=None) -> str | None:
     if old and day is not None and str(day)[:10] <= old[0]:
         return old[1]
     return cfg.get("last_entry")
+
+
+def colour_on(cfg: dict, day=None) -> bool:
+    """Whether the book's colour rule applies on ``day``: on, and ``day`` not after its colour_until (the last day it
+    applied; None: no end). Without a day: today's setting."""
+    if not cfg.get("colour"):
+        return False
+    until = cfg.get("colour_until")
+    if until is None:
+        return True
+    from datetime import date as _date
+    d = str(day)[:10] if day is not None else _date.today().isoformat()
+    return d <= until
 
 
 def _cfg(book: str) -> dict:
@@ -390,7 +406,7 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     equity = st["equity"]
     picks = (scan.get("picks") or [])[:SLOTS]
     cfg = _cfg(book)
-    skipped = {p["symbol"]: why for p in picks if cfg.get("colour") and (why := colour_skip(p, cfg.get("red_close")))}
+    skipped = {p["symbol"]: why for p in picks if colour_on(cfg, day) and (why := colour_skip(p, cfg.get("red_close")))}
     trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), last_entry(cfg, day))
                           for p in picks if p["symbol"] not in skipped) if t]
     record_orders(st, book, day, trades, now, final=True)
@@ -450,12 +466,12 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5", now_scan: 
         # the order book: what has been filled (and closed) so far today, on the same rules settle() books with
         cfg = _cfg(book)
         done = [t for t in (trade(p, st["equity"], cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), last_entry(cfg, info.get("day")))
-                            for p in picks if not (cfg.get("colour") and colour_skip(p, cfg.get("red_close")))) if t]
+                            for p in picks if not (colour_on(cfg, info.get("day")) and colour_skip(p, cfg.get("red_close")))) if t]
         record_orders(st, book, info.get("day"), done, now)
     plans = []
     for p in picks:
         x = {k: p.get(k) for k in ("symbol", "side", "entry", "stop", "target", "state", "status", "rvol", "price")}
-        if _cfg(book).get("colour"):
+        if colour_on(_cfg(book), info.get("day")):
             why = colour_skip(p, _cfg(book).get("red_close"))
             if why:
                 plans.append({**x, "state": "skip", "status": why})

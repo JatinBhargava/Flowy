@@ -361,6 +361,11 @@ colour rule and the 12:00 cut-off: +0.104R a trade vs +0.093R, ₹2L → ₹6.79
 automatic trading and next in line sell only after a strong red range.** **Removed from 19 Dec 2026 (user, 18 Dec): every red
 range's sell is taken again, against the backtest above (₹6.18L vs ₹6.79L, worst fall −15.8 % vs −12.5 %).**
 
+**Colour rule removed from 22 Dec 2026 (user, 21 Dec)**: ORB · RVOL ≥ 2 (the paper book, its real orders, next in line
+and the orb2 forward tests) trades the side the range breaks first again, whatever its colour; days up to 21 Dec keep
+it (`colour_until`). Against the 7-year backtest that brought it in (`runs/orb2_filters.py`): with it +0.087R a trade,
+₹2L → ₹5.83L, worst fall −17.7 %, 7/7 years up; without it +0.065R, ₹4.10L, −30.5 %, 4/7. The shadow `master` keeps it.
+
 **Ranking (10 Dec 2026)**: the Watchlist's ORB books ranked on today's volume *so far* (`scanner` RVOL), so a stock
 that got loud after its breakout joined a book later in the day (JSWENERGY on 10 Dec: #1 at 13:00, never in the 09:31
 real-order list). That is the look-ahead that turns the 7-year RVOL ≥ 2 result from ₹1.63L into ₹66L. The books now

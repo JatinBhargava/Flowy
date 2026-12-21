@@ -303,6 +303,7 @@ def test_stocks_a_day_set_on_the_page_plans_that_many():
 def colour_on(monkeypatch):
     from aitrader.intraday5 import BOOKS
     monkeypatch.setitem(BOOKS["orb2"], "colour", True)
+    monkeypatch.setitem(BOOKS["orb2"], "colour_until", None)          # on whatever the test's date
 
 
 def test_colour_rule_plans_only_the_colours_side(colour_on):
@@ -647,6 +648,7 @@ def test_refill_is_shadow_only_and_rerank_drops_broken_ranges():
 def test_rerank_range_is_each_stocks_last_15_minutes(monkeypatch):
     from aitrader.intraday5 import BOOKS
     monkeypatch.setitem(BOOKS["orb2"], "colour", True)
+    monkeypatch.setitem(BOOKS["orb2"], "colour_until", None)
     monkeypatch.setitem(BOOKS["orb2"], "red_close", 0.3)               # the window's strong-red check, when on
     b = FakeBroker()
     rec = A.plan_day("orb2", {"picks": [pick(f"S{k}", 101, 99) for k in range(5)]}, b,
@@ -814,6 +816,7 @@ def test_a_side_past_its_trigger_at_the_plan_re_enters_on_a_later_breakout(live,
     the buy goes in once the price is back below the trigger, and the next breakout through it fills (12 Dec 2026)."""
     from aitrader.intraday5 import BOOKS
     monkeypatch.setitem(BOOKS["orb2"], "colour", True)               # the live book's colour rule: a buy only
+    monkeypatch.setitem(BOOKS["orb2"], "colour_until", None)
     b = FakeBroker()
     green = pick("JSW", 101, 99) | {"or_color": "green", "or_open": 99.2, "or_close": 100.8}
     b.move("JSW", 101.6, "09:30")                                     # broke out before the plan
@@ -1072,3 +1075,14 @@ def test_candle_requests_are_spaced(monkeypatch):
     A._PACE["t"] = 0.0
     A._pace(); A._pace(); clock[0] += 0.1; A._pace(); clock[0] += 1.0; A._pace()
     assert slept == [0.35, 0.25]                                       # a burst is spread; a later call waits for nothing
+
+
+def test_orb2_colour_rule_is_off_from_22_dec_and_master_keeps_it(monkeypatch):
+    from aitrader.autotrade import book_of
+    from aitrader.intraday5 import BOOKS, colour_on
+    monkeypatch.setitem(BOOKS["orb2"], "colour", True)               # the file's fixture turns it off for the engine tests
+    assert colour_on(BOOKS["orb2"], "2026-12-21") and not colour_on(BOOKS["orb2"], "2026-12-22")
+    assert colour_on(BOOKS["orb2"], "2026-12-10")                      # days booked with it keep it
+    assert not colour_on(book_of("orb2c"), "2026-12-22")               # the orb2 forward tests follow orb2
+    assert colour_on(book_of("master"), "2026-12-22")                  # the master keeps every rule that held up
+    assert not colour_on(BOOKS["orb5"], "2026-12-10")
