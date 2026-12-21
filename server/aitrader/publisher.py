@@ -10,8 +10,8 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
     pulse   every 20 s in market hours (then every 2 minutes to 16:00, for the official close), on its own thread: every F&O stock's last price and day high / low in batches
             of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB).
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
-            prices also go to live_prices, and every 60 s the EMA page's presets are re-scanned on the held candles
-            topped up with them (no Groww request) and saved.
+            prices also go to live_prices. (The EMA page's presets were re-scanned here every 60 s until the page was
+            removed, 21 Dec 2026.)
     rsi60   every 5 minutes, 50 s after each 5-minute close (09:20 … 15:30, none 09:29–09:34), on its own thread:
             the RSI 60 board (Yahoo only), saved as "/api/rsi60/live"
     daily   16:30 (the daily board), as the cloud job
@@ -176,35 +176,15 @@ def pulse_once(g, syms: list[str]) -> dict[str, list[float]]:
     return out
 
 
-EMA_EVERY = 60                                   # s: the EMA page's three presets re-scanned on held candles + live prices
 _SESSION: dict = {}                              # the day's cloud.Session, set by main(): its market holds the candles
-
-
-def ema_once(sb) -> int:
-    """The EMA page's presets (cloud.EMA_PRESETS) scanned now on the session's candles topped up with the pulse's
-    prices (no Groww request) and saved under the keys the page reads. Returns how many were saved."""
-    from urllib.parse import urlencode
-    from .cloud import EMA_PRESETS
-    from .ema_scan import setup_from
-    s = _SESSION.get("s")
-    if s is None:
-        return 0
-    saved = 0
-    for p in EMA_PRESETS:
-        out = s.market.emascan.scan(setup_from({k: str(v) for k, v in p.items()}))
-        if out.get("ok") and not out.get("loading"):
-            sb.put("/api/emascan?" + urlencode(p), out)
-            saved += 1
-    return saved
 
 
 def side_loop(sb, stop: threading.Event) -> None:
     """The heartbeat every BEAT_S and, in market hours, the live-price pulse every PULSE_S: on its own thread, so
     neither waits for a run."""
     from .scanner import _groww, universe
-    from . import cloud
     syms: list[str] = []
-    last_beat = last_pulse = last_ema = 0.0
+    last_beat = last_pulse = 0.0
     while not stop.wait(1.0):
         now = datetime.now(IST)
         if _time.time() - last_beat >= BEAT_S:
@@ -221,15 +201,6 @@ def side_loop(sb, stop: threading.Event) -> None:
                 sb.put(PULSE_KEY, {"day": now.date().isoformat(), "at": now.strftime("%H:%M:%S"), "px": px})
         except Exception as exc:                                         # noqa: BLE001
             log.info("pulse skipped: %s", str(exc)[:120])               # a rate limit or a network blip: next one
-        if cloud.EMA_SCAN and now.time() <= CLOSE_AT and _time.time() - last_ema >= EMA_EVERY:
-            last_ema = _time.time()
-            try:
-                t0 = _time.time()
-                n = ema_once(sb)
-                if _time.time() - t0 > 20:
-                    log.info("EMA presets: %s saved in %ss", n, round(_time.time() - t0))
-            except Exception as exc:                                     # noqa: BLE001
-                log.info("EMA presets skipped: %s", str(exc)[:120])
 
 
 def rsi60_due(now: datetime, last: str | None, closed: bool = False) -> str | None:

@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
  * middle, the others lean away. Each card draws its idea as a small picture and carries its tested numbers as chips.
  * Numbers: STRATEGIES.md and the backtest notes (same as the guide page).
  */
-type Pic = "orb" | "ema" | "srsi"
+type Pic = "orb" | "srsi"
 const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic; chips: string[] }[] = [
   {
     to: "/scanner",
@@ -19,14 +19,6 @@ const CARDS: { to: string; name: string; verdict: string; tone: string; pic: Pic
     tone: "#f6e2b8",
     pic: "orb",
     chips: ["₹2L → ₹5.18L", "+0.089R a trade", "7 of 7 years"],
-  },
-  {
-    to: "/emascan",
-    name: "EMA Crossover · 1 hour",
-    verdict: "Paper-tested now",
-    tone: "#cfe3f3",
-    pic: "ema",
-    chips: ["₹2L → ₹5.89L", "fading since 2025", "journal since 3 Dec"],
   },
   {
     to: "/srsi",
@@ -48,13 +40,6 @@ function Picture({ pic }: { pic: Pic }) {
         <path d="M10 82 L24 70 L36 78 L48 64 L60 74 L74 66 L88 72 L100 50 L114 40 L130 30 L150 22" fill="none" stroke={ink} strokeWidth="2.4" />
         <line x1="18" x2="160" y1="58" y2="58" stroke="#00869e" strokeWidth="1.6" strokeDasharray="5 4" />
         <circle cx="100" cy="50" r="5" fill="#00869e" />
-      </>
-    ),
-    ema: (
-      <>
-        <path d="M10 70 C40 72 60 74 80 56 S120 30 150 26" fill="none" stroke="#e3a92f" strokeWidth="2.2" />
-        <path d="M10 60 C40 62 60 66 80 60 S120 44 150 38" fill="none" stroke="#2f6fb3" strokeWidth="2.2" />
-        <circle cx="80" cy="58" r="5" fill={ink} />
       </>
     ),
     srsi: (

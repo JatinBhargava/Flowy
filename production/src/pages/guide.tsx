@@ -61,8 +61,7 @@ const STRATEGIES: Strategy[] = [
   {
     id: "emascan",
     name: "EMA Crossover (1-hour swing)",
-    page: { to: "/emascan", label: tt("EMA Crossover page") },
-    verdict: "journal",
+    verdict: "track",
     idea: "When a stock's short-term average price crosses above its slightly longer average, a new up-move may be starting. Hold it for a few days.",
     steps: [
       "Use 1-hour candles. The 5-candle average (EMA 5) crosses above the 15-candle average (EMA 15).",
@@ -73,7 +72,7 @@ const STRATEGIES: Strategy[] = [
     ],
     result: { became: "₹5,89,000", period: "2020 – 2026, F&O stocks, 5 at a time", perYear: "+17% a year", worst: "−25%", nifty: "₹4,23,000" },
     honest:
-      "The edge is fading: from 2025 it made ₹2.27L from ₹2L against ₹2.18L for NIFTY. The same idea on 5- or 15-minute candles lost money after charges in every year, so those are only shown as a forward test. A paper journal has tracked every signal since 3 Dec 2026.",
+      "The edge is fading: from 2025 it made ₹2.27L from ₹2L against ₹2.18L for NIFTY. The same idea on 5- or 15-minute candles lost money after charges in every year, so those are only shown as a forward test. A paper journal tracked every signal from 3 to 21 Dec 2026; the EMA page and its journal were switched off then.",
   },
   {
     id: "srsi",
@@ -123,7 +122,7 @@ const DROPPED: { name: string; what: string; result: string }[] = [
 const SCHEDULE: { when: string; what: string }[] = [
   {
     when: "09:15 – 11:30, every 15 min",
-    what: "New morning ideas: the ORB scan, index plans, the EMA crossover scans, the paper journal and today's picks.",
+    what: "New morning ideas: the ORB scan, index plans and today's picks.",
   },
   { when: "12:00 – 15:15, every 30 min", what: "The same job, mostly to follow open paper trades. ORB stops making new plans after 11:30." },
   {

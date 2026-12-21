@@ -27,7 +27,7 @@ from datetime import date, timedelta
 from datetime import datetime
 from http.server import ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
-from urllib.parse import quote_plus, urlencode
+from urllib.parse import quote_plus
 
 from .config import IST
 from .secrets import load_env
@@ -53,21 +53,13 @@ ORB_RVOL2_DEFAULT_RANGE = {**ORB_DEFAULT, "min_rvol": 2}
 ORB_ANY = {**ORB_DEFAULT, "min_rvol": 0, "atr_min": 0, "atr_max": 100}
 ARCHIVE_PREFIX = "/api/orb/day?d="             # + YYYY-MM-DD: the day's final all-stocks scan (the ORB page's date picker)
 ARCHIVE_DAYS = 60                               # trading days kept (about 84 calendar days)
-# the EMA scan page's two presets (production/src/pages/emascan.tsx PRESETS, same key order as its qsOf); the 5-minute
-# intraday preset was dropped 15 Dec 2026 (user)
-EMA_PRESETS = [
-    {"tf": "60", "side": "long", "rule": "B", "ma": "sma9", "window": 3, "age": 3, "mkt": 1, "minrisk": 1.5},
-    {"tf": "15", "side": "long", "rule": "A", "ma": "sma9", "window": 3, "age": 3, "mkt": 0, "minrisk": 0},
-]
+# The EMA Cross page, its scans, its paper journal and its backtest: removed 21 Dec 2026 (user: "remove and stop ema
+# scan screen and calls"). Nothing here asks for /api/emascan any more.
 
-# Backtest results (/api/emascan/backtest, the lab's) are built on your computer (runs/), so the runner can't
-# make them: publish them from there with `uv run aitrader cloud results` after a new backtest.
-RESULTS = [("GET", "/api/emascan/backtest", None), ("GET", "/api/lab/exits", None),
-           ("GET", "/api/lab/options", None)]
+# Backtest results (the lab's) are built on your computer (runs/), so the runner can't make them: publish them from
+# there with `uv run aitrader cloud results` after a new backtest.
+RESULTS = [("GET", "/api/lab/exits", None), ("GET", "/api/lab/options", None)]
 FOLLOW_BUDGET = {"live": 240, "daily": 1500}   # seconds a run may spend on follow-up answers (charts, Analysis)
-# the EMA Cross page's scans and journal: off 10 Dec 2026 (Groww candle calls, about 90 s a run, share the rate
-# limit with the real-order checks), back on 11 Dec 2026 (user) now that live runs are every 15 minutes.
-EMA_SCAN = True
 PICK_DAYS = 10                                  # past days of the Watchlist kept on the site
 # (method, url, body); RUN = a step done in-process. "live" runs in market hours (every 15 min to 11:30, then every 30 min); "daily" after the close
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
@@ -75,8 +67,6 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     "live": [("POST", "/api/scan", ORB_ANY), ("GET", "/api/index/intraday", None),
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None), ("GET", "/api/rsi60/live", None)]
-    + ([("GET", "/api/emascan?" + urlencode(p), None) for p in EMA_PRESETS] + [("GET", "/api/emascan/journal", None)]
-       if EMA_SCAN else [])
     + [("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "daily": [("GET", "/api/board", None), ("GET", "/api/top", None), ("GET", "/api/signals/status", None),
               ("GET", "/api/symbols", None)]
@@ -259,11 +249,6 @@ def follow_ups(job: str, answers: dict) -> list[str]:
         names = {x.get("symbol") or x.get("name") for x in idx.get("orb") or []}
         for n in sorted(x for x in names if x):                              # index cards: ORB (5 min) and 15 min
             urls += ["/api/index/chart?" + qs({"name": n, "tf": 5}), "/api/index/chart?" + qs({"name": n})]
-        for p in EMA_PRESETS:                                                # EMA Cross presets: that row's chart
-            for r in (answers.get("/api/emascan?" + urlencode(p)) or {}).get("rows") or []:
-                sym = r.get("symbol") or r.get("sym")
-                if sym:
-                    urls.append("/api/emascan/chart?" + qs({**p, "sym": sym}))
     elif job == "daily":
         from .picks import days
         today = (answers.get("/api/picks") or {}).get("picks", {}).get("date")

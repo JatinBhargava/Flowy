@@ -3,7 +3,6 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { AuthGate } from "@/components/auth-gate";
 import { Layout } from "@/components/layout";
 import { Analysis } from "@/pages/analysis";
-import { EmaScan } from "@/pages/emascan";
 import { Guide } from "@/pages/guide";
 import { Overview } from "@/pages/overview";
 import { Srsi } from "@/pages/srsi";
@@ -22,7 +21,8 @@ export default function App() {
             <Route index element={<Overview />} />
             <Route path="picks" element={<Picks />} />
             <Route path="scanner" element={<Scanner />} />
-            <Route path="emascan" element={<EmaScan />} />
+            {/* the EMA Cross page was removed (21 Dec 2026): old links go to the overview */}
+            <Route path="emascan" element={<Navigate to="/" replace />} />
             <Route path="analysis" element={<Analysis />} />
             <Route path="guide" element={<Guide />} />
             <Route path="srsi" element={<Srsi />} />

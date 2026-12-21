@@ -18,10 +18,8 @@ GET  /rsimtf        RSI MTF 15m: 4h + 1h RSI > 60, 15m RSI 35–45 crossing its 
 GET  /api/rsimtf/live, /api/rsimtf/results  that board's live states and its backtest (runs/rsimtf_results.py)
 GET  /emarsi        EMA 5/15 + RSI: 5 EMA crossing 15 EMA confirmed by RSI crossing its 9-SMA (strategies A / B / C), 5m / 15m / 1h
 GET  /api/emarsi/live, /api/emarsi/results  that board's live states and its backtest (runs/emarsi_results.py)
-GET  /emascan       fast scanner: 5 EMA crosses 15 EMA + RSI crosses its smoothed line + RSI > 50, re-scanned every 30 / 60 s
-GET  /api/emascan   one scan (?tf=15|60&side=long|short|both&ma=sma9|rma14&window=1..5&age=0..30&rule=X|A|B&mkt=1&minrisk=1.5)
-GET  /api/emascan/chart  one stock's live chart for that page (same settings + sym)
-GET  /api/emascan/journal, /api/emascan/backtest  the scanner's paper journal; the 1-hour swing account test
+GET  /api/emascan/chart  one stock's live 5-minute chart (?sym=…&tf=5): the ORB page's trade chart. The EMA scan page,
+                    its scans, journal and backtest (/emascan, /api/emascan, …/journal, …/backtest) were removed 21 Dec 2026
 GET  /gfs           GFS board (monthly + weekly RSI > 60, daily RSI 35–45): buys, sells, plans, history
 GET  /golden        golden cross board (SMA 50 / 200): today's crosses, plans, each stock's history
 GET  /signals       daily signal board: NIFTY 500 stocks passing the simulator's swing / EMA conditions
@@ -420,9 +418,7 @@ def make_handler(market: Market, board: Board | None = None):
             if path == "/api/emarsi/live":              # EMA / RSI states on 5m, 15m, 1h, every F&O stock now (cached)
                 force = parse_qs(urlparse(self.path).query).get("force", ["0"])[0] == "1"
                 return self._send(200, json.dumps(market.emarsi.get(force), default=str).encode())
-            if path in ("/emascan", "/emascan.html"):
-                return self._send(200, render("emascan.html").encode(), "text/html; charset=utf-8")
-            if path in ("/api/emascan", "/api/emascan/chart"):   # fast scan / one stock's live chart
+            if path == "/api/emascan/chart":            # one stock's live chart (the ORB page's trade chart)
                 from .ema_scan import setup_from
                 qs = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
                 try:
@@ -430,22 +426,14 @@ def make_handler(market: Market, board: Board | None = None):
                 except ValueError:
                     return self._send(400, json.dumps({"ok": False, "error": "Bad scan settings"}).encode())
                 sym = (qs.get("sym") or "").strip().upper()
-                if path.endswith("/chart") and not SYM_RE.match(sym):
+                if not SYM_RE.match(sym):
                     return self._send(400, json.dumps({"ok": False, "error": "Bad symbol"}).encode())
                 try:
-                    out = market.emascan.chart(sym, st) if path.endswith("/chart") else market.emascan.scan(st)
+                    out = market.emascan.chart(sym, st)
                 except Exception as exc:
                     log.exception("ema scan failed")
                     out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
                 return self._send(200, json.dumps(out, default=str).encode())
-            if path == "/api/emascan/journal":          # the scanner's paper journal (forward test)
-                market.emascan._ensure_base()
-                return self._send(200, json.dumps(market.emascan.journal.summary(), default=str).encode())
-            if path == "/api/emascan/backtest":         # 1-hour swing account test (runs/emarsi_swing.py)
-                f = Path("runs/emarsi_swing.json")
-                if not f.exists():
-                    return self._send(200, json.dumps({"status": "missing"}).encode())
-                return self._send(200, b'{"status": "ready", ' + f.read_bytes().lstrip()[1:])
             if path == "/api/index/intraday":          # ORB plan + GFS 15m state of NIFTY, BANK NIFTY, FIN NIFTY
                 force = parse_qs(urlparse(self.path).query).get("force", ["0"])[0] == "1"
                 try:
@@ -694,12 +682,10 @@ def serve(port: int = 8766, open_browser: bool = True, page: str = "/", refresh_
         market.mtf.start()                            # load the candles now, not when the page first asks
     if page == "/emarsi":
         market.emarsi.start()
-    if page == "/emascan":
-        market.emascan._ensure_base()
     url = f"http://127.0.0.1:{port}{page}"
     print(f"Scanner UI: http://127.0.0.1:{port}/   Signal board: http://127.0.0.1:{port}/signals   "
           f"Golden cross: http://127.0.0.1:{port}/golden   GFS: http://127.0.0.1:{port}/gfs   RSI MTF: http://127.0.0.1:{port}/rsimtf   "
-          f"EMA 5/15 + RSI: http://127.0.0.1:{port}/emarsi   EMA scanner: http://127.0.0.1:{port}/emascan")
+          f"EMA 5/15 + RSI: http://127.0.0.1:{port}/emarsi")
     print("(Ctrl+C to stop; paper only, no orders)")
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()

@@ -1,7 +1,7 @@
 """The website looks saved answers up by the exact address a page asks for (production/src/lib/cloud.ts snapshotKey)."""
 from urllib.parse import urlencode
 
-from aitrader.cloud import EMA_PRESETS, JOBS, follow_ups, qs
+from aitrader.cloud import JOBS, follow_ups, qs
 
 
 def test_qs_matches_the_browser():
@@ -9,32 +9,29 @@ def test_qs_matches_the_browser():
     assert qs({"sym": "M&M", "tf": 5}) == "sym=M%26M&tf=5"
     assert qs({"name": "NIFTY 50"}) == "name=NIFTY+50"
     assert qs({"sym": "BAJAJ-AUTO", "t": "d"}) == "sym=BAJAJ-AUTO&t=d"
-    for p in EMA_PRESETS:                                    # the saved EMA answers use urlencode: same text
-        assert urlencode(p) == qs(p)
+    p = {"tf": "60", "side": "long", "mkt": 1}               # answers saved with urlencode: same text
+    assert urlencode(p) == qs(p)
 
 
 def test_live_follow_ups_cover_what_a_click_opens():
     a = {"POST /api/scan": {"all": [{"symbol": "M&M"}], "picks": [{"symbol": "M&M"}]},   # no ORB chart files any more
          "/api/index/intraday": {"orb": [{"symbol": "NIFTY 50"}], "gfs15": []},
          "/api/gfs15/live": {"rows": [{"sym": "TCS"}]},               # the Pullback board (removed 18 Dec 2026): no chart
-         "/api/emascan?" + urlencode(EMA_PRESETS[0]): {"rows": [{"symbol": "INFY"}]}}
+         "/api/emascan?tf=60": {"rows": [{"symbol": "INFY"}]}}         # the EMA page (removed 21 Dec 2026): no chart
     urls = follow_ups("live", a)
-    assert urls == ["/api/index/chart?name=NIFTY+50&tf=5", "/api/index/chart?name=NIFTY+50",
-                    "/api/emascan/chart?" + urlencode(EMA_PRESETS[0]) + "&sym=INFY"]
+    assert urls == ["/api/index/chart?name=NIFTY+50&tf=5", "/api/index/chart?name=NIFTY+50"]
     assert follow_ups("live", {}) == []
 
 
 def test_results_job_is_separate():
-    assert [u for _, u, _ in JOBS["results"]] == ["/api/emascan/backtest", "/api/lab/exits", "/api/lab/options"]
+    assert [u for _, u, _ in JOBS["results"]] == ["/api/lab/exits", "/api/lab/options"]
     assert all(u not in [x for _, x, _ in JOBS["daily"] + JOBS["live"]] for _, u, _ in JOBS["results"])
 
 
-def test_the_ema_scans_follow_their_switch_in_the_live_job():
-    from aitrader.cloud import EMA_SCAN
-    urls = [u for _, u, _ in JOBS["live"]]
-    ema = [u for u in urls if u.startswith("/api/emascan?") or u == "/api/emascan/journal"]
-    assert len(ema) == (len(EMA_PRESETS) + 1 if EMA_SCAN else 0)
-    assert ("RUN", "picks", None) in JOBS["live"]                     # the Watchlist runs either way
+def test_no_job_asks_for_the_removed_ema_page():
+    urls = [u for job in JOBS.values() for _, u, _ in job]
+    assert not any(u.startswith("/api/emascan") for u in urls)          # page, scans, journal, backtest: gone 21 Dec 2026
+    assert ("RUN", "picks", None) in JOBS["live"]
 
 
 def test_the_daily_job_reloads_the_final_candles_then_the_rsi_board_before_the_picks():

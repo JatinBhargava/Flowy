@@ -148,24 +148,11 @@ def test_the_pulse_runs_in_market_hours_on_open_days_only():
     assert not P.pulse_due(_at(11, 0), closed=True)                                       # a holiday
 
 
-def test_live_prices_expire_and_the_ema_presets_save_under_the_pages_keys(monkeypatch):
-    from urllib.parse import urlencode
+def test_live_prices_expire():
     from aitrader import live_prices
-    from aitrader.cloud import EMA_PRESETS
     live_prices.put({"A": 1.0})
     assert live_prices.get() == {"A": 1.0} and live_prices.get(max_age=-1) is None
-
-    class EMA:
-        def scan(self, st):
-            return {"ok": True, "rows": [], "tf": st.tf}
-
-    class S:
-        market = type("M", (), {"emascan": EMA()})()
-
-    saved = {}
-    monkeypatch.setitem(P._SESSION, "s", S())
-    assert P.ema_once(type("SB", (), {"put": lambda self, k, v: saved.__setitem__(k, v)})()) == len(EMA_PRESETS)
-    assert sorted(saved) == sorted("/api/emascan?" + urlencode(p) for p in EMA_PRESETS)
+    assert not hasattr(P, "ema_once")                                    # the EMA presets: no longer scanned (21 Dec 2026)
 
 
 def test_rsi60_every_5_minutes_after_the_candle_and_off_at_the_plan():

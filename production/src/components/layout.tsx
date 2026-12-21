@@ -31,7 +31,6 @@ const NAV = [
   { to: "/", label: tt("Overview"), group: "product" },
   { to: "/picks", label: tt("Watchlist"), group: "product" },
   { to: "/scanner", label: "ORB", full: tt("ORB Breakout: opening range breakout"), group: "strategy" },
-  { to: "/emascan", label: tt("EMA Cross"), full: tt("EMA Crossover"), group: "strategy" },
   { to: "/srsi", label: tt("RSI Reversal"), group: "strategy" },
   { to: "/rsi60", label: tt("RSI 60"), full: tt("RSI 60: monthly, weekly, daily and 5-minute RSI above 60"), group: "strategy" },
   { to: "/analysis", label: tt("Analysis"), full: tt("One-stock analysis"), group: "product" },

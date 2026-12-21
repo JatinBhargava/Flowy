@@ -295,9 +295,9 @@ def cmd_swing_ui(args) -> None:
 def cmd_scan(args) -> None:
     """Intraday 'stocks in play' scanner with an opening-range plan. Paper only.
     ``aitrader scan dashboard``: the daily signal board (stocks passing the simulator's conditions) in the browser."""
-    if args.view in ("dashboard", "golden", "gfs", "rsimtf", "emarsi", "emascan", "analyze"):
+    if args.view in ("dashboard", "golden", "gfs", "rsimtf", "emarsi", "analyze"):
         from .scanner_server import serve
-        page = {"golden": "/golden", "gfs": "/gfs", "rsimtf": "/rsimtf", "emarsi": "/emarsi", "emascan": "/emascan", "analyze": "/analyze"}.get(args.view, "/signals")
+        page = {"golden": "/golden", "gfs": "/gfs", "rsimtf": "/rsimtf", "emarsi": "/emarsi", "analyze": "/analyze"}.get(args.view, "/signals")
         return serve(args.port, not args.no_open, page=page, refresh_daily=args.refresh)
     import time as _t
     from .scanner import (ScanConfig, fetch_daily as sdaily, format_scan, load_intraday, refresh_intraday,
@@ -500,7 +500,7 @@ def build_parser() -> argparse.ArgumentParser:
     su.set_defaults(func=cmd_swing_ui)
 
     sc = sub.add_parser("scan", help="intraday stocks-in-play scanner; 'scan dashboard' = daily signal board (paper only)")
-    sc.add_argument("view", nargs="?", choices=["dashboard", "golden", "gfs", "rsimtf", "emarsi", "emascan", "analyze"],
+    sc.add_argument("view", nargs="?", choices=["dashboard", "golden", "gfs", "rsimtf", "emarsi", "analyze"],
                     help="dashboard = NIFTY 500 stocks passing the swing / EMA conditions; golden = golden cross board (SMA 50/200)")
     sc.add_argument("--port", type=int, default=8766, help="dashboard: web server port")
     sc.add_argument("--no-open", action="store_true", help="dashboard: don't open the browser")

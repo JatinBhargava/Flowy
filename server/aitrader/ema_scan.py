@@ -269,8 +269,9 @@ class EmaScanner:
                 self.loading = False
 
     def _ensure_base(self) -> None:
+        # the paper journal is no longer started (21 Dec 2026: the EMA page and its journal removed); the candles are
+        # still loaded for the ORB page's trade chart (/api/emascan/chart)
         from .scanner_server import market_open
-        self.journal.start()
         with self.lock:
             stale = self.base is None or (market_open() and _time.time() - self.base_t > self.base_every)
             if not stale or self.loading:
