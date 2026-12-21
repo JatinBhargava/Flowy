@@ -12,6 +12,8 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
             prices also go to live_prices, and every 60 s the EMA page's presets are re-scanned on the held candles
             topped up with them (no Groww request) and saved.
+    rsi60   every 5 minutes, 50 s after each 5-minute close (09:20 … 15:30, none 09:29–09:34), on its own thread:
+            the RSI 60 board (Yahoo only), saved as "/api/rsi60/live"
     daily   16:30 (the daily board), as the cloud job
     closed  a weekday with no candles by 09:45 (a holiday): nothing more that day, as the cloud job
 
@@ -46,6 +48,12 @@ QUIET = (time(9, 24), time(9, 36))               # no run starts here: the real-
 DAILY_AT = time(16, 30)
 BEAT_S = 60
 PULSE_KEY, PULSE_S = "/api/orb/pulse", 20
+# the RSI 60 board every 5 minutes (user, 18 Dec 2026; was with the 15-minute live run): 50 s after each 5-minute close
+# (Yahoo has the candle by then), from the first finished candle to the close; never 09:29–09:34, so the 1-vCPU
+# droplet is free for the 09:31 real-order plan. Yahoo only: no Groww request
+RSI60_KEY, RSI60_EVERY, RSI60_LAG = "/api/rsi60/live", 5, 50
+RSI60_FROM, RSI60_TO = time(9, 20), time(15, 30)
+RSI60_QUIET = (time(9, 29), time(9, 34))
 PULSE_FROM, PULSE_TO = time(9, 15), time(16, 0)
 # after the 15:30 close the pulse goes on every 2 minutes to 16:00 (user, 16 Dec 2026): NSE's official close is set
 # after 15:30 (SOLARINDS 15 Dec: last trade ₹20,020, close ₹20,100) and the night view should end on it
@@ -224,6 +232,42 @@ def side_loop(sb, stop: threading.Event) -> None:
                 log.info("EMA presets skipped: %s", str(exc)[:120])
 
 
+def rsi60_due(now: datetime, last: str | None, closed: bool = False) -> str | None:
+    """The 5-minute slot ("HH:MM") the RSI 60 board is due for now, or None (not yet, already done, outside hours)."""
+    if now.weekday() >= 5 or closed:
+        return None
+    mark = now.replace(second=0, microsecond=0)
+    mark -= timedelta(minutes=mark.minute % RSI60_EVERY)
+    if (now - mark).total_seconds() < RSI60_LAG:
+        return None                                                    # Yahoo may not have the candle yet
+    t = mark.time()
+    if not RSI60_FROM <= t <= RSI60_TO or RSI60_QUIET[0] <= now.time() < RSI60_QUIET[1]:
+        return None
+    slot = mark.strftime("%H:%M")
+    return None if slot == last else slot
+
+
+def rsi60_loop(sb, stop: threading.Event) -> None:
+    """The RSI 60 board, rebuilt and saved for the website every 5 minutes in market hours (rsi60_due), on its own
+    thread so it never waits for a 15-minute run. A missed slot is skipped, not queued."""
+    last: str | None = None
+    while not stop.wait(5.0):
+        now = datetime.now(IST)
+        slot = rsi60_due(now, last, load_state(now.date().isoformat()).get("closed"))
+        s = _SESSION.get("s")
+        if not slot or s is None:
+            continue
+        last = slot
+        try:
+            t0 = _time.time()
+            out = s.market.rsi60.refresh()
+            if out and out.get("ok"):
+                sb.put(RSI60_KEY, out)
+                log.info("RSI 60 (%s): %s pass, saved in %ss", slot, out.get("passing"), round(_time.time() - t0))
+        except Exception as exc:                                         # noqa: BLE001
+            log.info("RSI 60 (%s) skipped: %s", slot, str(exc)[:120])
+
+
 def beat(sb, job: str | None = None, failed: int | None = None) -> None:
     try:
         sb.put(HEARTBEAT_KEY, {"at": datetime.now(IST).isoformat(timespec="seconds"), "job": job, "failed": failed})
@@ -246,6 +290,7 @@ def main() -> None:
     pulled, waited = False, None
     from .cloud import Supabase
     threading.Thread(target=side_loop, args=(Supabase(), threading.Event()), daemon=True).start()
+    threading.Thread(target=rsi60_loop, args=(Supabase(), threading.Event()), daemon=True, name="rsi60").start()
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()

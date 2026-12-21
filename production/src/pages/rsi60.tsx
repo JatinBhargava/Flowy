@@ -91,7 +91,7 @@ function delta(x: Row, by: Sort): number | null {
   return by === "delta_rs" ? x.target - x.entry : (100 * (x.target - x.entry)) / x.entry;
 }
 
-const POLL_MS = 5 * 60_000;
+const POLL_MS = 60_000;
 
 const MISS: Record<string, string> = {
   monthly: "monthly",
@@ -110,7 +110,8 @@ function Rsi({ v, level }: { v: number; level: number }) {
 }
 
 export function Rsi60() {
-  // every 5 minutes (user, 18 Dec 2026): the droplet saves the board every 15, so the page is at most ~20 minutes behind
+  // every minute: the droplet saves the board every 5 minutes in market hours (user, 18 Dec 2026), so the page is
+  // at most ~6 minutes behind the last finished candle
   const r = usePoll<Rsi60Response>("/api/rsi60/live", POLL_MS);
   const data = dataOf(r);
   const [view, setView] = useState<View>("all");
@@ -246,7 +247,7 @@ export function Rsi60() {
         {no55 && (
           <p className="text-xs text-loss">
             {tt(
-              "This saved board is from before the 5-minute > 55 setting existed, so it shows > 60 for now. The > 55 version comes with the next update (every 15 minutes in market hours, 16:30 after the close).",
+              "This saved board is from before the 5-minute > 55 setting existed, so it shows > 60 for now. The > 55 version comes with the next update (every 5 minutes in market hours, 16:30 after the close).",
             )}
           </p>
         )}

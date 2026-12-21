@@ -166,3 +166,22 @@ def test_live_prices_expire_and_the_ema_presets_save_under_the_pages_keys(monkey
     monkeypatch.setitem(P._SESSION, "s", S())
     assert P.ema_once(type("SB", (), {"put": lambda self, k, v: saved.__setitem__(k, v)})()) == len(EMA_PRESETS)
     assert sorted(saved) == sorted("/api/emascan?" + urlencode(p) for p in EMA_PRESETS)
+
+
+def test_rsi60_every_5_minutes_after_the_candle_and_off_at_the_plan():
+    from datetime import datetime
+    from aitrader.config import IST
+    from aitrader.publisher import rsi60_due
+
+    def at(h, m, s=0, day=18):
+        return datetime(2026, 12, day, h, m, s, tzinfo=IST)
+    assert rsi60_due(at(9, 20, 30), None) is None                      # 09:15 candle closed, Yahoo not in yet
+    assert rsi60_due(at(9, 20, 55), None) == "09:20"
+    assert rsi60_due(at(9, 22, 0), "09:20") is None                    # done for this slot
+    assert rsi60_due(at(9, 25, 51), "09:20") == "09:25"
+    assert rsi60_due(at(9, 30, 55), "09:25") is None                   # the 09:31 plan has the droplet
+    assert rsi60_due(at(9, 35, 51), "09:25") == "09:35"
+    assert rsi60_due(at(15, 30, 51), "15:25") == "15:30"               # the last one, on the 15:25 candle
+    assert rsi60_due(at(15, 35, 51), "15:30") is None
+    assert rsi60_due(at(10, 0, 51, day=19), None) is None              # Saturday
+    assert rsi60_due(at(10, 0, 51), None, closed=True) is None         # a holiday

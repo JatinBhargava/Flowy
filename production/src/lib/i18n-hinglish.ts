@@ -988,7 +988,7 @@ export const HINGLISH: Record<string, string> = {
   "Delta at least": "Delta kam se kam",
   "Only stocks with a delta of at least": "Sirf woh stocks jinka delta kam se kam ho",
   "No stock with a delta of at least {0}{1}.": "Kam se kam {0}{1} delta wala koi stock nahi.",
-  "This saved board is from before the 5-minute > 55 setting existed, so it shows > 60 for now. The > 55 version comes with the next update (every 15 minutes in market hours, 16:30 after the close).": "Yeh saved board 5-minute > 55 setting se pehle ka hai, isliye abhi > 60 dikha raha hai. > 55 wala agle update ke saath aayega (market time mein har 15 minute, close ke baad 16:30).",
+  "This saved board is from before the 5-minute > 55 setting existed, so it shows > 60 for now. The > 55 version comes with the next update (every 5 minutes in market hours, 16:30 after the close).": "Yeh saved board 5-minute > 55 setting se pehle ka hai, isliye abhi > 60 dikha raha hai. > 55 wala agle update ke saath aayega (market time mein har 5 minute, close ke baad 16:30).",
   "Not in today's plan (planned before this list existed).": "Aaj ke plan mein nahi (yeh list banne se pehle plan hua).",
   "Appears with the plan at 09:31.": "09:31 par plan ke saath dikhega.",
   "above the range": "range ke upar",

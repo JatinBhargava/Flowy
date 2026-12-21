@@ -299,6 +299,17 @@ class Board:
                 self.out = out
             self.t, self.busy = _time.time(), False
 
+    def refresh(self) -> dict | None:
+        """Build now, on the caller's thread (the publisher's 5-minute loop), and keep the result for get(). None if a
+        build is already running."""
+        import time as _time
+        with self.lock:
+            if self.busy:
+                return None
+            self.busy, self.started = True, _time.time()
+        self._run()
+        return self.out
+
     def get(self, force: bool = False) -> dict:
         import threading
         import time as _time

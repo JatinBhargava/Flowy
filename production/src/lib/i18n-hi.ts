@@ -988,7 +988,7 @@ export const HI: Record<string, string> = {
   "Delta at least": "डेल्टा कम से कम",
   "Only stocks with a delta of at least": "सिर्फ़ वे स्टॉक जिनका डेल्टा कम से कम हो",
   "No stock with a delta of at least {0}{1}.": "कम से कम {0}{1} डेल्टा वाला कोई स्टॉक नहीं।",
-  "This saved board is from before the 5-minute > 55 setting existed, so it shows > 60 for now. The > 55 version comes with the next update (every 15 minutes in market hours, 16:30 after the close).": "यह सेव किया बोर्ड 5-मिनट > 55 सेटिंग से पहले का है, इसलिए अभी > 60 दिखा रहा है। > 55 वाला अगले अपडेट के साथ आएगा (बाज़ार के समय हर 15 मिनट, क्लोज़ के बाद 16:30)।",
+  "This saved board is from before the 5-minute > 55 setting existed, so it shows > 60 for now. The > 55 version comes with the next update (every 5 minutes in market hours, 16:30 after the close).": "यह सेव किया बोर्ड 5-मिनट > 55 सेटिंग से पहले का है, इसलिए अभी > 60 दिखा रहा है। > 55 वाला अगले अपडेट के साथ आएगा (बाज़ार के समय हर 5 मिनट, क्लोज़ के बाद 16:30)।",
   "Not in today's plan (planned before this list existed).": "आज के प्लान में नहीं (यह सूची बनने से पहले प्लान हुआ)।",
   "Appears with the plan at 09:31.": "09:31 पर प्लान के साथ दिखेगा।",
   "above the range": "रेंज के ऊपर",
