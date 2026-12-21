@@ -17,6 +17,11 @@ yet, never traded.
             reached the target first, the stop first, or neither by the close, over the sessions Yahoo keeps 5-minute
             candles for (runs/rsi60_odds.py → aitrader/rsi60_odds.json), by signal time × stop size; a group with
             fewer than ODDS_MIN_N signals falls back to its time of day, then to all signals. History, not a forecast.
+    ORB2    (user, 21 Dec 2026: "an i icon at target which shows sl and target based on orb2") the stock's levels by the
+            ORB · RVOL ≥ 2 book's rules, buy side: the 15-minute range (09:15–09:30), entry 0.05 above its high, stop
+            at its low but never more than 0.5 × the daily ATR 14 below the entry, no target: at 2R the stop moves to
+            2R, then to each further 0.5R; entries until 15:00, squared off 15:14. Plus the range's colour (ORB2 buys
+            only after a green one), the side broken first, and what that buy did today. Shown only.
 
 Light on the 1 GB droplet: once a day a shortlist from the daily files (monthly, weekly and daily RSI all ≥ 55 at
 yesterday's close, so a stock crossing 60 today is still caught); only those get 5-minute candles (Yahoo, the last few
@@ -46,6 +51,7 @@ ODDS = Path(__file__).with_name("rsi60_odds.json")
 _ODDS: dict = {}
 FREQS = (("m", "M"), ("w", "W-FRI"), ("d", "D"))
 DIR = Path("runs/rsi60")
+ORB_TICK, ORB_ATR, ORB_LOCK, ORB_LAST, ORB_OFF = 0.05, 0.5, (2.0, 0.5), "15:00", "15:10"   # intraday5 / autotrade.sides
 M5 = pd.Timedelta(minutes=5)
 
 
@@ -97,9 +103,19 @@ def shortlist(session: date) -> list[dict]:
     its states (one daily file at a time, so memory stays small). Saved per session: built once a day."""
     DIR.mkdir(parents=True, exist_ok=True)
     f = DIR / f"shortlist-{session:%Y%m%d}.json"
-    if f.exists():
-        return json.loads(f.read_text())
     from .signal_board import load, universe
+    if f.exists():
+        out = json.loads(f.read_text())
+        if any("atr" not in r for r in out):                          # saved before the ORB2 levels (21 Dec 2026)
+            for r in out:
+                if "atr" not in r:
+                    try:
+                        d = load(r["sym"])
+                        r["atr"] = _atr(d, session) if d is not None else None
+                    except Exception:                                  # noqa: BLE001
+                        r["atr"] = None
+            f.write_text(json.dumps(out))
+        return out
     uni = universe()
     out = []
     for sym in uni.index:
@@ -110,12 +126,66 @@ def shortlist(session: date) -> list[dict]:
             log.warning("rsi60: %s skipped", sym, exc_info=True)
             st = None
         if st and all(st["prev"][k] >= PRE for k, _ in FREQS):
-            out.append({"sym": sym, "name": str(uni.loc[sym, "name"]) if "name" in uni.columns else sym, **st})
+            out.append({"sym": sym, "name": str(uni.loc[sym, "name"]) if "name" in uni.columns else sym, **st,
+                        "atr": _atr(d, session)})
     f.write_text(json.dumps(out))
     for old in DIR.glob("shortlist-*.json"):                           # only the latest few days
         if old.name < f"shortlist-{session:%Y%m%d}.json" and len(list(DIR.glob("shortlist-*.json"))) > 3:
             old.unlink(missing_ok=True)
     log.info("rsi60 shortlist for %s: %d of %d stocks", session, len(out), len(uni))
+    return out
+
+
+def _atr(daily: pd.DataFrame, session: date) -> float | None:
+    """The daily ATR 14 in ₹ from the days before ``session`` (scanner.atr_pct, as the ORB plan reads it)."""
+    from .scanner import atr_pct
+    a = atr_pct(daily, session)
+    return round(float(a[0]), 2) if a else None
+
+
+def orb2(day: pd.DataFrame, atr: float | None) -> dict | None:
+    """The ORB · RVOL ≥ 2 book's levels for a buy on this day's finished 5-minute candles (``day``, 09:15 first), and
+    what that buy did. None until the 15-minute range (09:15, 09:20, 09:25) is finished."""
+    from .intraday5 import _sim_timed
+    t = day.index.strftime("%H:%M")
+    rng = day[t < "09:30"]
+    if len(rng) < 3:
+        return None
+    hi, lo = float(rng["high"].max()), float(rng["low"].min())
+    o, c = float(rng["open"].iloc[0]), float(rng["close"].iloc[-1])
+    entry = round(hi + ORB_TICK, 2)
+    sl = round(max(lo, entry - ORB_ATR * atr), 2) if atr else round(lo, 2)
+    risk = entry - sl
+    if risk <= 0:
+        return None
+    out = {"hi": round(hi, 2), "lo": round(lo, 2), "color": "green" if c > o else "red" if c < o else "flat",
+           "entry": entry, "sl": sl, "lock": round(entry + ORB_LOCK[0] * risk, 2), "step": round(ORB_LOCK[1] * risk, 2),
+           "risk_pct": round(100 * risk / entry, 2), "atr": atr, "capped": bool(atr) and sl > round(lo, 2),
+           "first": None, "state": "wait"}
+    after = day[(t >= "09:30") & (t <= ORB_OFF)]
+    ta = after.index.strftime("%H:%M")
+    for k in range(len(after)):                                        # intraday5.first_break, without the scan's side
+        up, dn = after["high"].iloc[k] > hi, after["low"].iloc[k] < lo
+        if up or dn:
+            out["first"] = "both" if up and dn else "up" if up else "down"
+            break
+    if not len(after):
+        return out
+    a = [after[x].to_numpy(float) for x in ("open", "high", "low", "close")]
+    r = _sim_timed(*a, "LONG", entry, sl, None, lock=ORB_LOCK)
+    if r is None or ta[r[3]] > ORB_LAST:
+        out["state"] = "late" if r is not None or (len(ta) and ta[-1] >= ORB_LAST) else "wait"
+        return out
+    fill, px, why, k_in, k_out, _ = r
+    lr = _sim_timed.locked_r
+    out.update(in_at=ta[k_in], fill=round(float(fill), 2), locked_r=lr,
+               stop_now=round(entry + lr * risk, 2) if lr is not None else sl)
+    over = why in ("stop", "locked") or (why == "eod" and ta[-1] >= ORB_OFF)
+    if over:
+        out.update(state={"stop": "stopped", "locked": "locked", "eod": "eod"}[why], out_at=ta[k_out],
+                   exit=round(float(px), 2), r=round((float(px) - entry) / risk, 2))
+    else:
+        out.update(state="in", r=round((float(a[3][-1]) - entry) / risk, 2))
     return out
 
 
@@ -174,6 +244,7 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
             "rsi_m": round(now_r["m"], 1), "rsi_w": round(now_r["w"], 1), "rsi_d": round(now_r["d"], 1),
             "rsi_5": round(float(r5[-1]), 1), "time": times[-1], **main,
             "r5_55": _run(ok55, times, d, len(day), rs, r5, op, LEVEL_5_ALT, "55"),
+            "orb2": orb2(day, st.get("atr")),
             "spark": [round(float(x), 1) for x in r5[-30:]]}
 
 

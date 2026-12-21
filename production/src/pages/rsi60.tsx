@@ -1,9 +1,11 @@
+import { Info } from "lucide-react";
 import { useState } from "react";
 
 import { Panel } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
 import { FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
 import { Input } from "@/components/ui/input";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
   Table,
   TableBody,
@@ -55,6 +57,30 @@ interface Row {
   p_sessions?: number;
   /** the same with the 5-minute RSI above 55 (the page's switch): passing, SINCE, levels and odds */
   r5_55?: Partial<Row>;
+  /** the ORB · RVOL ≥ 2 book's levels for a buy on this stock today (null until the 09:15–09:30 range is done) */
+  orb2?: Orb2 | null;
+}
+
+interface Orb2 {
+  hi: number;
+  lo: number;
+  color: "green" | "red" | "flat";
+  entry: number;
+  sl: number;
+  lock: number;
+  step: number;
+  risk_pct: number;
+  atr: number | null;
+  capped: boolean;
+  first: "up" | "down" | "both" | null;
+  state: "wait" | "in" | "stopped" | "locked" | "eod" | "late";
+  in_at?: string;
+  fill?: number;
+  locked_r?: number | null;
+  stop_now?: number;
+  out_at?: string;
+  exit?: number;
+  r?: number;
 }
 
 /** The fields that depend on the 5-minute RSI level: swapped for the "> 55" version on the switch. */
@@ -100,6 +126,86 @@ const MISS: Record<string, string> = {
   "5-min": "5-min",
   "open ≤ ₹200": "open ≤ ₹200",
 };
+
+const rr = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}R`;
+
+function orbStatus(o: Orb2): [string, string] {
+  switch (o.state) {
+    case "in":
+      return [
+        o.locked_r != null
+          ? tt("Bought {0} at {1} · {2} now · stop locked at {3}R ({4})", {
+              0: o.in_at ?? "", 1: price(o.fill ?? o.entry), 2: rr(o.r ?? 0), 3: o.locked_r, 4: price(o.stop_now ?? o.sl),
+            })
+          : tt("Bought {0} at {1} · {2} now", { 0: o.in_at ?? "", 1: price(o.fill ?? o.entry), 2: rr(o.r ?? 0) }),
+        (o.r ?? 0) >= 0 ? "text-gain" : "text-loss",
+      ];
+    case "stopped":
+      return [tt("Bought {0}, stopped {1} at {2} ({3})", { 0: o.in_at ?? "", 1: o.out_at ?? "", 2: price(o.exit ?? o.sl), 3: rr(o.r ?? -1) }), "text-loss"];
+    case "locked":
+      return [tt("Bought {0}, out {1} at the {2}R lock ({3}, {4})", { 0: o.in_at ?? "", 1: o.out_at ?? "", 2: o.locked_r ?? 2, 3: price(o.exit ?? o.lock), 4: rr(o.r ?? 0) }), "text-gain"];
+    case "eod":
+      return [tt("Bought {0}, squared off 15:14 at {1} ({2})", { 0: o.in_at ?? "", 1: price(o.exit ?? 0), 2: rr(o.r ?? 0) }), (o.r ?? 0) >= 0 ? "text-gain" : "text-loss"];
+    case "late":
+      return [tt("No break above the range high by 15:00: no ORB2 buy today"), "opacity-75"];
+    default:
+      return [tt("Not broken yet: a buy once the price goes above {0} (until 15:00)", { 0: price(o.entry) }), "opacity-75"];
+  }
+}
+
+/** ⓘ beside the target: the stock's levels by the ORB · RVOL ≥ 2 book's rules (buy side). Opens on hover or tap. */
+function OrbInfo({ o }: { o: Orb2 }) {
+  const [open, setOpen] = useState(false);
+  const [status, cls] = orbStatus(o);
+  const risk = Math.round((o.entry - o.sl) * 100) / 100;
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={tt("ORB2 SL and target")}
+          onClick={() => setOpen((v) => !v)}
+          className="ml-1 inline-flex align-[-2px] text-muted-foreground hover:text-foreground"
+        >
+          <Info className="size-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="left" className="max-w-72 text-xs leading-snug">
+        <p className="font-semibold">{tt("By the ORB · RVOL ≥ 2 rules (buy)")}</p>
+        <p>
+          {tt("Range 09:15–09:30: {0}–{1}, {2}", {
+            0: price(o.lo),
+            1: price(o.hi),
+            2: tt(o.color === "green" ? "green" : o.color === "red" ? "red" : "flat"),
+          })}
+        </p>
+        <p>{tt("Entry {0} (0.05 above the range high)", { 0: price(o.entry) })}</p>
+        <p>
+          {o.capped
+            ? tt("SL {0}: 0.5 × ATR ({1}) below the entry, above the range low · risk {2} ({3}%)", {
+                0: price(o.sl), 1: price(o.atr ?? 0), 2: price(risk), 3: o.risk_pct,
+              })
+            : tt("SL {0}: the range low · risk {1} ({2}%)", { 0: price(o.sl), 1: price(risk), 2: o.risk_pct })}
+        </p>
+        <p>
+          {tt("Target: none fixed. At {0} (2R) the stop moves there, then up {1} (0.5R) each step; else squared off 15:14", {
+            0: price(o.lock), 1: price(o.step),
+          })}
+        </p>
+        <p className={cn("font-medium", cls)}>{status}</p>
+        {o.color !== "green" && (
+          <p className="text-mustard">{tt("ORB2 buys only after a green range: with this one it would not buy.")}</p>
+        )}
+        {o.color === "green" && (o.first === "down" || o.first === "both") && (
+          <p className="text-mustard">{tt("The range broke down first: ORB2 skips the stock for the day.")}</p>
+        )}
+        <p className="opacity-75">
+          {tt("ORB2 also picks only F&O stocks with RVOL ≥ 2 and ATR 1.5–6%: these are its levels, not its picks.")}
+        </p>
+      </TooltipContent>
+    </Tooltip>
+  );
+}
 
 function Rsi({ v, level }: { v: number; level: number }) {
   return (
@@ -366,6 +472,7 @@ export function Rsi60() {
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap">
                         <span className="text-gain">{x.all && x.target != null ? price(x.target) : "—"}</span>
+                        {x.orb2 && <OrbInfo o={x.orb2} />}
                         {x.all && x.entry != null && x.target != null && (
                           <span className="block text-[0.65rem] text-gain">
                             {tt("+{0} from entry ({1})", {

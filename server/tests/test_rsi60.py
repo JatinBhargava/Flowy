@@ -102,3 +102,36 @@ def test_the_55_switch_passes_a_5min_rsi_between_55_and_60():
     assert alt["all"] == (r5 > 55) and out["all"] == (r5 > 60)
     if 55 < r5 <= 60:                                                  # the case the switch is for
         assert not out["all"] and "5-min" in out["miss"] and alt["all"] and alt["miss"] == []
+
+
+def _day(bars):
+    """(open, high, low, close) 5-minute candles from 09:15."""
+    idx = pd.date_range("2026-12-21 09:15", periods=len(bars), freq="5min")
+    return pd.DataFrame(bars, columns=["open", "high", "low", "close"], index=idx, dtype=float)
+
+
+def test_orb2_levels_cap_the_stop_at_half_atr_and_lock_at_2r():
+    rng = [(100, 101, 99, 100.5), (100.5, 102, 100, 101), (101, 103, 100.5, 102.5)]   # green, 99–103
+    assert R.orb2(_day(rng[:2]), 4.0) is None                          # range not finished
+    o = R.orb2(_day(rng), 4.0)
+    assert (o["hi"], o["lo"], o["color"], o["entry"]) == (103, 99, "green", 103.05)
+    assert o["sl"] == 101.05 and o["capped"]                            # entry − 0.5 × ATR 4, above the range low
+    assert o["lock"] == 107.05 and o["step"] == 1.0 and o["state"] == "wait"
+    assert R.orb2(_day(rng), None)["sl"] == 99 and not R.orb2(_day(rng), None)["capped"]
+
+
+def test_orb2_buy_fills_locks_at_2r_and_exits_there():
+    bars = [(100, 101, 99, 100.5), (100.5, 102, 100, 101), (101, 103, 100.5, 102.5),
+            (102.5, 103.5, 102, 103.2),                                # 09:30 fills at 103.05
+            (103.2, 107.5, 103, 107),                                  # 09:35 reaches 2.2R: stop to 2R (107.05)
+            (107, 107.2, 106.5, 106.8)]                                # 09:40 falls through it
+    o = R.orb2(_day(bars), 4.0)
+    assert (o["state"], o["in_at"], o["out_at"], o["locked_r"], o["exit"], o["r"]) == ("locked", "09:30", "09:40", 2.0, 107.0, 1.98)
+    o = R.orb2(_day(bars[:5]), 4.0)
+    assert o["state"] == "in" and o["stop_now"] == 107.05 and o["first"] == "up"
+
+
+def test_orb2_says_when_the_range_broke_down_first():
+    bars = [(100, 101, 99, 100.5), (100.5, 102, 100, 101), (101, 103, 100.5, 102.5), (102, 102.2, 98.5, 98.8)]
+    o = R.orb2(_day(bars), 4.0)
+    assert o["first"] == "down" and o["state"] == "wait"
