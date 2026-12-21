@@ -5,6 +5,7 @@ import { Panel } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
 import { FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
 import { type Green } from "@/components/mr-green";
+import { type Book, RecordBook } from "@/components/rsi60-book";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -128,6 +129,8 @@ interface Rsi60Response {
   rules?: { level: number; min_open: number; pre: number; list: string };
   /** Mr. Green, the live helper: the top 5 followed with a hold / tighten / exit call (aitrader/rsi60_green.py) */
   green?: Green;
+  /** the record book: the board traded on paper, 5 slots, ₹2,00,000 (aitrader/rsi60_book.py) */
+  book?: Book;
 }
 
 type View = "all" | "near" | "list";
@@ -648,6 +651,8 @@ export function Rsi60() {
           </>
         )}
       </Panel>
+
+      {data?.ok && <RecordBook book={data.book} />}
 
       {/* Mr. Green's window is in the layout now (every page): components/mr-green.tsx MrGreenEverywhere */}
       <div aria-hidden className="h-28" />{/* room under the table, so his window never sits on the last row */}

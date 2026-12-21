@@ -1,0 +1,163 @@
+"""The RSI 60 record book (user, 21 Dec 2026: "create a record book suppose we are trading on this rsi60, 5 stocks if
+one hit then only replace to other, with capital 2l"). Paper only: nothing here places an order.
+
+    MONEY    ₹2,00,000 to start; 5 slots, each one fifth of the book's equity at the start of the day (so gains and
+             losses carry from day to day); cash, no leverage; qty = the slot's money ÷ the entry price, rounded down.
+    PICKS    the board's 5-minute RSI > 55 version, as Mr. Green follows it (monthly, weekly and daily RSI > 60,
+             5-minute RSI > 55, open > ₹200): on each finished 5-minute candle, the free slots take the stocks passing
+             on that candle with the widest gap from the entry to the target (Delta %, high to low), one trade a stock
+             a day. Entry, SL and target: the board's (rsi60.levels: that candle's close; 0.05 below the 15-minute low;
+             2 × the risk).
+    REFILL   a slot is refilled only when its trade ends at the SL or the target (the user's rule); none after the
+             14:55 candle (entries until 15:00).
+    EXIT     the SL or the target, whichever the 5-minute candles reach first (both in one candle: the SL); what is
+             still open is squared off at the 15:05 candle's close (15:10, as Mr. Green says).
+    COSTS    0.05 % slippage on each fill and Groww's intraday charges (scan_backtest.charges_groww), as the other books.
+
+The day is worked out again from its candles on every board (deterministic: a restart or a missed board changes
+nothing) and kept in runs/paper/rsi60_book.json (saved with the paper state); earlier days stay as they closed.
+"""
+from __future__ import annotations
+
+import json
+import math
+from datetime import date
+from pathlib import Path
+
+import pandas as pd
+
+CAPITAL, SLOTS, SLIP = 200_000.0, 5, 0.0005
+LAST_ENTRY, SQUARE_OFF = "14:55", "15:05"            # candle starts: entries at closes to 15:00, out at 15:10
+FILE = Path("runs/paper/rsi60_book.json")
+KEEP_TRADES = 80
+
+
+def _charges(buy: float, sell: float) -> float:
+    from .scan_backtest import Account, charges_groww
+    return charges_groww(buy, sell, Account())
+
+
+def _close(t: dict, px: float, at: str, why: str) -> dict:
+    """A trade closed at ``px``: slippage on both fills, charges, gross / net ₹ and R."""
+    fin, fout = t["entry"] * (1 + SLIP), px * (1 - SLIP)
+    gross = (fout - fin) * t["qty"]
+    ch = _charges(fin * t["qty"], fout * t["qty"])
+    return {**t, "exit": round(px, 2), "out_at": at, "why": why, "r": round((px - t["entry"]) / (t["entry"] - t["sl"]), 2),
+            "gross": round(gross, 2), "charges": round(ch, 2), "net": round(gross - ch, 2)}
+
+
+def simulate(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool]], equity: float,
+             final: bool) -> dict:
+    """One session's book from the finished 5-minute candles ``frames`` (cleaned, every session the board fetched) and
+    the RSI 55 pass flags ``ok`` (one per candle of the day). ``final``: the day is over (what's open was squared off
+    at 15:10 if the candles reach it; else it's still open, marked at the last close)."""
+    from .rsi60 import levels
+    per = {}
+    for sym, d in frames.items():
+        flags = ok.get(sym)
+        mask = d.index.normalize() == pd.Timestamp(day)
+        if flags is None or not mask.any():
+            continue
+        start = int(mask.argmax())
+        times = list(d.index[mask].strftime("%H:%M"))
+        if len(times) != len(flags):
+            continue
+        per[sym] = {"d": d, "start": start, "at": {t: start + k for k, t in enumerate(times)},
+                    "ok": dict(zip(times, flags))}
+    timeline = sorted({t for p in per.values() for t in p["at"]})
+    slot_money = equity / SLOTS
+    open_: list[dict] = []
+    done: list[dict] = []
+    traded: set[str] = set()
+    for t in timeline:
+        for pos in list(open_):                                       # exits on this candle (after the entry's)
+            p = per[pos["sym"]]
+            i = p["at"].get(t)
+            if i is None or t <= pos["in_at"]:
+                continue
+            lo, hi = float(p["d"]["low"].iloc[i]), float(p["d"]["high"].iloc[i])
+            if lo <= pos["sl"]:
+                done.append(_close(pos, pos["sl"], t, "SL"))
+            elif hi >= pos["target"]:
+                done.append(_close(pos, pos["target"], t, "target"))
+            else:
+                continue
+            open_.remove(pos)
+        if t == SQUARE_OFF:                                           # 15:10: whatever is still open
+            for pos in open_:
+                p = per[pos["sym"]]
+                done.append(_close(pos, float(p["d"]["close"].iloc[p["at"][t]]), "15:10", "15:10"))
+            open_ = []
+            break
+        if t > LAST_ENTRY or len(open_) >= SLOTS:
+            continue
+        cands = []
+        for sym, p in per.items():
+            if sym in traded or not p["ok"].get(t):
+                continue
+            lv = levels(p["d"].iloc[: p["at"][t] + 1], p["at"][t], p["start"])
+            if lv:
+                cands.append((100 * (lv["target"] - lv["entry"]) / lv["entry"], sym, lv))
+        for delta, sym, lv in sorted(cands, key=lambda c: -c[0])[: SLOTS - len(open_)]:
+            qty = math.floor(slot_money / (lv["entry"] * (1 + SLIP)))
+            if qty < 1:
+                continue
+            traded.add(sym)
+            open_.append({"day": day.isoformat(), "sym": sym, "in_at": t, "entry": lv["entry"], "sl": lv["sl"],
+                          "target": lv["target"], "qty": qty, "delta": round(delta, 2)})
+    for pos in open_:                                                 # still open: marked at the last close
+        d = per[pos["sym"]]["d"]
+        last = float(d["close"].iloc[-1])
+        pos.update(now=round(last, 2), r_now=round((last - pos["entry"]) / (pos["entry"] - pos["sl"]), 2),
+                   pnl_now=round((last * (1 - SLIP) - pos["entry"] * (1 + SLIP)) * pos["qty"], 2))
+    return {"equity_start": round(equity, 2), "trades": done, "open": open_, "final": final}
+
+
+def _load() -> dict:
+    try:
+        return json.loads(FILE.read_text())
+    except Exception:                                                  # noqa: BLE001
+        return {"capital": CAPITAL, "started": None, "days": {}}
+
+
+def update(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool]], final: bool) -> dict:
+    """Work ``day`` out again and keep it; earlier days stay as they closed. Returns the page's view."""
+    book = _load()
+    days = book.setdefault("days", {})
+    key = day.isoformat()
+    book["started"] = book.get("started") or key
+    before = sum(sum(t["net"] for t in v["trades"]) for k, v in days.items() if k < key)
+    days[key] = simulate(day, frames, ok, book.get("capital", CAPITAL) + before, final)
+    FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = FILE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(book))
+    tmp.replace(FILE)
+    return view(book, key)
+
+
+def view(book: dict, today: str) -> dict:
+    """What the page shows: the money, the five slots now, the closed trades (newest first), the days."""
+    cap = book.get("capital", CAPITAL)
+    days = book.get("days") or {}
+    closed = [t for k in sorted(days) for t in days[k]["trades"]]
+    realised = round(sum(t["net"] for t in closed), 2)
+    cur = days.get(today) or {}
+    open_ = cur.get("open") or []
+    unreal = round(sum(t.get("pnl_now", 0) for t in open_), 2)
+    wins = [t for t in closed if t["net"] > 0]
+    eq, per_day = cap, []
+    for k in sorted(days):
+        net = round(sum(t["net"] for t in days[k]["trades"]), 2)
+        eq += net
+        per_day.append({"day": k, "trades": len(days[k]["trades"]), "net": net, "equity": round(eq, 2),
+                        "targets": sum(t["why"] == "target" for t in days[k]["trades"]),
+                        "sls": sum(t["why"] == "SL" for t in days[k]["trades"])})
+    return {"capital": cap, "started": book.get("started"), "equity": round(cap + realised + unreal, 2),
+            "realised": realised, "unrealised": unreal, "trades": len(closed),
+            "win_rate": round(len(wins) / len(closed), 3) if closed else None,
+            "avg_r": round(sum(t["r"] for t in closed) / len(closed), 2) if closed else None,
+            "charges": round(sum(t["charges"] for t in closed), 2),
+            "today": {"day": today, "net": round(sum(t["net"] for t in cur.get("trades") or []), 2) if cur else 0.0,
+                      "final": cur.get("final", False)},
+            "open": open_, "closed": closed[::-1][:KEEP_TRADES], "days": per_day[::-1],
+            "rules": {"slots": SLOTS, "slip": SLIP, "last_entry": "15:00", "square_off": "15:10"}}

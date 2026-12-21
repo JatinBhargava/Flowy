@@ -22,6 +22,8 @@ yet, never traded.
             at its low but never more than 0.5 × the daily ATR 14 below the entry, no target: at 2R the stop moves to
             2R, then to each further 0.5R; entries until 15:00, squared off 15:14. Plus the range's colour (ORB2 buys
             only after a green one), the side broken first, and what that buy did today. Shown only.
+    BOOK    (user, 21 Dec 2026: "a record book … 5 stocks … with capital 2l") a paper book trading the RSI 55 version
+            in 5 slots, a slot refilled only when its trade ends: aitrader/rsi60_book.py, under "book".
     GREEN   (user, 21 Dec 2026: "a live helper called mr.green") the top 5 followed until their trade ends, with a
             hold / tighten / exit call, notes and the latest headlines: aitrader/rsi60_green.py, under "green".
 
@@ -247,7 +249,8 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
             "rsi_5": round(float(r5[-1]), 1), "time": times[-1], **main,
             "r5_55": _run(ok55, times, d, len(day), rs, r5, op, LEVEL_5_ALT, "55"),
             "orb2": orb2(day, st.get("atr")),
-            "spark": [round(float(x), 1) for x in r5[-30:]]}
+            "spark": [round(float(x), 1) for x in r5[-30:]],
+            "_ok55": [bool(v) for v in ok55]}                       # for the record book (rsi60_book.py), not saved
 
 
 def levels(d: pd.DataFrame, i: int, start: int = 0) -> dict | None:
@@ -325,7 +328,7 @@ def build(now: datetime) -> dict:
     sl = shortlist(session)
     syms = [r["sym"] for r in sl]
     intra = fetch_intraday(syms, 3, period="5d", source="yahoo") if syms else {}
-    rows, missing = [], []
+    rows, missing, ok55 = [], [], {}
     for r in sl:
         df = intra.get(r["sym"])
         try:
@@ -336,6 +339,7 @@ def build(now: datetime) -> dict:
         if s is None:
             missing.append(r["sym"])
             continue
+        ok55[r["sym"]] = s.pop("_ok55")
         rows.append({"sym": r["sym"], "name": r["name"], **s})
     rows.sort(key=lambda x: (not x["all"], -(x["rsi_5"] or 0)))
     try:                                                               # Mr. Green: the top 5 followed, hold or exit
@@ -344,6 +348,16 @@ def build(now: datetime) -> dict:
     except Exception as exc:                                           # noqa: BLE001
         log.warning("rsi60: Mr. Green failed", exc_info=True)
         green = {"error": f"{type(exc).__name__}: {exc}"}
+    try:                                                               # the record book: 5 slots, ₹2,00,000, paper
+        from .rsi60_book import update
+        frames = {}
+        for sym in ok55:
+            d = _clean(intra[sym])
+            frames[sym] = d[d.index + M5 <= pd.Timestamp(now)]
+        book = update(session, frames, ok55, final=session < now.date() or now.time() >= time(15, 30))
+    except Exception as exc:                                           # noqa: BLE001
+        log.warning("rsi60: the record book failed", exc_info=True)
+        book = {"error": f"{type(exc).__name__}: {exc}"}
     if now.time() >= time(15, 30) and session == now.date():          # after the close (the 16:30 daily job, on
         try:                                                           # today's daily candles): the next session's
             shortlist(_next_weekday(session))                          # shortlist now, not at 09:16 next to the plan
@@ -351,6 +365,7 @@ def build(now: datetime) -> dict:
             log.warning("rsi60: next session's shortlist not built", exc_info=True)
     return {"session": session.isoformat(), "shortlist": len(sl), "rows": rows, "missing": missing,
             "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows), "green": green,
+            "book": book,
             "rules": {"level": LEVEL, "min_open": MIN_OPEN, "pre": PRE, "list": "NIFTY 500"}}
 
 
