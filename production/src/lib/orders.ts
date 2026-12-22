@@ -291,3 +291,59 @@ export interface GreenPositions {
   market_open?: boolean;
 }
 export const greenPositions = () => call<GreenPositions>("/orders/green", {}, 30_000);
+
+/** The owner's own trades from the RSI 60 board (order service /orders/manual…, server/aitrader/manual_trades.py):
+ *  REAL ORDERS, intraday, buy side; the droplet then manages the SL, the target, the 1R rule and the 15:14 exit. */
+export interface ManualOrder {
+  sym: string;
+  qty: number;
+  kind: "LMT" | "MKT";
+  limit: number | null;
+  ltp: number;
+  entry: number;
+  sl: number;
+  target: number;
+  trail: boolean;
+  value: number;
+  loss_at_sl: number;
+  gain_at_target: number;
+  rr: number;
+}
+export interface ManualPreview {
+  ok: boolean;
+  error?: string;
+  order?: ManualOrder;
+  code?: string;
+  expires_in?: number;
+}
+export interface ManualTrade extends ManualOrder {
+  id: string;
+  status: "waiting" | "open" | "closed" | "cancelled" | "failed";
+  why?: string;
+  created: string;
+  in_at?: string;
+  out_at?: string;
+  fill?: number;
+  filled?: number;
+  sl_now?: number;
+  locked_r?: number | null;
+  last?: number;
+  exit?: number;
+  pnl?: number;
+  r?: number;
+  events?: { at: string; what: string }[];
+}
+export const manualPreview = (o: {
+  sym: string;
+  qty: number;
+  kind: "LMT" | "MKT";
+  limit: number | null;
+  sl: number;
+  target: number;
+  trail: boolean;
+}) => call<ManualPreview>("/orders/manual/preview", json(o), 30_000);
+export const manualPlace = (code: string) =>
+  call<{ ok: boolean; error?: string; trade?: ManualTrade }>("/orders/manual/place", json({ code }), 30_000);
+export const manualList = () => call<{ ok: boolean; error?: string; trades?: ManualTrade[] }>("/orders/manual", {}, 20_000);
+export const manualCancel = (id: string) => call<{ ok: boolean; error?: string }>("/orders/manual/cancel", json({ id }), 20_000);
+export const manualExit = (id: string) => call<{ ok: boolean; error?: string }>("/orders/manual/exit", json({ id }), 20_000);

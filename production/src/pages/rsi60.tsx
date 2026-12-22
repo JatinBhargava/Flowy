@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/table";
 import { dataOf, usePoll } from "@/lib/api";
 import { sizeFor, useGrowwFunds } from "@/lib/funds";
+import { ManualTrades, PlaceButtons } from "@/components/place-order";
 import type { Pulse } from "@/lib/scanner";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -415,6 +416,8 @@ export function Rsi60() {
         title={tt("Stocks above 60 on every timeframe")}
         nav={false}
       >
+        {/* the owner's real orders placed from this board today (Place / Instant on a passing row) */}
+        {funds && <ManualTrades />}
         {/* the controls: their own row under the title (they don't fit beside it) */}
           <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl bg-muted/40 p-3">
             <Segmented<View>
@@ -536,6 +539,7 @@ export function Rsi60() {
                         </TableHead>
                       );
                     })}
+                    {funds && <TableHead className="eyebrow h-7 text-right">{tt("Order")}</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -677,6 +681,15 @@ export function Rsi60() {
                           "—"
                         )}
                       </TableCell>
+                      {funds && (
+                        <TableCell className="text-right whitespace-nowrap">
+                          {x.all && x.entry != null && x.sl != null && x.target != null && !x.hit ? (
+                            <PlaceButtons s={{ sym: x.sym, entry: x.entry, sl: x.sl, target: x.target, now: x.now }} funds={funds} />
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      )}
                     </TableRow>
                   ))}
                 </TableBody>

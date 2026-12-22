@@ -7,6 +7,9 @@ cash only, market hours, audit log in runs/orders/).
 
     GET  /orders           settings, today's log, today's Groww orders
     GET  /orders/green     Mr. Green on the owner's open Groww positions: hold / tighten / exit (green_positions.py; read only)
+    GET  /orders/manual    the owner's trades placed from the RSI 60 board today (manual_trades.py)
+    POST /orders/manual/preview {sym, qty, kind LMT|MKT, limit, sl, target, trail} → checked, a one-time code
+    POST /orders/manual/place {code} · /orders/manual/cancel {id} · /orders/manual/exit {id}   REAL ORDERS
     POST /orders/preview   {sym, side, qty, product, order_type, price}  → the checked order and a one-time code
     POST /orders/place     {code}                                        → sent to Groww
 
@@ -164,6 +167,11 @@ def make_handler(cfg: dict, runner=None):
                         log.exception("green positions failed")
                         self._send(200, {"ok": False, "error": f"Groww didn't answer: {exc}"})
                 return
+            if self.path.rstrip("/") == "/orders/manual":               # the owner's own trades from the board
+                if self._gate():
+                    from . import manual_trades
+                    self._send(200, manual_trades.view())
+                return
             if self.path.rstrip("/") == "/orders/auto":                 # automatic trading: state + today's log
                 if self._gate():
                     self._send(200, autotrade.view(runner))
@@ -177,7 +185,8 @@ def make_handler(cfg: dict, runner=None):
         def do_POST(self):  # noqa: N802
             if self.path not in ("/orders/preview", "/orders/place", "/orders/auto", "/orders/auto/loss",
                                  "/orders/auto/resume", "/orders/auto/refill", "/orders/auto/slots",
-                                 "/orders/auto/also"):
+                                 "/orders/auto/also", "/orders/manual/preview", "/orders/manual/place",
+                                 "/orders/manual/cancel", "/orders/manual/exit"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -187,6 +196,18 @@ def make_handler(cfg: dict, runner=None):
             try:
                 n = min(int(self.headers.get("Content-Length") or 0), 10_000)
                 body = json.loads(self.rfile.read(n) or b"{}")
+                if self.path.startswith("/orders/manual/"):                # the owner's trades from the board
+                    from . import manual_trades
+                    what = self.path.rsplit("/", 1)[1]
+                    if what == "preview":
+                        out = manual_trades.preview(body)
+                    elif what == "place":
+                        out = manual_trades.place(body.get("code"))
+                    else:
+                        out = manual_trades.request(str(body.get("id") or ""), what)
+                    log.info("manual %s %s by %s: %s", what, body.get("sym") or body.get("id") or "", who,
+                             "ok" if out.get("ok") else out.get("error"))
+                    return self._send(200, out)
                 if self.path == "/orders/auto/refill":                      # opt-in: refill freed slots
                     try:
                         autotrade.set_refill(bool(body.get("on")), int(body.get("max") or 3))
@@ -255,6 +276,8 @@ def main(port: int = 8080) -> None:
     from .autotrade import Runner
     runner = Runner()
     runner.start()                                                       # shadow trading, if a strategy is in use
+    from . import manual_trades
+    manual_trades.start()                                                # the owner's RSI 60 trades: SL, target, 1R
     ThreadingHTTPServer(("127.0.0.1", port), make_handler(cfg, runner)).serve_forever()
 
 
