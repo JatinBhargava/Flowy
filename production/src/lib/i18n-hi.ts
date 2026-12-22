@@ -2028,4 +2028,5 @@ export const HI: Record<string, string> = {
   "Groww {0} × 5 = {1} intraday → {2} a stock": "Groww {0} × 5 = {1} इंट्राडे → {2} प्रति स्टॉक",
   "Shares worth · margin blocked": "शेयरों का मूल्य · ब्लॉक मार्जिन",
   "Real order on your Groww account · intraday 5× · balance {0}, buying power {1}": "आपके Groww खाते पर असली ऑर्डर · इंट्राडे 5× · बैलेंस {0}, खरीद क्षमता {1}",
+  "5-min RSI over the last hour: {0}; {1} over the last 15 minutes": "पिछले एक घंटे में 5-मिनट RSI: {0}; पिछले 15 मिनट में {1}",
 }

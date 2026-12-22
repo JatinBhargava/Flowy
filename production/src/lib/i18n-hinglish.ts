@@ -2028,4 +2028,5 @@ export const HINGLISH: Record<string, string> = {
   "Groww {0} × 5 = {1} intraday → {2} a stock": "Groww {0} × 5 = {1} intraday → {2} har stock",
   "Shares worth · margin blocked": "Shares ki value · blocked margin",
   "Real order on your Groww account · intraday 5× · balance {0}, buying power {1}": "Aapke Groww account par real order · intraday 5× · balance {0}, buying power {1}",
+  "5-min RSI over the last hour: {0}; {1} over the last 15 minutes": "Pichhle ek ghante mein 5-minute RSI: {0}; pichhle 15 minute mein {1}",
 }

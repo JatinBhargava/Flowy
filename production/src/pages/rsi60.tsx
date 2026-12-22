@@ -64,6 +64,8 @@ interface Row {
   r5_55?: Partial<Row>;
   /** the same with the 5-minute RSI above 50 (the switch's third setting) */
   r5_50?: Partial<Row>;
+  /** the 5-minute RSI on its last 30 finished candles, oldest first (the trend beside the 5-min column) */
+  spark?: number[];
   /** the ORB · RVOL ≥ 2 book's levels for a buy on this stock today (null until the 09:15–09:30 range is done) */
   orb2?: Orb2 | null;
 }
@@ -322,6 +324,40 @@ function OrbInfo({ o }: { o: Orb2 }) {
         </p>
       </TooltipContent>
     </Tooltip>
+  );
+}
+
+/** The 5-minute RSI's trend (user, 22 Dec 2026): the last hour as a small line with the pass level dashed, and the
+ *  change over the last 3 candles (15 minutes) with an arrow. */
+function RsiTrend({ s, level }: { s?: number[]; level: number }) {
+  const pts = (s ?? []).filter((v) => Number.isFinite(v)).slice(-12);
+  if (pts.length < 4) return null;
+  const d = pts[pts.length - 1] - pts[pts.length - 4];
+  const lo = Math.min(level, ...pts) - 2;
+  const hi = Math.max(level, ...pts) + 2;
+  const W = 48;
+  const H = 16;
+  const y = (v: number) => H - ((v - lo) / (hi - lo)) * H;
+  const line = pts.map((v, i) => `${((i / (pts.length - 1)) * W).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const up = d > 0.5;
+  const down = d < -0.5;
+  return (
+    <span
+      className="mt-0.5 flex items-center justify-end gap-1"
+      title={tt("5-min RSI over the last hour: {0}; {1} over the last 15 minutes", {
+        0: pts.map((v) => v.toFixed(0)).join(" → "),
+        1: `${d >= 0 ? "+" : ""}${d.toFixed(1)}`,
+      })}
+    >
+      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} aria-hidden className="overflow-visible">
+        <line x1="0" x2={W} y1={y(level)} y2={y(level)} stroke="currentColor" strokeOpacity=".35" strokeDasharray="2 2" />
+        <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.5" className={up ? "text-gain" : down ? "text-loss" : "text-muted-foreground"} />
+      </svg>
+      <span className={cn("text-[0.65rem] font-medium tabular-nums", up ? "text-gain" : down ? "text-loss" : "text-muted-foreground")}>
+        {up ? "▲" : down ? "▼" : "▶"} {d >= 0 ? "+" : ""}
+        {d.toFixed(1)}
+      </span>
+    </span>
   );
 }
 
@@ -599,6 +635,7 @@ export function Rsi60() {
                       </TableCell>
                       <TableCell className="text-right">
                         <Rsi v={x.rsi_5} level={level5} />
+                        <RsiTrend s={x.spark} level={level5} />
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-[0.7rem]">
                         {x.all ? (
