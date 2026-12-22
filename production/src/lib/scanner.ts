@@ -144,7 +144,7 @@ export interface Filters {
   min_gap: number // |gap| ≥ this %
   min_price: number // ₹
   range_color: "off" | "match" // match = shorts only after a red range, longs only after a green one
-  plan_from: PlanTime // plan from the day's high / low up to this fixed time; 09:30 = the first 15 minutes (recommended)
+  plan_from: PlanTime // the 15-minute candle that sets the range, by its end: 09:30 = 09:15–09:30, 09:45 = 09:30–09:45
   breakouts: boolean // every stock that broke its range, any volume and any daily range, by breakout time
 }
 
@@ -176,9 +176,9 @@ export const ALL_STOCKS = { min_rvol: 0, atr_min: 0, atr_max: 100 } as const
 function listedFor(p: Plan, bar: number): Plan {
   if (!p.rv?.length) return { ...p, listed_at: bar > 0 ? null : p.listed_at } // an older scan: no curve to read
   const listed = p.rv.find(([, v]) => v >= bar)?.[0] ?? null
-  const late = !!(p.or_done && p.break_at && listed && listed > p.break_at && (p.rng ?? "OR") === "OR" && !p.status.includes("too narrow"))
+  const late = !!(p.or_done && p.break_at && listed && listed > p.break_at && !p.status.includes("too narrow"))
   if (!late) return { ...p, listed_at: listed }
-  const word = p.side === "LONG" ? "above OR high" : "below OR low"
+  const word = p.side === "LONG" ? `above ${p.rng ?? "OR"} high` : `below ${p.rng ?? "OR"} low`
   return {
     ...p,
     listed_at: listed,
@@ -215,7 +215,9 @@ export function withPulse<R extends ScanResult>(r: R | undefined, q: Pulse | und
   const picks = r.picks.map((p) => {
     const x = q.px[p.symbol]
     if (!x || p.is_index) return p
-    const [last, high, low] = x
+    // the day's high and low say "it broke" only for a range that starts at the open; the 09:30–09:45 range can sit
+    // inside the first candle's, so there the last price alone decides
+    const [last, high, low] = p.rng && p.rng !== "OR" ? [x[0], x[0], x[0]] : x
     const prev = p.price / (1 + p.chg_pct / 100)
     const risk = Math.abs(p.entry - p.stop)
     const live: Plan["live"] = { at: q.at }
@@ -311,34 +313,26 @@ export function activeFilters(f: Filters) {
   )
 }
 
+/** The 09:45 plan is worked out in the page from the scan's candles (lib/orb-second.ts), so the server is always asked for
+ *  the 09:30 scan, and never to drop a stock by the colour of the first 15 minutes when another range is chosen. */
 /** The server's part of the filters, in ScanConfig's own field names. */
 /** The filters that change which stocks pass: these go to the server. Side, state and top N are chosen in the page. */
 export function serverFilters(f: Filters) {
-  return { ema_filter: f.ema_filter === "nobuy_bear" || f.ema_filter === "mixed" ? "off" : f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price, range_color: f.range_color, range_to: f.plan_from === "09:30" ? "" : f.plan_from }
+  return { ema_filter: f.ema_filter === "nobuy_bear" || f.ema_filter === "mixed" ? "off" : f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price, range_color: f.plan_from === "09:30" ? f.range_color : "off", range_to: "" }
 }
 
 /**
- * Fixed times the plan can be made at: the day's high / low from 09:15 up to that time (09:30 = the first 15 minutes,
- * the opening-range rule). Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6 % (runs/scanner_checktime2.py), R a trade after
- * slippage / total R over 7 years: all four are positive 7 of 7 years and equal within the noise (±0.04R); 09:30 earns
- * the most in total because more stocks break a narrower range. After 11:00 the edge fades (12:00 +0.05R, 14:00 −0.02R).
+ * The 15-minute candle that sets the range, by the time it ends: 09:30 = 09:15–09:30 (the opening range), 09:45 =
+ * 09:30–09:45 alone (user, 23 Dec 2026; 10:00 and 10:30 removed). Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6 %
+ * (server/runs/orb_0945_study.py), R a trade after slippage, before charges / total R over 7 years: both are positive
+ * every year and equal within the noise (95 %: 0.055–0.132 and 0.074–0.153).
  */
 export const PLAN_TIMES = [
-  { t: "09:30", r: 0.093, total: 333, recommended: true },
-  { t: "09:45", r: 0.114, total: 348, recommended: false },
-  { t: "10:00", r: 0.104, total: 277, recommended: false },
-  { t: "10:30", r: 0.117, total: 252, recommended: false },
+  { t: "09:30", from: "09:15", r: 0.093, total: 333, recommended: true },
+  { t: "09:45", from: "09:30", r: 0.114, total: 422, recommended: false },
 ] as const
 export type PlanTime = (typeof PLAN_TIMES)[number]["t"]
 export const isPlanTime = (v: unknown): v is PlanTime => PLAN_TIMES.some((x) => x.t === v)
-
-/** Minutes from 09:15 that the plan's range covers: up to range_to, else the opening range. */
-export function rangeMinutes(c: Pick<ScanConfig, "or_minutes" | "range_to"> | undefined): number {
-  if (!c) return 15
-  if (!c.range_to) return c.or_minutes
-  const [h, m] = c.range_to.split(":").map(Number)
-  return h * 60 + m - (9 * 60 + 15)
-}
 
 /**
  * The day's trades from every passing plan (the server sends them loudest volume first), exactly as the server would

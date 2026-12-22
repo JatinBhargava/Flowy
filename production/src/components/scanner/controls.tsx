@@ -142,7 +142,7 @@ export function Controls({
           }
         />
         <div className="flex items-center gap-1.5">
-          <span className={LBL} title={tt("Entry, stop and target come from the day's high and low from 09:15 up to this time")}>
+          <span className={LBL} title={tt("Entry, stop and target come from the high and low of the 15-minute candle that ends at this time")}>
             {tt("Plan from")}
           </span>
           <Tooltip>
@@ -173,11 +173,11 @@ export function Controls({
               </div>
             </TooltipTrigger>
             <TooltipContent className="max-w-80 px-3 py-2 text-xs leading-snug">
-              <p className="font-semibold">{tt("Range from 09:15 up to the chosen time; pick one and keep it.")}</p>
+              <p className="font-semibold">{tt("The range is one 15-minute candle: 09:15–09:30 or 09:30–09:45. Pick one and keep it.")}</p>
               <table className="w-full tabular-nums">
                 <thead className="opacity-70">
                   <tr>
-                    <th className="text-left font-normal">{tt("Time")}</th>
+                    <th className="text-left font-normal">{tt("Range")}</th>
                     <th className="text-right font-normal">{tt("R a trade")}</th>
                     <th className="text-right font-normal">{tt("Total, 7 yrs")}</th>
                   </tr>
@@ -186,7 +186,7 @@ export function Controls({
                   {PLAN_TIMES.map((x) => (
                     <tr key={x.t} className={x.recommended ? "font-semibold" : ""}>
                       <td>
-                        {x.t}
+                        {x.from}–{x.t}
                         {x.recommended && " ★"}
                       </td>
                       <td className="text-right">+{x.r.toFixed(3)}R</td>
@@ -196,7 +196,7 @@ export function Controls({
                 </tbody>
               </table>
               <p className="opacity-80">
-                {tt("Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6%, after slippage: every time positive 7 of 7 years, and the per-trade numbers are equal within the noise. 09:30 is recommended: most tested and the most in total. After 11:00 the edge fades (12:00 +0.05R, 14:00 −0.02R).")}
+                {tt("Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6%, after slippage, before charges: both ranges were positive in all 7 years, and the difference between them is within the noise. 09:30 stays the recommended one: it is the most tested, and your paper books and real-order plan use it.")}
               </p>
             </TooltipContent>
           </Tooltip>

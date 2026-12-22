@@ -45,7 +45,7 @@ export function Watchlist({
 }: {
   rows: Row[]
   minRvol: number
-  rangeTo?: string // the plan's check time ("day so far"); empty = the first 15 minutes
+  rangeTo?: string // "09:45" = the 09:30–09:45 candle; empty = the first 15 minutes
   selected?: string | null
   onSelect?: (sym: string) => void
 }) {
@@ -122,7 +122,7 @@ export function Watchlist({
                       [tt("Opened"), tt("the gap: how far today opened from yesterday's close")],
                       [tt("Volume vs usual"), tt("RVOL: volume so far vs the usual by this time of day; the tick is the rule's minimum")],
                       [tt("Moves a day"), tt("ATR: how much it usually moves in a day, as % of price")],
-                      [rangeTo ? tt("Range 09:15–{0}", { 0: rangeTo }) : "First 15 min range"],
+                      [rangeTo ? tt("Range 09:30–{0}", { 0: rangeTo }) : tt("First 15 min range")],
                       [tt("Broke"), tt("which side of the range the price broke")],
                       [tt("Trend"), tt("EMA 9 / 21 and RSI on 15-minute candles")],
                       [tt("Why not")],
@@ -160,7 +160,7 @@ export function Watchlist({
                     </TableCell>
                     <TableCell className="text-right tabular-nums">{r.atr_pct != null ? `${r.atr_pct.toFixed(1)}%` : "—"}</TableCell>
                     <TableCell className="text-xs tabular-nums">
-                      {r.or_low != null && r.or_high != null ? `${price(r.or_low)} – ${price(r.or_high)}` : "forming"}
+                      {r.or_low != null && r.or_high != null ? `${price(r.or_low)} – ${price(r.or_high)}` : rangeTo ? "—" : "forming"}
                     </TableCell>
                     <TableCell className="text-xs">{r.orb_side === "LONG" ? "up" : r.orb_side === "SHORT" ? "down" : "—"}</TableCell>
                     <TableCell className="text-xs">

@@ -1,6 +1,6 @@
 const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 })
 
-export const price = (v: number | null | undefined) => (v == null ? "—" : `₹${inr.format(v)}`)
+export const price = (v: number | null | undefined) => (v == null || Number.isNaN(v) ? "—" : `₹${inr.format(v)}`)
 
 export function pct(v: number | null | undefined, digits = 2) {
   if (v == null) return "—"

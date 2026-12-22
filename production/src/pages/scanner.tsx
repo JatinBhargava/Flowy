@@ -10,6 +10,7 @@ import { Controls } from "@/components/scanner/controls"
 import { IndexPlans } from "@/components/scanner/indices"
 import { ORB_SORTS, PlanList, PlanTable, sortPlans, type Group, type OrbSort } from "@/components/scanner/signals"
 import { Watchlist } from "@/components/scanner/watchlist"
+import { rescan } from "@/lib/orb-second"
 import { dataOf, fetchJson, usePoll } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
@@ -71,7 +72,9 @@ export function Scanner() {
       alive = false
     }
   }, [day])
-  const raw = day ? (past.day === day ? past.scan : undefined) : live
+  const saved = day ? (past.day === day ? past.scan : undefined) : live
+  // 09:45: every stock planned again on its 09:30–09:45 candle, from the candles in the same scan
+  const raw = useMemo(() => (filters.plan_from === "09:30" ? saved : rescan(saved, filters.plan_from)), [saved, filters.plan_from])
   // today: every card's price moves with the publisher's 20-second pulse between the 15-minute scans
   const pulse = dataOf(usePoll<Pulse>(day ? null : "/api/orb/pulse", 20_000, false))
   const result = useMemo(() => withPulse(forSettings(raw, settings, filters), pulse), [raw, settings, filters, pulse])
@@ -366,6 +369,7 @@ export function Scanner() {
         <section className="mc-card overflow-hidden">
           <Notes title={tt("How the rule reads a chart")}>
             <RuleExplainer rule="orb" title={tt("A busy morning, then a breakout")}>
+              {result?.config.range_to && `${tt("You have the 09:30–{0} range chosen: that candle takes the place of the first 15 minutes below.", { 0: result.config.range_to })} `}
               {tt("Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is squared off at 15:14.")}
             </RuleExplainer>
           </Notes>
@@ -384,7 +388,7 @@ function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: S
     [
       tt("Wait"),
       upTo
-        ? tt("Let the market run from 09:15 to {0}; that stretch's high and low set the range.", { 0: upTo })
+        ? tt("Let the 09:30–{0} candle finish: its high and low set the range. The first 15 minutes are left out, and only a break after {0} counts.", { 0: upTo })
         : tt("Let the first {0} minutes set a high and a low (the opening range).", { 0: minutes }),
     ],
     [tt("Enter"), tt("Buy if the price breaks above the high, sell if it breaks below the low.")],
@@ -393,7 +397,7 @@ function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: S
   return (
     <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
       <p>
-        {tt("Catch the stocks that wake up early: unusual volume, then a break out of")} {upTo ? tt("the day's range up to {0}", { 0: upTo }) : tt("the first {0} minutes' range", { 0: minutes })}
+        {tt("Catch the stocks that wake up early: unusual volume, then a break out of")} {upTo ? tt("the 09:30–{0} range", { 0: upTo }) : tt("the first {0} minutes' range", { 0: minutes })}
         {tt(". Paper trades only, nothing is ordered.")}
       </p>
       <ol className="list-decimal space-y-1.5 pl-4">

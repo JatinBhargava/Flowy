@@ -82,8 +82,8 @@ function PlanDetails({ p, phone }: { p: Plan; phone?: boolean }) {
       )}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 md:grid-cols-6">
         {phone && <Fact label={tt("RVOL · ATR")}>{p.rvol?.toFixed(1) ?? "—"}× · {p.atr_pct.toFixed(1)}%</Fact>}
-        <Fact label={p.rng && p.rng !== "OR" ? tt("Range 09:15–{0}", { 0: p.rng.slice(0, 5) }) : tt("Opening range")}>
-          {price(p.or_low)} – {price(p.or_high)}
+        <Fact label={p.rng && p.rng !== "OR" ? tt("Range 09:30–{0}", { 0: p.rng.slice(-5) }) : tt("Opening range")}>
+          {Number.isNaN(p.or_low) ? "—" : `${price(p.or_low)} – ${price(p.or_high)}`}
         </Fact>
         <Fact label={tt("Gap")} title={tt("Today's open against yesterday's close")}>{p.gap_pct != null ? pct(p.gap_pct, 1) : "—"}</Fact>
         {p.listed_at && <Fact label={tt("Joined the list")} title={tt("When its RVOL first reached the scan's bar, at a 5-minute close")}>{p.listed_at}</Fact>}
@@ -97,6 +97,8 @@ function PlanDetails({ p, phone }: { p: Plan; phone?: boolean }) {
           </Fact>
         )}
         {p.lot ? <Fact label={tt("F&O lot")}>{p.lot}</Fact> : null}
+        {p.qty > 0 && (
+          <>
         <Fact label={tt("Quantity")}>{p.qty.toLocaleString("en-IN")} · {rs(m.value)}</Fact>
         <Fact label={tt("Net at target")} cls={tone(m.win.net)}>{rs(m.win.net)}</Fact>
         <Fact label={tt("Net at stop")} cls={tone(m.loss.net)}>{rs(m.loss.net)}</Fact>
@@ -104,11 +106,13 @@ function PlanDetails({ p, phone }: { p: Plan; phone?: boolean }) {
           {thin && <TriangleAlert aria-hidden className="mr-1 inline size-3 align-[-1px]" />}
           ~{rs(m.win.cost)} · {Math.round(m.costShare * 100)}{tt("% of target gain")}{thin ? tt(": barely covered") : ""}
         </Fact>
+          </>
+        )}
       </dl>
       {colour && (
         <p className="max-w-[75ch] leading-relaxed text-muted-foreground">
           {tt("Backtest 2020–26 (RVOL ≥ 5), colour of the first 15 minutes: sells after a red range +0.11 to +0.14R a trade, after a green one about 0; buys after a red range lose.")}
-          {p.rng && p.rng !== "OR" && tt(" Here the colour is 09:15 open vs the price at {0}: not tested that way.", { 0: p.rng.slice(0, 5) })}
+          {p.rng && p.rng !== "OR" && tt(" Here the colour is the 09:30–{0} candle's: not tested that way.", { 0: p.rng.slice(-5) })}
         </p>
       )}
     </div>
