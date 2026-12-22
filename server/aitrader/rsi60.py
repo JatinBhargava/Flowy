@@ -350,6 +350,12 @@ def build(now: datetime) -> dict:
     except Exception as exc:                                           # noqa: BLE001
         log.warning("rsi60: Mr. Green failed", exc_info=True)
         green = {"error": f"{type(exc).__name__}: {exc}"}
+    try:                                                               # live candles from Groww's feed vs Yahoo's (shadow)
+        from .rsi60_live import compare
+        live = compare(intra, session, now)
+    except Exception as exc:                                           # noqa: BLE001
+        log.warning("rsi60: live comparison failed", exc_info=True)
+        live = {"error": f"{type(exc).__name__}: {exc}"}
     try:                                                               # the record book: 5 slots, ₹2,00,000, paper
         from .rsi60_book import update
         frames = {}
@@ -368,7 +374,7 @@ def build(now: datetime) -> dict:
     return {"session": session.isoformat(), "shortlist": len(sl), "rows": rows, "missing": missing,
             "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows),
             "passing_50": sum(x["r5_50"]["all"] for x in rows), "green": green,
-            "book": book,
+            "book": book, "live": live,
             "rules": {"level": LEVEL, "min_open": MIN_OPEN, "pre": PRE, "list": "NIFTY 500"}}
 
 

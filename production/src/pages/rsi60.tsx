@@ -141,6 +141,20 @@ interface Rsi60Response {
   green?: Green;
   /** the record book: the board traded on paper, 5 slots, ₹2,00,000 (aitrader/rsi60_book.py) */
   book?: Book;
+  /** Groww's live feed building the 5-minute candles, compared with Yahoo's (aitrader/rsi60_live.py; shadow for now) */
+  live?: {
+    mode?: string;
+    n?: number;
+    ticks?: number;
+    at?: string;
+    close_exact?: number;
+    close_near?: number;
+    high_near?: number;
+    low_near?: number;
+    rsi_same?: number;
+    max_close_pct?: number;
+    error?: string;
+  };
 }
 
 type View = "all" | "near" | "list";
@@ -709,6 +723,22 @@ export function Rsi60() {
         )}
       </Panel>
 
+      {data?.ok && data.live && (data.live.n ?? 0) > 0 && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          {tt(
+            "Live feed ({0}): {1} candles from Groww's stream checked against Yahoo's today · closes exact {2}% (within 0.05%: {3}%) · highs {4}% and lows {5}% within 0.05% · the 5-minute RSI test the same {6}%",
+            {
+              0: data.live.mode === "live" ? tt("in use") : tt("shadow, the board still uses Yahoo"),
+              1: data.live.n,
+              2: data.live.close_exact,
+              3: data.live.close_near,
+              4: data.live.high_near,
+              5: data.live.low_near,
+              6: data.live.rsi_same,
+            },
+          )}
+        </p>
+      )}
       {data?.ok && <RecordBook book={data.book} />}
 
       {/* Mr. Green's window is in the layout now (every page): components/mr-green.tsx MrGreenEverywhere */}

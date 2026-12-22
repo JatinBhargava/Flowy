@@ -275,6 +275,8 @@ def main() -> None:
     threading.Thread(target=rsi60_loop, args=(Supabase(), threading.Event()), daemon=True, name="rsi60").start()
     from . import telegram_bot                                         # Mr. Green's Telegram bot: links users' chats
     telegram_bot.start(Supabase())
+    from . import rsi60_live                                           # the RSI 60 board's live candles (shadow)
+    rsi60_live.start()
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()
