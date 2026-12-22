@@ -5,8 +5,9 @@ one hit then only replace to other, with capital 2l"). Paper only: nothing here 
              losses carry from day to day); cash, no leverage; qty = the slot's money ÷ the entry price, rounded down.
     PICKS    the board's 5-minute RSI > 55 version, as Mr. Green follows it (monthly, weekly and daily RSI > 60,
              5-minute RSI > 55, open > ₹200): on each finished 5-minute candle, the free slots take the stocks passing
-             on that candle with the widest gap from the entry to the target (Delta %, high to low), one trade a stock
-             a day; only those whose entry-to-target gap is at least MIN_DELTA % (user, 22 Dec 2026; the target is
+             on that candle with the widest gap from the entry to the target (Delta %, high to low); a stock at most
+             twice a day: once, then one re-entry only on a NEW signal (its RSI dropped out and all four passed again
+             after the first trade closed: a new SINCE, new levels; user, 22 Dec 2026); only those whose entry-to-target gap is at least MIN_DELTA % (user, 22 Dec 2026; the target is
              2 × the risk, so the SL at least 0.75 % away). Entry, SL and target: the board's (rsi60.levels: that
              candle's close; 0.05 below the 15-minute low; 2 × the risk).
     REFILL   a slot is refilled only when its trade ends at the SL or the target (the user's rule); none after the
@@ -32,6 +33,7 @@ from pathlib import Path
 import pandas as pd
 
 CAPITAL, SLOTS, SLIP = 200_000.0, 5, 0.0005
+MAX_PER_STOCK = 2         # trades a stock a day: the first, and one re-entry on a new signal (user, 22 Dec 2026)
 MIN_DELTA = 1.5            # % from the entry to the target, at least (user, 22 Dec 2026): the SL ≥ 0.75 % away
 LAST_ENTRY, SQUARE_OFF = "14:55", "15:05"            # candle starts: entries at closes to 15:00, out at 15:10
 FILE = Path("runs/paper/rsi60_book.json")
@@ -69,12 +71,15 @@ def simulate(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool
         if len(times) != len(flags):
             continue
         per[sym] = {"d": d, "start": start, "at": {t: start + k for k, t in enumerate(times)},
-                    "ok": dict(zip(times, flags))}
+                    "ok": dict(zip(times, flags)),
+                    # the candles where a run of passing starts (a new signal: the one before didn't pass)
+                    "new": {t for k, t in enumerate(times) if flags[k] and (k == 0 or not flags[k - 1])}}
     timeline = sorted({t for p in per.values() for t in p["at"]})
     slot_money = equity / SLOTS
     open_: list[dict] = []
     done: list[dict] = []
-    traded: set[str] = set()
+    traded: dict[str, int] = {}                                      # trades a stock had today
+    last_out: dict[str, str] = {}                                     # when its last trade closed
     for t in timeline:
         for pos in list(open_):                                       # exits on this candle (after the entry's)
             p = per[pos["sym"]]
@@ -93,6 +98,7 @@ def simulate(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool
                     pos["stop"] = max(pos["stop"], round(pos["entry"] + (steps - 1) * risk, 2))
                 continue
             open_.remove(pos)
+            last_out[pos["sym"]] = t
         if t == SQUARE_OFF:                                           # 15:10: whatever is still open
             for pos in open_:
                 p = per[pos["sym"]]
@@ -102,9 +108,13 @@ def simulate(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool
         if t > LAST_ENTRY or len(open_) >= SLOTS:
             continue
         cands = []
+        held = {x["sym"] for x in open_}
         for sym, p in per.items():
-            if sym in traded or not p["ok"].get(t):
+            n = traded.get(sym, 0)
+            if not p["ok"].get(t) or sym in held or n >= MAX_PER_STOCK:
                 continue
+            if n and not (t in p["new"] and t > last_out.get(sym, "99:99")):
+                continue                                              # a re-entry needs a new signal after the exit
             lv = levels(p["d"].iloc[: p["at"][t] + 1], p["at"][t], p["start"])
             delta = 100 * (lv["target"] - lv["entry"]) / lv["entry"] if lv else 0.0
             if lv and delta >= MIN_DELTA:
@@ -113,7 +123,7 @@ def simulate(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool
             qty = math.floor(slot_money / (lv["entry"] * (1 + SLIP)))
             if qty < 1:
                 continue
-            traded.add(sym)
+            traded[sym] = traded.get(sym, 0) + 1
             open_.append({"day": day.isoformat(), "sym": sym, "in_at": t, "entry": lv["entry"], "sl": lv["sl"],
                           "stop": lv["sl"], "target": lv["target"], "qty": qty, "delta": round(delta, 2)})
     for pos in open_:                                                 # still open: marked at the last close

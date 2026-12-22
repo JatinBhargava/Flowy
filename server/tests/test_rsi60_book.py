@@ -84,3 +84,14 @@ def test_the_1r_rule_moves_the_stop_to_the_entry_from_the_next_candle():
     d2 = _frame([100.0, 100.5, 98.0] + [100.0] * 69)
     t2 = B.simulate(DAY, {"A": d2}, {"A": [True] + [False] * 71}, 200_000, final=True)["trades"][0]
     assert t2["why"] == "SL" and t2["r"] == -1.0
+
+
+def test_one_re_entry_a_day_and_only_on_a_new_signal():
+    n = 72
+    d = _frame([100.0] * n, {3: 98.0, 10: 98.0, 15: 98.0})          # SL hits at 09:30, 09:55 and 10:20
+    flags = [True] * n                                               # passing all day: no new signal after 09:30
+    out = B.simulate(DAY, {"A": d}, {"A": flags}, 200_000, final=True)
+    assert [(t["in_at"], t["why"]) for t in out["trades"]] == [("09:15", "SL")]     # not re-entered
+    flags = [True] * 4 + [False] * 2 + [True] * 4 + [False] * 2 + [True] * 60   # runs start 09:15, 09:45, 10:15
+    out = B.simulate(DAY, {"A": d}, {"A": flags}, 200_000, final=True)
+    assert [t["in_at"] for t in out["trades"]] == ["09:15", "09:45"]               # the first and one re-entry only
