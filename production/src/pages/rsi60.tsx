@@ -8,6 +8,7 @@ import { type Green } from "@/components/mr-green";
 import { type Book, RecordBook } from "@/components/rsi60-book";
 import { MyBucket } from "@/components/rsi60-bucket";
 import { MorningPicks, type Picks } from "@/components/rsi60-picks";
+import { TickBox } from "@/components/tick-box";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -623,16 +624,11 @@ export function Rsi60() {
                   {shown.map((x, i) => (
                     <TableRow key={x.sym} className={cn("text-xs tabular-nums", bucket.has(x.sym) && "bg-muted/40")}>
                       <TableCell className="p-0">
-                        {/* the whole cell is the target, so it is easy to tap on a phone */}
-                        <label className="grid min-h-11 min-w-9 cursor-pointer place-items-center">
-                          <input
-                            type="checkbox"
-                            checked={bucket.has(x.sym)}
-                            onChange={() => bucket.toggle(x.sym, x.name, x.now)}
-                            aria-label={tt("{0} in my bucket", { 0: x.sym })}
-                            className="size-4 cursor-pointer accent-[var(--foreground)]"
-                          />
-                        </label>
+                        <TickBox
+                          on={bucket.has(x.sym)}
+                          toggle={() => bucket.toggle(x.sym, x.name, x.now)}
+                          label={tt("{0} in my bucket", { 0: x.sym })}
+                        />
                       </TableCell>
                       <TableCell className="text-muted-foreground">{i + 1}</TableCell>
                       <TableCell className="whitespace-nowrap">

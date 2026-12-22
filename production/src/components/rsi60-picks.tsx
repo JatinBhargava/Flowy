@@ -2,6 +2,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { StockLink } from "@/components/mc";
+import { TickBox } from "@/components/tick-box";
 import type { Bucket } from "@/lib/bucket";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -11,7 +12,7 @@ import { cn } from "@/lib/utils";
 /*
  * The next session's stocks to watch, from closing data (user, 23 Dec 2026: "tomorrow pick at morning, based on market
  * close data"; server: aitrader/rsi60.py picks()). Ready after the 16:30 job, there in the morning, kept through the
- * session. A small card like My bucket; the box puts a stock in it.
+ * session. Rows like My bucket's, not boxes in a box; the tick puts a stock in it.
  */
 export interface Picks {
   for: string;
@@ -34,6 +35,44 @@ export interface Picks {
 const SHUT = "rsi60:picks-shut";
 const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
+/** box · stock · RSI · usual day · stay above · price; a phone keeps the box, the stock (its level under it) and the price */
+const GRID =
+  "grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-2 px-2 pr-4 sm:grid-cols-[2.25rem_minmax(0,1fr)_4.75rem_4rem_6rem_6rem] sm:gap-x-3";
+
+function PickRow({ x, now, live, bucket }: { x: Picks["rows"][number]; now?: number; live: boolean; bucket: Bucket }) {
+  const at = now ?? x.close;
+  const chg = now != null ? 100 * (now / x.close - 1) : null;
+  const room = 100 * (1 - x.above / at); // how far it can fall before one of the three RSI is back at 60
+  const broke = at <= x.above;
+  const on = bucket.has(x.sym);
+  const roomText = broke ? tt("{0}% below", { 0: Math.abs(room).toFixed(1) }) : tt("{0}% room", { 0: room.toFixed(1) });
+  return (
+    <li className={cn(GRID, "py-1 tabular-nums transition-colors hover:bg-muted/40", on && "bg-muted/60")}>
+      <TickBox on={on} toggle={() => bucket.toggle(x.sym, x.name, at)} label={tt("{0} in my bucket", { 0: x.sym })} />
+      <div className="min-w-0">
+        <StockLink sym={x.sym} className="text-[0.85rem]" />
+        <p className="truncate text-[0.7rem] text-muted-foreground max-sm:hidden">{x.name}</p>
+        <p className={cn("truncate text-[0.7rem] sm:hidden", broke ? "text-loss" : "text-muted-foreground")}>
+          {tt("Stay above {0}", { 0: price(x.above) })} · {roomText}
+        </p>
+      </div>
+      <p className="text-right text-xs text-muted-foreground max-sm:hidden">
+        {x.rsi_m.toFixed(0)}·{x.rsi_w.toFixed(0)}·{x.rsi_d.toFixed(0)}
+      </p>
+      <p className="text-right text-xs max-sm:hidden">{x.range_pct.toFixed(1)}%</p>
+      <div className={cn("text-right max-sm:hidden", broke && "text-loss")}>
+        <p className="text-xs">{price(x.above)}</p>
+        <p className={cn("text-[0.7rem]", !broke && "text-muted-foreground")}>{roomText}</p>
+      </div>
+      <div className="text-right">
+        <p className="text-[0.85rem] font-semibold">{price(at)}</p>
+        {chg != null && <p className={cn("text-[0.7rem] font-medium", chg >= 0 ? "text-gain" : "text-loss")}>{pct(chg)}</p>}
+        {live && now == null && <p className="text-[0.7rem] text-muted-foreground">{tt("Close price")}</p>}
+      </div>
+    </li>
+  );
+}
+
 export function MorningPicks({ picks, session, bucket, pulse }: { picks?: Picks; session?: string; bucket: Bucket; pulse?: Pulse }) {
   const [shut, setShutState] = useState(() => localStorage.getItem(SHUT) === "1");
   const setShut = (v: boolean) => {
@@ -41,7 +80,9 @@ export function MorningPicks({ picks, session, bucket, pulse }: { picks?: Picks;
     localStorage.setItem(SHUT, v ? "1" : "0");
   };
   if (!picks?.rows.length) return null;
-  const today = picks.for === session; // the session has begun: prices live beside the close
+  const today = picks.for === session; // the session has begun
+  const live = today && pulse?.day === picks.for; // its prices are in
+  const half = Math.ceil(picks.rows.length / 2);
   return (
     <section aria-label={tt("Picks from the close")} className="mc-card mb-6 overflow-hidden">
       <button
@@ -65,43 +106,28 @@ export function MorningPicks({ picks, session, bucket, pulse }: { picks?: Picks;
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", !shut && "rotate-180")} />
       </button>
       {!shut && (
-        <div className="border-t px-3 py-3">
-          <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
-            {picks.rows.map((x) => {
-              const now = today && pulse?.day === picks.for ? pulse.px?.[x.sym]?.[0] : undefined;
-              const chg = now != null ? 100 * (now / x.close - 1) : null;
-              const on = bucket.has(x.sym);
-              return (
-                <li key={x.sym} className={cn("rounded-xl border p-2.5 text-xs tabular-nums", on && "bg-muted/50")}>
-                  <div className="flex items-start gap-2">
-                    <label className="-m-1.5 grid size-8 shrink-0 cursor-pointer place-items-center">
-                      <input
-                        type="checkbox"
-                        checked={on}
-                        onChange={() => bucket.toggle(x.sym, x.name, now ?? x.close)}
-                        aria-label={tt("{0} in my bucket", { 0: x.sym })}
-                        className="size-4 cursor-pointer accent-[var(--foreground)]"
-                      />
-                    </label>
-                    <span className="min-w-0 flex-1 truncate">
-                      <StockLink sym={x.sym} className="text-[0.8rem]" />
-                    </span>
-                    <span className="text-right">
-                      <span className="block font-medium">{price(now ?? x.close)}</span>
-                      {chg != null && <span className={cn("block text-[0.65rem]", chg >= 0 ? "text-gain" : "text-loss")}>{pct(chg)}</span>}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-[0.7rem] text-muted-foreground">
-                    <span className={cn(now != null && now <= x.above && "text-loss")}>{tt("Stay above {0}", { 0: price(x.above) })}</span>
-                  </p>
-                  <p className="text-[0.7rem] text-muted-foreground">
-                    {tt("Usual day {0}%", { 0: x.range_pct.toFixed(1) })} · RSI {x.rsi_m.toFixed(0)}·{x.rsi_w.toFixed(0)}·{x.rsi_d.toFixed(0)}
-                  </p>
-                </li>
-              );
-            })}
-          </ul>
-          <p className="mt-2.5 px-1 text-[0.7rem] leading-relaxed text-muted-foreground">
+        <div className="border-t">
+          {/* two short columns on a laptop, read down the first and then the second; one on a phone */}
+          <div className="lg:grid lg:grid-cols-2 lg:divide-x">
+            {[picks.rows.slice(0, half), picks.rows.slice(half)].map((rows, i) => (
+              <div key={i} className={cn("min-w-0", i > 0 && "max-lg:border-t")}>
+                <div aria-hidden className={cn(GRID, "pt-2.5 pb-1 text-[0.7rem] text-muted-foreground max-sm:hidden", i > 0 && "max-lg:hidden")}>
+                  <span />
+                  <span>{tt("Stock")}</span>
+                  <span className="text-right">RSI M·W·D</span>
+                  <span className="text-right">{tt("Usual day")}</span>
+                  <span className="text-right">{tt("Stay above")}</span>
+                  <span className="text-right">{live ? tt("Now") : tt("Close price")}</span>
+                </div>
+                <ul className="divide-y">
+                  {rows.map((x) => (
+                    <PickRow key={x.sym} x={x} now={live ? pulse?.px?.[x.sym]?.[0] : undefined} live={live} bucket={bucket} />
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+          <p className="border-t px-4 py-3 text-[0.75rem] leading-relaxed text-muted-foreground">
             {tt("Monthly, weekly and daily RSI were all above 60 at the close; the stocks that usually move most in a day come first. Wait for the 5-minute RSI to pass in the list below: that gives the entry, SL and target.")}
           </p>
         </div>

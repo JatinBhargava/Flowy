@@ -2051,6 +2051,10 @@ export const HI: Record<string, string> = {
   "Next session's picks": "अगले सत्र के स्टॉक",
   "From the {0} close · top {1} of {2} · a watchlist, not a forecast": "{0} के क्लोज़ से · {2} में से ऊपर के {1} · निगरानी सूची, भविष्यवाणी नहीं",
   "Stay above {0}": "{0} से ऊपर रहे",
-  "Usual day {0}%": "आम दिन की चाल {0}%",
   "Monthly, weekly and daily RSI were all above 60 at the close; the stocks that usually move most in a day come first. Wait for the 5-minute RSI to pass in the list below: that gives the entry, SL and target.": "क्लोज़ पर मासिक, साप्ताहिक और दैनिक RSI तीनों 60 से ऊपर थे; जो स्टॉक दिन में आमतौर पर सबसे ज़्यादा चलते हैं वे पहले हैं। नीचे की लिस्ट में 5-मिनट RSI के पास होने का इंतज़ार करें: वहीं से एंट्री, SL और टारगेट मिलेंगे।",
+  "Usual day": "आम दिन",
+  "Stay above": "इससे ऊपर",
+  "Close price": "क्लोज़",
+  "{0}% room": "{0}% गुंजाइश",
+  "{0}% below": "{0}% नीचे",
 }
