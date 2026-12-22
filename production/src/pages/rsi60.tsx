@@ -382,7 +382,7 @@ export function Rsi60() {
   // the owner's Groww intraday balance (user, 22 Dec 2026: "add quantity as per current groww account"): shares for a
   // fifth of it (the record book's 5 slots); null for anyone else
   const funds = useGrowwFunds();
-  // the stocks the user ticked in the list (user, 23 Dec 2026): their own panel above the board
+  // the stocks the user ticked in the list (user, 23 Dec 2026): a small card beside the heading
   const bucket = useBucket();
   const [view, setView] = useState<View>("all");
   const [sort, setSortState] = useState<Sort>(() => {
@@ -451,13 +451,15 @@ export function Rsi60() {
 
   return (
     <>
-      <Hero bold={tt("RSI 60,")} light={tt("every timeframe.")}>
+      <Hero
+        bold={tt("RSI 60,")}
+        light={tt("every timeframe.")}
+        aside={<MyBucket bucket={bucket} rows={rows} ready={!!data?.rows} pulse={pulse} funds={funds} level={level} level5={level5} />}
+      >
         {tt(
           "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60 (the switch can lower the 5-minute bar to 55), with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Each signal has an entry, SL and target, with how often past signals reached each. Watch only: nothing here is traded.",
         )}
       </Hero>
-
-      <MyBucket bucket={bucket} rows={rows} ready={!!data?.rows} pulse={pulse} funds={funds} level={level} level5={level5} />
 
       <Panel
         eyebrow={
