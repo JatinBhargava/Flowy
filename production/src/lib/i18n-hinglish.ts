@@ -2010,4 +2010,6 @@ export const HINGLISH: Record<string, string> = {
   "Your orders today (real)": "Aaj ke aapke orders (real)",
   "Cancel entry": "Entry cancel karein",
   "Exit now": "Abhi exit karein",
+  "⅕ qty": "⅕ qty",
+  "Max": "Max",
 }

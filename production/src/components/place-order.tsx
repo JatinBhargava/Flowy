@@ -53,8 +53,9 @@ export interface Signal {
   now: number;
 }
 
+/** Shares for ⅕ of the intraday balance, or for all of it less 1 % (a market price can tick up before the order). */
 const qtyFor = (f: Funds, size: Size, px: number) =>
-  px > 0 ? Math.floor((f.mis_available ?? 0) / (size === "fifth" ? 5 : 1) / px) : 0;
+  px > 0 ? Math.floor(((f.mis_available ?? 0) * (size === "fifth" ? 0.2 : 0.99)) / px) : 0;
 
 function Summary({ o }: { o: ManualOrder }) {
   return (
@@ -272,19 +273,50 @@ function PlaceDialog({ s, funds, open, onOpenChange }: { s: Signal; funds: Funds
   );
 }
 
-/** Instant: the saved defaults and the board's levels; one line to confirm. */
+/** A small two-way switch for the Instant line. */
+function Toggle<T extends string>({ value, options, onChange, disabled }: {
+  value: T;
+  options: readonly (readonly [T, string])[];
+  onChange: (v: T) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <span className="inline-flex rounded-md border p-0.5">
+      {options.map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          disabled={disabled}
+          onClick={() => k !== value && onChange(k)}
+          className={cn(
+            "rounded px-2 py-0.5 text-[0.7rem] font-medium disabled:opacity-60",
+            k === value ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** Instant: the saved defaults and the board's levels; one line to confirm (entry type and size switchable there). */
 function InstantButton({ s, funds }: { s: Signal; funds: Funds }) {
   const [open, setOpen] = useState(false);
   const [state, setState] = useState<{ order?: ManualOrder; code?: string; error?: string; done?: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const go = async () => {
+  const [pick, setPick] = useState<{ kind: Kind; size: Size }>(() => ({ kind: defaults().kind, size: defaults().size }));
+  // ask the droplet again whenever the entry type or the size changes (user, 22 Dec 2026), so Confirm sends what's shown
+  const go = async (kind: Kind = pick.kind, size: Size = pick.size) => {
     setOpen(true);
     setBusy(true);
     setState(null);
+    setPick({ kind, size });
     const d = defaults();
-    const px = d.kind === "LMT" ? s.entry : s.now || s.entry;
+    remember({ ...d, kind, size });
+    const px = kind === "LMT" ? s.entry : s.now || s.entry;
     try {
-      const r = await manualPreview({ sym: s.sym, qty: qtyFor(funds, d.size, px), kind: d.kind, limit: d.kind === "LMT" ? s.entry : null, sl: s.sl, target: s.target, trail: d.trail });
+      const r = await manualPreview({ sym: s.sym, qty: qtyFor(funds, size, px), kind, limit: kind === "LMT" ? s.entry : null, sl: s.sl, target: s.target, trail: d.trail });
       setState(r.ok ? { order: r.order, code: r.code } : { error: r.error ?? tt("Not accepted") });
     } catch (e) {
       setState({ error: (e as Error).message });
@@ -312,7 +344,8 @@ function InstantButton({ s, funds }: { s: Signal; funds: Funds }) {
           type="button"
           onClick={(e) => {
             e.preventDefault();
-            void go();
+            const d = defaults();                                       // the latest saved choice (the Place box too)
+            void go(d.kind, d.size);
           }}
           title={tt("Instant: your saved size and entry, the board's SL and target")}
           className="inline-flex items-center gap-1 rounded-md bg-gain px-2 py-1 text-[0.7rem] font-semibold text-white hover:opacity-90"
@@ -323,6 +356,28 @@ function InstantButton({ s, funds }: { s: Signal; funds: Funds }) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content side="left" sideOffset={6} className="z-50 w-80 rounded-xl border bg-card p-3 text-xs shadow-xl">
+          {!state?.done && (
+            <div className="mb-2.5 flex flex-wrap items-center gap-2">
+              <Toggle<Kind>
+                value={pick.kind}
+                disabled={busy}
+                onChange={(k) => void go(k, pick.size)}
+                options={[
+                  ["LMT", tt("Limit")],
+                  ["MKT", tt("Market")],
+                ]}
+              />
+              <Toggle<Size>
+                value={pick.size}
+                disabled={busy}
+                onChange={(z) => void go(pick.kind, z)}
+                options={[
+                  ["fifth", tt("⅕ qty")],
+                  ["full", tt("Max")],
+                ]}
+              />
+            </div>
+          )}
           {busy && !o && (
             <p className="flex items-center gap-2 text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" /> {tt("Checking…")}

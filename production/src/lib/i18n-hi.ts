@@ -2010,4 +2010,6 @@ export const HI: Record<string, string> = {
   "Your orders today (real)": "आज के आपके ऑर्डर (असली)",
   "Cancel entry": "एंट्री रद्द करें",
   "Exit now": "अभी निकलें",
+  "⅕ qty": "⅕ मात्रा",
+  "Max": "अधिकतम",
 }
