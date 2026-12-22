@@ -1,22 +1,19 @@
-import { AnimatePresence, motion } from "motion/react"
-import { RuleExplainer } from "@/components/rule-diagram"
-import { ChevronDown } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { ArrowDown, ArrowUp } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
-import { Starburst } from "@/components/dash/decor"
-import { Pager } from "@/components/mc"
-import { Stagger, rise } from "@/components/dash/motion"
-import { Stillness } from "@/components/dash/panel"
+import { ListSkeleton, Notes, useWide } from "@/components/board"
 import { Hero } from "@/components/layout"
-import { Controls } from "@/components/scanner/controls"
+import { FIELD, FIELD_LABEL, Pager, Segmented } from "@/components/mc"
+import { RuleExplainer } from "@/components/rule-diagram"
 import { BreakoutTimes } from "@/components/scanner/breakout-times"
-import { FilterTable } from "@/components/scanner/filter-table"
-import { PlanCard } from "@/components/scanner/plan-card"
+import { Controls } from "@/components/scanner/controls"
+import { IndexPlans } from "@/components/scanner/indices"
+import { ORB_SORTS, PlanList, PlanTable, sortPlans, type Group, type OrbSort } from "@/components/scanner/signals"
 import { Watchlist } from "@/components/scanner/watchlist"
 import { dataOf, fetchJson, usePoll } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, msUntilIst, nextScanAt, withPulse, type Pulse, type ScanResult, activeFilters, isPlanTime, matches, serverFilters, useScan, choosePicks, type Filters, type Settings } from "@/lib/scanner"
+import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, msUntilIst, nextScanAt, withPulse, type Pulse, type ScanResult, activeFilters, isPlanTime, matches, serverFilters, useScan, choosePicks, settled, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 import { CLOUD } from "@/lib/cloud"
 
@@ -38,6 +35,13 @@ function load<T>(key: string, fallback: T): T {
     return fallback
   }
 }
+
+/*
+ * Laid out for the task (user, 23 Dec 2026: "revamp the ORB page the same way" as RSI 60): the day's trades first, one
+ * row a stock that opens its plan; the stocks that pass but aren't traded under them; the breakouts by time and the
+ * indices beside them, or as tabs under 1360 px; then who is close, and the rule folded away.
+ */
+type Tab = "signals" | "breakouts" | "indices"
 
 /** The ORB intraday scanner: today's in-play stocks and a full trade plan for each. Paper only. */
 export function Scanner() {
@@ -121,61 +125,61 @@ export function Scanner() {
   const pool = useMemo(() => choosePicks(listed, filters, 0), [listed, filters])
   const allPicks = useMemo(() => choosePicks(listed, filters, filters.breakouts ? 0 : settings.top), [listed, filters, settings.top])
   const picks = allPicks.filter((p) => matches(filters.q, p.symbol))
-  // the trade cards, 12 a page (the tested rules give 3 at most; the loose ones can give dozens)
-  const CARDS = 12
-  const [cardPage, setCardPage] = useState(0)
-  const cardAt = Math.min(cardPage, Math.max(0, Math.ceil(picks.length / CARDS) - 1))
-  useEffect(() => setCardPage(0), [picks.length, filters.q])
   const nFilters = activeFilters(filters)
-
-  // the stock picked in the side table or the breakout times: its card is highlighted (no charts on this page, 15 Dec 2026)
-  const [sel, setSel] = useState<string | null>(null)
-  const selected = sel
   const extra = pool.filter((p) => !allPicks.some((x) => x.symbol === p.symbol) && matches(filters.q, p.symbol))
-  // to the stock's card: its page of cards, scrolled to and highlighted; a stock without a card is highlighted in its row
+
+  const wide = useWide()
+  const [tab, setTab] = useState<Tab>("signals")
+  const [sort, setSort] = useState<{ k: OrbSort; desc: boolean }>({ k: "rvol", desc: true })
+  const tapSort = (k: OrbSort) => setSort((s) => (s.k === k ? { k, desc: !s.desc } : { k, desc: k !== "symbol" && k !== "break" }))
+  // "All breakouts" comes earliest first (the scan's order) until another sort is chosen
+  useEffect(() => setSort(filters.breakouts ? { k: "break", desc: false } : { k: "rvol", desc: true }), [filters.breakouts])
+  // the trades, then the others that pass, 25 rows a page (the tested rules give a handful; the loose ones dozens)
+  const ROWS = 25
+  const trades = sortPlans(picks, sort.k, sort.desc)
+  const others = sortPlans(extra, sort.k, sort.desc)
+  const total = trades.length + others.length
+  const [rowPage, setRowPage] = useState(0)
+  const at = Math.min(rowPage, Math.max(0, Math.ceil(total / ROWS) - 1))
+  useEffect(() => setRowPage(0), [total, filters.q])
+  const from = at * ROWS
+  const pageOthers = others.slice(Math.max(0, from - trades.length), Math.max(0, from + ROWS - trades.length))
+  const groups: Group[] = [
+    { key: "trades", rows: trades.slice(from, from + ROWS) },
+    {
+      key: "others",
+      title: tt("Also pass the rules · not traded"),
+      note: tt("the plan takes only the {0} loudest a day", { 0: settings.top }),
+      rows: pageOthers,
+    },
+  ].filter((g) => g.rows.length)
+
+  // the open row; a stock picked elsewhere (a breakout, who is close) opens its row and scrolls to it
+  const [sel, setSel] = useState<string | null>(null)
   const goTo = (sym: string) => {
     setSel(sym)
-    const i = picks.findIndex((p) => p.symbol === sym)
+    const i = [...trades, ...others].findIndex((p) => p.symbol === sym)
     if (i < 0) return
-    setCardPage(Math.floor(i / CARDS))
-    window.setTimeout(() => document.getElementById(`orb-card-${sym}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80)
+    setTab("signals")
+    setRowPage(Math.floor(i / ROWS))
+    window.setTimeout(() => document.getElementById(`orb-${sym}`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80)
   }
+  const only = (t: Tab) => (tab === t ? "" : "max-[1359px]:hidden")
 
   return (
     <>
-      <Hero
-        bold={tt("Opening range breakout,")}
-        light={tt("patiently.")}
-        aside={
-          info && (
-            <motion.div
-              initial={{ scale: 0.8, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{
-                type: "spring",
-                stiffness: 160,
-                damping: 14,
-                delay: 0.4,
-              }}
-              className="mc-card flex items-center gap-2.5 px-3 py-2"
-            >
-              <Starburst size={26} color={info.market_open ? "var(--mustard)" : "var(--tan)"} spin={info.market_open} />
-              <div>
-                <p className="font-heading text-sm leading-tight font-bold">
-                  {info.replay ? tt("Replay {0}", { 0: info.day }) : info.market_open ? tt("Market open") : tt("Market closed")}
-                </p>
-                <p className="text-[0.7rem] text-muted-foreground tabular-nums">
-                  {tt("as of")} {info.as_of} {tt("IST ·")} {info.source === "groww" ? tt("Groww") : tt("Yahoo")} {tt("candles")} {info.data_time}
-                </p>
-              </div>
-            </motion.div>
-          )
-        }
-      >
-        {tt("Catch the stocks that wake up early: unusual volume, then a break out of")} {result?.config.range_to ? tt("the day's range up to {0}", { 0: result.config.range_to }) : tt("the first {0} minutes' range", { 0: result?.config.or_minutes ?? 15 })}{tt(". Paper trades only, nothing is ordered.")}
+      <Hero bold={tt("Opening range breakout,")} light={tt("patiently.")}>
+        {info
+          ? [
+              info.replay ? tt("Replay {0}", { 0: info.day }) : `${info.day} · ${info.market_open ? tt("Market open") : tt("Market closed")}`,
+              `${tt("as of")} ${info.as_of} ${tt("IST ·")} ${info.source === "groww" ? tt("Groww") : tt("Yahoo")} ${tt("candles")}`,
+              tt("{0} of {1} stocks pass: {2} to buy, {3} to sell", { 0: info.passed, 1: info.with_data, 2: info.passed_long, 3: info.passed_short }),
+              ...(pulse && pulse.day === info.day ? [tt("prices live {0}", { 0: pulse.at })] : []),
+            ].join(" · ")
+          : tt("Stocks that wake up early: unusual volume, then a break out of the morning's range.")}
       </Hero>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-5">
         <Controls
           value={settings}
           onChange={setSettings}
@@ -187,244 +191,193 @@ export function Scanner() {
           auto={auto}
           onAuto={setAuto}
           scanAt={day ? undefined : live?.info.as_of}
+          day={
+            <div className="flex items-center gap-1.5 text-xs">
+              <label htmlFor="orb-day" className="font-medium text-muted-foreground">
+                {tt("Day")}
+              </label>
+              <input
+                id="orb-day"
+                type="date"
+                value={day || todayIso}
+                max={todayIso}
+                title={tt("today, live · pick a date for a past day (the last 60 trading days)")}
+                onChange={(e) => setDay(e.target.value && e.target.value !== todayIso ? e.target.value : "")}
+                className={cn(FIELD, "px-2 tabular-nums outline-none dark:[color-scheme:dark] focus-visible:ring-2 focus-visible:ring-ring")}
+              />
+            </div>
+          }
         />
 
-        <div className="-my-1 flex flex-wrap items-center gap-2 text-xs">
-          <label htmlFor="orb-day" className="font-heading font-semibold">
-            {tt("Day")}
-          </label>
-          <input
-            id="orb-day"
-            type="date"
-            value={day || todayIso}
-            max={todayIso}
-            onChange={(e) => setDay(e.target.value && e.target.value !== todayIso ? e.target.value : "")}
-            className="h-7 rounded-md border border-[var(--outline)] bg-card px-2 tabular-nums"
-          />
-          {day ? (
-            <>
-              <button onClick={() => setDay("")} className="font-semibold text-foreground underline decoration-mustard decoration-2 underline-offset-2">
-                {tt("Back to today")}
-              </button>
-              <span className="text-muted-foreground">{past.day === day ? past.msg || tt("as at that day's close") : tt("Loading…")}</span>
-            </>
-          ) : (
-            <span className="text-muted-foreground">{tt("today, live · pick a date for a past day (the last 60 trading days)")}</span>
-          )}
-        </div>
-
-        <AnimatePresence>
-          {busy && result && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              className="-my-1.5 flex items-center gap-3 text-xs text-muted-foreground"
-            >
-              <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
-                <motion.div
-                  className="absolute inset-y-0 w-1/3 rounded-full bg-mustard"
-                  animate={{ x: ["-100%", "300%"] }}
-                  transition={{
-                    duration: 1.4,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                  }}
-                />
-              </div>
-              {busy === "refresh"
-                ? CLOUD
-                  ? tt("Reloading the latest saved scan…")
-                  : tt("Fetching today's newest candles (Groww: about 2 minutes)…")
-                : tt("Re-filtering…")}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
+        {day && (
+          <p className="-mt-2 text-xs text-muted-foreground">
+            {past.day === day ? past.msg || tt("as at that day's close") : tt("Loading…")} ·{" "}
+            <button onClick={() => setDay("")} className="font-semibold text-foreground underline underline-offset-2">
+              {tt("Back to today")}
+            </button>
+          </p>
+        )}
         {error && (
-          <div className="mc-card border-dashed px-5 py-4 text-sm">
-            <span className="font-heading font-semibold">{tt("The scan failed.")}</span> {error}
-            {result && (
+          <p role="alert" className="mc-card px-4 py-3 text-sm">
+            <span className="font-semibold text-loss">{tt("The scan failed.")}</span> {error}
+            {result && ranAt && (
               <span className="text-muted-foreground">
                 {" "}
-                {tt("Showing the last good scan, from")}{" "}
-                {ranAt?.toLocaleTimeString("en-IN", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}
-                .
+                {tt("Showing the last good scan, from")} {ranAt.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}.
               </span>
             )}
-          </div>
+          </p>
+        )}
+        <p role="status" className="sr-only">
+          {busy ? (busy === "refresh" ? tt("Reloading the latest saved scan…") : tt("Re-filtering…")) : ""}
+        </p>
+        {busy === "refresh" && !CLOUD && (
+          <p className="-mt-2 text-xs text-muted-foreground">{tt("Fetching today's newest candles (Groww: about 2 minutes)…")}</p>
         )}
 
-        {!result ? (
-          <div className="mc-card grid min-h-48 place-items-center p-6 text-center">
-            <div className="flex flex-col items-center gap-4">
-              <Starburst size={44} />
-              <p className="font-heading text-lg font-semibold">{busy ? tt("Scanning the market…") : tt("No scan yet.")}</p>
-              <p className="max-w-sm text-sm text-muted-foreground">
-                {tt("The first scan of the day downloads every stock's candles and takes 1–3 minutes. After that a refresh takes seconds.")}
-              </p>
+        <div className="min-[1360px]:hidden">
+          <Segmented<Tab>
+            value={tab}
+            onChange={(t) => {
+              setTab(t)
+              if (t === "indices") setShowIx(true)
+            }}
+            options={[
+              ["signals", `${tt("Signals")} ${total}`],
+              ["breakouts", tt("Breakouts")],
+              ["indices", tt("Indices")],
+            ]}
+          />
+        </div>
+
+        <div className="grid items-start gap-5 min-[1360px]:grid-cols-[minmax(0,1fr)_22rem]">
+          <section data-nav="" aria-labelledby="orb-signals" className={cn("mc-card min-w-0 overflow-hidden", only("signals"))}>
+            <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3 px-4 py-4">
+              <div className="min-w-0">
+                <h2 id="orb-signals" className="font-heading text-base leading-tight font-semibold">
+                  {filters.breakouts ? tt("All breakouts") : tt("Trades by the rules")}{" "}
+                  <span className="font-normal text-muted-foreground">{trades.length}</span>
+                </h2>
+                {nFilters > 0 && (
+                  <button onClick={() => setFilters(NO_FILTERS)} className="mt-1 text-xs font-medium underline underline-offset-2">
+                    {tt("Clear filters")} ({nFilters})
+                  </button>
+                )}
+                {info && info.banned.length > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground" title={info.banned.join(", ")}>
+                    {info.banned.length} {tt("skipped: in the F&O ban today.")}
+                  </p>
+                )}
+                {info?.source_note && <p className="mt-1 text-xs text-muted-foreground">{info.source_note}</p>}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <label htmlFor="orb-sort" className={FIELD_LABEL}>
+                  {tt("Sort")}
+                </label>
+                <select
+                  id="orb-sort"
+                  value={sort.k}
+                  onChange={(e) => tapSort(e.target.value as OrbSort)}
+                  className={cn(FIELD, "min-w-28 px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:text-base")}
+                >
+                  {ORB_SORTS.map(([k, label]) => (
+                    <option key={k} value={k}>
+                      {tt(label)}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={() => tapSort(sort.k)}
+                  aria-label={tt("Reverse the order")}
+                  title={tt("Reverse the order")}
+                  className="grid size-8 place-items-center rounded-full border text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {sort.desc ? <ArrowDown className="size-3.5" /> : <ArrowUp className="size-3.5" />}
+                </button>
+              </div>
             </div>
-          </div>
-        ) : (
-          <Stagger key={ranAt?.getTime()} className="flex flex-col gap-4">
-            {/* the scan in one sentence */}
-            <motion.p variants={rise} className="mc-card px-4 py-2.5 text-sm">
-              {tt("Checked")} <b>{info!.with_data}</b> {tt("of")} {info!.universe} {tt("stocks.")}{" "}
-              {info!.passed === 0 ? (
+            {!result ? (
+              busy || (day && past.day !== day) ? (
                 <>
-                  <b>{tt("None")}</b> {tt("passes the rules right now.")}
+                  <p className="px-4 pb-4 text-xs text-muted-foreground">{tt("Scanning the market…")}</p>
+                  <ListSkeleton />
                 </>
               ) : (
-                <>
-                  <b>{info!.passed}</b> {tt("pass")}{info!.passed === 1 ? "es" : ""} {tt("the rules (")}{info!.passed_long} {tt("to buy,")} {info!.passed_short} {tt("to sell)")}
-                  {pool.length > allPicks.length
-                    ? tt(". The rules trade only the {0}{1} with the loudest volume: the cards below. The other {2} are listed under them.", { 0: allPicks.length, 1: filters.sides === "long" ? " buys" : filters.sides === "short" ? " sells" : "", 2: pool.length - allPicks.length })
-                    : "."}
-                </>
-              )}
-              {info!.banned.length > 0 && (
-                <span className="text-muted-foreground" title={info!.banned.join(", ")}>
-                  {" "}
-                  {info!.banned.length} {tt("skipped: in the F&O ban today.")}
-                </span>
-              )}
-            </motion.p>
-
-            {info!.source_note && <p className="-mt-2 text-xs text-muted-foreground">{info!.source_note}</p>}
-
-            {nFilters > 0 && (
-              <p className="-my-1.5 text-xs text-muted-foreground">
-                {tt("Showing")} {picks.length} {tt("of")} {info!.passed} {tt("stocks that pass the rules, after")} {nFilters} {tt("filter")}{nFilters > 1 ? "s" : ""}
-                {settings.top ? tt(" and the top {0} cut", { 0: settings.top }) : ""}.{" "}
-                <button
-                  onClick={() => setFilters(NO_FILTERS)}
-                  className="font-semibold text-foreground underline decoration-mustard decoration-2 underline-offset-2"
-                >
-                  {tt("Clear filters")}
-                </button>
-              </p>
-            )}
-
-            {/* the cards, and beside them (below on a phone) every stock the filters keep, sortable by RVOL / ATR */}
-            <div className="flex flex-col gap-4 xl:flex-row xl:items-start">
-              <div className="min-w-0 flex-1">
-                {picks.length === 0 ? (
-                  <motion.div variants={rise}>
-                    <Stillness>
-                      {nFilters > 0 && info!.passed > 0
-                        ? tt("{0} stock{1} the rules, but none matches the filters.", { 0: info!.passed, 1: info!.passed > 1 ? "s pass" : " passes" })
-                        : tt("No trade idea right now: no stock has volume {0}× its usual with a daily range of {1}–{2}%. Most days only a few do; a quiet list is the rule working, not a fault.", { 0: settings.min_rvol, 1: settings.atr_min, 2: settings.atr_max })}
-                    </Stillness>
-                  </motion.div>
-                ) : (
-                  <div className="flex flex-col gap-3" data-nav={tt("Plans")}>
-                    <motion.div layout className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                      <AnimatePresence mode="popLayout">
-                        {picks.slice(cardAt * CARDS, (cardAt + 1) * CARDS).map((p) => (
-                          <motion.div
-                            key={p.symbol}
-                            layout
-                            initial={{ opacity: 0, scale: 0.92 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.92 }}
-                            transition={{
-                              type: "spring",
-                              stiffness: 260,
-                              damping: 24,
-                            }}
-                            id={`orb-card-${p.symbol}`}
-                            className="min-w-0 scroll-mt-24 [&>article]:w-full"
-                          >
-                            <PlanCard plan={p} rank={allPicks.indexOf(p) + 1} selected={selected === p.symbol} />
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
-                    </motion.div>
-                    <Pager page={cardAt} size={CARDS} total={picks.length} onPage={setCardPage} what="trade ideas" />
+                <p className="border-t px-4 py-6 text-sm text-muted-foreground">
+                  {tt("No scan yet.")} {tt("The first scan of the day downloads every stock's candles and takes 1–3 minutes. After that a refresh takes seconds.")}
+                </p>
+              )
+            ) : (
+              <>
+                {trades.length === 0 && (
+                  <p className="border-t px-4 py-6 text-sm leading-relaxed text-muted-foreground">
+                    {nFilters > 0 && info!.passed > 0
+                      ? tt("{0} stock{1} the rules, but none matches the filters.", { 0: info!.passed, 1: info!.passed > 1 ? "s pass" : " passes" })
+                      : tt("No trade idea right now: no stock has volume {0}× its usual with a daily range of {1}–{2}%. Most days only a few do; a quiet list is the rule working, not a fault.", { 0: settings.min_rvol, 1: settings.atr_min, 2: settings.atr_max })}
+                  </p>
+                )}
+                {groups.length > 0 &&
+                  (wide ? (
+                    <PlanTable groups={groups} openSym={sel} setOpenSym={setSel} sort={sort.k} desc={sort.desc} tapSort={tapSort} />
+                  ) : (
+                    <PlanList groups={groups} openSym={sel} setOpenSym={setSel} />
+                  ))}
+                {total > ROWS && (
+                  <div className="border-t px-4 py-3">
+                    <Pager page={at} size={ROWS} total={total} onPage={setRowPage} what="stocks" />
                   </div>
                 )}
-              </div>
-              <aside className="xl:w-64 xl:shrink-0">
-                <div className="flex flex-col gap-4 xl:sticky xl:top-4">
-                  <FilterTable plans={pool.filter((p) => matches(filters.q, p.symbol))} selected={selected} onSelect={goTo} />
-                  <BreakoutTimes plans={pool.filter((p) => matches(filters.q, p.symbol))} onPick={goTo} />
-                </div>
-              </aside>
-            </div>
-
-            {/* stocks that pass but are below the day's top N: listed, not traded */}
-            {extra.length > 0 && (
-              <motion.section variants={rise} className="mc-card flex flex-col gap-2 px-4 py-3">
-                <div>
-                  <p className="eyebrow">{tt("Also pass the rules · not traded")}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {tt("The tested plan takes only the")} {settings.top} {tt("loudest a day; these")} {extra.length} {tt("come next, by volume.")}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {extra.map((r) => (
-                    <span
-                      key={r.symbol}
-                      className={cn(
-                        "flex items-center gap-1.5 rounded-full border border-[var(--outline)] px-2.5 py-1 text-xs",
-                        selected === r.symbol ? "bg-mustard text-[var(--on-mustard)] shadow-sm" : "bg-card",
-                      )}
-                    >
-                      <b className="font-heading tracking-wide">{r.symbol}</b>
-                      <span>{r.side === "LONG" ? "buy" : "sell"}</span>
-                      <span className="tabular-nums opacity-75">{r.rvol?.toFixed(1) ?? "—"}{tt("× volume")}</span>
-                    </span>
-                  ))}
-                </div>
-              </motion.section>
+              </>
             )}
+            <div className="border-t">
+              <Notes>
+                <HowItWorks minutes={result?.config.or_minutes ?? 15} upTo={result?.config.range_to} s={settings} />
+              </Notes>
+            </div>
+          </section>
 
-
-            <div data-nav={tt("Indices")}>
-              <Fold
-                eyebrow={tt("For reference · 60-min range · backtest: no edge after costs")}
-                title={tt("NIFTY, BANK NIFTY, FIN NIFTY")}
+          <div className={cn("min-w-0 space-y-5", tab === "signals" && "max-[1359px]:hidden")}>
+            <div className={only("breakouts")}>
+              <BreakoutTimes plans={[...trades, ...others]} onPick={goTo} />
+            </div>
+            <div className={only("indices")}>
+              <IndexPlans
+                plans={ixPlans.map(settled)}
                 open={ixOpen}
                 onOpen={setShowIx}
-                note={ixData?.ok ? tt("Groww 5-minute candles · fetched {0}", { 0: ixData.as_of }) : (ixData?.error ?? "")}
-              >
-                {!ixData ? (
-                  <Stillness>{tt("Downloading the index candles…")}</Stillness>
-                ) : !ixData.ok ? (
-                  <Stillness>{ixData.error ?? tt("No index candles.")}</Stillness>
-                ) : (
-                  <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                    {ixPlans.map((p, i) => (
-                      <PlanCard key={p.symbol} plan={p} rank={i + 1} />
-                    ))}
-                  </div>
-                )}
-              </Fold>
+                loading={!ixData}
+                error={ixData && !ixData.ok ? (ixData.error ?? tt("No index candles.")) : undefined}
+                note={ixData?.ok ? tt("Groww 5-minute candles · fetched {0}", { 0: ixData.as_of }) : undefined}
+              />
             </div>
+          </div>
+        </div>
 
-            <Watchlist
-              rows={result.all.filter((r) => matches(filters.q, r.symbol))}
-              minRvol={settings.min_rvol}
-              rangeTo={result.config.range_to}
-              selected={selected}
-              onSelect={goTo}
-            />
-          </Stagger>
+        {result && (
+          <Watchlist
+            rows={result.all.filter((r) => matches(filters.q, r.symbol))}
+            minRvol={settings.min_rvol}
+            rangeTo={result.config.range_to}
+            selected={sel}
+            onSelect={goTo}
+          />
         )}
-        {/* the rule in four steps: reference, after the board you use */}
-        <HowItWorks minutes={result?.config.or_minutes ?? 15} upTo={result?.config.range_to} s={settings} />
-        <RuleExplainer rule="orb" title={tt("A busy morning, then a breakout")}>
-          {tt("Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is squared off at 15:14.")}
-        </RuleExplainer>
+        <section className="mc-card overflow-hidden">
+          <Notes title={tt("How the rule reads a chart")}>
+            <RuleExplainer rule="orb" title={tt("A busy morning, then a breakout")}>
+              {tt("Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is squared off at 15:14.")}
+            </RuleExplainer>
+          </Notes>
+        </section>
       </div>
+      {/* room under the page, so Mr. Green's window never sits on the last row */}
+      <div aria-hidden className="h-28" />
     </>
   )
 }
 
-/** The plan in four short steps, below the board. */
+/** The plan in four short steps, folded under the signals. */
 function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: Settings }) {
   const steps = [
     [tt("Find"), tt("Stocks trading at {0}× their usual volume (so far today, against the same time of day) that usually move {1}–{2}% a day.", { 0: s.min_rvol, 1: s.atr_min, 2: s.atr_max })],
@@ -438,54 +391,21 @@ function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: S
     [tt("Exit"), tt("Stop at the other side of the range; target {0}× the risk; squared off at 15:14 at the latest.", { 0: s.target_r ?? 2 })],
   ]
   return (
-    <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      {steps.map(([k, v], i) => (
-        <li key={k} className="mc-card-sm flex items-start gap-2.5 px-3 py-2">
-          <span className="font-heading grid size-6 shrink-0 place-items-center rounded-full border border-[var(--outline)] bg-mustard text-[0.7rem] font-bold text-[var(--on-mustard)]">
-            {i + 1}
-          </span>
-          <p className="text-xs leading-snug">
-            <b className="font-heading">{k}.</b> {v}
-          </p>
-        </li>
-      ))}
-    </ol>
-  )
-}
-
-/** A section that stays a one-line bar until clicked. */
-function Fold({
-  eyebrow,
-  title,
-  note,
-  open,
-  onOpen,
-  children,
-}: {
-  eyebrow: string
-  title: string
-  note?: string
-  open: boolean
-  onOpen: (v: boolean) => void
-  children: ReactNode
-}) {
-  return (
-    <motion.section variants={rise} className="flex flex-col gap-3">
-      <button
-        onClick={() => onOpen(!open)}
-        aria-expanded={open}
-        className="mc-card flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-transform hover:-translate-x-px hover:-translate-y-px"
-      >
-        <span className="space-y-0.5">
-          <span className="eyebrow block">{eyebrow}</span>
-          <span className="font-heading block text-base leading-tight font-bold">{title}</span>
-          {open && note && <span className="block text-[0.7rem] text-muted-foreground">{note}</span>}
-        </span>
-        <span className="font-heading flex shrink-0 items-center gap-1 rounded-full border border-[var(--outline)] px-3 py-1 text-xs font-semibold">
-          {open ? tt("Hide") : tt("Show")} <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
-        </span>
-      </button>
-      {open && children}
-    </motion.section>
+    <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
+      <p>
+        {tt("Catch the stocks that wake up early: unusual volume, then a break out of")} {upTo ? tt("the day's range up to {0}", { 0: upTo }) : tt("the first {0} minutes' range", { 0: minutes })}
+        {tt(". Paper trades only, nothing is ordered.")}
+      </p>
+      <ol className="list-decimal space-y-1.5 pl-4">
+        {steps.map(([k, v]) => (
+          <li key={k}>
+            <b className="font-medium text-foreground">{k}.</b> {v}
+          </li>
+        ))}
+      </ol>
+      <p>
+        {tt("₹ on the card: net at target / net at stop, after charges (₹20 an order cap, STT 0.025% on the sell, exchange, SEBI, stamp, GST: the backtest's formula).")}
+      </p>
+    </div>
   )
 }

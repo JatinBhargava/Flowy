@@ -1,6 +1,7 @@
-import { ArrowDown, ArrowUp, ChevronDown, Info, SlidersHorizontal } from "lucide-react";
-import { Fragment, type ReactNode, useState, useSyncExternalStore } from "react";
+import { ArrowDown, ArrowUp, Info, SlidersHorizontal } from "lucide-react";
+import { Fragment, useState } from "react";
 
+import { CELL as cell, Fact, ListSkeleton, Notes, OpenButton, SUB as sub, TH as th, rowCls, useWide } from "@/components/board";
 import { Hero } from "@/components/layout";
 import { FIELD, FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
 import { type Green } from "@/components/mr-green";
@@ -383,19 +384,6 @@ function Rsi3({ x, level }: { x: Row; level: number }) {
   );
 }
 
-const WIDE = "(min-width: 768px)";
-/** A table from 768 px; a phone gets a list, so nothing has to be scrolled sideways. */
-function useWide() {
-  return useSyncExternalStore(
-    (cb) => {
-      const m = window.matchMedia(WIDE);
-      m.addEventListener("change", cb);
-      return () => m.removeEventListener("change", cb);
-    },
-    () => window.matchMedia(WIDE).matches,
-  );
-}
-
 const tone = (v: number) => (v >= 0 ? "text-gain" : "text-loss");
 type FundsNow = ReturnType<typeof useGrowwFunds>;
 const canPlace = (x: Row) => x.all && x.entry != null && x.sl != null && x.target != null && !x.hit;
@@ -424,15 +412,6 @@ function State({ x }: { x: Row }) {
       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />
       <span className="truncate">{text}</span>
     </span>
-  );
-}
-
-function Fact({ label, cls, children }: { label: string; cls?: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-[0.7rem] text-muted-foreground">{label}</dt>
-      <dd className={cn("font-medium", cls)}>{children}</dd>
-    </div>
   );
 }
 
@@ -477,23 +456,6 @@ function RowDetails({ x, funds, level, level5, minOpen, phone }: { x: Row; funds
         </p>
       )}
     </div>
-  );
-}
-
-function OpenButton({ sym, open, toggle }: { sym: string; open: boolean; toggle: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        toggle();
-      }}
-      aria-expanded={open}
-      aria-label={tt("Details of {0}", { 0: sym })}
-      className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <ChevronDown className={cn("size-4 transition-transform duration-150", open && "rotate-180")} />
-    </button>
   );
 }
 
@@ -572,7 +534,6 @@ function SignalTable({ rows, bucket, funds, level, level5, minOpen, openSym, set
     );
   };
   const by = (...keys: Sort[]) => (keys.includes(sort) ? (dir === "asc" ? "ascending" : "descending") : "none") as "ascending" | "descending" | "none";
-  const th = "h-9 px-2 text-xs font-medium whitespace-nowrap text-muted-foreground";
   const cols = funds ? 11 : 10;
   return (
     <Table className="border-t">
@@ -603,11 +564,9 @@ function SignalTable({ rows, bucket, funds, level, level5, minOpen, openSym, set
           const toggle = () => setOpenSym(open ? null : x.sym);
           const q = x.all && x.entry != null ? sizeFor(funds, x.entry, x.sl) : null;
           const d = delta(x, "delta_pct");
-          const cell = "px-2 py-2 text-right whitespace-nowrap";
-          const sub = "block text-[0.7rem]";
           return (
             <Fragment key={x.sym}>
-              <TableRow onClick={toggle} className={cn("cursor-pointer text-xs tabular-nums hover:bg-muted/40", open ? "border-b-0 bg-muted/60 hover:bg-muted/60 has-aria-expanded:bg-muted/60" : "has-aria-expanded:bg-transparent", bucket.has(x.sym) && "bg-muted/60 has-aria-expanded:bg-muted/60")}>
+              <TableRow onClick={toggle} className={rowCls(open, bucket.has(x.sym))}>
                 <TableCell className="p-0 pl-2" onClick={(e) => e.stopPropagation()}>
                   <TickBox on={bucket.has(x.sym)} toggle={() => bucket.toggle(x.sym, x.name, x.now)} label={tt("{0} in my bucket", { 0: x.sym })} />
                 </TableCell>
@@ -667,21 +626,6 @@ function SignalTable({ rows, bucket, funds, level, level5, minOpen, openSym, set
         })}
       </TableBody>
     </Table>
-  );
-}
-
-/** Grey bars in the shape of the list while the first board loads. */
-function ListSkeleton() {
-  return (
-    <ul aria-hidden className="divide-y border-t">
-      {Array.from({ length: 6 }, (_, i) => (
-        <li key={i} className="flex items-center gap-4 px-4 py-3.5">
-          <span className="size-[1.125rem] rounded-[0.35rem] bg-muted" />
-          <span className="flex-1 space-y-1.5"><span className="block h-3 w-24 rounded bg-muted" /><span className="block h-2.5 w-36 rounded bg-muted" /></span>
-          <span className="h-3 w-16 rounded bg-muted" />
-        </li>
-      ))}
-    </ul>
   );
 }
 
@@ -915,7 +859,7 @@ export function Rsi60() {
               </>
             )
           ) : data.loading ? (
-            <p className="max-w-[75ch] border-t px-4 py-6 text-sm text-muted-foreground">
+            <p className="border-t px-4 py-6 text-sm text-muted-foreground">
               {tt(
                 "The server is building the board: the daily shortlist from the NIFTY 500 daily candles, then today's 5-minute candles for those stocks (under a minute). This page updates by itself.",
               )}
@@ -933,11 +877,7 @@ export function Rsi60() {
           ) : (
             <SignalList {...list} />
           )}
-          <details className="group border-t">
-            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
-              {tt("How it works")}
-              <ChevronDown className="size-4 transition-transform duration-150 group-open:rotate-180" />
-            </summary>
+          <div className="border-t"><Notes>
             <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
               <p>
                 {tt(
@@ -967,7 +907,7 @@ export function Rsi60() {
                 </p>
               )}
             </div>
-          </details>
+          </Notes></div>
         </section>
 
         <div className={cn("min-w-0 space-y-5", tab === "signals" && "max-[1359px]:hidden")}>

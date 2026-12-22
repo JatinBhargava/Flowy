@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react"
-import { ChevronDown, Flame, RefreshCw, Search } from "lucide-react"
-import { useState } from "react"
+import { ChevronDown, Flame, RefreshCw, Search, SlidersHorizontal } from "lucide-react"
+import { useState, type ReactNode } from "react"
 
 import { Segmented } from "@/components/mc"
 import { Input } from "@/components/ui/input"
@@ -38,6 +38,7 @@ export function Controls({
   auto,
   onAuto,
   scanAt,
+  day,
 }: {
   value: Settings
   onChange: (s: Settings) => void
@@ -48,10 +49,13 @@ export function Controls({
   busy: boolean
   auto: boolean
   onAuto: (v: boolean) => void
+  /** the day picker: today or a past scan */
+  day?: ReactNode
   scanAt?: string // the shown scan's time (info.as_of): the website says when the droplet saves the next one
 }) {
   const next = nextScanAt(scanAt)
   const [more, setMore] = useState(false)
+  const [tools, setTools] = useState(false) // a phone keeps the trend, the plan time and the day behind a button
   const preset = same(value, CANDIDATE) ? "candidate" : same(value, OLD_DEFAULTS) ? "old" : "custom"
   const setF = <K extends keyof Filters>(k: K, v: Filters[K]) => onFilters({ ...filters, [k]: v })
   // how many hidden settings differ from the tested rules, so a change behind the fold is never invisible
@@ -84,15 +88,10 @@ export function Controls({
   )
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 120, damping: 15 }}
-      className="mc-card flex min-w-0 flex-col gap-3 px-3.5 py-3"
-    >
+    <section aria-label={tt("Filters")} className="mc-card flex min-w-0 flex-col gap-3 px-4 py-3">
       {/* always on view: search, side, more, auto, refresh */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="relative w-44">
+        <div className="relative w-40 max-md:min-w-0 max-md:flex-1 max-md:basis-[calc(100%-4rem)]">
           <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <label htmlFor="f-q" className="sr-only">
             {tt("Search a stock")}
@@ -117,6 +116,17 @@ export function Controls({
             ] as const
           }
         />
+        <button
+          type="button"
+          onClick={() => setTools(!tools)}
+          aria-expanded={tools}
+          aria-label={tt("Filters and sort")}
+          className="relative order-first grid size-8 shrink-0 place-items-center rounded-full border outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+        >
+          <SlidersHorizontal className="size-4" />
+          {hidden > 0 && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-gain" />}
+        </button>
+        <div className={cn("contents", !tools && "max-md:hidden")}>
         {/* the 15-minute trend in one click; with Buy only / Sell only it narrows further (Buy only + Bull: long and bull) */}
         <Segmented
           id="f-trend"
@@ -191,7 +201,9 @@ export function Controls({
             </TooltipContent>
           </Tooltip>
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-3">
+        </div>
+        <div className="flex w-full flex-wrap items-center gap-3">
+          {day && <div className={cn("md:mr-auto", !tools && "max-md:hidden")}>{day}</div>}
           <button
             onClick={() => setMore(!more)}
             aria-expanded={more}
@@ -211,7 +223,7 @@ export function Controls({
             </span>
           )}
           <label
-            className="flex items-center gap-1.5 text-[0.7rem] text-muted-foreground"
+            className={cn("flex items-center gap-1.5 text-[0.7rem] text-muted-foreground", !tools && "max-md:hidden")}
             title={
               CLOUD
                 ? tt("Reloads each new scan as the droplet saves it, every 15 minutes while the market is open")
@@ -224,7 +236,7 @@ export function Controls({
             onClick={onRun}
             disabled={busy}
             whileTap={{ x: 2, y: 2, boxShadow: "0 0 0 0 var(--outline)" }}
-            className="font-heading flex items-center gap-1.5 rounded-full border border-[var(--outline)] bg-foreground px-3.5 py-1.5 text-xs font-bold tracking-wide whitespace-nowrap text-background shadow-sm disabled:opacity-70"
+            className="font-heading flex items-center gap-1.5 rounded-full border border-[var(--outline)] bg-foreground max-md:ml-auto px-3.5 py-1.5 text-xs font-bold tracking-wide whitespace-nowrap text-background shadow-sm disabled:opacity-70"
           >
             <RefreshCw aria-hidden className={cn("size-3.5", busy && "animate-spin")} />
             {busy ? (CLOUD ? tt("Reloading…") : tt("Scanning…")) : CLOUD ? tt("Reload") : tt("Refresh")}
@@ -240,7 +252,7 @@ export function Controls({
             exit={{ height: 0, opacity: 0 }}
             className="overflow-hidden"
           >
-            <div className="flex flex-col gap-3 border-t-2 border-dashed border-border pt-3">
+            <div className="flex flex-col gap-3 border-t border-border pt-3">
               {/* the rules */}
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-heading text-xs font-semibold">{tt("The rules")}</span>
@@ -417,6 +429,6 @@ export function Controls({
           </motion.div>
         )}
       </AnimatePresence>
-    </motion.section>
+    </section>
   )
 }

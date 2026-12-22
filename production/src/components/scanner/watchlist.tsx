@@ -1,7 +1,7 @@
 import { Check, X } from "lucide-react"
 import { useEffect, useState } from "react"
 
-import { Panel, Stillness } from "@/components/dash/panel"
+import { TH, useWide } from "@/components/board"
 import { Pager, Segmented } from "@/components/mc"
 import { Signed } from "@/components/dash/motion"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -51,6 +51,7 @@ export function Watchlist({
 }) {
   const [filter, setFilter] = useState<Filter>("near")
   const [page, setPage] = useState(0)
+  const wide = useWide()
 
   const near = (r: Row) => r.passed || r.rvol >= minRvol * 0.6
   const shown = rows.filter((r) => (filter === "passed" ? r.passed : filter === "near" ? near(r) : true))
@@ -64,11 +65,12 @@ export function Watchlist({
   const counts = { passed: rows.filter((r) => r.passed).length, near: rows.filter(near).length, all: rows.length }
 
   return (
-    <Panel
-      eyebrow={tt("Every stock checked, loudest volume first · click a row to go to its card")}
-      title={tt("Who is close")}
-      dot="olive"
-      aside={
+    <section data-nav="" aria-labelledby="orb-close" className="mc-card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div className="min-w-0">
+          <h2 id="orb-close" className="font-heading text-base leading-tight font-semibold">{tt("Who is close")}</h2>
+          <p className="mt-0.5 text-xs text-muted-foreground">{tt("Every stock checked, loudest volume first")}</p>
+        </div>
         <Segmented
           id="wl"
           value={filter}
@@ -81,15 +83,36 @@ export function Watchlist({
             ] as const
           }
         />
-      }
-    >
+      </div>
       {shown.length === 0 ? (
-        <Stillness>{tt("Nothing here yet. Run a scan.")}</Stillness>
+        <p className="border-t px-4 py-6 text-sm text-muted-foreground">{tt("Nothing here yet. Run a scan.")}</p>
+      ) : !wide ? (
+        <>
+          <ul className="divide-y border-t">
+            {list.map((r) => (
+              <li key={r.symbol} className="flex items-start justify-between gap-3 px-4 py-2.5 text-xs tabular-nums">
+                <div className="min-w-0">
+                  <button type="button" onClick={() => onSelect?.(r.symbol)} className="font-heading text-[0.85rem] font-semibold tracking-wide">{r.symbol}</button>
+                  <p className="text-[0.7rem] text-muted-foreground">
+                    {r.passed ? tt("passes") : r.banned ? tt("in the F&O ban today") : plainWhy(r.why || "") || "filtered"}
+                  </p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-[0.85rem] font-medium">{price(r.price)}</p>
+                  <p className="text-[0.7rem] text-muted-foreground">
+                    <span className={r.chg_pct >= 0 ? "text-gain" : "text-loss"}>{pct(r.chg_pct, 1)}</span> · {r.rvol != null ? `${r.rvol.toFixed(1)}×` : "—"}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <div className="px-4 py-3"><Pager page={at} size={SIZE} total={shown.length} onPage={setPage} what="stocks" /></div>
+        </>
       ) : (
         <>
-          <div className="-mx-2 overflow-x-auto">
+          <div className="overflow-x-auto border-t">
             <Table>
-              <TableHeader className="[&_tr]:border-b-2 [&_tr]:border-[var(--outline)]">
+              <TableHeader>
                 <TableRow className="hover:bg-transparent">
                   {(
                     [
@@ -105,7 +128,7 @@ export function Watchlist({
                       [tt("Why not")],
                     ] as const
                   ).map(([h, tip], i) => (
-                    <TableHead key={h} title={tip} className={cn("eyebrow h-7", i >= 1 && i <= 5 && "text-right")}>
+                    <TableHead key={h} title={tip} className={cn(TH, i === 0 && "pl-4", i >= 1 && i <= 5 && "text-right")}>
                       {h}
                     </TableHead>
                   ))}
@@ -116,15 +139,15 @@ export function Watchlist({
                   <TableRow
                     key={r.symbol}
                     onClick={() => onSelect?.(r.symbol)}
-                    title={onSelect ? tt("Go to its card") : undefined}
+                    title={onSelect ? tt("Go to its row") : undefined}
                     className={cn(
                       "text-xs hover:bg-row-hover [&>td]:py-1",
                       onSelect && "cursor-pointer",
                       !r.passed && "text-muted-foreground",
-                      selected === r.symbol && "bg-mustard/20 text-foreground",
+                      selected === r.symbol && "bg-muted/60 text-foreground",
                     )}
                   >
-                    <TableCell className="font-heading font-semibold tracking-wide text-foreground">{r.symbol}</TableCell>
+                    <TableCell className="pl-4 font-heading font-semibold tracking-wide text-foreground">{r.symbol}</TableCell>
                     <TableCell className="text-right tabular-nums">{price(r.price)}</TableCell>
                     <TableCell className="text-right">
                       <Signed value={r.chg_pct} className="justify-end">
@@ -160,10 +183,10 @@ export function Watchlist({
               </TableBody>
             </Table>
           </div>
-          <Pager page={at} size={SIZE} total={shown.length} onPage={setPage} what="stocks" />
+          <div className="px-4 py-3"><Pager page={at} size={SIZE} total={shown.length} onPage={setPage} what="stocks" /></div>
         </>
       )}
-    </Panel>
+    </section>
   )
 }
 

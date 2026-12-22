@@ -247,20 +247,52 @@ function sized(p: Plan, s: Pick<Settings, "capital" | "risk_pct">): Plan {
   return { ...p, qty, max_loss: qty ? Math.round(qty * risk) : 0 }
 }
 
+/** The scan calls a trade squared off at 15:14 "active" (its status line says it is over): "closed" here, so the page,
+ *  its counts and its filters don't show finished trades as running. */
+export const settled = (p: Plan): Plan => (p.state === "active" && p.status.includes("squared off at") ? { ...p, state: "closed" } : p)
+
+/** The trade's result in R: target and stop from the plan, in a trade from the live price (the 20-second pulse when
+ *  there is one), squared off from the status line's figure. No trade (waiting, forming, too late, skipped): null. */
+export function rOf(p: Plan): number | null {
+  const risk = Math.abs(p.entry - p.stop)
+  if (!(risk > 0)) return null
+  const sign = p.side === "LONG" ? 1 : -1
+  if (p.state === "target") return Math.abs(p.target - p.entry) / risk
+  if (p.state === "stopped") return -1
+  if (p.state === "active") return p.live?.r_now ?? (sign * (p.price - p.entry)) / risk
+  if (p.state === "closed") {
+    const m = p.status.match(/\(([+\-−]?\d+(?:\.\d+)?)R\)/) // "squared off at 15:14 (+1.2R)"
+    return m ? Number(m[1].replace("−", "-")) : (sign * (p.price - p.entry)) / risk
+  }
+  return null
+}
+
 export function forSettings(
   r: ScanResult | undefined,
   s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max" | "capital" | "risk_pct">,
   f: Pick<Filters, "breakouts" | "ema_filter" | "range_color" | "min_gap" | "min_price">,
 ) {
   if (!r) return r
-  const kept = r.picks.filter((p) => filterOk(p, f)).map((p) => sized(p, s))
+  const kept = r.picks.filter((p) => filterOk(p, f)).map((p) => sized(settled(p), s))
   const picks = f.breakouts
     ? kept.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
     : kept.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => listedFor(p, s.min_rvol))
   const states: Partial<Record<PlanState, number>> = {}
   for (const p of picks) states[p.state] = (states[p.state] ?? 0) + 1
   const passed_long = picks.filter((p) => p.side === "LONG").length
-  return { ...r, picks, info: { ...r.info, passed: picks.length, passed_long, passed_short: picks.length - passed_long, states } }
+  // "Who is close" by the page's own volume and range settings: the saved scan asks for every stock, so it "passes" all
+  const all = f.breakouts
+    ? r.all
+    : r.all.map((x) => {
+        const why = [
+          x.passed ? "" : x.why,
+          (x.rvol ?? 0) < s.min_rvol ? `RVOL ${(x.rvol ?? 0).toFixed(1)} < ${s.min_rvol}` : "",
+          x.atr_pct != null && x.atr_pct < s.atr_min ? `ATR ${x.atr_pct.toFixed(1)}% too quiet` : "",
+          x.atr_pct != null && x.atr_pct > s.atr_max ? `ATR ${x.atr_pct.toFixed(1)}% too wild` : "",
+        ].filter(Boolean)
+        return { ...x, passed: x.passed && why.length === 0, why: [...new Set(why)].join("; ") }
+      })
+  return { ...r, picks, all, info: { ...r.info, passed: picks.length, passed_long, passed_short: picks.length - passed_long, states } }
 }
 
 export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30", breakouts: false }
