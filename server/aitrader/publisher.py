@@ -63,13 +63,16 @@ CLOSE_AT, PULSE_LATE_S = time(15, 31), 120
 KEEP_CACHE_FILES = 3                             # newest data/scanner day caches kept per kind (each holds 20 sessions)
 KEEP_SCAN_DAYS = 30
 ORDERS = Path("runs/autotrade")                  # the order service's state and day records (same working directory)
+QUIET_NO_PLAN = time(9, 31)                      # with the order plan off nobody needs Groww first: scan at once
 PLAN_WAIT_UNTIL = time(9, 45)                    # after the quiet window, wait for the real-order plan until here
 
 
-def due(now: datetime, st: dict) -> tuple[str, str] | None:
+def due(now: datetime, st: dict, plan: bool = True) -> tuple[str, str] | None:
     """(job, slot) to run now, or None. st: today's {"day", "done": [slots], "closed"}. Only the latest live slot is
-    run: when a run overran, the missed ones are skipped, not queued."""
-    if now.weekday() >= 5 or st.get("closed") or QUIET[0] <= now.time() < QUIET[1]:
+    run: when a run overran, the missed ones are skipped, not queued. ``plan``: the order service makes a 09:31 plan
+    today (plan_on); off (user, 23 Dec 2026), the quiet window ends at 09:31, so the 09:30 stocks are there about
+    five minutes sooner."""
+    if now.weekday() >= 5 or st.get("closed") or QUIET[0] <= now.time() < (QUIET[1] if plan else QUIET_NO_PLAN):
         return None
     done = set(st.get("done") or [])
     t = now.time()
@@ -87,17 +90,20 @@ def due(now: datetime, st: dict) -> tuple[str, str] | None:
     return None if slot in done else ("live", slot)
 
 
-def plan_pending(now: datetime, base: Path = ORDERS) -> bool:
-    """True while the order service (shadow or live) has not made today's 09:31 plan yet, from the end of the quiet
-    window to PLAN_WAIT_UNTIL: a live run then would scan Groww at the same time as the plan (10 Dec 2026: the plan
-    slipped to 09:36 under another scan). Off, or past PLAN_WAIT_UNTIL: never waits."""
-    if not QUIET[1] <= now.time() < PLAN_WAIT_UNTIL:
-        return False
+def plan_on(base: Path = ORDERS) -> bool:
+    """Whether the order service (shadow or live) makes a 09:31 plan."""
     try:
         st = json.loads((base / "state.json").read_text())
     except (OSError, ValueError):
         return False
-    if st.get("mode") not in ("shadow", "live") or not (str(st.get("strategy") or "").startswith("orb") or st.get("strategy") == "master"):
+    return st.get("mode") in ("shadow", "live") and (str(st.get("strategy") or "").startswith("orb") or st.get("strategy") == "master")
+
+
+def plan_pending(now: datetime, base: Path = ORDERS) -> bool:
+    """True while the order service (shadow or live) has not made today's 09:31 plan yet, from the end of the quiet
+    window to PLAN_WAIT_UNTIL: a live run then would scan Groww at the same time as the plan (10 Dec 2026: the plan
+    slipped to 09:36 under another scan). Off, or past PLAN_WAIT_UNTIL: never waits."""
+    if not QUIET[1] <= now.time() < PLAN_WAIT_UNTIL or not plan_on(base):
         return False
     try:
         rec = json.loads((base / f"{now.date().isoformat()}.json").read_text())
@@ -292,7 +298,7 @@ def main() -> None:
                 log.info("housekeeping: %s old files deleted", housekeep(now=now))
                 kept = today
             st = load_state(today)
-            got = due(now, st)
+            got = due(now, st, plan_on())
             if got and got[0] == "live" and plan_pending(now):
                 if waited != today:
                     log.info("waiting for the real-order plan before the first scan after the range")

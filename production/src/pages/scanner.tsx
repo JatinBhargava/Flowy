@@ -8,6 +8,7 @@ import { RuleExplainer } from "@/components/rule-diagram"
 import { Input } from "@/components/ui/input"
 import { BreakoutTimes } from "@/components/scanner/breakout-times"
 import { Controls } from "@/components/scanner/controls"
+import { OrbPortfolio } from "@/components/scanner/orb-portfolio"
 import { IndexPlans } from "@/components/scanner/indices"
 import { ORB_SORTS, PlanList, PlanTable, sortPlans, type Group, type OrbSort } from "@/components/scanner/signals"
 import { Watchlist } from "@/components/scanner/watchlist"
@@ -77,7 +78,8 @@ export function Scanner() {
   // 09:45: every stock planned again on its 09:30–09:45 candle, from the candles in the same scan
   const raw = useMemo(() => (filters.plan_from === "09:30" ? saved : rescan(saved, filters.plan_from)), [saved, filters.plan_from])
   // today: every card's price moves with the publisher's 20-second pulse between the 15-minute scans
-  const pulse = dataOf(usePoll<Pulse>(day ? null : "/api/orb/pulse", 20_000, false))
+  const livePulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false)) // the portfolio shows today beside a past day
+  const pulse = day ? undefined : livePulse
   const result = useMemo(() => withPulse(forSettings(raw, settings, filters), pulse), [raw, settings, filters, pulse])
   const first = useRef(true)
 
@@ -184,6 +186,7 @@ export function Scanner() {
       </Hero>
 
       <div className="flex flex-col gap-5">
+        <OrbPortfolio today={todayIso} pulse={livePulse} />
         <Controls
           value={settings}
           onChange={setSettings}

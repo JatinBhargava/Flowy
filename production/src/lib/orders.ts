@@ -13,6 +13,9 @@ const ORDER_URL = (
 )?.replace(/\/$/, "");
 /** Real orders can be offered here: the local app, or the website with an order service configured. */
 export const ORDERS_AVAILABLE = !CLOUD || !!ORDER_URL;
+/** The Real orders page (My portfolio) and its calls: paused (user, 23 Dec 2026: "for now stop real order page and
+ *  it's call"). true brings it back; the RSI 60 page's own buttons don't depend on it. */
+export const REAL_ORDERS_PAGE: boolean = false;
 
 async function call<T>(
   path: string,

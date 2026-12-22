@@ -65,6 +65,7 @@ PICK_DAYS = 10                                  # past days of the Watchlist kep
 JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     # the ORB page (user, 11 Dec 2026): one scan of every stock; the page applies its own RVOL / ATR settings to it
     "live": [("POST", "/api/scan", ORB_ANY), ("GET", "/api/index/intraday", None),
+             ("RUN", "orbclaude", None),                       # Claude's picks, from the two answers above
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None), ("GET", "/api/rsi60/live", None)]
     + [("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
@@ -345,11 +346,29 @@ def archive_day(sb, port: int, wait_s: float) -> str:
     if sb is not None:
         sb.put(snapshot_key("POST", "/api/scan", ORB_ANY), v)
         sb.put(ARCHIVE_PREFIX + day, v)
+        claude_picks(sb, v)                                    # the day's paper trades end on the final candles
         cutoff = (date.fromisoformat(day) - timedelta(days=ARCHIVE_DAYS * 7 // 5)).isoformat()
         for k in sb.keys(ARCHIVE_PREFIX):
             if k[len(ARCHIVE_PREFIX):] < cutoff:
                 sb.delete(k)
     return day
+
+
+def claude_picks(sb, scan: dict | None, index: dict | None = None) -> None:
+    """The ORB page's "Claude's picks" (orb_claude.py) brought up to date with a scan and saved. Never raises: the
+    boards don't wait on it."""
+    from . import orb_claude
+    if not scan or not (scan.get("info") or {}).get("day"):
+        return
+    try:
+        orb = (index or {}).get("orb") or []
+        out = orb_claude.update(scan, orb[0] if orb else None)
+        if sb is not None:
+            sb.put(orb_claude.KEY, out)
+            if out["day"]:                                    # kept for the page's past days
+                sb.put(f"{orb_claude.KEY}?d={out['day']}", {k: out[k] for k in ("ok", "day", "ranges")})
+    except Exception:                                        # noqa: BLE001
+        log.exception("Claude's picks not updated")
 
 
 def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
@@ -374,6 +393,9 @@ def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
             except Exception:                                # noqa: BLE001
                 failed += 1
                 log.exception("ORB day not archived")
+            continue
+        if method == "RUN" and url == "orbclaude":
+            claude_picks(sb, answers.get(snapshot_key("POST", "/api/scan", ORB_ANY)), answers.get("/api/index/intraday"))
             continue
         if method == "RUN" and url == "close":              # today's final candles, then the live boards rebuilt on them
             try:

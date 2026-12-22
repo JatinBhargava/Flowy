@@ -181,3 +181,14 @@ def test_the_pulse_adds_the_rsi60_boards_stocks(monkeypatch):
     assert P.pulse_syms(["AAA", "BBB"]) == ["AAA", "BBB", "ZZZ"]                 # F&O first, the board's others after
     monkeypatch.setitem(P._SESSION, "s", None)
     assert P.pulse_syms(["AAA"]) == ["AAA"]                                     # no board yet: F&O only
+
+
+def test_with_the_order_plan_off_the_first_scan_starts_at_0931(tmp_path):
+    st = {"day": "2026-12-11", "done": ["09:15"], "closed": False}
+    assert P.due(_at(9, 32), st) is None                               # a plan is coming: the quiet window holds
+    assert P.due(_at(9, 30, 30), st, plan=False) is None               # the range's last candle isn't in yet
+    assert P.due(_at(9, 31), st, plan=False) == ("live", "09:30")
+    assert not P.plan_on(tmp_path)
+    for mode, on in (("off", False), ("shadow", True), ("live", True)):
+        (tmp_path / "state.json").write_text('{"strategy": "orb2", "mode": "%s"}' % mode)
+        assert P.plan_on(tmp_path) is on

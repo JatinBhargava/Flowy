@@ -90,6 +90,22 @@ def _save(day: date) -> None:
         old.unlink(missing_ok=True)
 
 
+def room(day: date) -> bool:
+    """Whether the day's money (AI_MAX_USD, shared with the ORB page's picks: orb_claude.py) is not used up yet."""
+    with _LOCK:
+        return _state(day).get("usd", 0.0) < AI_MAX_USD
+
+
+def charge(day: date, usd: float, u: dict) -> None:
+    """Another Claude call's cost, added to the day's total."""
+    with _LOCK:
+        st = _state(day)
+        st["usd"] = round(st.get("usd", 0.0) + usd, 5)
+        for f in ("in", "out", "searches"):
+            st["tokens"][f] = st["tokens"].get(f, 0) + u.get(f, 0)
+        _save(day)
+
+
 def titles(card: dict) -> list[str]:
     return sorted({n["title"] for n in card.get("news") or []})
 

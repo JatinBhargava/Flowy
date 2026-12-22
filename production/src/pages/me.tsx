@@ -33,7 +33,7 @@ import {
   type PaperOrder,
 } from "@/lib/me";
 import { fetchCached, FRESH_MS } from "@/lib/store";
-import { ORDERS_AVAILABLE, orderStatus } from "@/lib/orders";
+import { ORDERS_AVAILABLE, orderStatus, REAL_ORDERS_PAGE } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 interface Quote {
@@ -95,12 +95,20 @@ export function Me() {
   // the Real orders tab only for the owner: the order service answers 403 for everyone else
   const [owner, setOwner] = useState(false);
   useEffect(() => {
-    if (!PERSONAL || !ORDERS_AVAILABLE) return;
+    if (!REAL_ORDERS_PAGE || !PERSONAL || !ORDERS_AVAILABLE) return;
     orderStatus()
       .then((s) => setOwner(!!s.ok))
       .catch(() => setOwner(false));
   }, []);
   const { q, names } = useQuotes();
+  if (!PERSONAL && !REAL_ORDERS_PAGE)
+    return (
+      <Hero bold={tt("Your orders,")} light={tt("paused.")}>
+        {tt(
+          "The real orders page is switched off for now. Your paper account and holdings live on the website: sign in there with Google.",
+        )}
+      </Hero>
+    );
   if (!PERSONAL)
     return (
       <>
