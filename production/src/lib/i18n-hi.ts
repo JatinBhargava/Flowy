@@ -1972,4 +1972,8 @@ export const HI: Record<string, string> = {
   "Entry → exit": "एंट्री → एग्ज़िट",
   "Targets": "टारगेट",
   "Equity": "पूँजी",
+  "A fifth of your Groww intraday balance ({0}, the record book's 5 slots): {1} shares for {2}, {3} lost at the SL. With the whole balance: {4} shares. No leverage counted.": "आपके Groww इंट्राडे बैलेंस ({0}) का पाँचवाँ हिस्सा (रिकॉर्ड बुक के 5 स्लॉट): {1} शेयर, {2} में; SL पर {3} का नुकसान। पूरे बैलेंस से: {4} शेयर। लीवरेज नहीं गिना।",
+  "qty {0} · max {1}": "मात्रा {0} · अधिकतम {1}",
+  "too costly for a slot · max {0}": "एक स्लॉट के लिए महँगा · अधिकतम {0}",
+  "Groww {0} → {1} a stock": "Groww {0} → {1} प्रति स्टॉक",
 }

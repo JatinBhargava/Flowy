@@ -17,6 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { dataOf, usePoll } from "@/lib/api";
+import { sizeFor, useGrowwFunds } from "@/lib/funds";
 import type { Pulse } from "@/lib/scanner";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -317,6 +318,9 @@ export function Rsi60() {
   // the last price every 20 s (user, 21 Dec 2026): the publisher's pulse now carries the board's stocks too
   const pulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false));
   const livePx = !!pulse && pulse.day === data?.session;
+  // the owner's Groww intraday balance (user, 22 Dec 2026: "add quantity as per current groww account"): shares for a
+  // fifth of it (the record book's 5 slots); null for anyone else
+  const funds = useGrowwFunds();
   const [view, setView] = useState<View>("all");
   const [sort, setSortState] = useState<Sort>(() => {
     const v = localStorage.getItem("rsi60:sort") as Sort;
@@ -398,7 +402,14 @@ export function Rsi60() {
                 1: passing ?? 0,
                 2: data.shortlist ?? 0,
                 3: data.computed ?? "—",
-              }) + (livePx ? ` · ${tt("prices live {0}", { 0: pulse.at })}` : "")
+              }) +
+              (livePx ? ` · ${tt("prices live {0}", { 0: pulse.at })}` : "") +
+              (funds?.mis_available
+                ? ` · ${tt("Groww {0} → {1} a stock", {
+                    0: price(funds.mis_available),
+                    1: price(funds.mis_available / 5),
+                  })}`
+                : "")
             : tt("Watch only")
         }
         title={tt("Stocks above 60 on every timeframe")}
@@ -583,6 +594,29 @@ export function Rsi60() {
                             {tt("risk {0}%", { 0: x.risk_pct })}
                           </span>
                         )}
+                        {x.all && x.entry != null && (() => {
+                          const q = sizeFor(funds, x.entry, x.sl);
+                          if (!q) return null;
+                          return (
+                            <span
+                              className={cn("block text-[0.65rem] font-medium", q.slot ? "text-foreground" : "text-loss")}
+                              title={tt(
+                                "A fifth of your Groww intraday balance ({0}, the record book's 5 slots): {1} shares for {2}, {3} lost at the SL. With the whole balance: {4} shares. No leverage counted.",
+                                {
+                                  0: price(q.bal),
+                                  1: q.slot,
+                                  2: price(q.cost),
+                                  3: q.risk != null ? price(q.risk) : "—",
+                                  4: q.max,
+                                },
+                              )}
+                            >
+                              {q.slot
+                                ? tt("qty {0} · max {1}", { 0: q.slot, 1: q.max })
+                                : tt("too costly for a slot · max {0}", { 0: q.max })}
+                            </span>
+                          );
+                        })()}
                       </TableCell>
                       <TableCell className="text-right whitespace-nowrap text-loss">
                         {x.all && x.sl != null ? price(x.sl) : "—"}
