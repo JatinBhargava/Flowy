@@ -189,7 +189,7 @@ export function MyBucket({
   const list = bucket.items
     .map((item) => {
       const x = by.get(item.sym);
-      const now = x?.now ?? pulse?.px[item.sym]?.[0] ?? null;
+      const now = x?.now ?? pulse?.px?.[item.sym]?.[0] ?? null;
       const moved = now != null && item.added_price ? 100 * (now / item.added_price - 1) : null;
       return { item, x, now, moved, st: status(x, ready) };
     })

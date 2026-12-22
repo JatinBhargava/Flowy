@@ -68,7 +68,7 @@ export function MorningPicks({ picks, session, bucket, pulse }: { picks?: Picks;
         <div className="border-t px-3 py-3">
           <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
             {picks.rows.map((x) => {
-              const now = today && pulse?.day === picks.for ? pulse.px[x.sym]?.[0] : undefined;
+              const now = today && pulse?.day === picks.for ? pulse.px?.[x.sym]?.[0] : undefined;
               const chg = now != null ? 100 * (now / x.close - 1) : null;
               const on = bucket.has(x.sym);
               return (
