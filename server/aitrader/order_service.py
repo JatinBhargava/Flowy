@@ -128,13 +128,17 @@ def make_handler(cfg: dict, runner=None):
 
         def _send(self, code: int, body: dict):
             raw = json.dumps(body, default=str).encode()
-            self.send_response(code)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-store")
-            self._cors()
-            self.send_header("Content-Length", str(len(raw)))
-            self.end_headers()
-            self.wfile.write(raw)
+            try:
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Cache-Control", "no-store")
+                self._cors()
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+            except (BrokenPipeError, ConnectionResetError):
+                # the browser stopped waiting (22 Dec 2026: a slow positions check) and closed: nothing to answer
+                self.close_connection = True
 
         def do_OPTIONS(self):  # noqa: N802
             self.send_response(204)
@@ -162,10 +166,11 @@ def make_handler(cfg: dict, runner=None):
                 if self._gate():
                     try:
                         from . import green_positions
-                        self._send(200, green_positions.view())
+                        out = green_positions.view()
                     except Exception as exc:                              # noqa: BLE001
-                        log.exception("green positions failed")
-                        self._send(200, {"ok": False, "error": f"Groww didn't answer: {exc}"})
+                        log.warning("green positions failed: %s", exc)
+                        out = {"ok": False, "error": f"Groww didn't answer: {exc}"}
+                    self._send(200, out)
                 return
             if self.path.rstrip("/") == "/orders/manual":               # the owner's own trades from the board
                 if self._gate():

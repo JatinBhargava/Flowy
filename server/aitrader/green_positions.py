@@ -32,7 +32,7 @@ from datetime import datetime, time
 
 log = logging.getLogger("aitrader.green_positions")
 
-CACHE_S = 30.0
+CACHE_S, CACHE_CLOSED_S = 30.0, 300.0     # the answer is kept 30 s in market hours, 5 minutes after (nothing moves)
 CANDLES_S = 120.0
 BOARD_S = 60.0
 MIS_EXIT = "15:10"
@@ -84,12 +84,30 @@ def realised(raw: dict) -> float:
     return round(sum(_realised(rows) for rows in _by_stock(raw).values()), 2)
 
 
+_FETCHING = threading.Event()
+
+
 def _candles(syms: list[str], now: datetime) -> dict:
-    """Finished 5-minute candles of today and the days before (Yahoo), per stock; kept CANDLES_S seconds."""
-    import pandas as pd
+    """The 5-minute candles held for these stocks, at once: a missing stock or candles older than CANDLES_S are fetched
+    from Yahoo in the background, for the next check (22 Dec 2026: waiting for Yahoo outlasted the browser's 30 s)."""
     t, got = _CACHE["candles"]
-    if _time.time() - t < CANDLES_S and all(s in got for s in syms):
-        return got
+    if (_time.time() - t >= CANDLES_S or not all(s in got for s in syms)) and syms and not _FETCHING.is_set():
+        _FETCHING.set()
+
+        def run():
+            try:
+                _fetch_candles(syms, now)
+            except Exception:                                          # noqa: BLE001
+                log.info("green positions: candles not fetched", exc_info=True)
+            finally:
+                _FETCHING.clear()
+        threading.Thread(target=run, daemon=True, name="green-candles").start()
+    return got
+
+
+def _fetch_candles(syms: list[str], now: datetime) -> dict:
+    """Finished 5-minute candles of today and the days before (Yahoo), per stock."""
+    import pandas as pd
     from .scanner import fetch_intraday
     raw = fetch_intraday(syms, 2, period="5d", source="yahoo") if syms else {}
     out = {}
@@ -123,12 +141,12 @@ def board() -> dict | None:
     if _time.time() - t < BOARD_S:
         return b
     url, key = os.environ.get("SUPABASE_URL", "").rstrip("/"), os.environ.get("SUPABASE_ANON_KEY", "")
-    b = None
+    b = _CACHE["board"][1]                                             # the last one, if Supabase is slow now
     if url and key:
         q = urllib.parse.urlencode({"select": "data", "key": "eq./api/rsi60/live"})
         h = {"apikey": key} | ({"Authorization": f"Bearer {key}"} if key.startswith("eyJ") else {})
         try:
-            with urllib.request.urlopen(urllib.request.Request(f"{url}/rest/v1/snapshots?{q}", headers=h), timeout=10) as r:
+            with urllib.request.urlopen(urllib.request.Request(f"{url}/rest/v1/snapshots?{q}", headers=h), timeout=6) as r:
                 rows = json.loads(r.read())
             b = rows[0]["data"] if rows else None
         except Exception as exc:                                       # noqa: BLE001
@@ -207,11 +225,12 @@ def call(p: dict, px: float, lv: dict, card: dict | None, row: dict | None, t: s
 
 def view(g=None, now: datetime | None = None, fetch=None) -> dict:
     """The owner's open positions with Mr. Green's calls; the same answer for CACHE_S seconds."""
+    from .config import IST
+    now = now or datetime.now(IST).replace(tzinfo=None)
+    keep = CACHE_S if now.weekday() < 5 and time(9, 15) <= now.time() <= time(15, 30) else CACHE_CLOSED_S
     with _LOCK:
-        if _CACHE["v"] is not None and _time.time() - _CACHE["t"] < CACHE_S:
+        if _CACHE["v"] is not None and _time.time() - _CACHE["t"] < keep:
             return _CACHE["v"]
-        from .config import IST
-        now = now or datetime.now(IST).replace(tzinfo=None)
         if fetch is None:
             if g is None:
                 from .scanner import _groww

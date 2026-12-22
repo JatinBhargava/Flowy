@@ -84,3 +84,17 @@ def test_view_with_fake_groww(monkeypatch):
     assert v["ok"] and v["open"] == 2 and v["realised"] == 120.5
     assert {c["sym"] for c in v["positions"]} == {"AAA", "BBB"}
     assert P.view(G(), datetime(2026, 12, 21, 11, 46), fetch=lambda: {}) is v      # cached for CACHE_S
+
+
+def test_candles_never_make_the_check_wait(monkeypatch):
+    import time as T
+    monkeypatch.setattr(P, "_CACHE", {"t": 0.0, "v": None, "candles": (0.0, {"OLD": "held"}), "board": (0.0, None)})
+    calls = []
+    monkeypatch.setattr(P, "_fetch_candles", lambda syms, now: (calls.append(syms), T.sleep(0.5)))
+    t0 = T.time()
+    got = P._candles(["AAA"], datetime(2026, 12, 22, 11, 0))
+    assert T.time() - t0 < 0.2 and got == {"OLD": "held"}                     # answered at once with what's held
+    T.sleep(0.05)
+    P._candles(["AAA"], datetime(2026, 12, 22, 11, 0))                         # a fetch is running: not a second
+    T.sleep(0.6)
+    assert calls == [["AAA"]]
