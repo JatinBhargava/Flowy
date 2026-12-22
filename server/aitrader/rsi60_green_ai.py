@@ -1,16 +1,16 @@
 """Mr. Green's news desk (user, 21 Dec 2026: "yes" to Claude reading each stock's news): Claude reads the latest about
-each stock Mr. Green follows (its headlines, plus up to two web searches of its own) and says in two or three sentences
+each stock Mr. Green follows (its headlines only, no web search) and says in one or two sentences
 what the news is and whether it matters today. It never makes the hold / exit call: that stays the fixed rules'.
 
     WHEN    only with ANTHROPIC_API_KEY in .env (the SDK is imported only then: ~100 MB on the 1 GB droplet). Once per
-            stock per set of headlines: a new headline or a new call (HOLD → EXIT…) asks again, else the last reading
-            is reused. At most AI_MAX_CALLS a day (runs/rsi60/green-ai-YYYYMMDD.json, which also keeps the readings
-            through a restart).
+            stock, and again only when a headline it hasn't read appears: not when the call changes or a headline drops
+            off, and never for a stock with no headlines. At most AI_MAX_CALLS and AI_MAX_USD a day
+            (runs/rsi60/green-ai-YYYYMMDD.json, which also keeps the readings through a restart).
     HOW     in the background (AI_WORKERS threads): the board never waits; a reading shows from the next 5-minute
-            update. Claude Haiku 5.5 at low effort with one web search (user, 21 Dec 2026, on the cost: was Opus 5.5
-            with two searches and the server-side fallback, which Haiku 5.5 doesn't have: a refusal is no reading).
-    COST    each reading's tokens and searches are counted and priced (PRICE), and the day's total is shown on the
-            page: about $0.01 a reading, so under $1 a day even at AI_MAX_CALLS.
+            update. Claude Haiku 5.5 at low effort.
+    COST    each reading's tokens are counted and priced (PRICE), and the day's total is shown on the page. Until
+            22 Dec 2026 each reading had a web search and cost $0.012 ($0.94 that day, 80 readings gone by 10:41: the
+            searches $0.74, the pages they brought in most of the rest); the user asked for less, so the search went.
 """
 from __future__ import annotations
 
@@ -27,35 +27,34 @@ log = logging.getLogger("aitrader.rsi60.green.ai")
 
 AI_MODEL = "claude-haiku-5-5"
 AI_EFFORT = "low"
-AI_SEARCHES = 1
 # Claude Haiku 5.5's list price in $ per million tokens (a prompt over 100K tokens: the "long" card), $ per search
 PRICE = {"in": 0.10, "out": 0.50, "long_in": 0.50, "long_out": 2.50, "search": 0.01}
 AI_MAX_CALLS = 80          # 40 until 21 Dec 2026, when Mr. Green went from 5 stocks to 10
+AI_MAX_USD = 0.05          # and no new reading once the day has cost this much (user, 22 Dec 2026: "costing me too much")
 AI_WORKERS = 2
 AI_TIMEOUT = 120.0
 DIR = Path("runs/rsi60")
 IMPACTS = ("negative", "positive", "mixed", "none")
 
 SYSTEM = """You are the news desk for Mr. Green, a helper on an Indian stock-market watch page. A fixed rule has \
-picked an NSE stock for an intraday long trade; you are given the stock, the rule's call right now (hold / tighten the \
-stop-loss / exit) with its numbers, and the latest Google News headlines about the company.
+picked an NSE stock for an intraday long trade; you are given the stock and the latest Google News headlines about the \
+company. You see only the headlines, not the articles.
 
-Use web search (one search) to read the most recent stories about this company from the last two days, \
-starting from the headlines given. Then say what the news actually is and whether it matters for holding the stock \
-for the rest of today's session: results or a board meeting today or tomorrow, a block or bulk deal, a promoter sale, a \
-regulator action, a large order, a broker upgrade or downgrade, sector news. Old, generic or price-recap stories \
-("shares rise 3%", "stocks to watch") are not news: say so plainly. Do not tell the reader to buy, sell, hold or exit: \
-the rule makes that call. Do not invent facts; if the searches find nothing new, say there is no material news.
+Say what the news is and whether it matters for holding the stock for the rest of today's session: results or a board \
+meeting today or tomorrow, a block or bulk deal, a promoter sale, a regulator action, a large order, a broker upgrade \
+or downgrade, sector news. Old, generic or price-recap stories ("shares rise 3%", "stocks to watch") and headlines \
+about another company are not news: say there is no material news. Use only what the headlines say: add no facts, \
+figures or dates of your own. Do not tell the reader to buy, sell, hold or exit: the rule makes that call.
 
 Reply with one JSON object and nothing else:
-{"read": "two or three short plain-English sentences", "impact": "negative" | "positive" | "mixed" | "none", \
+{"read": "one or two short plain-English sentences", "impact": "negative" | "positive" | "mixed" | "none", \
 "event_soon": true or false (a scheduled event in the next two sessions that can move the price sharply), \
 "risk": "a few words naming the main risk from the news, or an empty string"}"""
 
 _LOCK = threading.RLock()
 _POOL: ThreadPoolExecutor | None = None
 _CLIENT = None
-_STATE: dict = {}             # {"day": iso, "calls": n, "done": {sym: reading}, "pending": set()}
+_STATE: dict = {}             # {"day": iso, "calls": n, "done": {sym: reading}, "tried": {sym: titles}, "pending": set()}
 
 
 def enabled() -> bool:
@@ -75,6 +74,7 @@ def _state(day: date) -> dict:
             saved = {}
         _STATE.clear()
         _STATE.update(day=day.isoformat(), calls=int(saved.get("calls", 0)), done=saved.get("done", {}), pending=set(),
+                      tried={k: v.get("titles") or [] for k, v in saved.get("done", {}).items()},
                       usd=float(saved.get("usd", 0.0)), tokens=saved.get("tokens", {}))
     return _STATE
 
@@ -90,9 +90,13 @@ def _save(day: date) -> None:
         old.unlink(missing_ok=True)
 
 
-def key_of(card: dict) -> str:
-    """What a reading depends on: the headlines and the call. Either changing asks Claude again."""
-    return json.dumps([card["verdict"], sorted(n["title"] for n in card.get("news") or [])])
+def titles(card: dict) -> list[str]:
+    return sorted({n["title"] for n in card.get("news") or []})
+
+
+def _new(card: dict, read: list[str] | None) -> bool:
+    """Whether the card has a headline that isn't among those already ``read``."""
+    return bool(set(titles(card)) - set(read or []))
 
 
 def parse(text: str) -> dict | None:
@@ -114,11 +118,7 @@ def parse(text: str) -> dict | None:
 
 def _prompt(card: dict) -> str:
     heads = "\n".join(f"- {n['title']} ({n['source']}, {n.get('at') or 'time unknown'})" for n in card.get("news") or [])
-    return (f"Stock: {card['sym']} ({card['name']}), NSE.\n"
-            f"Rule's call now: {card['verdict']}. {card['why']}\n"
-            f"Price {card['now']}, entry {card['entry']} at {card['since']}, stop-loss {card.get('sl_now') or card['sl']}, "
-            f"target {card['target']}, {card['r_now']:+.2f}R now.\n"
-            f"Headlines from the last two days:\n{heads or '- none found'}")
+    return f"Stock: {card['sym']} ({card['name']}), NSE.\nHeadlines from the last two days:\n{heads}"
 
 
 def cost(usage) -> tuple[float, dict]:
@@ -143,11 +143,9 @@ def _ask(card: dict) -> tuple[dict | None, float, dict]:
     try:
         r = _CLIENT.messages.create(
             model=AI_MODEL,
-            max_tokens=16000,
+            max_tokens=4000,
             system=SYSTEM,
             output_config={"effort": AI_EFFORT},
-            tools=[{"type": "web_search_20260318", "name": "web_search", "max_uses": AI_SEARCHES,
-                    "user_location": {"type": "approximate", "country": "IN"}}],
             messages=[{"role": "user", "content": _prompt(card)}],
         )
     except anthropic.AuthenticationError:
@@ -163,7 +161,7 @@ def _ask(card: dict) -> tuple[dict | None, float, dict]:
         log.warning("green ai: %s: no connection (%s)", card["sym"], exc)
         return None, 0.0, {}
     usd, u = cost(r.usage)
-    log.info("green ai: %s read for $%.4f (%d in, %d out, %d search)", card["sym"], usd, u["in"], u["out"], u["searches"])
+    log.info("green ai: %s read for $%.4f (%d in, %d out)", card["sym"], usd, u["in"], u["out"])
     if r.stop_reason == "refusal":
         log.info("green ai: %s declined", card["sym"])
         return None, usd, u
@@ -174,7 +172,7 @@ def _ask(card: dict) -> tuple[dict | None, float, dict]:
     return got, usd, u
 
 
-def _run(card: dict, k: str, day: date) -> None:
+def _run(card: dict, day: date) -> None:
     try:
         got, usd, u = _ask(card)
     except Exception:                                                  # noqa: BLE001
@@ -186,30 +184,33 @@ def _run(card: dict, k: str, day: date) -> None:
         st["usd"] = round(st.get("usd", 0.0) + usd, 5)
         for f in ("in", "out", "searches"):
             st["tokens"][f] = st["tokens"].get(f, 0) + u.get(f, 0)
+        read = sorted(set(titles(card)) | set(st["tried"].get(card["sym"], [])))
+        if got or usd:                                                 # paid for: not asked again for the same headlines,
+            st["tried"][card["sym"]] = read                            # even without a usable reading
         if got:
-            st["done"][card["sym"]] = {**got, "key": k, "at": card.get("at_time")}
+            st["done"][card["sym"]] = {**got, "titles": read, "at": card.get("at_time")}
         _save(day)
 
 
 def attach(cards: list[dict], day: date, at: str | None) -> dict:
-    """Put each live card's latest reading on it ("ai", with "stale" when the headlines or the call changed since), and
-    ask Claude in the background for the cards whose reading is missing or stale. Returns the day's usage."""
+    """Put each live card's latest reading on it ("ai", with "stale" when a new headline came since), and
+    ask Claude in the background for the cards with a headline it hasn't read. Returns the day's usage."""
     global _POOL
     if not enabled():
         return {"on": False}
     with _LOCK:
         st = _state(day)
         for c in cards:
-            k = key_of(c)
             have = st["done"].get(c["sym"])
             if have:
-                c["ai"] = {x: have[x] for x in ("read", "impact", "event_soon", "risk", "at")} | {"stale": have["key"] != k}
-            if (have and have["key"] == k) or c["sym"] in st["pending"] or st["calls"] >= AI_MAX_CALLS:
+                c["ai"] = {x: have[x] for x in ("read", "impact", "event_soon", "risk", "at")} | {"stale": _new(c, have.get("titles"))}
+            if not _new(c, st["tried"].get(c["sym"])) or c["sym"] in st["pending"] \
+                    or st["calls"] >= AI_MAX_CALLS or st["usd"] >= AI_MAX_USD:
                 continue
             if _POOL is None:
                 _POOL = ThreadPoolExecutor(AI_WORKERS, thread_name_prefix="green-ai")
             st["pending"].add(c["sym"])
             st["calls"] += 1
-            _POOL.submit(_run, {**c, "at_time": at}, k, day)
+            _POOL.submit(_run, {**c, "at_time": at}, day)
         return {"on": True, "calls": st["calls"], "max": AI_MAX_CALLS, "pending": sorted(st["pending"]),
                 "usd": round(st.get("usd", 0.0), 4), "model": AI_MODEL}

@@ -67,7 +67,7 @@ export interface GreenCard {
   now: number;
   news: GreenNews[];
   red_flag: string | null;
-  /** Claude's reading of the news (only with a key on the server); stale: the headlines or the call changed since */
+  /** Claude's reading of the news (only with a key on the server); stale: a new headline came since */
   ai?: GreenAi;
 }
 
@@ -216,7 +216,7 @@ function StockLines({ c, start }: { c: GreenCard; start: number }) {
         {c.ai.risk && <p className="font-medium text-loss">{tt("Risk: {0}", { 0: c.ai.risk })}</p>}
         {c.ai.stale && (
           <p className="text-[0.65rem] text-muted-foreground">
-            {tt("The news or the call has changed since: a new read comes with the next update.")}
+            {tt("A new headline has come since: a new read comes with the next update.")}
           </p>
         )}
       </Line>,
@@ -544,8 +544,8 @@ function Pane({
                         )}
                         {g.ai?.on &&
                           ` ${tt(
-                            "Claude's read: Claude (Haiku 5.5) reads each stock's latest news, with one web search of its own, and says whether it matters today. Asked again only when a headline or the call changes; {0} of {1} reads used today, costing {2} so far. It never makes the hold or exit call.",
-                            { 0: g.ai.calls ?? 0, 1: g.ai.max ?? 0, 2: `$${(g.ai.usd ?? 0).toFixed(2)}` },
+                            "Claude's read: Claude (Haiku 5.5) reads each stock's latest headlines and says whether they matter today. Asked again only when a new headline comes; {0} of {1} reads used today, costing {2} so far. It never makes the hold or exit call.",
+                            { 0: g.ai.calls ?? 0, 1: g.ai.max ?? 0, 2: `$${(g.ai.usd ?? 0).toFixed(3)}` },
                           )}`}
                       </p>
                     </>
