@@ -13,6 +13,10 @@ one hit then only replace to other, with capital 2l"). Paper only: nothing here 
              14:55 candle (entries until 15:00).
     EXIT     the SL or the target, whichever the 5-minute candles reach first (both in one candle: the SL); what is
              still open is squared off at the 15:05 candle's close (15:10, as Mr. Green says).
+    1R RULE  (user, 22 Dec 2026, as on the real orders) once a candle's high reaches +1R the SL moves to the entry,
+             then one R behind each further R (with the 2R target only the first step happens); the move counts from
+             the next candle (the SL is checked first at its old level: one candle can't both reach +1R and stop at
+             the entry, which its high and low can't order). A trade stopped at the moved SL: "breakeven".
     COSTS    0.05 % slippage on each fill and Groww's intraday charges (scan_backtest.charges_groww), as the other books.
 
 The day is worked out again from its candles on every board (deterministic: a restart or a missed board changes
@@ -78,11 +82,15 @@ def simulate(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool
             if i is None or t <= pos["in_at"]:
                 continue
             lo, hi = float(p["d"]["low"].iloc[i]), float(p["d"]["high"].iloc[i])
-            if lo <= pos["sl"]:
-                done.append(_close(pos, pos["sl"], t, "SL"))
+            if lo <= pos["stop"]:
+                done.append(_close(pos, pos["stop"], t, "SL" if pos["stop"] < pos["entry"] else "breakeven"))
             elif hi >= pos["target"]:
                 done.append(_close(pos, pos["target"], t, "target"))
             else:
+                risk = pos["entry"] - pos["sl"]                         # the 1R rule, from the next candle
+                steps = math.floor((hi - pos["entry"]) / risk + 1e-9)
+                if steps >= 1:
+                    pos["stop"] = max(pos["stop"], round(pos["entry"] + (steps - 1) * risk, 2))
                 continue
             open_.remove(pos)
         if t == SQUARE_OFF:                                           # 15:10: whatever is still open
@@ -107,7 +115,7 @@ def simulate(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool
                 continue
             traded.add(sym)
             open_.append({"day": day.isoformat(), "sym": sym, "in_at": t, "entry": lv["entry"], "sl": lv["sl"],
-                          "target": lv["target"], "qty": qty, "delta": round(delta, 2)})
+                          "stop": lv["sl"], "target": lv["target"], "qty": qty, "delta": round(delta, 2)})
     for pos in open_:                                                 # still open: marked at the last close
         d = per[pos["sym"]]["d"]
         last = float(d["close"].iloc[-1])
@@ -154,7 +162,8 @@ def view(book: dict, today: str) -> dict:
         eq += net
         per_day.append({"day": k, "trades": len(days[k]["trades"]), "net": net, "equity": round(eq, 2),
                         "targets": sum(t["why"] == "target" for t in days[k]["trades"]),
-                        "sls": sum(t["why"] == "SL" for t in days[k]["trades"])})
+                        "sls": sum(t["why"] == "SL" for t in days[k]["trades"]),
+                        "breakevens": sum(t["why"] == "breakeven" for t in days[k]["trades"])})
     return {"capital": cap, "started": book.get("started"), "equity": round(cap + realised + unreal, 2),
             "realised": realised, "unrealised": unreal, "trades": len(closed),
             "win_rate": round(len(wins) / len(closed), 3) if closed else None,
@@ -163,4 +172,5 @@ def view(book: dict, today: str) -> dict:
             "today": {"day": today, "net": round(sum(t["net"] for t in cur.get("trades") or []), 2) if cur else 0.0,
                       "final": cur.get("final", False)},
             "open": open_, "closed": closed[::-1][:KEEP_TRADES], "days": per_day[::-1],
-            "rules": {"slots": SLOTS, "slip": SLIP, "last_entry": "15:00", "square_off": "15:10", "min_delta": MIN_DELTA}}
+            "rules": {"slots": SLOTS, "slip": SLIP, "last_entry": "15:00", "square_off": "15:10", "min_delta": MIN_DELTA,
+                      "one_r": True}}

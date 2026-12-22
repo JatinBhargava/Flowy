@@ -24,7 +24,7 @@ export interface BookTrade {
   delta: number;
   exit?: number;
   out_at?: string;
-  why?: "SL" | "target" | "15:10";
+  why?: "SL" | "target" | "15:10" | "breakeven";
   r?: number;
   gross?: number;
   charges?: number;
@@ -48,7 +48,7 @@ export interface Book {
   today: { day: string; net: number; final: boolean };
   open: BookTrade[];
   closed: BookTrade[];
-  days: { day: string; trades: number; net: number; equity: number; targets: number; sls: number }[];
+  days: { day: string; trades: number; net: number; equity: number; targets: number; sls: number; breakevens?: number }[];
   rules: { slots: number; slip: number; last_entry: string; square_off: string };
 }
 
@@ -59,6 +59,7 @@ const WHY: Record<string, string> = {
   SL: "bg-loss/15 text-loss",
   target: "bg-gain/15 text-gain",
   "15:10": "bg-muted text-muted-foreground",
+  breakeven: "bg-mustard/25 text-foreground",
 };
 const SHUT = "rsi60:book-shut";
 
@@ -243,6 +244,7 @@ export function RecordBook({ book }: { book?: Book }) {
                       <th className="px-3 py-2 text-right font-medium">{tt("Trades")}</th>
                       <th className="px-3 py-2 text-right font-medium">{tt("Targets")}</th>
                       <th className="px-3 py-2 text-right font-medium">SL</th>
+                      <th className="px-3 py-2 text-right font-medium">{tt("Breakeven")}</th>
                       <th className="px-3 py-2 text-right font-medium">{tt("Net")}</th>
                       <th className="px-3 py-2 text-right font-medium">{tt("Equity")}</th>
                     </tr>
@@ -254,6 +256,7 @@ export function RecordBook({ book }: { book?: Book }) {
                         <td className="px-3 py-1.5 text-right">{d.trades}</td>
                         <td className="px-3 py-1.5 text-right text-gain">{d.targets}</td>
                         <td className="px-3 py-1.5 text-right text-loss">{d.sls}</td>
+                        <td className="px-3 py-1.5 text-right">{d.breakevens ?? 0}</td>
                         <td className={cn("px-3 py-1.5 text-right font-medium", sign(d.net))}>{inr(d.net)}</td>
                         <td className="px-3 py-1.5 text-right">₹{Math.round(d.equity).toLocaleString("en-IN")}</td>
                       </tr>
@@ -266,7 +269,7 @@ export function RecordBook({ book }: { book?: Book }) {
 
           <p className="text-[0.7rem] text-muted-foreground">
             {tt(
-              "Paper only. ₹2,00,000 in 5 slots, each a fifth of the book at the start of the day. The board's RSI 55 version: on each finished 5-minute candle the free slots take the passing stocks with the widest gap from the entry to the target, only gaps of at least 1.5% (the SL at least 0.75% away), one trade a stock a day, at the board's entry, SL and 2R target. A slot is refilled only when its trade hits the SL or the target; no new trades after 15:00; anything open is squared off at 15:10. 0.05% slippage on each fill and Groww's intraday charges. Worked out again from the candles on every board. This rule's history favours the SL: a test, not a recommendation.",
+              "Paper only. ₹2,00,000 in 5 slots, each a fifth of the book at the start of the day. The board's RSI 55 version: on each finished 5-minute candle the free slots take the passing stocks with the widest gap from the entry to the target, only gaps of at least 1.5% (the SL at least 0.75% away), one trade a stock a day, at the board's entry, SL and 2R target. The 1R rule: once a trade reaches +1R its SL moves to the entry (from the next candle). A slot is refilled only when its trade ends at the SL, breakeven or the target; no new trades after 15:00; anything open is squared off at 15:10. 0.05% slippage on each fill and Groww's intraday charges. Worked out again from the candles on every board. This rule's history favours the SL: a test, not a recommendation.",
             )}
           </p>
         </>

@@ -71,3 +71,16 @@ def test_only_signals_with_a_target_at_least_1_5_percent_away():
     frames["TIGHT"]["low"] = 99.9                                           # low 99.9 → risk 0.15 % → delta 0.3 %
     out = B.simulate(DAY, frames, {"WIDE": [True] * 72, "TIGHT": [True] * 72}, 200_000, final=True)
     assert [t["sym"] for t in out["trades"]] == ["WIDE"]
+
+
+def test_the_1r_rule_moves_the_stop_to_the_entry_from_the_next_candle():
+    # entry 100 at 09:15 (SL 98.95, risk 1.05): 09:20 reaches +1R (high 101.2), 09:25 falls back to 100 (low 99.0)
+    path = [100.0, 101.1, 100.0] + [100.0] * 69
+    d = _frame(path)
+    out = B.simulate(DAY, {"A": d}, {"A": [True] + [False] * 71}, 200_000, final=True)
+    t = out["trades"][0]
+    assert t["why"] == "breakeven" and t["out_at"] == "09:25" and t["r"] == 0.0 and t["net"] < 0   # charges
+    # the same day without reaching +1R: stopped at the SL
+    d2 = _frame([100.0, 100.5, 98.0] + [100.0] * 69)
+    t2 = B.simulate(DAY, {"A": d2}, {"A": [True] + [False] * 71}, 200_000, final=True)["trades"][0]
+    assert t2["why"] == "SL" and t2["r"] == -1.0
