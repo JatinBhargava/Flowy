@@ -54,6 +54,7 @@ RISK_BUCKETS = (("< 0.3%", 0.3), ("0.3–0.6%", 0.6), ("0.6–1%", 1.0), ("≥ 1
 ODDS_MIN_N = 30
 ODDS = Path(__file__).with_name("rsi60_odds.json")
 _ODDS: dict = {}
+ASOF_SHARE, CLOSE, FREEZE = 0.98, time(15, 30), time(9, 30)   # the shortlist's daily files: data_asof, shortlist
 FREQS = (("m", "M"), ("w", "W-FRI"), ("d", "D"))
 DIR = Path("runs/rsi60")
 ORB_TICK, ORB_ATR, ORB_LOCK, ORB_LAST, ORB_OFF = 0.05, 0.5, (2.0, 0.5), "15:00", "15:10"   # intraday5 / autotrade.sides
@@ -103,14 +104,49 @@ def htf_states(daily: pd.DataFrame, session: date) -> dict | None:
     return out
 
 
-def shortlist(session: date) -> list[dict]:
+def data_asof(session: date) -> date | None:
+    """The last day before ``session`` whose final daily candle is in nearly all (ASOF_SHARE) of the daily files. A day's
+    candle counts only if its file was written after that day's close (else it is an unfinished candle). Reads only
+    the end of each file."""
+    import os
+    from .signal_board import STOCKS
+    last = []
+    for p in STOCKS.glob("*.csv"):
+        try:
+            with p.open("rb") as fh:
+                fh.seek(max(0, os.fstat(fh.fileno()).st_size - 2048))
+                tail = fh.read().decode("ascii", "ignore").splitlines()[1:]   # the first line may be cut, or the header
+            written = datetime.fromtimestamp(p.stat().st_mtime, IST).replace(tzinfo=None)
+            days = [date.fromisoformat(x[:10]) for x in tail if x]
+        except (OSError, ValueError):
+            continue
+        days = [d for d in days if d < session and written >= datetime.combine(d, CLOSE)]
+        if days:
+            last.append(max(days))
+    if not last:
+        return None
+    last.sort(reverse=True)
+    return last[min(len(last) - 1, int(np.ceil(ASOF_SHARE * len(last))) - 1)]
+
+
+def shortlist(session: date, now: datetime | None = None) -> list[dict]:
     """Every NIFTY 500 stock whose monthly, weekly and daily RSI were all ≥ PRE at the close before ``session``, with
-    its states (one daily file at a time, so memory stays small). Saved per session: built once a day."""
+    its states (one daily file at a time, so memory stays small). Saved per session, each row with the last close it
+    was built on ("asof"); built again if the daily files have a later close since (22 Dec 2026: a list made at 15:31,
+    before the 16:30 download, was a day old), but not after FREEZE on the session's day: the day's list then stays
+    the one its board and record book used."""
     DIR.mkdir(parents=True, exist_ok=True)
     f = DIR / f"shortlist-{session:%Y%m%d}.json"
     from .signal_board import load, universe
-    if f.exists():
-        out = json.loads(f.read_text())
+    now = now or datetime.now(IST).replace(tzinfo=None)
+    out = json.loads(f.read_text()) if f.exists() else None
+    asof = data_asof(session) if out is None or now < datetime.combine(session, FREEZE) else None
+    if out is not None and asof is not None:
+        had = min((x.get("asof") or "" for x in out), default="")
+        if had < asof.isoformat():
+            log.info("rsi60 shortlist for %s: built on the close of %s, now %s: built again", session, had or "?", asof)
+            out = None
+    if out is not None:
         if any("atr" not in r for r in out):                          # saved before the ORB2 levels (21 Dec 2026)
             for r in out:
                 if "atr" not in r:
@@ -132,12 +168,14 @@ def shortlist(session: date) -> list[dict]:
             st = None
         if st and all(st["prev"][k] >= PRE for k, _ in FREQS):
             out.append({"sym": sym, "name": str(uni.loc[sym, "name"]) if "name" in uni.columns else sym, **st,
-                        "atr": _atr(d, session)})
-    f.write_text(json.dumps(out))
+                        "atr": _atr(d, session), "asof": asof.isoformat() if asof else None})
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(out))
+    tmp.replace(f)                                                     # whole or not at all: the live feed reads it too
     for old in DIR.glob("shortlist-*.json"):                           # only the latest few days
         if old.name < f"shortlist-{session:%Y%m%d}.json" and len(list(DIR.glob("shortlist-*.json"))) > 3:
             old.unlink(missing_ok=True)
-    log.info("rsi60 shortlist for %s: %d of %d stocks", session, len(out), len(uni))
+    log.info("rsi60 shortlist for %s: %d of %d stocks, on the close of %s", session, len(out), len(uni), asof)
     return out
 
 
@@ -327,7 +365,7 @@ def build(now: datetime) -> dict:
     session = _session(now)
     if session is None:
         return {"ok": False, "error": "no 5-minute candles from Yahoo"}
-    sl = shortlist(session)
+    sl = shortlist(session, now)
     syms = [r["sym"] for r in sl]
     intra = fetch_intraday(syms, 3, period="5d", source="yahoo") if syms else {}
     rows, missing, ok55 = [], [], {}
@@ -368,7 +406,9 @@ def build(now: datetime) -> dict:
         book = {"error": f"{type(exc).__name__}: {exc}"}
     if now.time() >= time(15, 30) and session == now.date():          # after the close (the 16:30 daily job, on
         try:                                                           # today's daily candles): the next session's
-            shortlist(_next_weekday(session))                          # shortlist now, not at 09:16 next to the plan
+            nxt = _next_weekday(session)                               # shortlist now, not at 09:16 next to the plan;
+            if data_asof(nxt) == session:                              # only once today's closes are downloaded
+                shortlist(nxt, now)
         except Exception:                                              # noqa: BLE001
             log.warning("rsi60: next session's shortlist not built", exc_info=True)
     return {"session": session.isoformat(), "shortlist": len(sl), "rows": rows, "missing": missing,

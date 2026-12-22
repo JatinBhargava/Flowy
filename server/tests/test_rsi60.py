@@ -135,3 +135,65 @@ def test_orb2_says_when_the_range_broke_down_first():
     bars = [(100, 101, 99, 100.5), (100.5, 102, 100, 101), (101, 103, 100.5, 102.5), (102, 102.2, 98.5, 98.8)]
     o = R.orb2(_day(bars), 4.0)
     assert o["first"] == "down" and o["state"] == "wait"
+
+
+def _daily_files(folder, last: str, written: str, n=20):
+    import os
+    from aitrader.config import IST
+    days = pd.bdate_range(end=last, periods=900)
+    k = np.busday_count("2023-01-02", days.values.astype("datetime64[D]"))   # a price by date, not by row
+    c = 200 + k / 3 + (k % 2)                                          # rising, with small falls: RSI high on all three
+    d = pd.DataFrame({"open": c, "high": c + 1, "low": c - 1, "close": c, "volume": 1.0, "close_raw": c}, index=days)
+    ts = pd.Timestamp(written).tz_localize(IST).timestamp()
+    for k in range(n):
+        p = folder / f"S{k}.csv"
+        d.to_csv(p)
+        os.utime(p, (ts, ts))
+
+
+def _setup(tmp_path, monkeypatch):
+    from aitrader import signal_board as SB
+    stocks = tmp_path / "stocks"
+    stocks.mkdir()
+    monkeypatch.setattr(SB, "STOCKS", stocks)
+    monkeypatch.setattr(SB, "universe", lambda: pd.DataFrame({"name": "x"}, index=[f"S{k}" for k in range(20)]))
+    monkeypatch.setattr(R, "DIR", tmp_path / "rsi60")
+    return stocks
+
+
+def test_shortlist_is_built_again_once_the_last_close_is_downloaded(tmp_path, monkeypatch):
+    from datetime import date, datetime
+    stocks = _setup(tmp_path, monkeypatch)
+    tue = date(2026, 12, 22)
+    _daily_files(stocks, "2026-12-18", "2026-12-18 16:30")
+    old = R.shortlist(tue, datetime(2026, 12, 21, 15, 31))             # Monday 15:31: only Friday's closes yet
+    assert len(old) == 20 and {r["asof"] for r in old} == {"2026-12-18"}
+    _daily_files(stocks, "2026-12-21", "2026-12-21 16:33")
+    new = R.shortlist(tue, datetime(2026, 12, 21, 16, 40))
+    assert {r["asof"] for r in new} == {"2026-12-21"} and new[0]["d"] != old[0]["d"]
+    monkeypatch.setattr(R, "htf_states", None)                         # same closes: read from the file, not built
+    assert R.shortlist(tue, datetime(2026, 12, 22, 9, 20)) == new
+
+
+def test_shortlist_stays_as_used_once_the_session_is_under_way(tmp_path, monkeypatch):
+    from datetime import date, datetime
+    stocks = _setup(tmp_path, monkeypatch)
+    tue = date(2026, 12, 22)
+    _daily_files(stocks, "2026-12-18", "2026-12-18 16:30")
+    old = R.shortlist(tue, datetime(2026, 12, 21, 15, 31))
+    _daily_files(stocks, "2026-12-21", "2026-12-21 16:33")
+    assert R.shortlist(tue, datetime(2026, 12, 22, 11, 0)) == old
+
+
+def test_data_asof_skips_unfinished_candles_and_half_done_downloads(tmp_path, monkeypatch):
+    from datetime import date
+    stocks = _setup(tmp_path, monkeypatch)
+    tue = date(2026, 12, 22)
+    assert R.data_asof(tue) is None
+    _daily_files(stocks, "2026-12-21", "2026-12-21 10:28")             # written in market hours: Monday not finished
+    assert R.data_asof(tue) == date(2026, 12, 18)
+    _daily_files(stocks, "2026-12-21", "2026-12-21 16:33", n=10)       # half of the files downloaded
+    assert R.data_asof(tue) == date(2026, 12, 18)
+    _daily_files(stocks, "2026-12-21", "2026-12-21 16:33")
+    assert R.data_asof(tue) == date(2026, 12, 21)
+    assert R.data_asof(date(2026, 12, 21)) == date(2026, 12, 18)       # the session's own candle never counts
