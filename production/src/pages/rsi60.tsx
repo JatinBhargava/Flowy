@@ -1,9 +1,8 @@
-import { ArrowDown, ArrowUp, Info } from "lucide-react";
-import { useState } from "react";
+import { ArrowDown, ArrowUp, ChevronDown, Info, SlidersHorizontal } from "lucide-react";
+import { Fragment, type ReactNode, useState, useSyncExternalStore } from "react";
 
-import { Panel } from "@/components/dash/panel";
 import { Hero } from "@/components/layout";
-import { FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
+import { FIELD, FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
 import { type Green } from "@/components/mr-green";
 import { type Book, RecordBook } from "@/components/rsi60-book";
 import { MyBucket } from "@/components/rsi60-bucket";
@@ -20,7 +19,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { dataOf, usePoll } from "@/lib/api";
-import { useBucket } from "@/lib/bucket";
+import { type Bucket, useBucket } from "@/lib/bucket";
 import { LEVERAGE, sizeFor, useGrowwFunds } from "@/lib/funds";
 import { ManualTrades, PlaceButtons } from "@/components/place-order";
 import type { Pulse } from "@/lib/scanner";
@@ -29,6 +28,9 @@ import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /*
+ * Laid out for the task (user, 23 Dec 2026: "revamp the whole page"): the signals first, a compact row a stock that opens
+ * its details; My bucket and the picks beside them, or as tabs under 1360 px; the rules folded under the list.
+ *
  * RSI 60 board (server: aitrader/rsi60.py, /api/rsi60/live). The user's rules (18 Dec 2026): NIFTY 500 stocks whose
  * monthly, weekly, daily and 5-minute RSI 14 are all above 60, with the day's open above ₹200. Watch only: not
  * backtested, no entry / stop / exit yet, never traded.
@@ -166,6 +168,7 @@ interface Rsi60Response {
 }
 
 type View = "all" | "near" | "list";
+type Tab = "signals" | "picks" | "bucket";
 /** "rsi": the server's order (passing first, then 5-minute RSI); the rest: a column (tap its header) or a delta */
 type Sort =
   | "rsi"
@@ -226,21 +229,20 @@ function sortValue(x: Row, by: Sort): number | string | null {
   }
 }
 
-/** The table's columns: label, the sort it sets on a tap, alignment. */
-const COLUMNS: [string, Sort, string?][] = [
-  ["#", "rsi"],
+/** What the list can be sorted by, beside the "Sort" menu's first three (5-min RSI, delta % and ₹). */
+const COLUMNS: [string, Sort][] = [
   ["Stock", "sym"],
-  ["Open", "open", "text-right"],
-  ["Now", "now", "text-right"],
-  ["Monthly", "rsi_m", "text-right"],
-  ["Weekly", "rsi_w", "text-right"],
-  ["Daily", "rsi_d", "text-right"],
-  ["5-min", "rsi_5", "text-right"],
+  ["Open", "open"],
+  ["Now", "now"],
+  ["Monthly", "rsi_m"],
+  ["Weekly", "rsi_w"],
+  ["Daily", "rsi_d"],
+  ["5-min", "rsi_5"],
   ["Since", "since"],
-  ["Entry", "entry", "text-right"],
-  ["SL", "sl", "text-right"],
-  ["Target", "target", "text-right"],
-  ["Odds", "odds", "text-right"],
+  ["Entry", "entry"],
+  ["SL", "sl"],
+  ["Target", "target"],
+  ["Odds", "odds"],
 ];
 
 const POLL_MS = 60_000;
@@ -367,11 +369,319 @@ function RsiTrend({ s, level }: { s?: number[]; level: number }) {
   );
 }
 
-function Rsi({ v, level }: { v: number; level: number }) {
+/** The monthly, weekly and daily RSI in one short group, green above the level. */
+function Rsi3({ x, level }: { x: Row; level: number }) {
   return (
-    <span className={cn("tabular-nums", v > level ? "text-gain font-semibold" : "text-muted-foreground")}>
-      {v.toFixed(1)}
+    <span className="whitespace-nowrap">
+      {[x.rsi_m, x.rsi_w, x.rsi_d].map((v, i) => (
+        <Fragment key={i}>
+          {i > 0 && <span className="text-muted-foreground"> · </span>}
+          <span className={v > level ? "text-gain" : "text-muted-foreground"}>{v.toFixed(0)}</span>
+        </Fragment>
+      ))}
     </span>
+  );
+}
+
+const WIDE = "(min-width: 768px)";
+/** A table from 768 px; a phone gets a list, so nothing has to be scrolled sideways. */
+function useWide() {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(WIDE);
+      m.addEventListener("change", cb);
+      return () => m.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(WIDE).matches,
+  );
+}
+
+const tone = (v: number) => (v >= 0 ? "text-gain" : "text-loss");
+type FundsNow = ReturnType<typeof useGrowwFunds>;
+const canPlace = (x: Row) => x.all && x.entry != null && x.sl != null && x.target != null && !x.hit;
+
+function Order({ x, funds }: { x: Row; funds: FundsNow }) {
+  if (!funds || !canPlace(x)) return null;
+  return <PlaceButtons s={{ sym: x.sym, entry: x.entry!, sl: x.sl!, target: x.target!, now: x.now }} funds={funds} />;
+}
+
+/** Where the signal stands, in a few words with a dot: running, over, or what is still missing. */
+function State({ x }: { x: Row }) {
+  const [text, dot, cls] = !x.all
+    ? [tt("not: {0}", { 0: x.miss.map((m) => tt(MISS[m] ?? m)).join(", ") }), "bg-muted-foreground/40", ""]
+    : x.hit === "target"
+      ? [tt("target hit {0}", { 0: x.hit_at ?? "" }), "bg-gain", "text-gain"]
+      : x.hit === "sl"
+        ? [tt("SL hit {0}", { 0: x.hit_at ?? "" }), "bg-loss", "text-loss"]
+        : [
+            tt("Since {0}", { 0: x.since ?? "—" }) +
+              (x.r_now != null ? ` · ${x.r_now >= 0 ? "+" : "−"}${Math.abs(x.r_now).toFixed(2)}R` : ""),
+            "bg-gain",
+            "",
+          ];
+  return (
+    <span className={cn("flex min-w-0 items-center gap-1.5 text-[0.7rem]", cls || "text-muted-foreground")}>
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />
+      <span className="truncate">{text}</span>
+    </span>
+  );
+}
+
+function Fact({ label, cls, children }: { label: string; cls?: string; children: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-[0.7rem] text-muted-foreground">{label}</dt>
+      <dd className={cn("font-medium", cls)}>{children}</dd>
+    </div>
+  );
+}
+
+/** What a tap on a row opens: everything that isn't needed to compare the stocks with each other. */
+function RowDetails({ x, funds, level, level5, minOpen, phone }: { x: Row; funds: FundsNow; level: number; level5: number; minOpen: number; phone?: boolean }) {
+  const q = x.all && x.entry != null ? sizeFor(funds, x.entry, x.sl) : null;
+  return (
+    <div className="space-y-3 text-xs tabular-nums">
+      <dl className="grid grid-cols-3 gap-x-4 gap-y-2.5 md:grid-cols-7">
+        <Fact label={tt("Open")} cls={x.open > minOpen ? "" : "text-loss"}>{price(x.open)}</Fact>
+        {phone && <Fact label="RSI M·W·D"><Rsi3 x={x} level={level} /></Fact>}
+        {phone && <Fact label={tt("5-min RSI")} cls={x.rsi_5 > level5 ? "text-gain" : ""}>{x.rsi_5.toFixed(1)}</Fact>}
+        {x.all && x.first && <Fact label={tt("First today")}>{x.first}</Fact>}
+        {x.all && x.entry != null && x.sl != null && <Fact label={tt("Risk")} cls="text-loss">{price(x.entry - x.sl)} · {x.risk_pct}%</Fact>}
+        {x.all && x.entry != null && x.target != null && <Fact label={tt("Gain at target")} cls="text-gain">{price(x.target - x.entry)}</Fact>}
+        {q && (
+          <Fact label={tt("Quantity")} cls={q.slot ? "" : "text-loss"}>
+            {q.slot ? tt("{0} · max {1}", { 0: q.slot, 1: q.max }) : tt("too costly for a slot · max {0}", { 0: q.max })}
+          </Fact>
+        )}
+        {q && q.slot > 0 && q.risk != null && <Fact label={tt("Loss at SL")} cls="text-loss">{price(Math.round(q.risk))}</Fact>}
+        {x.orb2 && <Fact label={tt("ORB2 SL and target")}>{price(x.orb2.sl)} <OrbInfo o={x.orb2} /></Fact>}
+      </dl>
+      {x.all && x.p_n != null && (
+        <p className="max-w-[75ch] leading-relaxed text-muted-foreground">
+          {tt("{0} past signals ({1}, last {2} sessions): target first {3}%, SL first {4}%, neither by the close {5}%; average {6}R before charges", {
+            0: x.p_n,
+            1: x.p_basis ?? "",
+            2: x.p_sessions ?? "—",
+            3: Math.round((x.p_target ?? 0) * 100),
+            4: Math.round((x.p_sl ?? 0) * 100),
+            5: Math.round((x.p_none ?? 0) * 100),
+            6: (x.p_avg_r ?? 0).toFixed(2),
+          })}
+        </p>
+      )}
+      {q && q.slot > 0 && (
+        <p className="max-w-[75ch] leading-relaxed text-muted-foreground">
+          {tt("Intraday at 5× (balance {0}): a fifth of the buying power, {1} shares for {2} of stock, {3} lost at the SL. With all of it: {4} shares. The droplet checks Groww's exact margin before an order.", {
+            0: price(q.bal), 1: q.slot, 2: price(q.cost), 3: q.risk != null ? price(q.risk) : "—", 4: q.max,
+          })}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function OpenButton({ sym, open, toggle }: { sym: string; open: boolean; toggle: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        toggle();
+      }}
+      aria-expanded={open}
+      aria-label={tt("Details of {0}", { 0: sym })}
+      className="grid size-8 place-items-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <ChevronDown className={cn("size-4 transition-transform duration-150", open && "rotate-180")} />
+    </button>
+  );
+}
+
+interface ListProps {
+  rows: Row[];
+  bucket: Bucket;
+  funds: FundsNow;
+  level: number;
+  level5: number;
+  minOpen: number;
+  openSym: string | null;
+  setOpenSym: (v: string | null) => void;
+}
+
+/** One stock of the phone's list: name, state and price, its three levels, and a tap for the rest and the order. */
+function SignalList({ rows, bucket, funds, level, level5, minOpen, openSym, setOpenSym }: ListProps) {
+  return (
+    <ul className="divide-y border-t">
+      {rows.map((x) => {
+        const open = openSym === x.sym;
+        const toggle = () => setOpenSym(open ? null : x.sym);
+        return (
+          <li key={x.sym} className={cn("tabular-nums", bucket.has(x.sym) && "bg-muted/60")}>
+            <div onClick={toggle} className="flex cursor-pointer items-center gap-2 py-2 pr-2 pl-2">
+              <span onClick={(e) => e.stopPropagation()}>
+                <TickBox on={bucket.has(x.sym)} toggle={() => bucket.toggle(x.sym, x.name, x.now)} label={tt("{0} in my bucket", { 0: x.sym })} />
+              </span>
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <StockLink sym={x.sym} className="text-[0.85rem]" />
+                    <State x={x} />
+                  </div>
+                  <div className="text-right">
+                    <p className="text-[0.85rem] font-semibold">{price(x.now)}</p>
+                    <p className={cn("text-[0.7rem] font-medium", tone(x.chg))}>{pct(x.chg)}</p>
+                  </div>
+                </div>
+                {x.all && x.entry != null && x.sl != null && x.target != null && (
+                  <dl className="grid grid-cols-3 gap-x-3 text-[0.7rem] text-muted-foreground">
+                    <div><dt>{tt("Entry")}</dt><dd className="text-foreground">{price(x.entry)}</dd></div>
+                    <div><dt>{tt("SL")}</dt><dd className="text-loss">{price(x.sl)}</dd></div>
+                    <div><dt>{tt("Target")}</dt><dd className="text-gain">{price(x.target)}</dd></div>
+                  </dl>
+                )}
+              </div>
+              <OpenButton sym={x.sym} open={open} toggle={toggle} />
+            </div>
+            {open && (
+              <div className="space-y-3 border-t bg-muted/40 px-4 py-3">
+                <RowDetails x={x} funds={funds} level={level} level5={level5} minOpen={minOpen} phone />
+                <Order x={x} funds={funds} />
+              </div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function SignalTable({ rows, bucket, funds, level, level5, minOpen, openSym, setOpenSym, sort, dir, tapSort }: ListProps & { sort: Sort; dir: Dir; tapSort: (v: Sort) => void }) {
+  const head = (label: string, key: Sort, title = "Sort by this column") => {
+    const on = sort === key;
+    const Arrow = dir === "asc" ? ArrowUp : ArrowDown;
+    return (
+      <button
+        type="button"
+        onClick={() => tapSort(key)}
+        title={tt(title)}
+        className={cn("inline-flex items-center gap-0.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", on && "font-semibold text-foreground")}
+      >
+        {label}
+        {on && <Arrow className="size-3" />}
+      </button>
+    );
+  };
+  const by = (...keys: Sort[]) => (keys.includes(sort) ? (dir === "asc" ? "ascending" : "descending") : "none") as "ascending" | "descending" | "none";
+  const th = "h-9 px-2 text-xs font-medium whitespace-nowrap text-muted-foreground";
+  const cols = funds ? 11 : 10;
+  return (
+    <Table className="border-t">
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="w-11 p-0"><span className="sr-only">{tt("My bucket")}</span></TableHead>
+          <TableHead className={cn(th, "pl-0")} aria-sort={by("sym")}>{head(tt("Stock"), "sym")}</TableHead>
+          <TableHead className={cn(th, "text-right")} aria-sort={by("now")}>{head(tt("Now"), "now", "Sort by today's % change")}</TableHead>
+          <TableHead className={cn(th, "text-right")} aria-sort={by("rsi_m", "rsi_w", "rsi_d")}>
+            <span className="inline-flex items-center gap-1">
+              RSI {([["M", "rsi_m", "Monthly"], ["W", "rsi_w", "Weekly"], ["D", "rsi_d", "Daily"]] as const).map(([l, k, full]) => (
+                <Fragment key={k}><span className="sr-only">{tt(full)}</span>{head(l, k)}</Fragment>
+              ))}
+            </span>
+          </TableHead>
+          <TableHead className={cn(th, "text-right")} aria-sort={by("rsi_5")}>{head(tt("5-min"), "rsi_5")}</TableHead>
+          <TableHead className={cn(th, "text-right")} aria-sort={by("entry")}>{head(tt("Entry"), "entry")}</TableHead>
+          <TableHead className={cn(th, "text-right")} aria-sort={by("sl")}>{head(tt("SL"), "sl")}</TableHead>
+          <TableHead className={cn(th, "text-right")} aria-sort={by("target")}>{head(tt("Target"), "target")}</TableHead>
+          <TableHead className={cn(th, "text-right")} aria-sort={by("odds")}>{head(tt("Odds"), "odds", "Sort by the odds of the target first")}</TableHead>
+          {funds && <TableHead className={cn(th, "text-right")}>{tt("Order")}</TableHead>}
+          <TableHead className="w-10 p-0"><span className="sr-only">{tt("Details")}</span></TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {rows.map((x) => {
+          const open = openSym === x.sym;
+          const toggle = () => setOpenSym(open ? null : x.sym);
+          const q = x.all && x.entry != null ? sizeFor(funds, x.entry, x.sl) : null;
+          const d = delta(x, "delta_pct");
+          const cell = "px-2 py-2 text-right whitespace-nowrap";
+          const sub = "block text-[0.7rem]";
+          return (
+            <Fragment key={x.sym}>
+              <TableRow onClick={toggle} className={cn("cursor-pointer text-xs tabular-nums hover:bg-muted/40", open ? "border-b-0 bg-muted/60 hover:bg-muted/60 has-aria-expanded:bg-muted/60" : "has-aria-expanded:bg-transparent", bucket.has(x.sym) && "bg-muted/60 has-aria-expanded:bg-muted/60")}>
+                <TableCell className="p-0 pl-2" onClick={(e) => e.stopPropagation()}>
+                  <TickBox on={bucket.has(x.sym)} toggle={() => bucket.toggle(x.sym, x.name, x.now)} label={tt("{0} in my bucket", { 0: x.sym })} />
+                </TableCell>
+                <TableCell className="px-2 py-2 pl-0" title={x.name}>
+                  <StockLink sym={x.sym} className="text-[0.85rem]" />
+                  <State x={x} />
+                </TableCell>
+                <TableCell className={cell}>
+                  <span className="text-[0.85rem] font-semibold">{price(x.now)}</span>
+                  <span className={cn(sub, "font-medium", tone(x.chg))}>{pct(x.chg)}</span>
+                </TableCell>
+                <TableCell className={cell}><Rsi3 x={x} level={level} /></TableCell>
+                <TableCell className={cell}>
+                  <span className={x.rsi_5 > level5 ? "font-medium text-gain" : "text-muted-foreground"}>{x.rsi_5.toFixed(1)}</span>
+                  <RsiTrend s={x.spark} level={level5} />
+                </TableCell>
+                <TableCell className={cell}>
+                  {x.all && x.entry != null ? price(x.entry) : <span className="text-muted-foreground">—</span>}
+                  {q && <span className={cn(sub, q.slot ? "font-medium" : "text-loss")}>{q.slot ? tt("qty {0}", { 0: q.slot }) : tt("max {0}", { 0: q.max })}</span>}
+                </TableCell>
+                <TableCell className={cn(cell, x.all && x.sl != null ? "text-loss" : "text-muted-foreground")}>
+                  {x.all && x.sl != null ? price(x.sl) : "—"}
+                  {x.all && x.risk_pct != null && <span className={sub}>−{x.risk_pct}%</span>}
+                </TableCell>
+                <TableCell className={cn(cell, x.all && x.target != null ? "text-gain" : "text-muted-foreground")}>
+                  {x.all && x.target != null ? price(x.target) : "—"}
+                  {d != null && <span className={sub}>{pct(d)}</span>}
+                </TableCell>
+                <TableCell className={cell}>
+                  {x.all && x.p_target != null ? (
+                    <>
+                      <span className="text-gain">{tt("target {0}%", { 0: Math.round(x.p_target * 100) })}</span>
+                      <span className={cn(sub, "text-loss")}>{tt("SL {0}%", { 0: Math.round((x.p_sl ?? 0) * 100) })}</span>
+                    </>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+                {funds && (
+                  <TableCell className={cell} onClick={(e) => e.stopPropagation()}>
+                    {canPlace(x) ? <Order x={x} funds={funds} /> : <span className="text-muted-foreground">—</span>}
+                  </TableCell>
+                )}
+                <TableCell className="p-0 pr-2"><OpenButton sym={x.sym} open={open} toggle={toggle} /></TableCell>
+              </TableRow>
+              {open && (
+                <TableRow className="bg-muted/60 hover:bg-muted/60">
+                  <TableCell />
+                  <TableCell colSpan={cols - 1} className="py-3 pr-4 pl-0 whitespace-normal">
+                    <p className="mb-2.5 text-xs text-muted-foreground">{x.name}</p>
+                    <RowDetails x={x} funds={funds} level={level} level5={level5} minOpen={minOpen} />
+                  </TableCell>
+                </TableRow>
+              )}
+            </Fragment>
+          );
+        })}
+      </TableBody>
+    </Table>
+  );
+}
+
+/** Grey bars in the shape of the list while the first board loads. */
+function ListSkeleton() {
+  return (
+    <ul aria-hidden className="divide-y border-t">
+      {Array.from({ length: 6 }, (_, i) => (
+        <li key={i} className="flex items-center gap-4 px-4 py-3.5">
+          <span className="size-[1.125rem] rounded-[0.35rem] bg-muted" />
+          <span className="flex-1 space-y-1.5"><span className="block h-3 w-24 rounded bg-muted" /><span className="block h-2.5 w-36 rounded bg-muted" /></span>
+          <span className="h-3 w-16 rounded bg-muted" />
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -389,6 +699,12 @@ export function Rsi60() {
   // the stocks the user ticked in the list (user, 23 Dec 2026): a small card beside the heading
   const bucket = useBucket();
   const [view, setView] = useState<View>("all");
+  const wide = useWide();
+  const [openSym, setOpenSym] = useState<string | null>(null);
+  // below 1360 px the signals, the picks and the bucket take turns (tabs); from there they stand side by side
+  const [tab, setTab] = useState<Tab>("signals");
+  // a phone keeps the filters behind a button, so the list starts near the top
+  const [tools, setTools] = useState(false);
   const [sort, setSortState] = useState<Sort>(() => {
     const v = localStorage.getItem("rsi60:sort") as Sort;
     return SORTS.includes(v) ? v : "rsi";
@@ -450,357 +766,220 @@ export function Rsi60() {
           const c = typeof va === "string" ? va.localeCompare(String(vb)) : va - (vb as number);
           return dir === "asc" ? c : -c;
         });
-  const sortLabel = COLUMNS.find(([, k]) => k === sort)?.[0];
   const near = rows.filter((x) => !x.all && x.miss.length === 1).length;
 
+  const list = { rows: shown, bucket, funds, level, level5, minOpen: data?.rules?.min_open ?? 200, openSym, setOpenSym };
+  const picksN = data?.picks?.rows.length ?? 0;
+  const only = (t: Tab) => (tab === t ? "" : "max-[1359px]:hidden");
+  const filtersOn = r5 !== "60" || deltaOn || sort !== "rsi";
   return (
     <>
-      <Hero
-        bold={tt("RSI 60,")}
-        light={tt("every timeframe.")}
-        aside={<MyBucket bucket={bucket} rows={rows} ready={!!data?.rows} pulse={pulse} funds={funds} level={level} level5={level5} />}
-      >
-        {tt(
-          "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60 (the switch can lower the 5-minute bar to 55), with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Each signal has an entry, SL and target, with how often past signals reached each. Watch only: nothing here is traded.",
-        )}
+      <Hero bold={tt("RSI 60,")} light={tt("every timeframe.")}>
+        {data?.session
+          ? tt("{0} · {1} of {2} on today's shortlist pass · checked {3}", {
+              0: data.session, 1: passing ?? 0, 2: data.shortlist ?? 0, 3: data.computed?.slice(0, 5) ?? "—",
+            }) +
+            (livePx ? ` · ${tt("prices live {0}", { 0: pulse.at })}` : "") +
+            (funds?.mis_available
+              ? ` · ${tt("Groww {0} × 5 = {1} intraday → {2} a stock", {
+                  0: price(funds.mis_available),
+                  1: price(funds.mis_available * LEVERAGE),
+                  2: price((funds.mis_available * LEVERAGE) / 5),
+                })}`
+              : "")
+          : tt("Watch only")}
       </Hero>
 
-      <MorningPicks picks={data?.picks} session={data?.session} bucket={bucket} pulse={pulse} />
+      {/* the owner's real orders placed from this board today (Place / Instant on a passing row) */}
+      {funds && <div className="mb-5 empty:hidden"><ManualTrades /></div>}
 
-      <Panel
-        eyebrow={
-          data?.session
-            ? tt("{0} · {1} of {2} on today's shortlist pass · checked {3}", {
-                0: data.session,
-                1: passing ?? 0,
-                2: data.shortlist ?? 0,
-                3: data.computed ?? "—",
-              }) +
-              (livePx ? ` · ${tt("prices live {0}", { 0: pulse.at })}` : "") +
-              (funds?.mis_available
-                ? ` · ${tt("Groww {0} × 5 = {1} intraday → {2} a stock", {
-                    0: price(funds.mis_available),
-                    1: price(funds.mis_available * LEVERAGE),
-                    2: price((funds.mis_available * LEVERAGE) / 5),
-                  })}`
-                : "")
-            : tt("Watch only")
-        }
-        title={tt("Stocks above 60 on every timeframe")}
-        nav={false}
-      >
-        {/* the owner's real orders placed from this board today (Place / Instant on a passing row) */}
-        {funds && <ManualTrades />}
-        {/* the controls: their own row under the title (they don't fit beside it) */}
-          <div className="flex flex-wrap items-end gap-x-6 gap-y-3 rounded-xl bg-muted/40 p-3">
+      <div className="mb-4 min-[1360px]:hidden">
+        <Segmented<Tab>
+          value={tab}
+          onChange={setTab}
+          options={[
+            ["signals", `${tt("Signals")} ${passing ?? 0}`],
+            ...(picksN ? ([["picks", `${tt("Picks")} ${picksN}`]] as const) : []),
+            ["bucket", `${tt("My bucket")} ${bucket.items.length}`],
+          ]}
+        />
+      </div>
+
+      <div className="grid items-start gap-5 min-[1360px]:grid-cols-[minmax(0,1fr)_22rem]">
+        <section aria-labelledby="rsi60-signals" className={cn("mc-card min-w-0 overflow-hidden", only("signals"))}>
+          <h2 id="rsi60-signals" className="px-4 pt-4 font-heading text-base leading-tight font-semibold">
+            {tt("Stocks above 60 on every timeframe")}
+          </h2>
+          <div className="flex flex-wrap items-end gap-x-5 gap-y-3 px-4 pt-3 pb-4">
             <Segmented<View>
               value={view}
               onChange={setView}
               label={tt("Show")}
               options={[
-                ["all", r5 !== "60" ? tt("All pass ({0})", { 0: passing ?? 0 }) : tt("All four > 60 ({0})", { 0: passing ?? 0 })],
-                ["near", tt("One short ({0})", { 0: near })],
-                ["list", tt("Whole shortlist ({0})", { 0: rows.length })],
+                ["all", tt("Passing {0}", { 0: passing ?? 0 })],
+                ["near", tt("One short {0}", { 0: near })],
+                ["list", tt("All {0}", { 0: rows.length })],
               ]}
             />
-            <Segmented<R5>
-              value={r5}
-              onChange={setR5}
-              label={tt("5-min RSI")}
-              options={[
-                ["60", "> 60"],
-                ["55", "> 55"],
-                ["50", "> 50"],
-              ]}
-            />
-            <div className="space-y-1.5">
-              <span className={FIELD_LABEL}>{tt("Delta at least")}</span>
-              <div className="flex items-center gap-1.5">
-                <Input
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step={deltaUnit === "delta_pct" ? 0.1 : 1}
-                  value={minDelta}
-                  onChange={(e) => setMinDelta(e.target.value)}
-                  placeholder={tt("any")}
-                  aria-label={tt("Only stocks with a delta of at least")}
-                  className="h-8 w-20 tabular-nums"
-                />
-                <Segmented<"delta_pct" | "delta_rs">
-                  value={deltaUnit}
-                  onChange={setDeltaUnit}
-                  options={[
-                    ["delta_pct", "%"],
-                    ["delta_rs", "₹"],
-                  ]}
-                />
+            <button
+              type="button"
+              onClick={() => setTools(!tools)}
+              aria-expanded={tools}
+              aria-label={tt("Filters and sort")}
+              className="relative grid size-8 place-items-center rounded-full border outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:hidden"
+            >
+              <SlidersHorizontal className="size-4" />
+              {filtersOn && <span className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-gain" />}
+            </button>
+            <div className={cn("flex flex-wrap items-end gap-x-5 gap-y-3", !tools && "max-md:hidden")}>
+              <Segmented<R5>
+                value={r5}
+                onChange={setR5}
+                label={tt("5-min RSI")}
+                options={[
+                  ["60", "> 60"],
+                  ["55", "> 55"],
+                  ["50", "> 50"],
+                ]}
+              />
+              <div className="space-y-1.5">
+                <span className={FIELD_LABEL}>{tt("Delta at least")}</span>
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min={0}
+                    step={deltaUnit === "delta_pct" ? 0.1 : 1}
+                    value={minDelta}
+                    onChange={(e) => setMinDelta(e.target.value)}
+                    placeholder={tt("any")}
+                    aria-label={tt("Only stocks with a delta of at least")}
+                    className="h-8 w-16 tabular-nums"
+                  />
+                  <Segmented<"delta_pct" | "delta_rs">
+                    value={deltaUnit}
+                    onChange={setDeltaUnit}
+                    options={[
+                      ["delta_pct", "%"],
+                      ["delta_rs", "₹"],
+                    ]}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="rsi60-sort" className={FIELD_LABEL}>{tt("Sort")}</label>
+                <div className="flex items-center gap-1.5">
+                  <select
+                    id="rsi60-sort"
+                    value={sort}
+                    onChange={(e) => setSort(e.target.value as Sort)}
+                    className={cn(FIELD, "min-w-28 px-2 outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:text-base")}
+                  >
+                    <option value="rsi">{tt("5-min RSI")}</option>
+                    <option value="delta_pct">{tt("Delta %")}</option>
+                    <option value="delta_rs">{tt("Delta ₹")}</option>
+                    {COLUMNS.filter(([, k]) => k !== "rsi_5").map(([h, k]) => (
+                      <option key={k} value={k}>{tt(h)}</option>
+                    ))}
+                    {/* the "5-min" header's own sort: every stock by its RSI, passing or not */}
+                    {sort === "rsi_5" && <option value="rsi_5">{tt("5-min")}</option>}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => tapSort(sort)}
+                    aria-label={tt("Reverse the order")}
+                    title={tt("Reverse the order")}
+                    className="grid size-8 place-items-center rounded-full border text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {dir === "asc" ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />}
+                  </button>
+                </div>
               </div>
             </div>
-            <Segmented<Sort>
-              value={sort}
-              onChange={(v) => setSort(v)}
-              label={tt("Sort")}
-              options={[
-                ["rsi", tt("5-min RSI")],
-                ["delta_pct", tt("Delta %")],
-                ["delta_rs", tt("Delta ₹")],
-                // a column chosen by tapping its header: shown here too, with its direction
-                ...(sort !== "rsi" && sort !== "delta_pct" && sort !== "delta_rs" && sortLabel
-                  ? ([[sort, `${tt(sortLabel)} ${dir === "asc" ? "↑" : "↓"}`]] as const)
-                  : []),
-              ]}
-            />
           </div>
-        {no55 && (
-          <p className="text-xs text-loss">
-            {tt(
-              "This saved board is from before the 5-minute > {0} setting existed, so it shows > 60 for now. The > {0} version comes with the next update (every 5 minutes in market hours, 16:30 after the close).",
-              { 0: r5 },
-            )}
-          </p>
-        )}
-        {!data ? (
-          <p className="text-xs text-muted-foreground">
-            {r.state === "offline" ? r.error : tt("Loading…")}
-          </p>
-        ) : data.loading ? (
-          <p className="text-xs text-muted-foreground">
-            {tt(
-              "The server is building the board: the daily shortlist from the NIFTY 500 daily candles, then today's 5-minute candles for those stocks (under a minute). This page updates by itself.",
-            )}
-          </p>
-        ) : !data.ok ? (
-          <p className="text-xs text-loss">{data.error}</p>
-        ) : !shown.length ? (
-          <p className="text-xs text-muted-foreground">
-            {deltaOn
-              ? tt("No stock with a delta of at least {0}{1}.", { 0: minD, 1: deltaUnit === "delta_pct" ? "%" : " ₹" })
-              : tt("No stock right now.")}
-          </p>
-        ) : (
-          <>
-            <p className="text-[0.7rem] text-muted-foreground">
+          {no55 && (
+            <p className="px-4 pb-3 text-xs text-loss">
               {tt(
-                "Shortlist: monthly, weekly and daily RSI all at least {0} at yesterday's close (built once a day), so a stock crossing {1} today is still caught. \"Since\": the 5-minute candle from which all four have stayed above {1}; \"first\": the first one today. Entry: that candle's close; SL: 0.05 below the lowest low of the 15 minutes up to it; target: 2 × the risk (SL and target in one candle count as SL). Odds: how often this rule's past signals of the same time of day and stop size reached the target or the SL first (hover for the details); history, not a forecast. Shown only, never traded.",
-                { 0: data.rules?.pre ?? 55, 1: level },
+                "This saved board is from before the 5-minute > {0} setting existed, so it shows > 60 for now. The > {0} version comes with the next update (every 5 minutes in market hours, 16:30 after the close).",
+                { 0: r5 },
               )}
             </p>
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="eyebrow h-7 w-8" title={tt("Tick a stock to put it in my bucket")}>
-                      <span className="sr-only">{tt("My bucket")}</span>
-                    </TableHead>
-                    {COLUMNS.map(([h, key, cls]) => {
-                      const on = sort === key;
-                      const Arrow = dir === "asc" ? ArrowUp : ArrowDown;
-                      return (
-                        <TableHead
-                          key={h}
-                          className={cn("eyebrow h-7 whitespace-nowrap", cls)}
-                          aria-sort={on ? (dir === "asc" ? "ascending" : "descending") : "none"}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => tapSort(key)}
-                            title={tt(key === "now" ? "Sort by today's % change" : key === "odds" ? "Sort by the odds of the target first" : "Sort by this column")}
-                            className={cn(
-                              "inline-flex items-center gap-0.5 hover:text-foreground",
-                              on && "text-foreground",
-                            )}
-                          >
-                            {tt(h)}
-                            {on && <Arrow className="size-3" />}
-                          </button>
-                        </TableHead>
-                      );
-                    })}
-                    {funds && <TableHead className="eyebrow h-7 text-right">{tt("Order")}</TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {shown.map((x, i) => (
-                    <TableRow key={x.sym} className={cn("text-xs tabular-nums", bucket.has(x.sym) && "bg-muted/40")}>
-                      <TableCell className="p-0">
-                        <TickBox
-                          on={bucket.has(x.sym)}
-                          toggle={() => bucket.toggle(x.sym, x.name, x.now)}
-                          label={tt("{0} in my bucket", { 0: x.sym })}
-                        />
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{i + 1}</TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        <StockLink sym={x.sym} />
-                        <span className="block max-w-[14rem] truncate text-[0.65rem] text-muted-foreground">
-                          {x.name}
-                        </span>
-                      </TableCell>
-                      <TableCell
-                        className={cn("text-right", x.open > (data.rules?.min_open ?? 200) ? "" : "text-loss")}
-                      >
-                        {price(x.open)}
-                      </TableCell>
-                      <TableCell className="text-right whitespace-nowrap">
-                        {price(x.now)}
-                        <span className={cn("block text-[0.65rem]", x.chg >= 0 ? "text-gain" : "text-loss")}>
-                          {pct(x.chg)}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Rsi v={x.rsi_m} level={level} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Rsi v={x.rsi_w} level={level} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Rsi v={x.rsi_d} level={level} />
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Rsi v={x.rsi_5} level={level5} />
-                        <RsiTrend s={x.spark} level={level5} />
-                      </TableCell>
-                      <TableCell className="whitespace-nowrap text-[0.7rem]">
-                        {x.all ? (
-                          <>
-                            {x.since}
-                            {x.first && x.first !== x.since && (
-                              <span className="block text-muted-foreground">
-                                {tt("first {0}", { 0: x.first })}
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-muted-foreground">
-                            {tt("not: {0}", { 0: x.miss.map((m) => tt(MISS[m] ?? m)).join(", ") })}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right whitespace-nowrap">
-                        {x.all && x.entry != null ? price(x.entry) : "—"}
-                        {x.all && x.risk_pct != null && (
-                          <span className="block text-[0.65rem] text-muted-foreground">
-                            {tt("risk {0}%", { 0: x.risk_pct })}
-                          </span>
-                        )}
-                        {x.all && x.entry != null && (() => {
-                          const q = sizeFor(funds, x.entry, x.sl);
-                          if (!q) return null;
-                          return (
-                            <span
-                              className={cn("block text-[0.65rem] font-medium", q.slot ? "text-foreground" : "text-loss")}
-                              title={tt(
-                                "Intraday at 5× (balance {0}): a fifth of the buying power, {1} shares for {2} of stock, {3} lost at the SL. With all of it: {4} shares. The droplet checks Groww's exact margin before an order.",
-                                {
-                                  0: price(q.bal),
-                                  1: q.slot,
-                                  2: price(q.cost),
-                                  3: q.risk != null ? price(q.risk) : "—",
-                                  4: q.max,
-                                },
-                              )}
-                            >
-                              {q.slot
-                                ? tt("qty {0} · max {1}", { 0: q.slot, 1: q.max })
-                                : tt("too costly for a slot · max {0}", { 0: q.max })}
-                            </span>
-                          );
-                        })()}
-                      </TableCell>
-                      <TableCell className="text-right whitespace-nowrap text-loss">
-                        {x.all && x.sl != null ? price(x.sl) : "—"}
-                      </TableCell>
-                      <TableCell className="text-right whitespace-nowrap">
-                        <span className="text-gain">{x.all && x.target != null ? price(x.target) : "—"}</span>
-                        {x.orb2 && <OrbInfo o={x.orb2} />}
-                        {x.all && x.entry != null && x.target != null && (
-                          <span className="block text-[0.65rem] text-gain">
-                            {tt("+{0} from entry ({1})", {
-                              0: price(Math.round((x.target - x.entry) * 100) / 100),
-                              1: pct((100 * (x.target - x.entry)) / x.entry),
-                            })}
-                          </span>
-                        )}
-                        {x.all && x.entry != null && (
-                          <span
-                            className={cn(
-                              "block text-[0.65rem]",
-                              x.hit === "target" ? "text-gain" : x.hit === "sl" ? "text-loss" : "text-muted-foreground",
-                            )}
-                          >
-                            {x.hit === "target"
-                              ? tt("target hit {0}", { 0: x.hit_at ?? "" })
-                              : x.hit === "sl"
-                                ? tt("SL hit {0}", { 0: x.hit_at ?? "" })
-                                : tt("open · {0}R now", { 0: (x.r_now ?? 0).toFixed(2) })}
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell
-                        className="text-right whitespace-nowrap"
-                        title={
-                          x.all && x.p_n != null
-                            ? tt(
-                                "{0} past signals ({1}, last {2} sessions): target first {3}%, SL first {4}%, neither by the close {5}%; average {6}R before charges",
-                                {
-                                  0: x.p_n,
-                                  1: x.p_basis ?? "",
-                                  2: x.p_sessions ?? "—",
-                                  3: Math.round((x.p_target ?? 0) * 100),
-                                  4: Math.round((x.p_sl ?? 0) * 100),
-                                  5: Math.round((x.p_none ?? 0) * 100),
-                                  6: (x.p_avg_r ?? 0).toFixed(2),
-                                },
-                              )
-                            : undefined
-                        }
-                      >
-                        {x.all && x.p_target != null ? (
-                          <>
-                            <span className="text-gain">{tt("target {0}%", { 0: Math.round(x.p_target * 100) })}</span>
-                            <span className="block text-[0.65rem] text-loss">
-                              {tt("SL {0}%", { 0: Math.round((x.p_sl ?? 0) * 100) })}
-                            </span>
-                          </>
-                        ) : (
-                          "—"
-                        )}
-                      </TableCell>
-                      {funds && (
-                        <TableCell className="text-right whitespace-nowrap">
-                          {x.all && x.entry != null && x.sl != null && x.target != null && !x.hit ? (
-                            <PlaceButtons s={{ sym: x.sym, entry: x.entry, sl: x.sl, target: x.target, now: x.now }} funds={funds} />
-                          ) : (
-                            <span className="text-muted-foreground">—</span>
-                          )}
-                        </TableCell>
-                      )}
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          </>
-        )}
-      </Panel>
-
-      {data?.ok && data.live && (data.live.n ?? 0) > 0 && (
-        <p className="mt-3 text-xs text-muted-foreground">
-          {tt(
-            "Live feed ({0}): {1} candles from Groww's stream checked against Yahoo's today · closes exact {2}% (within 0.05%: {3}%) · highs {4}% and lows {5}% within 0.05% · the 5-minute RSI test the same {6}%",
-            {
-              0: data.live.mode === "live" ? tt("in use") : tt("shadow, the board still uses Yahoo"),
-              1: data.live.n,
-              2: data.live.close_exact,
-              3: data.live.close_near,
-              4: data.live.high_near,
-              5: data.live.low_near,
-              6: data.live.rsi_same,
-            },
           )}
-        </p>
-      )}
+          {!data ? (
+            r.state === "offline" ? (
+              <p className="border-t px-4 py-6 text-sm text-loss">{r.error}</p>
+            ) : (
+              <>
+                <p role="status" className="sr-only">{tt("Loading…")}</p>
+                <ListSkeleton />
+              </>
+            )
+          ) : data.loading ? (
+            <p className="max-w-[75ch] border-t px-4 py-6 text-sm text-muted-foreground">
+              {tt(
+                "The server is building the board: the daily shortlist from the NIFTY 500 daily candles, then today's 5-minute candles for those stocks (under a minute). This page updates by itself.",
+              )}
+            </p>
+          ) : !data.ok ? (
+            <p className="border-t px-4 py-6 text-sm text-loss">{data.error}</p>
+          ) : !shown.length ? (
+            <p className="border-t px-4 py-6 text-sm text-muted-foreground">
+              {deltaOn
+                ? tt("No stock with a delta of at least {0}{1}.", { 0: minD, 1: deltaUnit === "delta_pct" ? "%" : " ₹" })
+                : tt("No stock right now.")}
+            </p>
+          ) : wide ? (
+            <SignalTable {...list} sort={sort} dir={dir} tapSort={tapSort} />
+          ) : (
+            <SignalList {...list} />
+          )}
+          <details className="group border-t">
+            <summary className="flex cursor-pointer list-none items-center justify-between px-4 py-3 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&::-webkit-details-marker]:hidden">
+              {tt("How it works")}
+              <ChevronDown className="size-4 transition-transform duration-150 group-open:rotate-180" />
+            </summary>
+            <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
+              <p>
+                {tt(
+                  "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60 (the switch can lower the 5-minute bar to 55), with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Each signal has an entry, SL and target, with how often past signals reached each. Watch only: nothing here is traded.",
+                )}
+              </p>
+              <p>
+                {tt(
+                  "Shortlist: monthly, weekly and daily RSI all at least {0} at yesterday's close (built once a day), so a stock crossing {1} today is still caught. \"Since\": the 5-minute candle from which all four have stayed above {1}; \"first\": the first one today. Entry: that candle's close; SL: 0.05 below the lowest low of the 15 minutes up to it; target: 2 × the risk (SL and target in one candle count as SL). Odds: how often this rule's past signals of the same time of day and stop size reached the target or the SL first (hover for the details); history, not a forecast. Shown only, never traded.",
+                  { 0: data?.rules?.pre ?? 55, 1: level },
+                )}
+              </p>
+              {data?.ok && data.live && (data.live.n ?? 0) > 0 && (
+                <p>
+                  {tt(
+                    "Live feed ({0}): {1} candles from Groww's stream checked against Yahoo's today · closes exact {2}% (within 0.05%: {3}%) · highs {4}% and lows {5}% within 0.05% · the 5-minute RSI test the same {6}%",
+                    {
+                      0: data.live.mode === "live" ? tt("in use") : tt("shadow, the board still uses Yahoo"),
+                      1: data.live.n,
+                      2: data.live.close_exact,
+                      3: data.live.close_near,
+                      4: data.live.high_near,
+                      5: data.live.low_near,
+                      6: data.live.rsi_same,
+                    },
+                  )}
+                </p>
+              )}
+            </div>
+          </details>
+        </section>
+
+        <div className={cn("min-w-0 space-y-5", tab === "signals" && "max-[1359px]:hidden")}>
+          <div className={only("bucket")}>
+            <MyBucket bucket={bucket} rows={rows} ready={!!data?.rows} pulse={pulse} funds={funds} level={level} level5={level5} />
+          </div>
+          <div className={only("picks")}>
+            <MorningPicks picks={data?.picks} session={data?.session} bucket={bucket} pulse={pulse} />
+          </div>
+        </div>
+      </div>
+
       {data?.ok && <RecordBook book={data.book} />}
 
       {/* Mr. Green's window is in the layout now (every page): components/mr-green.tsx MrGreenEverywhere */}

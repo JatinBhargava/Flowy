@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 /*
  * "My bucket" on the RSI 60 page (user, 23 Dec 2026): the stocks ticked in the board's list, the ones the user means to
- * trade. A small card beside the page's heading, like a broker's watchlist (user: "small cozy small section like groww"):
+ * trade. A small card beside the signals, like a broker's watchlist (user: "small cozy small section like groww"):
  * a short row a stock (name, state, price, today's change); a tap opens its levels, size, odds, note and order buttons.
  * A stock stays here when it leaves the day's shortlist.
  */
@@ -198,7 +198,7 @@ export function MyBucket({
   const moves = list.flatMap((v) => (v.moved == null ? [] : [v.moved]));
   const avg = moves.length ? moves.reduce((a, b) => a + b, 0) / moves.length : null;
   return (
-    <section aria-label={tt("My bucket")} className="mc-card w-full overflow-hidden lg:w-84">
+    <section aria-label={tt("My bucket")} className="mc-card w-full overflow-hidden">
       <button
         type="button"
         onClick={() => setShut(!shut)}

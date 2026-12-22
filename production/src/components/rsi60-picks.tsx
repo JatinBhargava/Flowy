@@ -37,7 +37,7 @@ const day = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-
 
 /** box · stock · RSI · usual day · stay above · price; a phone keeps the box, the stock (its level under it) and the price */
 const GRID =
-  "grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-2 px-2 pr-4 sm:grid-cols-[2.25rem_minmax(0,1fr)_4.75rem_4rem_6rem_6rem] sm:gap-x-3";
+  "grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-x-2 px-2 pr-4 @xl:grid-cols-[2.25rem_minmax(0,1fr)_4.75rem_4rem_6rem_6rem] @xl:gap-x-3";
 
 function PickRow({ x, now, live, bucket }: { x: Picks["rows"][number]; now?: number; live: boolean; bucket: Bucket }) {
   const at = now ?? x.close;
@@ -51,16 +51,16 @@ function PickRow({ x, now, live, bucket }: { x: Picks["rows"][number]; now?: num
       <TickBox on={on} toggle={() => bucket.toggle(x.sym, x.name, at)} label={tt("{0} in my bucket", { 0: x.sym })} />
       <div className="min-w-0">
         <StockLink sym={x.sym} className="text-[0.85rem]" />
-        <p className="truncate text-[0.7rem] text-muted-foreground max-sm:hidden">{x.name}</p>
-        <p className={cn("truncate text-[0.7rem] sm:hidden", broke ? "text-loss" : "text-muted-foreground")}>
+        <p className="truncate text-[0.7rem] text-muted-foreground @max-xl:hidden">{x.name}</p>
+        <p className={cn("truncate text-[0.7rem] @xl:hidden", broke ? "text-loss" : "text-muted-foreground")}>
           {tt("Stay above {0}", { 0: price(x.above) })} · {roomText}
         </p>
       </div>
-      <p className="text-right text-xs text-muted-foreground max-sm:hidden">
+      <p className="text-right text-xs text-muted-foreground @max-xl:hidden">
         {x.rsi_m.toFixed(0)}·{x.rsi_w.toFixed(0)}·{x.rsi_d.toFixed(0)}
       </p>
-      <p className="text-right text-xs max-sm:hidden">{x.range_pct.toFixed(1)}%</p>
-      <div className={cn("text-right max-sm:hidden", broke && "text-loss")}>
+      <p className="text-right text-xs @max-xl:hidden">{x.range_pct.toFixed(1)}%</p>
+      <div className={cn("text-right @max-xl:hidden", broke && "text-loss")}>
         <p className="text-xs">{price(x.above)}</p>
         <p className={cn("text-[0.7rem]", !broke && "text-muted-foreground")}>{roomText}</p>
       </div>
@@ -84,7 +84,7 @@ export function MorningPicks({ picks, session, bucket, pulse }: { picks?: Picks;
   const live = today && pulse?.day === picks.for; // its prices are in
   const half = Math.ceil(picks.rows.length / 2);
   return (
-    <section aria-label={tt("Picks from the close")} className="mc-card mb-6 overflow-hidden">
+    <section aria-label={tt("Picks from the close")} className="mc-card @container overflow-hidden">
       <button
         type="button"
         onClick={() => setShut(!shut)}
@@ -108,10 +108,10 @@ export function MorningPicks({ picks, session, bucket, pulse }: { picks?: Picks;
       {!shut && (
         <div className="border-t">
           {/* two short columns on a laptop, read down the first and then the second; one on a phone */}
-          <div className="lg:grid lg:grid-cols-2 lg:divide-x">
+          <div className="@5xl:grid @5xl:grid-cols-2 @5xl:divide-x">
             {[picks.rows.slice(0, half), picks.rows.slice(half)].map((rows, i) => (
-              <div key={i} className={cn("min-w-0", i > 0 && "max-lg:border-t")}>
-                <div aria-hidden className={cn(GRID, "pt-2.5 pb-1 text-[0.7rem] text-muted-foreground max-sm:hidden", i > 0 && "max-lg:hidden")}>
+              <div key={i} className={cn("min-w-0", i > 0 && "@max-5xl:border-t")}>
+                <div aria-hidden className={cn(GRID, "pt-2.5 pb-1 text-[0.7rem] text-muted-foreground @max-xl:hidden", i > 0 && "@max-5xl:hidden")}>
                   <span />
                   <span>{tt("Stock")}</span>
                   <span className="text-right">RSI M·W·D</span>
@@ -128,7 +128,7 @@ export function MorningPicks({ picks, session, bucket, pulse }: { picks?: Picks;
             ))}
           </div>
           <p className="border-t px-4 py-3 text-[0.75rem] leading-relaxed text-muted-foreground">
-            {tt("Monthly, weekly and daily RSI were all above 60 at the close; the stocks that usually move most in a day come first. Wait for the 5-minute RSI to pass in the list below: that gives the entry, SL and target.")}
+            {tt("Monthly, weekly and daily RSI were all above 60 at the close; the stocks that usually move most in a day come first. Wait for the 5-minute RSI to pass in the signals list: that gives the entry, SL and target.")}
           </p>
         </div>
       )}
