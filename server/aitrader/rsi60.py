@@ -47,6 +47,7 @@ log = logging.getLogger("aitrader.rsi60")
 
 N, LEVEL, PRE, MIN_OPEN = 14, 60.0, 55.0, 200.0
 LEVEL_5_ALT = 55.0       # the page's switch (user, 18 Dec 2026): 5-minute RSI above 55 instead of 60 (the others stay > 60)
+LEVEL_5_LOW = 50.0       # and above 50 (user, 22 Dec 2026), the switch's third setting
 STOP_BUFFER, TARGET_R, STOP_BARS = 0.05, 2.0, 3
 TIME_BUCKETS = (("09:15–09:30", "09:30"), ("09:30–11:00", "11:00"), ("11:00–13:00", "13:00"), ("13:00–15:30", "99:99"))
 RISK_BUCKETS = (("< 0.3%", 0.3), ("0.3–0.6%", 0.6), ("0.6–1%", 1.0), ("≥ 1%", float("inf")))
@@ -225,7 +226,7 @@ def _run(ok: np.ndarray, times, d: pd.DataFrame, n_day: int, rs: dict, r5: np.nd
 
 def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | None:
     """One stock on ``session``: the four RSI on every finished 5-minute candle, the open, and the run of candles
-    with all four above 60; under "r5_55" the same with the 5-minute RSI above 55 (the page's switch)."""
+    with all four above 60; under "r5_55" / "r5_50" the same with the 5-minute RSI above 55 / 50 (the page's switch)."""
     d = _clean(df5)
     d = d[d.index + M5 <= pd.Timestamp(now)]
     day = d[d.index.normalize() == pd.Timestamp(session)]
@@ -240,7 +241,7 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
     op = float(day["open"].iloc[0])
     with np.errstate(invalid="ignore"):
         htf = (rs["m"] > LEVEL) & (rs["w"] > LEVEL) & (rs["d"] > LEVEL) & (op > MIN_OPEN)
-        ok, ok55 = htf & (r5 > LEVEL), htf & (r5 > LEVEL_5_ALT)
+        ok, ok55, ok50 = htf & (r5 > LEVEL), htf & (r5 > LEVEL_5_ALT), htf & (r5 > LEVEL_5_LOW)
     times = day.index.strftime("%H:%M")
     now_r = {k: float(rs[k][-1]) for k, _ in FREQS}
     main = _run(ok, times, d, len(day), rs, r5, op, LEVEL, "60")
@@ -248,6 +249,7 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
             "rsi_m": round(now_r["m"], 1), "rsi_w": round(now_r["w"], 1), "rsi_d": round(now_r["d"], 1),
             "rsi_5": round(float(r5[-1]), 1), "time": times[-1], **main,
             "r5_55": _run(ok55, times, d, len(day), rs, r5, op, LEVEL_5_ALT, "55"),
+            "r5_50": _run(ok50, times, d, len(day), rs, r5, op, LEVEL_5_LOW, "50"),
             "orb2": orb2(day, st.get("atr")),
             "spark": [round(float(x), 1) for x in r5[-30:]],
             "_ok55": [bool(v) for v in ok55]}                       # for the record book (rsi60_book.py), not saved
@@ -278,8 +280,8 @@ def levels(d: pd.DataFrame, i: int, start: int = 0) -> dict | None:
 
 def odds(t: str, risk_pct: float, key: str = "60") -> dict | None:
     """The historical rates for a signal at ``t`` (HH:MM) with a stop ``risk_pct`` % away: its time × stop group, else
-    its time of day, else all signals (each needs ODDS_MIN_N). ``key`` "60" or "55": the 5-minute RSI level (the
-    file's top level is 60, "r5_55" the other). None without the file."""
+    its time of day, else all signals (each needs ODDS_MIN_N). ``key`` "60", "55" or "50": the 5-minute RSI level (the
+    file's top level is 60, "r5_55" / "r5_50" the others). None without the file."""
     if "tab" not in _ODDS:
         try:
             _ODDS["tab"] = json.loads(ODDS.read_text())
@@ -364,7 +366,8 @@ def build(now: datetime) -> dict:
         except Exception:                                              # noqa: BLE001
             log.warning("rsi60: next session's shortlist not built", exc_info=True)
     return {"session": session.isoformat(), "shortlist": len(sl), "rows": rows, "missing": missing,
-            "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows), "green": green,
+            "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows),
+            "passing_50": sum(x["r5_50"]["all"] for x in rows), "green": green,
             "book": book,
             "rules": {"level": LEVEL, "min_open": MIN_OPEN, "pre": PRE, "list": "NIFTY 500"}}
 

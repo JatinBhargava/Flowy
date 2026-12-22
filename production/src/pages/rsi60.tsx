@@ -62,6 +62,8 @@ interface Row {
   p_sessions?: number;
   /** the same with the 5-minute RSI above 55 (the page's switch): passing, SINCE, levels and odds */
   r5_55?: Partial<Row>;
+  /** the same with the 5-minute RSI above 50 (the switch's third setting) */
+  r5_50?: Partial<Row>;
   /** the ORB · RVOL ≥ 2 book's levels for a buy on this stock today (null until the 09:15–09:30 range is done) */
   orb2?: Orb2 | null;
 }
@@ -108,14 +110,19 @@ function withPulse(x: Row, q: Pulse | undefined, day: string | undefined): Row {
     chg: Math.round(10_000 * (last / x.open - 1)) / 100,
     ...r(x),
     r5_55: x.r5_55 ? { ...x.r5_55, ...r(x.r5_55) } : x.r5_55,
+    r5_50: x.r5_50 ? { ...x.r5_50, ...r(x.r5_50) } : x.r5_50,
   };
 }
 
+/** The version of the row for the switch's 5-minute RSI level ("> 55" / "> 50" swap in their own fields). */
+const altOf = (x: Row, r5: R5) => (r5 === "55" ? x.r5_55 : r5 === "50" ? x.r5_50 : undefined);
+
 function atLevel(x: Row, r5: R5): Row {
-  if (r5 === "60" || !x.r5_55) return x;
+  const alt = altOf(x, r5);
+  if (!alt) return x;
   const out = { ...x } as Record<string, unknown>;
   for (const k of LEVEL_FIELDS) delete out[k];
-  return { ...(out as unknown as Row), ...x.r5_55 } as Row;
+  return { ...(out as unknown as Row), ...alt } as Row;
 }
 
 interface Rsi60Response {
@@ -127,6 +134,7 @@ interface Rsi60Response {
   shortlist?: number;
   passing?: number;
   passing_55?: number;
+  passing_50?: number;
   rows?: Row[];
   rules?: { level: number; min_open: number; pre: number; list: string };
   /** Mr. Green, the live helper: the top 5 followed with a hold / tighten / exit call (aitrader/rsi60_green.py) */
@@ -158,7 +166,7 @@ const SORTS: readonly Sort[] = ["rsi", "delta_pct", "delta_rs", "sym", "open", "
   "rsi_5", "since", "entry", "sl", "target", "odds"];
 /** the first tap on a header: A→Z and earliest time first for text, biggest first for numbers */
 const FIRST_DIR: Partial<Record<Sort, Dir>> = { rsi: "asc", sym: "asc", since: "asc" };
-type R5 = "60" | "55";
+type R5 = "60" | "55" | "50";
 
 /** The gap from entry to target, in % or ₹ (null without levels: sorted last). */
 function delta(x: Row, by: Sort): number | null {
@@ -344,9 +352,9 @@ export function Rsi60() {
   const level = data?.rules?.level ?? 60;
 
   // a board saved before the switch existed has no "> 55" version: say so, and show > 60 meanwhile
-  const has55 = (data?.rows ?? []).some((x) => x.r5_55);
-  const no55 = r5 === "55" && !!data?.rows?.length && !has55;
-  const passing = r5 === "55" && has55 ? data?.passing_55 : data?.passing;
+  // a board saved before a setting existed has no such version: say so, and show > 60 meanwhile
+  const no55 = r5 !== "60" && !!data?.rows?.length && !(data?.rows ?? []).some((x) => altOf(x, r5));
+  const passing = no55 ? data?.passing : r5 === "55" ? data?.passing_55 : r5 === "50" ? data?.passing_50 : data?.passing;
   // only stocks whose gap from entry to target is at least this much (empty = all); in % or ₹
   const [minDelta, setMinDeltaState] = useState<string>(() => localStorage.getItem("rsi60:mindelta") ?? "");
   const [deltaUnit, setDeltaUnitState] = useState<"delta_pct" | "delta_rs">(
@@ -363,7 +371,7 @@ export function Rsi60() {
   const minD = Number(minDelta);
   const deltaOn = minDelta.trim() !== "" && Number.isFinite(minD) && minD > 0;
   const rows = (data?.rows ?? []).map((x) => atLevel(withPulse(x, pulse, data?.session), no55 ? "60" : r5));
-  const level5 = r5 === "55" && !no55 ? 55 : level;
+  const level5 = no55 ? level : r5 === "55" ? 55 : r5 === "50" ? 50 : level;
   const picked = rows.filter(
     (x) =>
       (view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true) &&
@@ -425,7 +433,7 @@ export function Rsi60() {
               onChange={setView}
               label={tt("Show")}
               options={[
-                ["all", r5 === "55" ? tt("All pass ({0})", { 0: passing ?? 0 }) : tt("All four > 60 ({0})", { 0: passing ?? 0 })],
+                ["all", r5 !== "60" ? tt("All pass ({0})", { 0: passing ?? 0 }) : tt("All four > 60 ({0})", { 0: passing ?? 0 })],
                 ["near", tt("One short ({0})", { 0: near })],
                 ["list", tt("Whole shortlist ({0})", { 0: rows.length })],
               ]}
@@ -437,6 +445,7 @@ export function Rsi60() {
               options={[
                 ["60", "> 60"],
                 ["55", "> 55"],
+                ["50", "> 50"],
               ]}
             />
             <div className="space-y-1.5">
@@ -481,7 +490,8 @@ export function Rsi60() {
         {no55 && (
           <p className="text-xs text-loss">
             {tt(
-              "This saved board is from before the 5-minute > 55 setting existed, so it shows > 60 for now. The > 55 version comes with the next update (every 5 minutes in market hours, 16:30 after the close).",
+              "This saved board is from before the 5-minute > {0} setting existed, so it shows > 60 for now. The > {0} version comes with the next update (every 5 minutes in market hours, 16:30 after the close).",
+              { 0: r5 },
             )}
           </p>
         )}

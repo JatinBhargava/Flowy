@@ -2016,4 +2016,5 @@ export const HI: Record<string, string> = {
   "When the entry fills, the SL and the target go to Groww as one OCO order (one cancels the other; both show in your Groww app). If Groww refuses it, the SL goes in at the exchange and the droplet watches the target. The 1R rule moves the SL up; an unfilled entry is cancelled at 15:00; anything open is squared off at 15:14.": "एंट्री फ़िल होते ही SL और टारगेट Groww पर एक OCO ऑर्डर के रूप में जाते हैं (एक लगे तो दूसरा रद्द; दोनों आपके Groww ऐप में दिखते हैं)। Groww मना करे तो SL एक्सचेंज पर लगता है और ड्रॉपलेट टारगेट देखता है। 1R नियम SL ऊपर करता है; 15:00 तक फ़िल न हुई एंट्री रद्द; 15:14 पर स्क्वेयर ऑफ़।",
   "OCO at Groww": "Groww पर OCO",
   "SL at exchange · target watched": "SL एक्सचेंज पर · टारगेट पर नज़र",
+  "This saved board is from before the 5-minute > {0} setting existed, so it shows > 60 for now. The > {0} version comes with the next update (every 5 minutes in market hours, 16:30 after the close).": "यह सेव बोर्ड 5-मिनट > {0} सेटिंग आने से पहले का है, इसलिए अभी > 60 दिखा रहा है। > {0} वाला रूप अगले अपडेट के साथ आएगा (बाज़ार के समय हर 5 मिनट, बंद होने के बाद 16:30)।",
 }
