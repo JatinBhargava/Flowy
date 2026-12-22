@@ -899,6 +899,44 @@ class GrowwBroker:
     def cancel(self, oid: str) -> dict:
         return _retry(self.g.cancel_order, groww_order_id=oid, segment=self.g.SEGMENT_CASH, timeout=15)
 
+    # OCO smart orders (one cancels the other), for the owner's trades from the RSI 60 board (manual_trades.py):
+    # a target leg (limit at the target) and a stop leg (stop-market at the SL) on a held MIS position
+    def _legs(self, target: float, sl: float) -> dict:
+        g = self.g
+        return {"target": {"trigger_price": f"{target:.2f}", "order_type": g.ORDER_TYPE_LIMIT, "price": f"{target:.2f}"},
+                "stop_loss": {"trigger_price": f"{sl:.2f}", "order_type": g.ORDER_TYPE_STOP_LOSS_MARKET}}
+
+    def oco_create(self, sym: str, qty: int, target: float, sl: float) -> tuple[str, dict]:
+        g = self.g
+        r = _retry(g.create_smart_order, smart_order_type=g.SMART_ORDER_TYPE_OCO, segment=g.SEGMENT_CASH,
+                   trading_symbol=sym, quantity=qty, product_type=g.PRODUCT_MIS, exchange=g.EXCHANGE_NSE,
+                   duration=g.VALIDITY_DAY, net_position_quantity=qty, transaction_type=g.TRANSACTION_TYPE_SELL,
+                   timeout=20, **self._legs(target, sl)) or {}
+        return str(r.get("smart_order_id") or ""), r
+
+    def oco_status(self, sid: str) -> dict:
+        g = self.g
+        r = _retry(g.get_smart_order, segment=g.SEGMENT_CASH, smart_order_type=g.SMART_ORDER_TYPE_OCO,
+                   smart_order_id=sid, timeout=15) or {}
+        return {"state": str(r.get("status") or "").upper(), "raw": r}
+
+    def oco_modify(self, sid: str, qty: int, target: float, sl: float) -> dict:
+        g = self.g
+        return _retry(g.modify_smart_order, smart_order_id=sid, smart_order_type=g.SMART_ORDER_TYPE_OCO,
+                      segment=g.SEGMENT_CASH, quantity=qty, timeout=15, **self._legs(target, sl))
+
+    def oco_cancel(self, sid: str) -> dict:
+        g = self.g
+        return _retry(g.cancel_smart_order, segment=g.SEGMENT_CASH, smart_order_type=g.SMART_ORDER_TYPE_OCO,
+                      smart_order_id=sid, timeout=15)
+
+    def held(self, sym: str) -> int:
+        """Shares of ``sym`` held intraday now (all exchanges): checked before any market sell, so a sale never opens a
+        short."""
+        r = _retry(self.g.get_position_for_trading_symbol, trading_symbol=sym, segment=self.g.SEGMENT_CASH, timeout=15) or {}
+        rows = r.get("positions") if isinstance(r.get("positions"), list) else ([r] if r.get("trading_symbol") else [])
+        return sum(int(x.get("quantity") or 0) for x in rows if str(x.get("product") or "MIS").upper() == "MIS")
+
     def ltp(self, syms: list[str]) -> dict[str, float]:
         miss = [s for s in dict.fromkeys(syms) if s not in self._ltp]
         if miss:

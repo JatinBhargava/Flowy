@@ -167,3 +167,95 @@ def test_a_refused_sl_is_sent_again_and_shown_when_it_keeps_failing():
     M.watch_once(b, at(12, 14, 5))
     t = M.view(at(12, 15))["trades"][0]
     assert t["unprotected"] is False and b.orders[t["sl_oid"]]["state"] == "OPEN"
+
+
+
+class OcoBroker(Broker):
+    """The fake Groww with OCO smart orders and positions."""
+
+    def __init__(self, *a, oco_ok=True, **k):
+        super().__init__(*a, **k)
+        self.ocos, self.oco_ok, self.pos = {}, oco_ok, {}
+
+    def place(self, sym, side, qty, kind, trigger=None, price=None, ref=None):
+        oid, r = super().place(sym, side, qty, kind, trigger, price, ref)
+        if self.orders[oid]["state"] == "EXECUTED":
+            self.pos[sym] = self.pos.get(sym, 0) + (qty if side == "BUY" else -qty)
+        return oid, r
+
+    def fill(self, oid, avg, qty=None):
+        super().fill(oid, avg, qty)
+        o = self.orders[oid]
+        self.pos[o["sym"]] = self.pos.get(o["sym"], 0) + (o["filled"] if o["side"] == "BUY" else -o["filled"])
+
+    def oco_create(self, sym, qty, target, sl):
+        if not self.oco_ok:
+            raise RuntimeError("smart orders not allowed for MIS")
+        sid = f"oco_{len(self.ocos) + 1}"
+        self.ocos[sid] = {"sym": sym, "qty": qty, "target": target, "sl": sl, "state": "ACTIVE"}
+        return sid, {"smart_order_id": sid, "status": "ACTIVE"}
+
+    def oco_status(self, sid):
+        return {"state": self.ocos[sid]["state"], "raw": self.ocos[sid]}
+
+    def oco_modify(self, sid, qty, target, sl):
+        self.ocos[sid].update(target=target, sl=sl)
+        return {"ok": True}
+
+    def oco_cancel(self, sid):
+        self.ocos[sid]["state"] = "CANCELLED"
+        return {"ok": True}
+
+    def held(self, sym):
+        return self.pos.get(sym, 0)
+
+
+MKT = {**ORDER, "kind": "MKT", "limit": None}
+
+
+def test_oco_holds_both_exits_and_the_1r_rule_moves_its_stop():
+    b = OcoBroker()
+    M.place(M.preview(MKT, b, at(10, 0))["code"], b, at(10, 0))
+    M.watch_once(b, at(10, 0, 5))                                                  # filled: one OCO, no stop order
+    t = M.view(at(10, 1))["trades"][0]
+    assert t["exits"] == "oco" and b.ocos["oco_1"] == {"sym": "AEGISLOG", "qty": 10, "target": 104.0, "sl": 98.0,
+                                                         "state": "ACTIVE"}
+    assert not any(o["kind"] == "SL" for o in b.orders.values())
+    b.px = 102.2                                                                   # +1R: the OCO's stop to entry
+    M.watch_once(b, at(10, 2))
+    assert b.ocos["oco_1"]["sl"] == 100.0 and b.ocos["oco_1"]["target"] == 104.0
+    b.ocos["oco_1"]["state"] = "TRIGGERED"                                         # Groww sells at the target
+    b.pos["AEGISLOG"] = 0
+    b.px = 104.0
+    M.watch_once(b, at(10, 3))
+    t = M.view(at(10, 3))["trades"][0]
+    assert t["status"] == "closed" and t["why"] == "target" and t["pnl"] == 40.0
+
+
+def test_oco_refused_falls_back_to_the_stop_at_the_exchange():
+    b = OcoBroker(oco_ok=False)
+    M.place(M.preview(MKT, b, at(10, 0))["code"], b, at(10, 0))
+    M.watch_once(b, at(10, 0, 5))
+    t = M.view(at(10, 1))["trades"][0]
+    assert t["exits"] == "watch" and b.orders[t["sl_oid"]]["kind"] == "SL"
+    assert any("OCO refused" in e["what"] for e in t["events"])
+
+
+def test_exit_now_with_oco_sells_only_what_is_still_held(monkeypatch):
+    monkeypatch.setattr(M.threading, "Thread", lambda **k: type("T", (), {"start": lambda self: None})())
+    b = OcoBroker()
+    M.place(M.preview(MKT, b, at(10, 0))["code"], b, at(10, 0))
+    M.watch_once(b, at(10, 0, 5))
+    M.request("M01", "exit", at(10, 1))
+    M.watch_once(b, at(10, 1, 5))
+    sells = [o for o in b.orders.values() if o["side"] == "SELL"]
+    assert b.ocos["oco_1"]["state"] == "CANCELLED" and [o["qty"] for o in sells] == [10]
+    assert M.view(at(10, 2))["trades"][0]["why"] == "exit now"
+    # the OCO already sold everything: exit now sells nothing (no short)
+    M.place(M.preview({**MKT, "sym": "HONASA"}, b, at(10, 3))["code"], b, at(10, 3))
+    M.watch_once(b, at(10, 3, 5))
+    b.pos["HONASA"] = 0
+    b.ocos["oco_2"]["state"] = "TRIGGERED"
+    M.request("M02", "exit", at(10, 4))
+    M.watch_once(b, at(10, 4, 5))
+    assert [o["qty"] for o in b.orders.values() if o["side"] == "SELL" and o["sym"] == "HONASA"] == []

@@ -248,7 +248,7 @@ function PlaceDialog({ s, funds, open, onOpenChange }: { s: Signal; funds: Funds
             <div className="space-y-3">
               <Summary o={review.order} />
               <p className="text-xs text-muted-foreground">
-                {tt("The droplet puts the SL in at the exchange when the entry fills, watches the target and the 1R rule, cancels an unfilled entry at 15:00 and squares off at 15:14.")}
+                {tt("When the entry fills, the SL and the target go to Groww as one OCO order (one cancels the other; both show in your Groww app). If Groww refuses it, the SL goes in at the exchange and the droplet watches the target. The 1R rule moves the SL up; an unfilled entry is cancelled at 15:00; anything open is squared off at 15:14.")}
               </p>
               <div className="flex gap-2">
                 <button type="button" onClick={edit} className="flex-1 rounded-lg border py-2 text-sm">
@@ -482,6 +482,11 @@ export function ManualTrades() {
               {t.status}
               {t.why ? ` · ${t.why}` : ""}
             </span>
+            {t.status === "open" && t.exits && (
+              <span className="text-[0.65rem] text-muted-foreground">
+                {t.exits === "oco" ? tt("OCO at Groww") : tt("SL at exchange · target watched")}
+              </span>
+            )}
             {t.status === "open" && t.unprotected && (
               <span className="rounded-full bg-loss px-1.5 py-0.5 text-[0.65rem] font-bold text-white">
                 {tt("UNPROTECTED: no SL at Groww, retrying")}

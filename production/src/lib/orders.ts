@@ -327,6 +327,8 @@ export interface ManualTrade extends ManualOrder {
   filled?: number;
   sl_now?: number;
   locked_r?: number | null;
+  /** how the exits are held: "oco" = SL and target at Groww as one OCO; "watch" = SL at the exchange, target watched */
+  exits?: "oco" | "watch";
   /** no SL at Groww right now (refused or cancelled; the droplet keeps trying) */
   unprotected?: boolean;
   last?: number;

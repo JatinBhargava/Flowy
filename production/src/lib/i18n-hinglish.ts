@@ -2013,4 +2013,7 @@ export const HINGLISH: Record<string, string> = {
   "⅕ qty": "⅕ qty",
   "Max": "Max",
   "UNPROTECTED: no SL at Groww, retrying": "UNPROTECTED: Groww par SL nahi, retry ho raha hai",
+  "When the entry fills, the SL and the target go to Groww as one OCO order (one cancels the other; both show in your Groww app). If Groww refuses it, the SL goes in at the exchange and the droplet watches the target. The 1R rule moves the SL up; an unfilled entry is cancelled at 15:00; anything open is squared off at 15:14.": "Entry fill hote hi SL aur target Groww par ek OCO order ke roop mein jaate hain (ek lage to doosra cancel; dono aapke Groww app mein dikhte hain). Groww mana kare to SL exchange par lagta hai aur droplet target dekhta hai. 1R rule SL upar karta hai; 15:00 tak fill na hui entry cancel; 15:14 par square off.",
+  "OCO at Groww": "Groww par OCO",
+  "SL at exchange · target watched": "SL exchange par · target par nazar",
 }

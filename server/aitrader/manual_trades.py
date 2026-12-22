@@ -7,11 +7,15 @@ order service only (owner sign-in), intraday (MIS), buy side (the board is long 
              balance and the owner's caps) and gets a one-time code good for 60 s; nothing is sent.
     PLACE    with that code (the Place box's Confirm, or Instant's second tap): the entry goes to Groww, limit or
              market; the trade is then managed by watch(), every WATCH_S seconds in market hours:
-               filled    the SL goes in at once as a stop-limit sell at the exchange (limit 0.5 % under the trigger;
-                         Groww refused stop-market), checked at once and sent again if refused or later cancelled;
+               filled    the SL and the target go to Groww at once as ONE OCO smart order (one cancels the other:
+                         both show in the Groww app, Groww watches them; user, 22 Dec 2026). If Groww refuses the OCO
+                         or it later fails: the SL as a stop-limit sell at the exchange (limit 0.5 % under the trigger;
+                         checked at once, sent again if refused or cancelled) and the target watched here, as before;
                          a partial fill at the cutoff: the rest is cancelled and the filled shares protected
-               target    watched here (Groww can't link two exits): the last price at or past it → the SL is
+               target    with the OCO, Groww's; without it, watched here: the last price at or past it → the SL is
                          cancelled and the shares sold at market
+               sells     a market sell (exit now, 15:14, the watched target) sells only the shares still held
+                         (Groww's positions), so it can never open a short
                1R rule   (on by default; the user's choice: breakeven, then trail) at +1R the SL moves to the entry, at
                          +2R to +1R, at +3R to +2R …: up only, R = the fill price − the first SL
                SL hit    the stop order fills at the exchange; seen on the next check
@@ -39,6 +43,7 @@ log = logging.getLogger("manual_trades")
 DIR = Path("runs/orders")
 SYM_RE = re.compile(r"^[A-Z0-9&_-]{1,20}$")
 CODE_TTL, WATCH_S, TICK, LIMIT_BAND = 60.0, 5, 0.05, 0.10
+OCO = True                 # SL and target at Groww as one OCO smart order (user, 22 Dec 2026); refused → stop-limit + watch
 SL_BUFFER = 0.005          # the SL's limit 0.5 % under its trigger (Groww refused stop-market here, 22 Dec 2026)
 # NSE's price steps rise with the price (22 Dec 2026: DATAPATTNS at ₹5,246 refused 5,242.15, "multiples of the tick
 # size"). A coarser step is always a multiple of the real one, so these are safe even where NSE's is finer.
@@ -198,8 +203,39 @@ def place(code: str, broker=None, now: datetime | None = None) -> dict:
 
 # ---------------------------------------------------------------- the watcher
 
+def _held(t: dict, broker) -> int:
+    """Shares still held (Groww's positions); the trade's own count if Groww can't say."""
+    try:
+        return max(0, min(int(broker.held(t["sym"])), t["filled"]))
+    except Exception:                                                  # noqa: BLE001
+        return t["filled"]
+
+
+def _oco_done(t: dict, broker, now: datetime) -> None:
+    """The OCO fired (or the shares are gone): closed at the leg that was nearer the price (Groww has the exact fill)."""
+    px = broker.ltp([t["sym"]]).get(t["sym"]) or t.get("last") or t["fill"]
+    hit_target = px >= (t["target"] + t["sl_now"]) / 2
+    _closed(t, now, "target" if hit_target else "SL", t["target"] if hit_target else t["sl_now"])
+
+
 def _sell_market(t: dict, broker, now: datetime, why: str) -> None:
-    """Out at market: the SL cancelled first (so the shares are never sold twice), then a market sell."""
+    """Out at market: the OCO or the SL cancelled first (so the shares are never sold twice), then a market sell of
+    the shares still held."""
+    if t.get("exits") == "oco":
+        try:
+            broker.oco_cancel(t["oco_id"])
+        except Exception as exc:                                       # noqa: BLE001
+            _event(t, now, f"OCO cancel: {exc}")
+        left = _held(t, broker)
+        if left <= 0:                                                  # the OCO got there first
+            _oco_done(t, broker, now)
+            return
+        oid, reply = broker.place(t["sym"], "SELL", left, "MKT", ref=t["ref"] + "X")
+        t["exit_oid"] = oid
+        _event(t, now, f"{why}: OCO cancelled, sell {left} at market", reply)
+        st = broker.status(oid)
+        _closed(t, now, why, st["avg"] or broker.ltp([t["sym"]]).get(t["sym"]) or t["fill"])
+        return
     if t.get("sl_oid"):
         st = broker.status(t["sl_oid"])
         if st["state"] in DONE:                                        # the stop got there first
@@ -210,9 +246,13 @@ def _sell_market(t: dict, broker, now: datetime, why: str) -> None:
         except Exception as exc:                                       # noqa: BLE001
             _event(t, now, f"SL cancel failed ({exc}): out not sent; next check", None)
             return
-    oid, reply = broker.place(t["sym"], "SELL", t["filled"], "MKT", ref=t["ref"] + "X")
+    left = _held(t, broker)
+    if left <= 0:                                                      # gone already (the stop filled meanwhile)
+        _closed(t, now, "SL", t["sl_now"])
+        return
+    oid, reply = broker.place(t["sym"], "SELL", left, "MKT", ref=t["ref"] + "X")
     t["exit_oid"] = oid
-    _event(t, now, f"{why}: sell {t['filled']} at market", reply)
+    _event(t, now, f"{why}: sell {left} at market", reply)
     st = broker.status(oid)
     _closed(t, now, why, st["avg"] or broker.ltp([t["sym"]]).get(t["sym"]) or t["fill"])
 
@@ -247,11 +287,33 @@ def _send_sl(t: dict, broker, now: datetime, why: str) -> bool:
     return False
 
 
+def _send_oco(t: dict, broker, now: datetime, why: str) -> bool:
+    """SL and target as one OCO at Groww. False if Groww refuses it (the caller falls back)."""
+    if not (OCO and hasattr(broker, "oco_create")):
+        return False
+    try:
+        sid, reply = broker.oco_create(t["sym"], t["filled"], t["target"], t["sl_now"])
+        st = broker.oco_status(sid) if sid else {"state": "NONE", "raw": reply}
+    except Exception as exc:                                           # noqa: BLE001
+        _event(t, now, f"OCO refused by Groww ({exc}): SL at the exchange and the target watched instead")
+        return False
+    if not sid or st["state"] in ("FAILED", "CANCELLED", "EXPIRED", "REJECTED", "NONE"):
+        _event(t, now, f"OCO not accepted ({st['state'].lower()}): SL at the exchange and the target watched instead",
+               st.get("raw"))
+        return False
+    t.update(oco_id=sid, exits="oco", unprotected=False)
+    _event(t, now, f"{why}; OCO at Groww: target {t['target']:,.2f}, SL {t['sl_now']:,.2f} (one cancels the other)", reply)
+    return True
+
+
 def _protect(t: dict, broker, now: datetime, filled: int, avg: float) -> None:
     sl = _tick(t["sl"])
     t.update(status="open", filled=filled, fill=round(avg, 2), sl=sl, risk=round(avg - sl, 2), sl_now=sl, locked_r=None,
-             in_at=now.strftime("%H:%M:%S"))
-    _send_sl(t, broker, now, f"filled {filled} at {avg:,.2f}")
+             in_at=now.strftime("%H:%M:%S"), target=_tick(t["target"], up=True))
+    why = f"filled {filled} at {avg:,.2f}"
+    if not _send_oco(t, broker, now, why):
+        t["exits"] = "watch"
+        _send_sl(t, broker, now, why)
 
 
 def step(t: dict, broker, now: datetime) -> None:
@@ -277,6 +339,9 @@ def step(t: dict, broker, now: datetime) -> None:
         return
     if hm >= SQUARE_OFF or t.get("exit"):
         _sell_market(t, broker, now, "exit now" if t.get("exit") and hm < SQUARE_OFF else "15:14")
+        return
+    if t.get("exits") == "oco":
+        _step_oco(t, broker, now)
         return
     st = broker.status(t["sl_oid"]) if t.get("sl_oid") else {"state": "NONE"}
     if st["state"] in DONE:
@@ -306,6 +371,48 @@ def step(t: dict, broker, now: datetime) -> None:
                     return
                 t.update(sl_now=stop, locked_r=want)
                 _event(t, now, f"+{steps}R: SL moved to {stop:,.2f} ({'entry' if want == 0 else f'+{want}R'})", reply)
+
+
+def _trail_to(t: dict, px: float) -> tuple[int, float] | None:
+    """The 1R rule's new stop at price ``px``, or None: (the R it locks, the stop)."""
+    steps = math.floor((px - t["fill"]) / t["risk"] + 1e-9)
+    want = steps - 1
+    if steps < 1 or (t.get("locked_r") is not None and want <= t["locked_r"]):
+        return None
+    stop = _tick(t["fill"] + want * t["risk"])
+    return (want, stop) if t["sl_now"] < stop < px else None
+
+
+def _step_oco(t: dict, broker, now: datetime) -> None:
+    """A trade whose exits are Groww's OCO: fired → closed; failed or cancelled with shares still held → the SL at the
+    exchange and the target watched (as without OCO); the 1R rule moves the OCO's stop leg."""
+    st = broker.oco_status(t["oco_id"])
+    state = st["state"]
+    if state in ("TRIGGERED", "COMPLETED"):
+        if _held(t, broker) <= 0:
+            _oco_done(t, broker, now)
+        return                                                         # a leg is filling: next check
+    if state in ("FAILED", "CANCELLED", "EXPIRED", "REJECTED"):
+        if _held(t, broker) <= 0:
+            _oco_done(t, broker, now)
+            return
+        t["exits"] = "watch"
+        _send_sl(t, broker, now, f"OCO {state.lower()} at Groww: SL at the exchange, target watched")
+        return
+    px = broker.ltp([t["sym"]]).get(t["sym"])
+    if not px:
+        return
+    t["last"] = round(px, 2)
+    nxt = _trail_to(t, px) if t.get("trail") else None
+    if nxt:
+        want, stop = nxt
+        try:
+            reply = broker.oco_modify(t["oco_id"], t["filled"], t["target"], stop)
+        except Exception as exc:                                       # noqa: BLE001
+            _event(t, now, f"1R rule: OCO stop move to {stop:,.2f} refused ({exc}); kept at {t['sl_now']:,.2f}")
+            return
+        t.update(sl_now=stop, locked_r=want)
+        _event(t, now, f"+{want + 1}R: OCO stop moved to {stop:,.2f} ({'entry' if want == 0 else f'+{want}R'})", reply)
 
 
 def watch_once(broker=None, now: datetime | None = None) -> int:
