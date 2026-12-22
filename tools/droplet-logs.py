@@ -53,11 +53,15 @@ def _add(rec: dict) -> None:
 
 def stream() -> None:
     """journalctl -f over SSH, one JSON record a line; started again 5 s after any drop."""
-    cmd = SSH + ["journalctl", "-f", "-n", "1000", "-o", "json", "--no-pager"] + [a for u in UNITS for a in ("-u", u)]
+    # the stream ends with this viewer (22 Dec 2026: a closed viewer left journalctl running on the droplet): the remote
+    # shell waits on its stdin, which closes with the SSH connection, then stops journalctl
+    jc = "journalctl -f -n 1000 -o json --no-pager " + " ".join(f"-u {u}" for u in UNITS)
+    cmd = SSH + [f"sh -c '{jc} & p=$!; cat >/dev/null; kill $p'"]
     while True:
         LINK.update(state="connecting", since=time.time())
         try:
-            p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                                 bufsize=1)
             LINK.update(state="live", since=time.time())
             for line in p.stdout:
                 try:
@@ -82,6 +86,51 @@ STATUS_CMD = ("systemctl is-active " + " ".join(UNITS[:2]) + "; free -m | awk '/
               "TZ=Asia/Kolkata date '+%a %d %b %H:%M:%S'; uptime -p")
 
 
+MEM_CMD = ("free -m | awk '/Mem:|Swap:/{print $1, $2, $3, $4, $6, $7}'; echo '--'; "
+           "for u in flowy-orders flowy-publisher; do echo $u $(systemctl show -p MemoryCurrent --value $u); done; "
+           "echo '--'; ps -eo rss,pid,user,args --sort=-rss --no-headers | head -10")
+NAMES = (("uv run", "uv launcher"), ("aitrader.order_service", "order service"), ("aitrader.publisher", "publisher"),
+         ("systemd-journald", "system log (journald)"), ("journalctl", "log stream (this viewer)"), ("caddy", "Caddy (HTTPS)"),
+         ("multipathd", "disk service (multipathd)"), ("sshd", "SSH"), ("snapd", "snap"), ("unattended", "auto-updates (apt)"))
+
+
+def _name(args: str) -> str:
+    """A plain name for a process from its command line (python children first, then the uv launcher)."""
+    if "python" in args and "aitrader.order_service" in args and "uv run" not in args:
+        return "order service"
+    if "python" in args and "aitrader.publisher" in args and "uv run" not in args:
+        return "publisher"
+    for key, name in NAMES:
+        if key in args:
+            return name + (" for orders" if name == "uv launcher" and "order_service" in args else
+                           " for publisher" if name == "uv launcher" and "publisher" in args else "")
+    return args.split()[0].rsplit("/", 1)[-1][:30]
+
+
+def memory() -> dict:
+    """What fills the droplet's memory: the totals, the two services, the biggest processes."""
+    out = subprocess.run(SSH + [MEM_CMD], capture_output=True, text=True, timeout=25).stdout
+    parts = out.split("--\n")
+    m: dict = {"top": [], "services": {}}
+    for line in parts[0].splitlines():
+        f = line.split()
+        if f and f[0] == "Mem:":
+            m.update(total=int(f[1]), used=int(f[2]), free=int(f[3]), cache=int(f[4]), avail=int(f[5]))
+        elif f and f[0] == "Swap:":
+            m.update(swap_total=int(f[1]), swap_used=int(f[2]))
+    for line in (parts[1] if len(parts) > 1 else "").splitlines():
+        f = line.split()
+        if len(f) == 2 and f[1].isdigit():
+            m["services"][f[0].replace("flowy-", "")] = round(int(f[1]) / 2**20)
+    for line in (parts[2] if len(parts) > 2 else "").splitlines():
+        f = line.split(None, 3)
+        if len(f) == 4 and f[0].isdigit():
+            m["top"].append({"mb": round(int(f[0]) / 1024), "pid": f[1], "user": f[2], "name": _name(f[3]),
+                             "cmd": f[3][:160]})
+    m["at"] = time.strftime("%H:%M:%S")
+    return m
+
+
 def status() -> None:
     while True:
         try:
@@ -91,6 +140,10 @@ def status() -> None:
             STATUS.clear()
             STATUS.update(ok=True, orders=orders, publisher=pub, mem_total=int(total or 0), mem_free=int(avail or 0),
                           commit=commit, clock=clock, uptime=up, at=time.strftime("%H:%M:%S"))
+            try:
+                STATUS["mem"] = memory()
+            except Exception as exc:                        # noqa: BLE001
+                STATUS["mem"] = {"error": f"{type(exc).__name__}"}
         except Exception as exc:                            # noqa: BLE001
             STATUS.clear()
             STATUS.update(ok=False, note=f"status not read: {type(exc).__name__}", at=time.strftime("%H:%M:%S"))
@@ -168,6 +221,13 @@ PAGE = r"""<!doctype html>
   .warn { border-left-color:var(--mustard) } .hit { background:#3a3410; color:#ffe58a; border-radius:2px }
   .tag { display:inline-block; font-size:10px; padding:0 5px; border-radius:4px; margin-right:6px; background:#22252b; color:var(--mute) }
   #empty { color:var(--mute); padding:20px 14px } .count { color:var(--mute); font-size:12px; margin-left:auto }
+  #mem { margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:10px; background:var(--card) }
+  .mbar { display:flex; height:22px; border-radius:6px; overflow:hidden; margin:6px 0 4px }
+  .mbar span { display:flex; align-items:center; justify-content:center; font-size:11px; color:#0e0f11; white-space:nowrap; overflow:hidden }
+  .mkey { display:flex; flex-wrap:wrap; gap:4px 14px; font-size:12px; color:var(--mute) } .mkey b { color:var(--ink) }
+  .mkey i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:4px; vertical-align:-1px }
+  #mem table { width:100%; border-collapse:collapse; font-size:12px; margin-top:8px } #mem td { padding:2px 6px; border-top:1px solid var(--line) }
+  #mem td.n { text-align:right; font-variant-numeric:tabular-nums; width:70px } #mem td.c { color:var(--mute); font-family:ui-monospace,Menlo,monospace; font-size:11px; word-break:break-all }
 </style></head><body>
 <header>
   <div class="row">
@@ -188,8 +248,10 @@ PAGE = r"""<!doctype html>
     <label><input type="checkbox" id="follow" checked style="min-width:0"> follow newest</label>
     <label><input type="checkbox" id="noise" style="min-width:0"> show sudo noise</label>
     <button id="clear">Clear</button>
+    <button id="memb">Memory</button>
     <span class="count" id="count"></span>
   </div>
+  <div id="mem" hidden></div>
 </header>
 <div id="log"><div id="empty">Waiting for the droplet's logs…</div></div>
 <script>
@@ -261,10 +323,30 @@ async function status() {
     set("s-orders", s.orders, s.orders === "active"); set("s-pub", s.publisher, s.publisher === "active");
     set("s-mem", s.mem_total ? `${s.mem_free} of ${s.mem_total} MB` : "", s.mem_free > 150);
     set("s-commit", s.commit); set("s-clock", s.clock);
+    drawMem(s.mem);
     const live = s.link && s.link.state === "live";
     document.getElementById("link").className = "dot" + (live ? " live" : "");
     document.getElementById("linktxt").textContent = live ? "live" : (s.link ? s.link.state : "…");
   } catch { document.getElementById("linktxt").textContent = "viewer stopped"; }
+}
+const memp = document.getElementById("mem"), memb = document.getElementById("memb");
+const memOpen = () => { try { return localStorage.getItem("logs:mem") === "1"; } catch { return false; } };
+const setMem = (v) => { memp.hidden = !v; memb.className = v ? "on" : ""; try { localStorage.setItem("logs:mem", v ? "1" : "0"); } catch {} };
+memb.onclick = () => setMem(memp.hidden);
+setMem(memOpen());
+function drawMem(m) {
+  if (!m) { memp.textContent = "Reading the droplet's memory…"; return; }
+  if (m.error) { memp.textContent = "Memory not read: " + m.error; return; }
+  const T = m.total || 1, o = m.services.orders || 0, p = m.services.publisher || 0;
+  const other = Math.max(0, m.used - o - p);
+  const segs = [["order service", o, "#e0b341"], ["publisher", p, "#60a5fa"], ["everything else", other, "#a78bfa"],
+                ["disk cache (freed when needed)", m.cache, "#3a3f4a"], ["free", m.free, "#22c55e"]];
+  const pct = (v) => (100 * v / T).toFixed(1) + "%";
+  const sw = m.swap_total ? `${m.swap_used} of ${m.swap_total} MB` : "none";
+  memp.innerHTML = `<div class="mkey"><span><b>Memory</b> ${m.total} MB · <b>${m.avail} MB available</b> to programs · swap used ${esc(sw)}</span><span style="margin-left:auto">${esc(m.at)}</span></div>
+    <div class="mbar">${segs.map(([n, v, c]) => v > 0 ? `<span style="width:${pct(v)};background:${c}" title="${esc(n)}: ${v} MB">${v >= 60 ? v + " MB" : ""}</span>` : "").join("")}</div>
+    <div class="mkey">${segs.map(([n, v, c]) => `<span><i style="background:${c}"></i>${esc(n)} <b>${v} MB</b></span>`).join("")}</div>
+    <table>${(m.top || []).map((t) => `<tr><td class="n">${t.mb} MB</td><td>${esc(t.name)}</td><td class="c">${esc(t.cmd)}</td></tr>`).join("")}</table>`;
 }
 status(); setInterval(status, 5000);
 </script></body></html>"""
