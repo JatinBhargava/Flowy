@@ -2047,4 +2047,10 @@ export const HINGLISH: Record<string, string> = {
   "Odds: target · SL": "Odds: target · SL",
   "Since {0}": "{0} se",
   "Details of {0}": "{0} ki details",
+  "Picks from the close": "Close se picks",
+  "Next session's picks": "Agle session ke picks",
+  "From the {0} close · top {1} of {2} · a watchlist, not a forecast": "{0} ke close se · {2} mein se top {1} · watchlist hai, forecast nahi",
+  "Stay above {0}": "{0} se upar rahe",
+  "Usual day {0}%": "Aam din ki move {0}%",
+  "Monthly, weekly and daily RSI were all above 60 at the close; the stocks that usually move most in a day come first. Wait for the 5-minute RSI to pass in the list below: that gives the entry, SL and target.": "Close par monthly, weekly aur daily RSI teeno 60 se upar the; jo stocks din mein aam taur par sabse zyada chalte hain woh pehle hain. Neeche ki list mein 5-minute RSI pass hone ka wait karein: wahin se entry, SL aur target milenge.",
 }

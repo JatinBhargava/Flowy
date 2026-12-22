@@ -7,6 +7,7 @@ import { FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
 import { type Green } from "@/components/mr-green";
 import { type Book, RecordBook } from "@/components/rsi60-book";
 import { MyBucket } from "@/components/rsi60-bucket";
+import { MorningPicks, type Picks } from "@/components/rsi60-picks";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -145,6 +146,8 @@ interface Rsi60Response {
   green?: Green;
   /** the record book: the board traded on paper, 5 slots, ₹2,00,000 (aitrader/rsi60_book.py) */
   book?: Book;
+  /** the next (or this) session's stocks to watch, from closing data */
+  picks?: Picks;
   /** Groww's live feed building the 5-minute candles, compared with Yahoo's (aitrader/rsi60_live.py; shadow for now) */
   live?: {
     mode?: string;
@@ -460,6 +463,8 @@ export function Rsi60() {
           "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60 (the switch can lower the 5-minute bar to 55), with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Each signal has an entry, SL and target, with how often past signals reached each. Watch only: nothing here is traded.",
         )}
       </Hero>
+
+      <MorningPicks picks={data?.picks} session={data?.session} bucket={bucket} pulse={pulse} />
 
       <Panel
         eyebrow={

@@ -24,6 +24,11 @@ yet, never traded.
             only after a green one), the side broken first, and what that buy did today. Shown only.
     BOOK    (user, 21 Dec 2026: "a record book … 5 stocks … with capital 2l") a paper book trading the RSI 55 version
             in 5 slots, a slot refilled only when its trade ends: aitrader/rsi60_book.py, under "book".
+    PICKS   (user, 23 Dec 2026: "tomorrow pick at morning, based on market close data") up to PICKS_N stocks for the
+            next session from its shortlist, ready after the 16:30 job and shown through that session: monthly, weekly
+            and daily RSI all > 60 at the close, close > ₹200, the widest normal day (ATR 14 %) first, and the price
+            each must hold for the three to stay > 60. Of what is known at a close only the ATR helped in 2020–26: the
+            target reached first 17–18 % against 13 %, still a loss after costs. A watchlist: aitrader/rsi60.py picks().
     GREEN   (user, 21 Dec 2026: "a live helper called mr.green") the top 5 followed until their trade ends, with a
             hold / tighten / exit call, notes and the latest headlines: aitrader/rsi60_green.py, under "green".
 
@@ -177,6 +182,34 @@ def shortlist(session: date, now: datetime | None = None) -> list[dict]:
             old.unlink(missing_ok=True)
     log.info("rsi60 shortlist for %s: %d of %d stocks, on the close of %s", session, len(out), len(uni), asof)
     return out
+
+
+PICKS_N = 10
+
+
+def hold_price(st: list[float], level: float = LEVEL) -> float:
+    """The price at which the RSI 14 of the period after state ``st`` (last close, average gain, average loss) reads
+    ``level``: above it the RSI is higher."""
+    pc, ag, al = st
+    k = level / (100 - level)
+    up = (N - 1) * (k * al - ag)                                       # the rise needed; negative: the fall allowed
+    return pc + up if up >= 0 else pc - ((N - 1) * ag / k - (N - 1) * al)
+
+
+def picks(sl: list[dict], session: date) -> dict:
+    """The stocks to watch in ``session``, from its shortlist ``sl`` (closing data only)."""
+    rows = []
+    for r in sl:
+        close = float(r["d"][0])
+        if close <= MIN_OPEN or not r.get("atr") or not all(r["prev"][k] > LEVEL for k, _ in FREQS):
+            continue
+        rows.append({"sym": r["sym"], "name": r["name"], "close": round(close, 2),
+                     **{f"rsi_{k}": round(r["prev"][k], 1) for k, _ in FREQS},
+                     "range_pct": round(100 * r["atr"] / close, 2),
+                     "above": round(max(hold_price(r[k]) for k, _ in FREQS), 2)})
+    rows.sort(key=lambda x: -x["range_pct"])
+    return {"for": session.isoformat(), "asof": next((r.get("asof") for r in sl), None), "of": len(rows),
+            "rows": rows[:PICKS_N]}
 
 
 def _atr(daily: pd.DataFrame, session: date) -> float | None:
@@ -404,16 +437,17 @@ def build(now: datetime) -> dict:
     except Exception as exc:                                           # noqa: BLE001
         log.warning("rsi60: the record book failed", exc_info=True)
         book = {"error": f"{type(exc).__name__}: {exc}"}
-    if now.time() >= time(15, 30) and session == now.date():          # after the close (the 16:30 daily job, on
+    plan = picks(sl, session)
+    if session < now.date() or now.time() >= time(15, 30):            # after the close (the 16:30 daily job, on
         try:                                                           # today's daily candles): the next session's
             nxt = _next_weekday(session)                               # shortlist now, not at 09:16 next to the plan;
             if data_asof(nxt) == session:                              # only once today's closes are downloaded
-                shortlist(nxt, now)
+                plan = picks(shortlist(nxt, now), nxt)
         except Exception:                                              # noqa: BLE001
             log.warning("rsi60: next session's shortlist not built", exc_info=True)
     return {"session": session.isoformat(), "shortlist": len(sl), "rows": rows, "missing": missing,
             "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows),
-            "passing_50": sum(x["r5_50"]["all"] for x in rows), "green": green,
+            "passing_50": sum(x["r5_50"]["all"] for x in rows), "green": green, "picks": plan,
             "book": book, "live": live,
             "rules": {"level": LEVEL, "min_open": MIN_OPEN, "pre": PRE, "list": "NIFTY 500"}}
 

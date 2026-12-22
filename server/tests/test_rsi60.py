@@ -210,3 +210,26 @@ def test_shortlist_cleanup_deletes_the_oldest_lists_first(tmp_path, monkeypatch)
     monkeypatch.setattr(Path, "glob", lambda self, pat: iter(sorted(real(self, pat), reverse=True)))
     R.shortlist(date(2026, 12, 23), datetime(2026, 12, 22, 16, 40))
     assert sorted(p.name[10:18] for p in real(R.DIR, "shortlist-*.json")) == ["20261221", "20261222", "20261223"]
+
+
+def test_hold_price_is_where_the_rsi_reads_60():
+    for st in ([100.0, 1.0, 1.0], [100.0, 2.0, 0.5], [250.0, 0.9, 0.6]):   # below 60 now, above it, exactly on it
+        p = R.hold_price(st)
+        assert abs(float(R.rsi_at(st, np.array([p]))[0]) - 60) < 1e-6
+        assert R.rsi_at(st, np.array([p + 1]))[0] > 60 > R.rsi_at(st, np.array([p - 1]))[0]
+
+
+def test_picks_need_all_three_above_60_and_lead_with_the_widest_day():
+    from datetime import date
+    st = [300.0, 2.0, 0.5]
+
+    def row(sym, m=65, atr=9.0, close=300.0):
+        return {"sym": sym, "name": sym, "prev": {"m": m, "w": 65, "d": 65}, "m": st, "w": st,
+                "d": [close, 2.0, 0.5], "atr": atr, "asof": "2026-12-22"}
+    got = R.picks([row("CALM", atr=3.0), row("WIDE", atr=15.0), row("SHORT", m=58), row("CHEAP", close=150.0),
+                   row("NOATR", atr=None)], date(2026, 12, 23))
+    assert [x["sym"] for x in got["rows"]] == ["WIDE", "CALM"] and got["of"] == 2
+    assert got["for"] == "2026-12-23" and got["asof"] == "2026-12-22"
+    assert got["rows"][0]["range_pct"] == 5.0 and got["rows"][0]["above"] < 300
+    many = R.picks([row(f"S{k}", atr=1.0 + k) for k in range(15)], date(2026, 12, 23))
+    assert len(many["rows"]) == R.PICKS_N and many["of"] == 15
