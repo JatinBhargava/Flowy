@@ -59,6 +59,23 @@ drop policy if exists "own holdings" on public.holdings;
 create policy "own holdings" on public.holdings for all to authenticated
   using (user_id = auth.uid()) with check (user_id = auth.uid());
 
+-- "My bucket" on the RSI 60 page (user, 23 Dec 2026): the stocks the user ticked, the ones they mean to trade
+create table if not exists public.rsi60_bucket (
+  user_id     uuid not null default auth.uid() references auth.users on delete cascade,
+  sym         text not null check (sym ~ '^[A-Z0-9&_-]{1,20}$'),
+  name        text check (length(name) <= 120),
+  added_at    timestamptz not null default now(),
+  added_price numeric(14, 2) check (added_price > 0),
+  note        text check (length(note) <= 200),
+  primary key (user_id, sym)
+);
+alter table public.rsi60_bucket enable row level security;
+drop policy if exists "own rsi60 bucket" on public.rsi60_bucket;
+create policy "own rsi60 bucket" on public.rsi60_bucket for all to authenticated
+  using (user_id = auth.uid()) with check (user_id = auth.uid());
+grant select, insert, update, delete on public.rsi60_bucket to authenticated;
+revoke all on public.rsi60_bucket from anon;
+
 grant select, insert, delete on public.paper_orders to authenticated;
 grant select, insert, update, delete on public.holdings to authenticated;
 revoke all on public.paper_orders, public.holdings from anon;

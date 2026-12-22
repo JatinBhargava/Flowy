@@ -6,6 +6,7 @@ import { Hero } from "@/components/layout";
 import { FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
 import { type Green } from "@/components/mr-green";
 import { type Book, RecordBook } from "@/components/rsi60-book";
+import { MyBucket } from "@/components/rsi60-bucket";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import {
@@ -17,6 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { dataOf, usePoll } from "@/lib/api";
+import { useBucket } from "@/lib/bucket";
 import { LEVERAGE, sizeFor, useGrowwFunds } from "@/lib/funds";
 import { ManualTrades, PlaceButtons } from "@/components/place-order";
 import type { Pulse } from "@/lib/scanner";
@@ -380,6 +382,8 @@ export function Rsi60() {
   // the owner's Groww intraday balance (user, 22 Dec 2026: "add quantity as per current groww account"): shares for a
   // fifth of it (the record book's 5 slots); null for anyone else
   const funds = useGrowwFunds();
+  // the stocks the user ticked in the list (user, 23 Dec 2026): their own panel above the board
+  const bucket = useBucket();
   const [view, setView] = useState<View>("all");
   const [sort, setSortState] = useState<Sort>(() => {
     const v = localStorage.getItem("rsi60:sort") as Sort;
@@ -452,6 +456,8 @@ export function Rsi60() {
           "NIFTY 500 stocks whose monthly, weekly, daily and 5-minute RSI 14 are all above 60 (the switch can lower the 5-minute bar to 55), with the day's open above ₹200. The monthly, weekly and daily RSI are read live, the unfinished candle closing at the price now, as a chart shows them; the 5-minute RSI on the last finished candle. Each signal has an entry, SL and target, with how often past signals reached each. Watch only: nothing here is traded.",
         )}
       </Hero>
+
+      <MyBucket bucket={bucket} rows={rows} ready={!!data?.rows} pulse={pulse} funds={funds} level={level} level5={level5} />
 
       <Panel
         eyebrow={
@@ -576,6 +582,9 @@ export function Rsi60() {
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
+                    <TableHead className="eyebrow h-7 w-8" title={tt("Tick a stock to put it in my bucket")}>
+                      <span className="sr-only">{tt("My bucket")}</span>
+                    </TableHead>
                     {COLUMNS.map(([h, key, cls]) => {
                       const on = sort === key;
                       const Arrow = dir === "asc" ? ArrowUp : ArrowDown;
@@ -605,7 +614,19 @@ export function Rsi60() {
                 </TableHeader>
                 <TableBody>
                   {shown.map((x, i) => (
-                    <TableRow key={x.sym} className="text-xs tabular-nums">
+                    <TableRow key={x.sym} className={cn("text-xs tabular-nums", bucket.has(x.sym) && "bg-muted/40")}>
+                      <TableCell className="p-0">
+                        {/* the whole cell is the target, so it is easy to tap on a phone */}
+                        <label className="grid min-h-11 min-w-9 cursor-pointer place-items-center">
+                          <input
+                            type="checkbox"
+                            checked={bucket.has(x.sym)}
+                            onChange={() => bucket.toggle(x.sym, x.name, x.now)}
+                            aria-label={tt("{0} in my bucket", { 0: x.sym })}
+                            className="size-4 cursor-pointer accent-[var(--foreground)]"
+                          />
+                        </label>
+                      </TableCell>
                       <TableCell className="text-muted-foreground">{i + 1}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         <StockLink sym={x.sym} />
