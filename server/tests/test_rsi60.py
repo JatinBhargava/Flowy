@@ -197,3 +197,16 @@ def test_data_asof_skips_unfinished_candles_and_half_done_downloads(tmp_path, mo
     _daily_files(stocks, "2026-12-21", "2026-12-21 16:33")
     assert R.data_asof(tue) == date(2026, 12, 21)
     assert R.data_asof(date(2026, 12, 21)) == date(2026, 12, 18)       # the session's own candle never counts
+
+
+def test_shortlist_cleanup_deletes_the_oldest_lists_first(tmp_path, monkeypatch):
+    from datetime import date, datetime
+    from pathlib import Path
+    _daily_files(_setup(tmp_path, monkeypatch), "2026-12-22", "2026-12-22 16:33", n=1)
+    R.DIR.mkdir()
+    for d in ("20261217", "20261218", "20261221", "20261222"):
+        (R.DIR / f"shortlist-{d}.json").write_text("[]")
+    real = Path.glob                                                   # the disk may list them in any order: newest first
+    monkeypatch.setattr(Path, "glob", lambda self, pat: iter(sorted(real(self, pat), reverse=True)))
+    R.shortlist(date(2026, 12, 23), datetime(2026, 12, 22, 16, 40))
+    assert sorted(p.name[10:18] for p in real(R.DIR, "shortlist-*.json")) == ["20261221", "20261222", "20261223"]

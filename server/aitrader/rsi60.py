@@ -172,8 +172,8 @@ def shortlist(session: date, now: datetime | None = None) -> list[dict]:
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(out))
     tmp.replace(f)                                                     # whole or not at all: the live feed reads it too
-    for old in DIR.glob("shortlist-*.json"):                           # only the latest few days
-        if old.name < f"shortlist-{session:%Y%m%d}.json" and len(list(DIR.glob("shortlist-*.json"))) > 3:
+    for old in sorted(DIR.glob("shortlist-*.json"))[:-3]:              # only the latest 3, the oldest deleted first
+        if old.name < f.name:                                          # (unsorted, 22 Dec 2026's went before 18 Dec's)
             old.unlink(missing_ok=True)
     log.info("rsi60 shortlist for %s: %d of %d stocks, on the close of %s", session, len(out), len(uni), asof)
     return out
