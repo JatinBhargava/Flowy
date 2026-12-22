@@ -6,8 +6,9 @@ one hit then only replace to other, with capital 2l"). Paper only: nothing here 
     PICKS    the board's 5-minute RSI > 55 version, as Mr. Green follows it (monthly, weekly and daily RSI > 60,
              5-minute RSI > 55, open > ₹200): on each finished 5-minute candle, the free slots take the stocks passing
              on that candle with the widest gap from the entry to the target (Delta %, high to low), one trade a stock
-             a day. Entry, SL and target: the board's (rsi60.levels: that candle's close; 0.05 below the 15-minute low;
-             2 × the risk).
+             a day; only those whose entry-to-target gap is at least MIN_DELTA % (user, 22 Dec 2026; the target is
+             2 × the risk, so the SL at least 0.75 % away). Entry, SL and target: the board's (rsi60.levels: that
+             candle's close; 0.05 below the 15-minute low; 2 × the risk).
     REFILL   a slot is refilled only when its trade ends at the SL or the target (the user's rule); none after the
              14:55 candle (entries until 15:00).
     EXIT     the SL or the target, whichever the 5-minute candles reach first (both in one candle: the SL); what is
@@ -27,6 +28,7 @@ from pathlib import Path
 import pandas as pd
 
 CAPITAL, SLOTS, SLIP = 200_000.0, 5, 0.0005
+MIN_DELTA = 1.5            # % from the entry to the target, at least (user, 22 Dec 2026): the SL ≥ 0.75 % away
 LAST_ENTRY, SQUARE_OFF = "14:55", "15:05"            # candle starts: entries at closes to 15:00, out at 15:10
 FILE = Path("runs/paper/rsi60_book.json")
 KEEP_TRADES = 80
@@ -96,8 +98,9 @@ def simulate(day: date, frames: dict[str, pd.DataFrame], ok: dict[str, list[bool
             if sym in traded or not p["ok"].get(t):
                 continue
             lv = levels(p["d"].iloc[: p["at"][t] + 1], p["at"][t], p["start"])
-            if lv:
-                cands.append((100 * (lv["target"] - lv["entry"]) / lv["entry"], sym, lv))
+            delta = 100 * (lv["target"] - lv["entry"]) / lv["entry"] if lv else 0.0
+            if lv and delta >= MIN_DELTA:
+                cands.append((delta, sym, lv))
         for delta, sym, lv in sorted(cands, key=lambda c: -c[0])[: SLOTS - len(open_)]:
             qty = math.floor(slot_money / (lv["entry"] * (1 + SLIP)))
             if qty < 1:
@@ -160,4 +163,4 @@ def view(book: dict, today: str) -> dict:
             "today": {"day": today, "net": round(sum(t["net"] for t in cur.get("trades") or []), 2) if cur else 0.0,
                       "final": cur.get("final", False)},
             "open": open_, "closed": closed[::-1][:KEEP_TRADES], "days": per_day[::-1],
-            "rules": {"slots": SLOTS, "slip": SLIP, "last_entry": "15:00", "square_off": "15:10"}}
+            "rules": {"slots": SLOTS, "slip": SLIP, "last_entry": "15:00", "square_off": "15:10", "min_delta": MIN_DELTA}}

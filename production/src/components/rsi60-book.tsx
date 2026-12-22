@@ -266,7 +266,7 @@ export function RecordBook({ book }: { book?: Book }) {
 
           <p className="text-[0.7rem] text-muted-foreground">
             {tt(
-              "Paper only. ₹2,00,000 in 5 slots, each a fifth of the book at the start of the day. The board's RSI 55 version: on each finished 5-minute candle the free slots take the passing stocks with the widest gap from the entry to the target, one trade a stock a day, at the board's entry, SL and 2R target. A slot is refilled only when its trade hits the SL or the target; no new trades after 15:00; anything open is squared off at 15:10. 0.05% slippage on each fill and Groww's intraday charges. Worked out again from the candles on every board. This rule's history favours the SL: a test, not a recommendation.",
+              "Paper only. ₹2,00,000 in 5 slots, each a fifth of the book at the start of the day. The board's RSI 55 version: on each finished 5-minute candle the free slots take the passing stocks with the widest gap from the entry to the target, only gaps of at least 1.5% (the SL at least 0.75% away), one trade a stock a day, at the board's entry, SL and 2R target. A slot is refilled only when its trade hits the SL or the target; no new trades after 15:00; anything open is squared off at 15:10. 0.05% slippage on each fill and Groww's intraday charges. Worked out again from the candles on every board. This rule's history favours the SL: a test, not a recommendation.",
             )}
           </p>
         </>

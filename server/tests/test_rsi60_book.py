@@ -9,10 +9,11 @@ DAY = date(2026, 12, 22)
 
 
 def _frame(path, low_dip=None):
-    """A day of 5-minute candles from 09:15 (closes ``path``), lows 0.1 under the close; ``low_dip``: {k: low}."""
+    """A day of 5-minute candles from 09:15 (closes ``path``), lows 1.0 under the close (an SL ~1 % away, delta ~2 %);
+    ``low_dip``: {k: low}."""
     idx = pd.date_range(f"{DAY} 09:15", periods=len(path), freq="5min")
     c = np.asarray(path, float)
-    d = pd.DataFrame({"open": c, "high": c + 0.1, "low": c - 0.1, "close": c}, index=idx)
+    d = pd.DataFrame({"open": c, "high": c + 0.1, "low": c - 1.0, "close": c}, index=idx)
     for k, v in (low_dip or {}).items():
         d.iloc[k, d.columns.get_loc("low")] = v
     return d
@@ -25,8 +26,8 @@ def test_five_slots_refilled_only_when_a_trade_ends(monkeypatch):
     for k in range(6):                                       # six pass from 09:15; S5 has the smallest stop
         frames[f"S{k}"] = _frame(flat)
         ok[f"S{k}"] = [True] * n
-    frames["S5"]["low"] = 99.95                               # narrower 15-minute low → smaller delta: ranked last
-    frames["S0"] = _frame(flat, {3: 99.0})                    # S0 breaks its SL on the 09:30 candle
+    frames["S5"]["low"] = 99.2                                # narrower 15-minute low → smaller delta (1.7 %): last
+    frames["S0"] = _frame(flat, {3: 98.0})                    # S0 breaks its SL (98.95) on the 09:30 candle
     out = B.simulate(DAY, frames, ok, 200_000, final=True)
     first = sorted(t["sym"] for t in out["trades"] if t["in_at"] == "09:15")
     assert first == ["S0", "S1", "S2", "S3", "S4"]           # 5 slots, widest deltas
@@ -53,7 +54,7 @@ def test_one_trade_a_stock_a_day_and_open_trades_marked_before_the_close():
 
 def test_days_carry_the_equity_and_the_view_adds_up(tmp_path, monkeypatch):
     monkeypatch.setattr(B, "FILE", tmp_path / "book.json")
-    frames = {"A": _frame([100.0] * 72, {3: 99.0})}
+    frames = {"A": _frame([100.0] * 72, {3: 98.0})}
     v = B.update(DAY, frames, {"A": [True] * 72}, final=True)
     assert v["trades"] == 1 and v["realised"] < 0 and v["equity"] == round(200_000 + v["realised"], 2)
     day2 = date(2026, 12, 23)
@@ -61,3 +62,12 @@ def test_days_carry_the_equity_and_the_view_adds_up(tmp_path, monkeypatch):
     B.update(day2, frames2, {"A": [True] * 72}, final=True)
     book = B._load()
     assert book["days"]["2026-12-23"]["equity_start"] == round(200_000 + v["realised"], 2)
+
+
+def test_only_signals_with_a_target_at_least_1_5_percent_away():
+    flat = [100.0] * 72
+    frames = {"WIDE": _frame(flat),                                       # 15-minute low 99 → risk 1.05 % → delta 2.1 %
+              "TIGHT": _frame(flat)}
+    frames["TIGHT"]["low"] = 99.9                                           # low 99.9 → risk 0.15 % → delta 0.3 %
+    out = B.simulate(DAY, frames, {"WIDE": [True] * 72, "TIGHT": [True] * 72}, 200_000, final=True)
+    assert [t["sym"] for t in out["trades"]] == ["WIDE"]
