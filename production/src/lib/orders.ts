@@ -305,6 +305,8 @@ export interface ManualOrder {
   target: number;
   trail: boolean;
   value: number;
+  /** ₹ of intraday margin Groww blocks (its calculator, charges included) */
+  margin?: number;
   loss_at_sl: number;
   gain_at_target: number;
   rr: number;

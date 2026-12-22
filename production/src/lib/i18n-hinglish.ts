@@ -2024,4 +2024,8 @@ export const HINGLISH: Record<string, string> = {
   "Live feed ({0}): {1} candles from Groww's stream checked against Yahoo's today · closes exact {2}% (within 0.05%: {3}%) · highs {4}% and lows {5}% within 0.05% · the 5-minute RSI test the same {6}%": "Live feed ({0}): aaj Groww stream ki {1} candles Yahoo se milayi gayi · close bilkul wahi {2}% (0.05% ke andar: {3}%) · high {4}% aur low {5}% 0.05% ke andar · 5-minute RSI check wahi {6}%",
   "in use": "in use",
   "shadow, the board still uses Yahoo": "shadow, board abhi Yahoo se",
+  "Intraday at 5× (balance {0}): a fifth of the buying power, {1} shares for {2} of stock, {3} lost at the SL. With all of it: {4} shares. The droplet checks Groww's exact margin before an order.": "Intraday 5× (balance {0}): buying power ka paanchwa hissa, {1} shares {2} ke, SL par {3} ka loss. Poori capacity se: {4} shares. Order se pehle droplet Groww ka exact margin check karta hai.",
+  "Groww {0} × 5 = {1} intraday → {2} a stock": "Groww {0} × 5 = {1} intraday → {2} har stock",
+  "Shares worth · margin blocked": "Shares ki value · blocked margin",
+  "Real order on your Groww account · intraday 5× · balance {0}, buying power {1}": "Aapke Groww account par real order · intraday 5× · balance {0}, buying power {1}",
 }

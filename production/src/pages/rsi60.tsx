@@ -17,7 +17,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { dataOf, usePoll } from "@/lib/api";
-import { sizeFor, useGrowwFunds } from "@/lib/funds";
+import { LEVERAGE, sizeFor, useGrowwFunds } from "@/lib/funds";
 import { ManualTrades, PlaceButtons } from "@/components/place-order";
 import type { Pulse } from "@/lib/scanner";
 import { pct, price } from "@/lib/format";
@@ -428,9 +428,10 @@ export function Rsi60() {
               }) +
               (livePx ? ` · ${tt("prices live {0}", { 0: pulse.at })}` : "") +
               (funds?.mis_available
-                ? ` · ${tt("Groww {0} → {1} a stock", {
+                ? ` · ${tt("Groww {0} × 5 = {1} intraday → {2} a stock", {
                     0: price(funds.mis_available),
-                    1: price(funds.mis_available / 5),
+                    1: price(funds.mis_available * LEVERAGE),
+                    2: price((funds.mis_available * LEVERAGE) / 5),
                   })}`
                 : "")
             : tt("Watch only")
@@ -629,7 +630,7 @@ export function Rsi60() {
                             <span
                               className={cn("block text-[0.65rem] font-medium", q.slot ? "text-foreground" : "text-loss")}
                               title={tt(
-                                "A fifth of your Groww intraday balance ({0}, the record book's 5 slots): {1} shares for {2}, {3} lost at the SL. With the whole balance: {4} shares. No leverage counted.",
+                                "Intraday at 5× (balance {0}): a fifth of the buying power, {1} shares for {2} of stock, {3} lost at the SL. With all of it: {4} shares. The droplet checks Groww's exact margin before an order.",
                                 {
                                   0: price(q.bal),
                                   1: q.slot,

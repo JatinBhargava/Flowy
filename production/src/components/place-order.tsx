@@ -6,6 +6,7 @@ import { Segmented, StockLink } from "@/components/mc";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { price } from "@/lib/format";
+import { LEVERAGE } from "@/lib/funds";
 import { tt } from "@/lib/i18n";
 import {
   manualCancel,
@@ -53,9 +54,9 @@ export interface Signal {
   now: number;
 }
 
-/** Shares for ⅕ of the intraday balance, or for all of it less 1 % (a market price can tick up before the order). */
+/** Shares for ⅕ of the 5× intraday buying power (the balance), or for all of it less 2 % (charges, a price tick). */
 const qtyFor = (f: Funds, size: Size, px: number) =>
-  px > 0 ? Math.floor(((f.mis_available ?? 0) * (size === "fifth" ? 0.2 : 0.99)) / px) : 0;
+  px > 0 ? Math.floor(((f.mis_available ?? 0) * LEVERAGE * (size === "fifth" ? 0.2 : 0.98)) / px) : 0;
 
 function Summary({ o }: { o: ManualOrder }) {
   return (
@@ -64,8 +65,11 @@ function Summary({ o }: { o: ManualOrder }) {
       <b>
         {o.qty} {o.sym} · {o.kind === "LMT" ? tt("limit {0}", { 0: price(o.limit) }) : tt("market ≈ {0}", { 0: price(o.ltp) })}
       </b>
-      <span className="text-muted-foreground">{tt("Cost")}</span>
-      <b>{price(o.value)}</b>
+      <span className="text-muted-foreground">{tt("Shares worth · margin blocked")}</span>
+      <b>
+        {price(o.value)}
+        {o.margin != null && ` · ${price(o.margin)}`}
+      </b>
       <span className="text-muted-foreground">{tt("SL · loss there")}</span>
       <b className="text-loss">
         {price(o.sl)} · −{price(o.loss_at_sl)}
@@ -160,7 +164,10 @@ function PlaceDialog({ s, funds, open, onOpenChange }: { s: Signal; funds: Funds
                 {tt("Buy {0}", { 0: s.sym })}
               </Dialog.Title>
               <Dialog.Description className="text-xs text-muted-foreground">
-                {tt("Real order on your Groww account · intraday · balance {0}", { 0: price(funds.mis_available ?? 0) })}
+                {tt("Real order on your Groww account · intraday 5× · balance {0}, buying power {1}", {
+                  0: price(funds.mis_available ?? 0),
+                  1: price((funds.mis_available ?? 0) * LEVERAGE),
+                })}
               </Dialog.Description>
             </div>
             <Dialog.Close className="rounded-md p-1 hover:bg-muted" aria-label={tt("Close")}>

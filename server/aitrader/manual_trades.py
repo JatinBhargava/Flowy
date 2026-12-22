@@ -3,8 +3,9 @@ portion or full, entry limit / market, sl, target and the 1R rule"). REAL ORDERS
 order service only (owner sign-in), intraday (MIS), buy side (the board is long only).
 
     PREVIEW  the order is checked (FLOWY_REAL_ORDERS=on, market hours, entries to 15:00, the stock, qty, prices: SL
-             below the entry, target above, a limit within 10 % of the last price, the cost within the intraday
-             balance and the owner's caps) and gets a one-time code good for 60 s; nothing is sent.
+             below the entry, target above, a limit within 10 % of the last price, the intraday MARGIN within the
+             balance: Groww's calculator, 20 % = 5× for these stocks, else value ÷ LEVERAGE; and the owner's caps)
+             and gets a one-time code good for 60 s; nothing is sent.
     PLACE    with that code (the Place box's Confirm, or Instant's second tap): the entry goes to Groww, limit or
              market; the trade is then managed by watch(), every WATCH_S seconds in market hours:
                filled    the SL and the target go to Groww at once as ONE OCO smart order (one cancels the other:
@@ -44,6 +45,7 @@ DIR = Path("runs/orders")
 SYM_RE = re.compile(r"^[A-Z0-9&_-]{1,20}$")
 CODE_TTL, WATCH_S, TICK, LIMIT_BAND = 60.0, 5, 0.05, 0.10
 OCO = True                 # SL and target at Groww as one OCO smart order (user, 22 Dec 2026); refused → stop-limit + watch
+LEVERAGE = 5               # Groww's intraday margin is 20 % (user, 22 Dec 2026: "I use 5x"); its calculator decides
 SL_BUFFER = 0.005          # the SL's limit 0.5 % under its trigger (Groww refused stop-market here, 22 Dec 2026)
 # NSE's price steps rise with the price (22 Dec 2026: DATAPATTNS at ₹5,246 refused 5,242.15, "multiples of the tick
 # size"). A coarser step is always a multiple of the real one, so these are safe even where NSE's is finer.
@@ -141,8 +143,15 @@ def check(o: dict, broker, now: datetime, settings: dict, placed_today: int) -> 
         return None, "the price is already at or under the SL"
     value = qty * entry
     _, mis = broker.funds()
-    if mis is not None and value > mis * 1.0001:
-        return None, f"₹{value:,.0f} is more than the intraday balance ₹{mis:,.0f}"
+    # intraday margin: Groww's own calculator (20 % for these stocks, charges included); without it, value ÷ LEVERAGE
+    try:
+        margin = float(broker.margin(sym, qty, entry)) if hasattr(broker, "margin") else 0.0
+    except Exception:                                                  # noqa: BLE001
+        margin = 0.0
+    margin = margin or value / LEVERAGE
+    if mis is not None and margin > mis * 1.0001:
+        return None, (f"needs ₹{margin:,.0f} of intraday margin (₹{value:,.0f} of shares); the balance is ₹{mis:,.0f}: "
+                      f"at most {max(0, int(qty * mis / margin))} shares")
     cap = settings.get("max_value")
     if cap and value > cap:
         return None, f"₹{value:,.0f} is more than the cap of ₹{cap:,.0f} an order (FLOWY_MAX_ORDER_VALUE)"
@@ -152,6 +161,7 @@ def check(o: dict, broker, now: datetime, settings: dict, placed_today: int) -> 
     risk = entry - sl
     return {"sym": sym, "qty": qty, "kind": kind, "limit": limit, "ltp": round(ltp, 2), "entry": round(entry, 2),
             "sl": sl, "target": target, "trail": bool(o.get("trail", True)), "value": round(value, 2),
+            "margin": round(margin, 2),
             "loss_at_sl": round(qty * risk, 2), "gain_at_target": round(qty * (target - entry), 2),
             "rr": round((target - entry) / risk, 2), "source": str(o.get("source") or "rsi60")[:20]}, None
 

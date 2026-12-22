@@ -930,6 +930,14 @@ class GrowwBroker:
         return _retry(g.cancel_smart_order, segment=g.SEGMENT_CASH, smart_order_type=g.SMART_ORDER_TYPE_OCO,
                       smart_order_id=sid, timeout=15)
 
+    def margin(self, sym: str, qty: int, price: float) -> float:
+        """₹ Groww would block for an intraday (MIS) buy of ``qty`` at ``price``, charges included (its calculator)."""
+        g = self.g
+        o = {"trading_symbol": sym, "transaction_type": g.TRANSACTION_TYPE_BUY, "quantity": qty, "price": price,
+             "order_type": g.ORDER_TYPE_LIMIT, "product": g.PRODUCT_MIS, "exchange": g.EXCHANGE_NSE}
+        r = _retry(g.get_order_margin_details, segment=g.SEGMENT_CASH, orders=[o], timeout=15) or {}
+        return float(r.get("total_requirement") or r.get("cash_mis_margin_required") or 0)
+
     def held(self, sym: str) -> int:
         """Shares of ``sym`` held intraday now (all exchanges): checked before any market sell, so a sale never opens a
         short."""

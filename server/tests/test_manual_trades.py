@@ -71,7 +71,8 @@ def test_checks():
     assert "below the entry" in M.check({**ORDER, "sl": 101}, b, at(10, 0), ON, 0)[1]
     assert "above the entry" in M.check({**ORDER, "target": 99}, b, at(10, 0), ON, 0)[1]
     assert "10%" in M.check({**ORDER, "limit": 120}, b, at(10, 0), ON, 0)[1]
-    assert "balance" in M.check({**ORDER, "qty": 600}, Broker(mis=50_000), at(10, 0), ON, 0)[1]
+    assert M.check({**ORDER, "qty": 600}, Broker(mis=50_000), at(10, 0), ON, 0)[1] is None   # ₹60,000: 5× of 50k
+    assert "at most 2500 shares" in M.check({**ORDER, "qty": 2600}, Broker(mis=50_000), at(10, 0), ON, 0)[1]
     assert "cap" in M.check(ORDER, b, at(10, 0), {**ON, "max_value": 500}, 0)[1]
 
 
@@ -259,3 +260,12 @@ def test_exit_now_with_oco_sells_only_what_is_still_held(monkeypatch):
     M.request("M02", "exit", at(10, 4))
     M.watch_once(b, at(10, 4, 5))
     assert [o["qty"] for o in b.orders.values() if o["side"] == "SELL" and o["sym"] == "HONASA"] == []
+
+
+def test_groww_margin_decides_when_it_answers():
+    class Margin(Broker):
+        def margin(self, sym, qty, price):
+            return qty * price * 0.5 + 10                                   # a stock with only 2× intraday
+    ok, why = M.check({**ORDER, "qty": 900}, Margin(mis=50_000), at(10, 0), ON, 0)
+    assert ok["margin"] == 45_010.0 and why is None
+    assert "at most" in M.check({**ORDER, "qty": 1100}, Margin(mis=50_000), at(10, 0), ON, 0)[1]

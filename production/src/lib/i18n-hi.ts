@@ -2024,4 +2024,8 @@ export const HI: Record<string, string> = {
   "Live feed ({0}): {1} candles from Groww's stream checked against Yahoo's today · closes exact {2}% (within 0.05%: {3}%) · highs {4}% and lows {5}% within 0.05% · the 5-minute RSI test the same {6}%": "लाइव फ़ीड ({0}): आज Groww स्ट्रीम की {1} कैंडल Yahoo से मिलाई गईं · क्लोज़ बिल्कुल वही {2}% (0.05% के भीतर: {3}%) · हाई {4}% और लो {5}% 0.05% के भीतर · 5-मिनट RSI जाँच वही {6}%",
   "in use": "इस्तेमाल में",
   "shadow, the board still uses Yahoo": "शैडो, बोर्ड अभी Yahoo से",
+  "Intraday at 5× (balance {0}): a fifth of the buying power, {1} shares for {2} of stock, {3} lost at the SL. With all of it: {4} shares. The droplet checks Groww's exact margin before an order.": "इंट्राडे 5× (बैलेंस {0}): खरीद क्षमता का पाँचवाँ हिस्सा, {1} शेयर {2} के, SL पर {3} का नुकसान। पूरी क्षमता से: {4} शेयर। ऑर्डर से पहले ड्रॉपलेट Groww का सही मार्जिन जाँचता है।",
+  "Groww {0} × 5 = {1} intraday → {2} a stock": "Groww {0} × 5 = {1} इंट्राडे → {2} प्रति स्टॉक",
+  "Shares worth · margin blocked": "शेयरों का मूल्य · ब्लॉक मार्जिन",
+  "Real order on your Groww account · intraday 5× · balance {0}, buying power {1}": "आपके Groww खाते पर असली ऑर्डर · इंट्राडे 5× · बैलेंस {0}, खरीद क्षमता {1}",
 }
