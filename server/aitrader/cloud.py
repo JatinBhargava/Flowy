@@ -369,6 +369,11 @@ def claude_picks(sb, scan: dict | None, index: dict | None = None) -> None:
                 sb.put(f"{orb_claude.KEY}?d={out['day']}", {k: out[k] for k in ("ok", "day", "ranges")})
     except Exception:                                        # noqa: BLE001
         log.exception("Claude's picks not updated")
+    try:
+        from . import orb_live
+        orb_live.compare(scan)                               # the feed test (a file and a log line), if one was recorded
+    except Exception:                                        # noqa: BLE001
+        log.exception("ORB feed test not compared")
 
 
 def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:

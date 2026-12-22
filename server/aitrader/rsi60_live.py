@@ -127,6 +127,7 @@ class Live:
 
     def _open(self, day: date) -> None:
         from growwapi import GrowwFeed
+        from . import orb_live
         from .scanner import _groww
         f = DIR / f"shortlist-{day:%Y%m%d}.json"
         if not f.exists():
@@ -134,12 +135,14 @@ class Live:
         syms = [r["sym"] for r in json.loads(f.read_text())]
         tok = tokens(syms)
         self.feed = GrowwFeed(_groww())
-        self.feed.subscribe_ltp([{"exchange": "NSE", "segment": "CASH", "exchange_token": t} for t in tok.values()])
+        self.feed.subscribe_ltp([{"exchange": "NSE", "segment": "CASH", "exchange_token": t} for t in tok.values()],
+                                on_data_received=orb_live.on_message)
         self.syms = {t: s for s, t in tok.items()}
         self.day, self.since, self.error = day, _time.time(), None
         self.candles.drop_before(day)
         self.candles.first_full = _bucket(_time.time() * 1000) + timedelta(seconds=M5)   # a candle begun before: partial
         log.info("live feed: %d stocks of the %s shortlist subscribed", len(self.syms), day)
+        orb_live.attach(self.feed, day, set(self.syms))                # the ORB recording test, on this connection
 
     def sample(self) -> int:
         """Fold the feed's latest prices into the candles. Returns how many were new."""
@@ -152,6 +155,7 @@ class Live:
         return self.candles.ticks - n0
 
     def loop(self, stop: threading.Event) -> None:
+        from . import orb_live
         while not stop.wait(SAMPLE_S):
             now = datetime.now(IST).replace(tzinfo=None)
             if now.weekday() >= 5 or not time(9, 14) <= now.time() <= time(15, 31):
@@ -163,6 +167,7 @@ class Live:
                         log.warning("live feed: no new price for %ss: opening it again", int(STALE_S))
                     self._open(now.date())
                 self.sample()
+                orb_live.tick(datetime.now(IST))
             except Exception as exc:                                   # noqa: BLE001
                 if str(exc) != self.error:
                     log.warning("live feed: %s", exc)
