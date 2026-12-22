@@ -10,6 +10,7 @@ import io
 import logging
 import math
 import re
+import threading
 from dataclasses import asdict
 from datetime import datetime, time, timedelta
 from pathlib import Path
@@ -27,6 +28,7 @@ EXTRA = Path("data/daily/extra")                    # stocks outside the NIFTY 5
 NSE_LIST = EXTRA / "nse_equity.csv"
 NSE_URL = "https://archives.nseindia.com/content/equities/EQUITY_L.csv"
 _nse_cache: dict = {}
+_EVENTS_LOCK = threading.Lock()
 
 
 # --------------------------------------------------------------------------- symbol search
@@ -343,27 +345,49 @@ def _index_daily(symbol: str) -> pd.DataFrame | None:
         return None
 
 
-def _events(sym: str) -> dict:
-    """Next results date and last / next ex-dividend date from Yahoo (cached for the day)."""
+def _read_events(path: Path, today: str) -> dict:
+    """The day's cached events; an older day's, a missing or a damaged file reads as an empty day."""
     import json
+    try:
+        cache = json.loads(path.read_text())
+    except FileNotFoundError:
+        cache = {}
+    except ValueError as exc:
+        log.warning("%s is damaged (%s): started again", path, exc)
+        cache = {}
+    return cache if isinstance(cache, dict) and cache.get("_day") == today else {"_day": today}
+
+
+def _events(sym: str) -> dict:
+    """Next results date and last / next ex-dividend date from Yahoo (cached for the day). The daily job asks for four
+    stocks at a time: one thread at a time reads, adds and writes the file, and it is replaced whole, so it is never
+    left half-written (22 Dec 2026: overlapping writes had damaged it on 15 Dec, and every analysis since lost its
+    key points)."""
+    import json
+    import os
     EXTRA.mkdir(parents=True, exist_ok=True)
     path = EXTRA / "events.json"
     today = datetime.now().date().isoformat()
-    cache = json.loads(path.read_text()) if path.exists() else {}
-    if cache.get("_day") != today:
-        cache = {"_day": today}
-    if sym not in cache:
-        try:
-            import yfinance as yf
-            c = yf.Ticker(f"{sym}.NS").calendar or {}
-            e = c.get("Earnings Date") or []
-            cache[sym] = {"earnings": str(e[0]) if e else None,
-                          "exdiv": str(c["Ex-Dividend Date"]) if c.get("Ex-Dividend Date") else None}
-        except Exception as exc:
-            log.warning("calendar %s: %s", sym, exc)
-            cache[sym] = {"earnings": None, "exdiv": None}
-        path.write_text(json.dumps(cache))
-    return cache[sym]
+    with _EVENTS_LOCK:
+        cache = _read_events(path, today)
+    if sym in cache:
+        return cache[sym]
+    try:                                                               # the download itself is outside the lock
+        import yfinance as yf
+        c = yf.Ticker(f"{sym}.NS").calendar or {}
+        e = c.get("Earnings Date") or []
+        got = {"earnings": str(e[0]) if e else None,
+               "exdiv": str(c["Ex-Dividend Date"]) if c.get("Ex-Dividend Date") else None}
+    except Exception as exc:
+        log.warning("calendar %s: %s", sym, exc)
+        got = {"earnings": None, "exdiv": None}
+    with _EVENTS_LOCK:
+        cache = _read_events(path, today)                              # again: the other threads' stocks since
+        cache[sym] = got
+        tmp = path.with_name(f"events.{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(cache))
+        tmp.replace(path)
+    return got
 
 
 def _sma(c: pd.Series, n: int) -> float | None:
