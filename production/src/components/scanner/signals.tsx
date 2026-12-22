@@ -6,7 +6,7 @@ import { StockLink } from "@/components/mc";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { planMoney, rOf, type Plan } from "@/lib/scanner";
+import { deltaOf, planMoney, rOf, type Plan } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 import { STATE, rMultiple } from "./plan-card";
 
@@ -15,17 +15,19 @@ import { STATE, rMultiple } from "./plan-card";
  * day's trades, then the stocks that also pass but aren't traded. A tap opens the plan, the money and the reasons.
  */
 
-export type OrbSort = "rvol" | "atr" | "r" | "break" | "symbol";
+export type OrbSort = "rvol" | "atr" | "delta_pct" | "delta_rs" | "r" | "break" | "symbol";
 export const ORB_SORTS: [OrbSort, string][] = [
   ["rvol", "RVOL"],
   ["atr", "ATR"],
+  ["delta_pct", "Delta %"],
+  ["delta_rs", "Delta ₹"],
   ["r", "Result"],
   ["break", "Broke out"],
   ["symbol", "Stock"],
 ];
 
 export function sortPlans(plans: Plan[], by: OrbSort, desc: boolean): Plan[] {
-  const val = (p: Plan) => (by === "rvol" ? p.rvol : by === "atr" ? p.atr_pct : by === "r" ? rOf(p) : by === "break" ? p.break_at : p.symbol);
+  const val = (p: Plan) => (by === "rvol" ? p.rvol : by === "atr" ? p.atr_pct : by === "r" ? rOf(p) : by === "delta_pct" ? deltaOf(p, "pct") : by === "delta_rs" ? deltaOf(p, "rs") : by === "break" ? p.break_at : p.symbol);
   return [...plans].sort((a, b) => {
     const x = val(a);
     const y = val(b);
@@ -97,6 +99,9 @@ function PlanDetails({ p, phone }: { p: Plan; phone?: boolean }) {
           </Fact>
         )}
         {p.lot ? <Fact label={tt("F&O lot")}>{p.lot}</Fact> : null}
+        {deltaOf(p, "rs") != null && (
+          <Fact label={tt("Entry to target")} cls="text-gain">{price(deltaOf(p, "rs"))} · {deltaOf(p, "pct")!.toFixed(2)}%</Fact>
+        )}
         {p.qty > 0 && (
           <>
         <Fact label={tt("Quantity")}>{p.qty.toLocaleString("en-IN")} · {rs(m.value)}</Fact>
@@ -173,7 +178,7 @@ export function PlanList({ groups, openSym, setOpenSym }: ListProps) {
                       <dl className="grid grid-cols-3 gap-x-3 text-[0.7rem] text-muted-foreground">
                         <div><dt>{p.side !== "SHORT" ? tt("Buy above") : tt("Sell below")}</dt><dd className="text-foreground">{price(p.entry)}</dd></div>
                         <div><dt>{tt("Stop")}</dt><dd className="text-loss">{price(p.stop)}</dd></div>
-                        <div><dt>{tt("Target")} {rMultiple(p)}</dt><dd className="text-gain">{price(p.target)}</dd></div>
+                        <div><dt>{tt("Target")} {rMultiple(p)}</dt><dd className="text-gain">{price(p.target)}{deltaOf(p, "pct") != null && <span className="block">{deltaOf(p, "pct")!.toFixed(1)}%</span>}</dd></div>
                       </dl>
                     </div>
                     <OpenButton sym={p.symbol} open={open} toggle={toggle} />
@@ -235,6 +240,7 @@ export function PlanTable({ groups, openSym, setOpenSym, sort, desc, tapSort }: 
               const open = openSym === p.symbol;
               const toggle = () => setOpenSym(open ? null : p.symbol);
               const r = rOf(p);
+              const delta = deltaOf(p, "pct");
               const risk = p.entry > 0 ? (100 * Math.abs(p.entry - p.stop)) / p.entry : null;
               return (
                 <Fragment key={p.symbol}>
@@ -266,7 +272,7 @@ export function PlanTable({ groups, openSym, setOpenSym, sort, desc, tapSort }: 
                     </TableCell>
                     <TableCell className={cn(CELL, "text-gain")}>
                       {price(p.target)}
-                      <span className={SUB}>{rMultiple(p)}</span>
+                      {delta != null && <span className={SUB} title={tt("Gap from entry to target")}>{delta.toFixed(1)}% · {rMultiple(p)}</span>}
                     </TableCell>
                     <TableCell className={cn(CELL, "text-[0.85rem] font-semibold", r != null ? tone(r) : "text-muted-foreground")}>
                       {r != null ? signedR(r) : "—"}

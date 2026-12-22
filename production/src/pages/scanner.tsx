@@ -5,6 +5,7 @@ import { ListSkeleton, Notes, useWide } from "@/components/board"
 import { Hero } from "@/components/layout"
 import { FIELD, FIELD_LABEL, Pager, Segmented } from "@/components/mc"
 import { RuleExplainer } from "@/components/rule-diagram"
+import { Input } from "@/components/ui/input"
 import { BreakoutTimes } from "@/components/scanner/breakout-times"
 import { Controls } from "@/components/scanner/controls"
 import { IndexPlans } from "@/components/scanner/indices"
@@ -273,6 +274,31 @@ export function Scanner() {
                 )}
                 {info?.source_note && <p className="mt-1 text-xs text-muted-foreground">{info.source_note}</p>}
               </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+              <div className="flex items-center gap-1.5" title={tt("Gap from entry to target")}>
+                <label htmlFor="orb-delta" className={FIELD_LABEL}>
+                  {tt("Delta at least")}
+                </label>
+                <Input
+                  id="orb-delta"
+                  type="number"
+                  inputMode="decimal"
+                  min={0}
+                  step={filters.delta_unit === "pct" ? 0.1 : 1}
+                  value={filters.min_delta || ""}
+                  onChange={(e) => setFilters({ ...filters, min_delta: Math.max(0, Number(e.target.value) || 0) })}
+                  placeholder={tt("any")}
+                  className="h-8 w-16 tabular-nums"
+                />
+                <Segmented<Filters["delta_unit"]>
+                  value={filters.delta_unit}
+                  onChange={(v) => setFilters({ ...filters, delta_unit: v })}
+                  options={[
+                    ["pct", "%"],
+                    ["rs", "₹"],
+                  ]}
+                />
+              </div>
               <div className="flex items-center gap-1.5">
                 <label htmlFor="orb-sort" className={FIELD_LABEL}>
                   {tt("Sort")}
@@ -298,6 +324,7 @@ export function Scanner() {
                 >
                   {sort.desc ? <ArrowDown className="size-3.5" /> : <ArrowUp className="size-3.5" />}
                 </button>
+              </div>
               </div>
             </div>
             {!result ? (

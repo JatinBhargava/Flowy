@@ -2099,4 +2099,6 @@ export const HI: Record<string, string> = {
   "Let the 09:30–{0} candle finish: its high and low set the range. The first 15 minutes are left out, and only a break after {0} counts.": "09:30–{0} की कैंडल पूरी होने दें: उसी का हाई और लो रेंज तय करता है। पहले 15 मिनट नहीं गिने जाते, और सिर्फ़ {0} के बाद का ब्रेकआउट गिना जाता है।",
   " Here the colour is the 09:30–{0} candle's: not tested that way.": " यहाँ रंग 09:30–{0} की कैंडल का है: इस तरह टेस्ट नहीं हुआ।",
   "You have the 09:30–{0} range chosen: that candle takes the place of the first 15 minutes below.": "आपने 09:30–{0} की रेंज चुनी है: नीचे पहले 15 मिनट की जगह वही कैंडल समझें।",
+  "Gap from entry to target": "एंट्री से टारगेट का फ़र्क़",
+  "Entry to target": "एंट्री से टारगेट",
 }

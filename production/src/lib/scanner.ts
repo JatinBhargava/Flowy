@@ -145,6 +145,8 @@ export interface Filters {
   min_price: number // ₹
   range_color: "off" | "match" // match = shorts only after a red range, longs only after a green one
   plan_from: PlanTime // the 15-minute candle that sets the range, by its end: 09:30 = 09:15–09:30, 09:45 = 09:30–09:45
+  min_delta: number // the gap from entry to target is at least this (0 = any), in delta_unit
+  delta_unit: "pct" | "rs"
   breakouts: boolean // every stock that broke its range, any volume and any daily range, by breakout time
 }
 
@@ -187,10 +189,19 @@ function listedFor(p: Plan, bar: number): Plan {
   }
 }
 
+/** The gap from entry to target, in % of the entry or ₹ a share, for buys and sells alike; null before there are levels. */
+export function deltaOf(p: Pick<Plan, "entry" | "target">, unit: Filters["delta_unit"]): number | null {
+  const d = Math.abs(p.target - p.entry)
+  return !(p.entry > 0) || Number.isNaN(d) ? null : unit === "rs" ? d : (100 * d) / p.entry
+}
+
+type ListFilters = Pick<Filters, "ema_filter" | "range_color" | "min_gap" | "min_price" | "min_delta" | "delta_unit">
+
 /** The extra filters, applied in the page to the scan of every stock (aitrader/scanner.py ema_ok / color_ok on the
  *  server). The trend is the scan's 15-minute EMA 9/21 + RSI state. "nobuy_bear": no buy while that trend is down
  *  (runs/orb2_trend_followup.py, RVOL ≥ 2 book 2020–26: +0.115R vs +0.105R a trade, both halves better). */
-function filterOk(p: Plan, f: Pick<Filters, "ema_filter" | "range_color" | "min_gap" | "min_price">): boolean {
+function filterOk(p: Plan, f: ListFilters): boolean {
+  if (f.min_delta > 0 && (deltaOf(p, f.delta_unit) ?? Infinity) < f.min_delta) return false // no levels yet: stays
   if (p.price < f.min_price || Math.abs(p.gap_pct) < f.min_gap) return false
   const t = p.ema_state
   if (f.ema_filter === "match" && t !== (p.side === "LONG" ? "bull" : "bear")) return false
@@ -272,7 +283,7 @@ export function rOf(p: Plan): number | null {
 export function forSettings(
   r: ScanResult | undefined,
   s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max" | "capital" | "risk_pct">,
-  f: Pick<Filters, "breakouts" | "ema_filter" | "range_color" | "min_gap" | "min_price">,
+  f: ListFilters & Pick<Filters, "breakouts">,
 ) {
   if (!r) return r
   const kept = r.picks.filter((p) => filterOk(p, f)).map((p) => sized(settled(p), s))
@@ -297,7 +308,7 @@ export function forSettings(
   return { ...r, picks, all, info: { ...r.info, passed: picks.length, passed_long, passed_short: picks.length - passed_long, states } }
 }
 
-export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30", breakouts: false }
+export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30", min_delta: 0, delta_unit: "pct", breakouts: false }
 
 /** How many filters differ from none (the search counts as one). */
 export function activeFilters(f: Filters) {
@@ -308,6 +319,7 @@ export function activeFilters(f: Filters) {
     (f.ema_filter !== "off" ? 1 : 0) +
     (f.range_color !== "off" ? 1 : 0) +
     (f.breakouts ? 1 : 0) +
+    (f.min_delta > 0 ? 1 : 0) +
     (f.min_gap !== NO_FILTERS.min_gap ? 1 : 0) +
     (f.min_price !== NO_FILTERS.min_price ? 1 : 0)
   )
