@@ -482,6 +482,11 @@ export function ManualTrades() {
               {t.status}
               {t.why ? ` · ${t.why}` : ""}
             </span>
+            {t.status === "open" && t.unprotected && (
+              <span className="rounded-full bg-loss px-1.5 py-0.5 text-[0.65rem] font-bold text-white">
+                {tt("UNPROTECTED: no SL at Groww, retrying")}
+              </span>
+            )}
             <span>
               {t.filled ?? t.qty} × {price(t.fill ?? t.entry)}
             </span>

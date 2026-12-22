@@ -2012,4 +2012,5 @@ export const HI: Record<string, string> = {
   "Exit now": "अभी निकलें",
   "⅕ qty": "⅕ मात्रा",
   "Max": "अधिकतम",
+  "UNPROTECTED: no SL at Groww, retrying": "असुरक्षित: Groww पर SL नहीं, फिर कोशिश हो रही है",
 }

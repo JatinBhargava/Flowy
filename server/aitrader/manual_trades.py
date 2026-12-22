@@ -7,7 +7,8 @@ order service only (owner sign-in), intraday (MIS), buy side (the board is long 
              balance and the owner's caps) and gets a one-time code good for 60 s; nothing is sent.
     PLACE    with that code (the Place box's Confirm, or Instant's second tap): the entry goes to Groww, limit or
              market; the trade is then managed by watch(), every WATCH_S seconds in market hours:
-               filled    the SL goes in at once as a stop-market sell at the exchange (protected even if this stops);
+               filled    the SL goes in at once as a stop-limit sell at the exchange (limit 0.5 % under the trigger;
+                         Groww refused stop-market), checked at once and sent again if refused or later cancelled;
                          a partial fill at the cutoff: the rest is cancelled and the filled shares protected
                target    watched here (Groww can't link two exits): the last price at or past it → the SL is
                          cancelled and the shares sold at market
@@ -38,6 +39,10 @@ log = logging.getLogger("manual_trades")
 DIR = Path("runs/orders")
 SYM_RE = re.compile(r"^[A-Z0-9&_-]{1,20}$")
 CODE_TTL, WATCH_S, TICK, LIMIT_BAND = 60.0, 5, 0.05, 0.10
+SL_BUFFER = 0.005          # the SL's limit 0.5 % under its trigger (Groww refused stop-market here, 22 Dec 2026)
+# NSE's price steps rise with the price (22 Dec 2026: DATAPATTNS at ₹5,246 refused 5,242.15, "multiples of the tick
+# size"). A coarser step is always a multiple of the real one, so these are safe even where NSE's is finer.
+TICKS = ((1_000, 0.05), (5_000, 0.10), (10_000, 0.50), (20_000, 1.00), (float("inf"), 5.00))
 OPEN_AT, LAST_ENTRY, SQUARE_OFF, CLOSE = time(9, 15), time(15, 0), time(15, 14), time(15, 30)
 ACTIVE = ("waiting", "open")
 DONE = {"EXECUTED", "COMPLETED", "COMPLETE", "FILLED"}
@@ -47,10 +52,19 @@ _pending: dict[str, dict] = {}
 _lock = threading.RLock()
 
 
+def tick_for(px: float) -> float:
+    return next(t for top, t in TICKS if px < top)
+
+
 def _tick(v: float, up: bool = False) -> float:
-    """A price on Groww's 0.05 grid (down unless ``up``)."""
+    """A price on the stock's price step (down unless ``up``)."""
+    step = tick_for(v)
     f = math.ceil if up else math.floor
-    return round(f(round(v / TICK, 6)) * TICK, 2)
+    return round(f(round(v / step, 6)) * step, 2)
+
+
+def _sl_limit(trigger: float) -> float:
+    return _tick(trigger * (1 - SL_BUFFER))
 
 
 def _now() -> datetime:
@@ -209,12 +223,35 @@ def _closed(t: dict, now: datetime, why: str, px: float) -> None:
     _event(t, now, f"closed ({why}) at {float(px):,.2f}: ₹{t['pnl']:,.2f}")
 
 
+def _send_sl(t: dict, broker, now: datetime, why: str) -> bool:
+    """The SL as a stop-limit sell (trigger sl_now, limit SL_BUFFER under it), checked at once: refused → sent again
+    once; refused twice → the trade is marked unprotected (shown in red on the page) and tried again each check."""
+    for attempt in (1, 2):
+        trig = _tick(t["sl_now"])
+        n = t.get("sl_sends", 0) + 1
+        t["sl_sends"] = n
+        try:
+            oid, reply = broker.place(t["sym"], "SELL", t["filled"], "SL", trigger=trig, price=_sl_limit(trig),
+                                      ref=f"{t['ref']}S{n}")
+        except Exception as exc:                                       # noqa: BLE001
+            _event(t, now, f"SL not sent ({exc})")
+            continue
+        st = broker.status(oid)
+        if st["state"] in DEAD:
+            _event(t, now, f"SL at {trig:,.2f} refused by Groww: {(st.get('raw') or {}).get('remark')}", reply)
+            continue
+        t.update(sl_oid=oid, sl_now=trig, unprotected=False)
+        _event(t, now, f"{why}; SL at {trig:,.2f} (stop-limit, limit {_sl_limit(trig):,.2f})", reply)
+        return True
+    t.update(unprotected=True)
+    return False
+
+
 def _protect(t: dict, broker, now: datetime, filled: int, avg: float) -> None:
-    t.update(status="open", filled=filled, fill=round(avg, 2), risk=round(avg - t["sl"], 2), sl_now=t["sl"], locked_r=None,
+    sl = _tick(t["sl"])
+    t.update(status="open", filled=filled, fill=round(avg, 2), sl=sl, risk=round(avg - sl, 2), sl_now=sl, locked_r=None,
              in_at=now.strftime("%H:%M:%S"))
-    oid, reply = broker.place(t["sym"], "SELL", filled, "SLM", trigger=t["sl"], ref=t["ref"] + "S")
-    t["sl_oid"] = oid
-    _event(t, now, f"filled {filled} at {avg:,.2f}; SL sent at {t['sl']:,.2f} (stop-market)", reply)
+    _send_sl(t, broker, now, f"filled {filled} at {avg:,.2f}")
 
 
 def step(t: dict, broker, now: datetime) -> None:
@@ -241,10 +278,14 @@ def step(t: dict, broker, now: datetime) -> None:
     if hm >= SQUARE_OFF or t.get("exit"):
         _sell_market(t, broker, now, "exit now" if t.get("exit") and hm < SQUARE_OFF else "15:14")
         return
-    st = broker.status(t["sl_oid"])
+    st = broker.status(t["sl_oid"]) if t.get("sl_oid") else {"state": "NONE"}
     if st["state"] in DONE:
         _closed(t, now, "SL", st["avg"] or t["sl_now"])
         return
+    if st["state"] in DEAD or st["state"] == "NONE" or t.get("unprotected"):
+        # the stop isn't at the exchange (refused, cancelled in the app, or never in): send it again
+        if not _send_sl(t, broker, now, f"SL was {st['state'].lower()} at Groww: sent again"):
+            return
     px = broker.ltp([t["sym"]]).get(t["sym"])
     if not px:
         return
@@ -257,8 +298,12 @@ def step(t: dict, broker, now: datetime) -> None:
         want = steps - 1
         if steps >= 1 and (t["locked_r"] is None or want > t["locked_r"]):
             stop = _tick(t["fill"] + want * t["risk"])
-            if stop > t["sl_now"]:
-                reply = broker.modify(t["sl_oid"], "SLM", t["filled"], trigger=stop)
+            if stop > t["sl_now"] and stop < px:
+                try:
+                    reply = broker.modify(t["sl_oid"], "SL", t["filled"], trigger=stop, price=_sl_limit(stop))
+                except Exception as exc:                               # noqa: BLE001
+                    _event(t, now, f"+{steps}R: SL move to {stop:,.2f} refused ({exc}); kept at {t['sl_now']:,.2f}")
+                    return
                 t.update(sl_now=stop, locked_r=want)
                 _event(t, now, f"+{steps}R: SL moved to {stop:,.2f} ({'entry' if want == 0 else f'+{want}R'})", reply)
 

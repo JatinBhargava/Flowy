@@ -327,6 +327,8 @@ export interface ManualTrade extends ManualOrder {
   filled?: number;
   sl_now?: number;
   locked_r?: number | null;
+  /** no SL at Groww right now (refused or cancelled; the droplet keeps trying) */
+  unprotected?: boolean;
   last?: number;
   exit?: number;
   pnl?: number;

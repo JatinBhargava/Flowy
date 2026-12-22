@@ -11,7 +11,7 @@ class Broker:
     """A fake Groww: orders get ids; the test sets each order's state and the last price."""
 
     def __init__(self, px=100.0, mis=50_000.0):
-        self.px, self.mis, self.orders, self.n = px, mis, {}, 0
+        self.px, self.mis, self.orders, self.n, self.refuse = px, mis, {}, 0, 0
 
     def funds(self):
         return self.mis, self.mis
@@ -23,6 +23,9 @@ class Broker:
         self.n += 1
         oid = f"O{self.n}"
         state = "EXECUTED" if kind == "MKT" else "OPEN"
+        if kind == "SL" and self.refuse:                          # Groww refusing the next stop order(s)
+            self.refuse -= 1
+            state = "REJECTED"
         self.orders[oid] = {"sym": sym, "side": side, "qty": qty, "kind": kind, "trigger": trigger, "price": price,
                             "ref": ref, "state": state, "filled": qty if state == "EXECUTED" else 0,
                             "avg": self.px if state == "EXECUTED" else None}
@@ -84,7 +87,7 @@ def test_limit_entry_then_sl_then_trail_then_target():
     b.fill("O1", 100.0)
     M.watch_once(b, at(10, 2))
     sl = b.orders["O2"]
-    assert (sl["kind"], sl["side"], sl["trigger"], sl["qty"]) == ("SLM", "SELL", 98.0, 10)   # protected at once
+    assert (sl["kind"], sl["side"], sl["trigger"], sl["qty"], sl["price"]) == ("SL", "SELL", 98.0, 10, 97.5)   # at once
     b.px = 102.1                                                                   # +1R: SL to entry
     M.watch_once(b, at(10, 3))
     assert b.orders["O2"]["trigger"] == 100.0
@@ -140,3 +143,27 @@ def test_cancel_and_exit_requests(monkeypatch):
     M.watch_once(b, at(10, 4, 5))
     t = M.view(at(10, 5))["trades"][0]
     assert t["id"] == "M02" and t["why"] == "exit now"
+
+
+def test_price_steps_by_band():
+    assert M._tick(5242.15) == 5242.0 and M._tick(2799.93) == 2799.9 and M._tick(450.87) == 450.85
+    assert M._tick(25891.0) == 25890.0 and M._tick(5304.6, up=True) == 5305.0
+    assert M._sl_limit(5242.0) == 5215.5                                         # 0.5 % under, on the ₹0.50 step
+
+
+def test_a_refused_sl_is_sent_again_and_shown_when_it_keeps_failing():
+    b = Broker(px=5264.0, mis=50_000)
+    o = {"sym": "DATAPATTNS", "qty": 3, "kind": "MKT", "limit": None, "sl": 5242.15, "target": 5304.7, "trail": True}
+    b.refuse = 1                                                                 # the first stop refused (22 Dec 2026)
+    M.place(M.preview(o, b, at(12, 12))["code"], b, at(12, 12))
+    M.watch_once(b, at(12, 12, 5))
+    t = M.view(at(12, 13))["trades"][0]
+    assert t["status"] == "open" and not t["unprotected"] and t["sl_now"] == 5242.0
+    assert b.orders[t["sl_oid"]]["state"] == "OPEN" and b.orders[t["sl_oid"]]["kind"] == "SL"
+    b.orders[t["sl_oid"]]["state"] = "CANCELLED"                                 # cancelled in the Groww app
+    b.refuse = 2
+    M.watch_once(b, at(12, 14))
+    assert M.view(at(12, 14))["trades"][0]["unprotected"] is True                # shown in red; tried each check
+    M.watch_once(b, at(12, 14, 5))
+    t = M.view(at(12, 15))["trades"][0]
+    assert t["unprotected"] is False and b.orders[t["sl_oid"]]["state"] == "OPEN"

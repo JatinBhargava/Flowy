@@ -2012,4 +2012,5 @@ export const HINGLISH: Record<string, string> = {
   "Exit now": "Abhi exit karein",
   "⅕ qty": "⅕ qty",
   "Max": "Max",
+  "UNPROTECTED: no SL at Groww, retrying": "UNPROTECTED: Groww par SL nahi, retry ho raha hai",
 }
