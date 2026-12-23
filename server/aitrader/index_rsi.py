@@ -121,11 +121,11 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     by_day = {k: g for k, g in done.groupby(done.index.normalize())}
 
     def cross(i: int) -> list:
-        """[candles ago, side, day, time, price, level, SL, target, hit, hit at, exit], short as there are hundreds."""
+        """[candles ago, side, day, time, price, level, SL, target, hit, hit at, exit, open, high, low], short as there are hundreds."""
         side = "buy" if ups[i] else "sell"
         p = plan(b, i, side, end[i], by_day.get(end[i].normalize(), done.iloc[:0]), pd.Timestamp(now))
         return [int(len(b) - 1 - i), side, end[i].date().isoformat(), end[i].strftime("%H:%M"), round(c[i], 2), round(float(lv[i]), 2),
-                *(p.get(k) for k in ("sl", "target", "hit", "hit_at", "exit"))]
+                *(p.get(k) for k in ("sl", "target", "hit", "hit_at", "exit")), *(round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low"))]
     return {"at": end[-1].strftime("%H:%M"), "rsi": _f(r[-1]), "ma": _f(m[-1]),
             "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1], r[-MA + 1:].sum())],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),

@@ -123,13 +123,13 @@ def test_every_cross_is_sent_so_a_user_can_set_their_own_limits():
     now = df.index[-1] + pd.Timedelta(minutes=5)
     for minutes in (5, 15):
         f = X.frame(df, minutes, now)
-        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit")
+        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit", "o", "h", "l")
         rows = [dict(zip(keys, r, strict=True)) for r in f["crosses"]]
         assert all(r["level"] <= 50 if r["side"] == "buy" else r["level"] >= 50 for r in rows)
         # the page's filter at the usual limits gives the server's own signals and marks
         mine = [r for r in rows if (r["level"] < X.LOW if r["side"] == "buy" else r["level"] > X.HIGH)][:X.SIGNALS]
         assert len(rows) > len(mine) > 0
         for r, s in zip(mine, f["signals"], strict=True):
-            assert all(r[k] == s.get(k) for k in keys[1:5] + keys[6:])
+            assert all(r[k] == s.get(k) for k in keys[1:5] + keys[6:11]) and [r["o"], r["h"], r["l"]] == s["ohl"]
         n = len(f["chart"]["t"])
         assert sorted([n - 1 - r["ago"], r["side"]] for r in mine if r["ago"] < n) == f["chart"]["marks"]

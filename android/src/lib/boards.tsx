@@ -1,7 +1,9 @@
 import { createContext, type ReactNode, useContext, useDeferredValue, useMemo } from "react";
 
 import { type Polled, usePoll } from "./data";
+import ODDS from "./index-odds.json";
 import { useKept } from "./kept";
+import { type Levels, useLevels } from "./levels";
 import type { ClaudeBook } from "./orb";
 
 /** Live prices, every 20 seconds: [last, day high, day low] */
@@ -90,6 +92,7 @@ export interface Sig {
   hit_at?: string | null;
   exit?: number | null;
 }
+type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?];
 export interface Frame {
   at: string;
   rsi: number;
@@ -97,6 +100,8 @@ export interface Frame {
   /** after the last finished candle: close, average gain, average loss, RSI, smoothed line, sum of the last 13 RSIs */
   st?: number[];
   signals: Sig[];
+  /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low */
+  crosses?: Cross[];
   chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
 }
 export interface IndexRow {
@@ -106,7 +111,8 @@ export interface IndexRow {
   chg: number | null;
   prev?: number | null;
   tf: Partial<Record<Tf, Frame>>;
-  odds?: Record<Tf, Record<Side, [number, number, number]>>;
+  /** signals, % that reached the target first, % the stop loss first; none when there were too few */
+  odds?: Record<Tf, Partial<Record<Side, number[]>>>;
 }
 export interface Indexes {
   ok: boolean;
@@ -115,6 +121,38 @@ export interface Indexes {
   rows?: IndexRow[];
 }
 const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY" };
+
+const SHOWN = 10; // signals in the list, as the server's
+const FEW = 30; // fewer past signals than this say nothing
+type Past = Record<string, Record<Tf, Record<Side, Record<string, number[]>>>>;
+
+/** The board as if the server's limits were the user's: signals, chart marks and odds; withLevels() of the website. */
+function withLevels(v: Indexes, { low, high }: Levels): Indexes {
+  return {
+    ...v, low, high,
+    rows: v.rows?.map((x) => {
+      const odds = (tf: Tf) => Object.fromEntries((["buy", "sell"] as const).flatMap((s) => {
+        const p = (ODDS as unknown as Past)[x.name]?.[tf][s][s === "buy" ? low : high];
+        return p && p[3] >= FEW ? [[s, p.slice(3)]] : [];
+      }));
+      return {
+        ...x,
+        odds: { "5": odds("5"), "15": odds("15") },
+        tf: Object.fromEntries(Object.entries(x.tf).map(([k, f]) => {
+          const hits = f.crosses!.filter((c) => (c[1] === "buy" ? c[5] < low : c[5] > high)).slice(0, SHOWN);
+          const n = f.chart.t.length;
+          return [k, {
+            ...f,
+            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l]): Sig => ({
+              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, exit, ohl: o != null ? [o, h!, l!] : undefined,
+            })),
+            chart: { ...f.chart, marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]).reverse() }, // oldest first
+          }];
+        })),
+      };
+    }),
+  };
+}
 
 /** One index on one timeframe with the live price in it; the same sums as read() on the website. */
 export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?: Pulse) {
@@ -143,7 +181,10 @@ export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?
 // ---- shared by every tab, so a board is read once
 interface Boards {
   stocks: Polled<Stocks>;
+  /** with the user's own limits in it */
   index: Polled<Indexes>;
+  /** the user's own limits and the usual ones; none while the board is an old one that can't follow them */
+  limits?: ReturnType<typeof useLevels> & { usual: Levels };
   pulse: Polled<Pulse>;
   claude: Polled<ClaudeBook>;
   /** the 5-minute RSI level of the lists, the same in RSI 60 and in My bucket; it follows the button (useR5) a moment later */
@@ -153,13 +194,20 @@ const Ctx = createContext<Boards | null>(null);
 const R5Ctx = createContext<readonly [R5, (v: R5) => void]>(["60", () => {}]);
 export function BoardsProvider({ children }: { children: ReactNode }) {
   const stocks = usePoll<Stocks>("/api/rsi60/live", 60_000);
-  const index = usePoll<Indexes>("/api/rsi60/index", 60_000);
+  const sent = usePoll<Indexes>("/api/rsi60/index", 60_000);
+  const own = useLevels();
+  const mine = useDeferredValue(own.mine); // − and + answer at once, the board is drawn after them
+  const can = !!sent.data?.rows?.length && sent.data.rows.every((x) => Object.values(x.tf).every((f) => f.crosses));
+  const index = useMemo(() => (can ? { ...sent, data: withLevels(sent.data!, mine ?? sent.data!) } : sent), [sent, can, mine]);
+  const [low, high] = [sent.data?.low, sent.data?.high];
+  const { mine: chosen, set, state } = own;
+  const limits = useMemo(() => (can ? { mine: chosen, set, state, usual: { low: low!, high: high! } } : undefined), [can, chosen, set, state, low, high]);
   const pulse = usePoll<Pulse>("/api/orb/pulse", 20_000, false);
   const claude = usePoll<ClaudeBook>("/api/orb/claude", 60_000);
   const [level, setR5] = useKept<R5>("rsi60:r5", "60", ["60", "55", "50"]);
   const r5 = useDeferredValue(level); // the button answers at once, the lists are drawn after it
   const button = useMemo(() => [level, setR5] as const, [level, setR5]);
-  const boards = useMemo(() => ({ stocks, index, pulse, claude, r5 }), [stocks, index, pulse, claude, r5]);
+  const boards = useMemo(() => ({ stocks, index, limits, pulse, claude, r5 }), [stocks, index, limits, pulse, claude, r5]);
   return <R5Ctx.Provider value={button}><Ctx.Provider value={boards}>{children}</Ctx.Provider></R5Ctx.Provider>;
 }
 export const useBoards = () => useContext(Ctx)!;

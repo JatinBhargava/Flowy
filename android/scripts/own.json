@@ -1,7 +1,7 @@
 {
-  "Buy: RSI 14 crosses above its smoothed line (SMA 14) below 30. Sell: it crosses below it above 70. Tested on 2020–26 with no reliable profit: information only.": [
-    "खरीद: RSI 14, 30 से नीचे अपनी स्मूद लाइन (SMA 14) के ऊपर जाए। बिक्री: 70 से ऊपर लाइन के नीचे जाए। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं: सिर्फ़ जानकारी के लिए।",
-    "Buy: RSI 14, 30 se neeche apni smoothed line (SMA 14) ke upar jaye. Sell: 70 se upar line ke neeche jaye. 2020–26 ke test mein reliable profit nahi: sirf jaankari ke liye."
+  "Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.": [
+    "खरीद: RSI 14, {0} से नीचे अपनी स्मूद लाइन (SMA 14) के ऊपर जाए। बिक्री: {1} से ऊपर लाइन के नीचे जाए। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं: सिर्फ़ जानकारी के लिए।",
+    "Buy: RSI 14, {0} se neeche apni smoothed line (SMA 14) ke upar jaye. Sell: {1} se upar line ke neeche jaye. 2020–26 ke test mein reliable profit nahi: sirf jaankari ke liye."
   ],
   "Candles with RSI 14 and its smoothed line": [
     "कैंडल, RSI 14 और उसकी स्मूद लाइन",
@@ -714,5 +714,21 @@
   "Opens the story": [
     "ख़बर खोलता है",
     "Story kholta hai"
+  ],
+  "Buy below {0} · Sell above {1}": [
+    "खरीद {0} से नीचे · बिक्री {1} से ऊपर",
+    "Buy {0} se neeche · Sell {1} se upar"
+  ],
+  "The usual limits": [
+    "सामान्य सीमाएँ",
+    "Usual limits"
+  ],
+  "Saved on this phone only": [
+    "सिर्फ़ इस फ़ोन में सेव है",
+    "Sirf is phone mein save hai"
+  ],
+  "Only for you, here and on the website. The signals, chart, lights and odds follow them. The usual limits are {0} and {1}.": [
+    "सिर्फ़ आपके लिए, यहाँ और वेबसाइट पर। सिग्नल, चार्ट, लाइटें और ऑड्स इन्हीं पर चलते हैं। सामान्य सीमाएँ {0} और {1} हैं।",
+    "Sirf aapke liye, yahan aur website par. Signal, chart, lights aur odds inhi par chalte hain. Usual limits {0} aur {1} hain."
   ]
 }

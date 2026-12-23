@@ -54,6 +54,14 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
   const hi = Math.max(...chart.h, ...lv);
   const y = (v: number) => 14 + (1 - (v - lo) / (hi - lo || 1)) * (PRICE - 30);
   const y0 = PRICE + GAP;
+  // the SL and target names at the right, each two lines high: moved apart where the levels are close
+  const yl = lv.map(y);
+  const near = yl.length === 2 ? 23 - Math.abs(yl[0] - yl[1]) : 0;
+  if (near > 0) {
+    const up = yl[0] < yl[1] ? 0 : 1;
+    yl[up] = Math.max(8, yl[up] - near / 2);
+    yl[1 - up] = yl[up] + 23;
+  }
   const yr = (v: number) => y0 + (1 - v / 100) * RSI;
   const path = (a: (number | null)[]) => a.map((v, i) => (v == null ? "" : `${i === 0 || a[i - 1] == null ? "M" : "L"}${x(i).toFixed(1)},${yr(v).toFixed(1)}`)).join("");
   const candles = (up: boolean) =>
@@ -113,8 +121,8 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
           <Svg width={RIGHT} height={height}>
             {lv.map((v, k) => (
               <G key={k}>
-                <SvgText {...text} x={4} y={y(v) - 1} fill={k ? th.gain : th.loss}>{k ? tt("Target") : tt("SL")}</SvgText>
-                <SvgText {...text} x={4} y={y(v) + 9}>{pts(v).slice(0, -3)}</SvgText>
+                <SvgText {...text} x={4} y={yl[k] - 1} fill={k ? th.gain : th.loss}>{k ? tt("Target") : tt("SL")}</SvgText>
+                <SvgText {...text} x={4} y={yl[k] + 9}>{pts(v).slice(0, -3)}</SvgText>
               </G>
             ))}
             {[low, high].map((g) => <SvgText key={g} {...text} x={4} y={yr(g) + 3}>{g}</SvgText>)}

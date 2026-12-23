@@ -23,6 +23,7 @@ fs.writeFileSync(path.join(root, "src/lib/strings.ts"), `// made by scripts/stri
 // the 09:45 plan's rules are the website's own file, copied so that both give the same trades
 const orb = fs.readFileSync(path.join(root, "../production/src/lib/orb-second.ts"), "utf8").replace('"./scanner"', '"./orb"');
 fs.writeFileSync(path.join(root, "src/lib/orb-second.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${orb}`);
+fs.copyFileSync(path.join(root, "../production/src/lib/index-odds.json"), path.join(root, "src/lib/index-odds.json")); // and the past results at every index limit
 console.log(`${keys.size} phrases`);
 if (missing.length) {
   console.log(`missing:\n${missing.join("\n")}`);

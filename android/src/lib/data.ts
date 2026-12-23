@@ -49,6 +49,13 @@ export async function rest<T>(path: string, init: RequestInit = {}): Promise<T> 
   return (text ? JSON.parse(text) : null) as T;
 }
 
+/** What the account keeps about its user (Supabase Auth user_metadata); with `put`, after changing those parts (null: removed). */
+export async function account(put?: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const r = await get(`${BASE}/auth/v1/user`, put && { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ data: put }) });
+  if (!r.ok) throw new Error(`Account: ${r.status}`);
+  return ((await r.json()) as { user_metadata?: Record<string, unknown> }).user_metadata ?? {};
+}
+
 export interface Polled<T> {
   data?: T;
   /** the last read failed; `data` is then the last good one */

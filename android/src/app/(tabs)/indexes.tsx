@@ -1,15 +1,17 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { type ComponentRef, type RefObject, useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IndexChart, later, signalCandle } from "@/components/chart";
 import { FullChart } from "@/components/full-chart";
 import { lightOf } from "@/components/light";
-import { atR, LevelLine, OddsBar, Pill } from "@/components/trade";
-import { Block, Cells, Dot, EDGE, Fold, Note, Rule, Scroll, SIDE, SideTag, Slides, T } from "@/components/ui";
+import { Limits } from "@/components/limits";
+import { atR, LevelLine, Pill } from "@/components/trade";
+import { Block, Dot, EDGE, Fold, Note, Rule, Scroll, SIDE, SideTag, Slides, T } from "@/components/ui";
 import { type IndexRow, type Indexes, type Pulse, type Sig, type Tf, readIndex, useBoards } from "@/lib/boards";
 import { dm, pct, pts } from "@/lib/format";
-import { tt } from "@/lib/i18n";
+import { getLang, tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
 import { useTheme } from "@/lib/theme";
 
@@ -22,10 +24,10 @@ function useOutcome() {
   };
 }
 
-/** The four prices of a candle, on one line. */
-function Ohlc({ c }: { c: { o: number; h: number; l: number; c: number } }) {
+/** The four prices of a candle; `whole`: whole points, so that they stay on one line. */
+function Ohlc({ c, whole }: { c: { o: number; h: number; l: number; c: number }; whole?: boolean }) {
   const th = useTheme();
-  return <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 10 }}>{([["O", "Open", c.o], ["H", "High", c.h], ["L", "Low", c.l], ["C", "Close", c.c]] as const).map(([short, word, v]) => <T key={short} s={12} soft accessibilityLabel={`${tt(word)} ${pts(v)}`}>{short} <T s={12} c={short === "C" ? (c.c >= c.o ? th.gain : th.loss) : th.quiet}>{pts(v)}</T></T>)}</View>;
+  return <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 10 }}>{([["O", "Open", c.o], ["H", "High", c.h], ["L", "Low", c.l], ["C", "Close", c.c]] as const).map(([short, word, v]) => <T key={short} s={12} soft accessibilityLabel={`${tt(word)} ${pts(v)}`}>{short} <T s={12} c={short === "C" ? (c.c >= c.o ? th.gain : th.loss) : th.quiet}>{whole ? Math.round(v).toLocaleString("en-IN") : pts(v)}</T></T>)}</View>;
 }
 
 function Light({ x, d, pulse, onPress }: { x: IndexRow; d: Indexes; pulse?: Pulse; onPress?: () => void }) {
@@ -33,7 +35,7 @@ function Light({ x, d, pulse, onPress }: { x: IndexRow; d: Indexes; pulse?: Puls
   const { text, side, tf, soon } = lightOf(x, d, pulse);
   const c = soon ? th.amber : side === "buy" ? th.gain : side === "sell" ? th.loss : th.soft;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flex: 1, flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 16, opacity: pressed ? 0.7 : 1, backgroundColor: soon ? th.amberBg : side === "buy" ? th.gainBg : side === "sell" ? th.lossBg : th.card })}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ flex: 1, flexDirection: "row", gap: 8, paddingHorizontal: 14, paddingVertical: 5, borderRadius: 14, opacity: pressed ? 0.7 : 1, backgroundColor: soon ? th.amberBg : side === "buy" ? th.gainBg : side === "sell" ? th.lossBg : th.card })}>
       <View style={{ paddingTop: 5 }}><Dot c={c} size={10} /></View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <T b>{x.name}</T>
@@ -47,22 +49,26 @@ function IndexCard({ x, tf, d, pulse }: { x: IndexRow; tf: Tf; d: Indexes; pulse
   const th = useTheme();
   const outcome = useOutcome();
   const [full, setFull] = useState(false);
+  const { height } = useWindowDimensions();
+  const { top, bottom } = useSafeAreaInsets();
   const r = readIndex(x, tf, d.low, d.high, pulse);
   if (!r) return null;
   const { f, last, rsi, ma, forming, now } = r;
   const plan = now?.sl != null ? now : undefined;
   const odds = plan && x.odds?.[tf][plan.side];
   const [state, dot] = forming
-    ? [forming === "buy" ? tt("Crossing up below 30 now: a buy if this candle ends so") : tt("Crossing down above 70 now: a sell if this candle ends so"), th.amber]
+    ? [forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: d.low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: d.high }), th.amber]
     : now
       ? [now.side === "buy" ? tt("Buy signal at {0}", { 0: now.at }) : tt("Sell signal at {0}", { 0: now.at }), now.side === "buy" ? th.gain : th.loss]
       : [tt("No signal today"), th.soft];
   const res = plan && outcome(plan, last);
   const latest = f.signals[0];
   const k = signalCandle(f, 0);
+  // the chart takes what the rest of the page leaves, so the card ends above the bar (user: "don't have to scroll down much")
+  const chartH = Math.max(170, Math.min(300, height - top - bottom - (getLang() === "hi" ? 12 : 0) - 480 - (plan ? 82 : 0) - (odds ? 26 : 0) - (forming ? 18 : 0)));
   return (
-    <View style={{ marginTop: 12 }}>
-      <Block>
+    <View style={{ marginTop: 10 }}>
+      <Block gap={10}>
         <View style={{ flexDirection: "row", gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <T s={16} b accessibilityRole="header">{x.name}</T>
@@ -70,32 +76,34 @@ function IndexCard({ x, tf, d, pulse }: { x: IndexRow; tf: Tf; d: Indexes; pulse
           </View>
           <View style={{ alignItems: "flex-end" }}>
             <T s={16} b>{pts(last)}</T>
-            {r.chg != null && <T s={12} c={r.chg >= 0 ? th.gain : th.loss}>{pct(r.chg)}</T>}
+            <T s={12} soft>{r.live ? pulse!.at.slice(0, 5) : `${dm(x.day)} ${f.at}`}{r.chg != null && <T s={12} c={r.chg >= 0 ? th.gain : th.loss}>{"  "}{pct(r.chg)}</T>}</T>
           </View>
         </View>
-        {k && (
-          <View style={{ gap: 4 }}>
-            <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {latest.today ? tt("today") : dm(latest.day)} {later(latest.at, -Number(tf))}–{latest.at}</T>
-            <Ohlc c={k} />
-          </View>
-        )}
         {plan && res && (
-          <View style={{ gap: 12 }}>
+          <View style={{ gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><SideTag long={plan.side === "buy"} /><Pill text={res.word} mood={plan.hit === "target" ? "won" : plan.hit === "sl" ? "lost" : plan.hit === "out" ? "off" : "live"} /><T b c={(res.gain ?? 0) >= 0 ? th.gain : th.loss}>{pct(res.gain)}</T></View>
             <LevelLine levels={{ stop: plan.sl!, entry: plan.price, target: plan.target! }} r={atR({ stop: plan.sl!, entry: plan.price, target: plan.target! }, plan.exit ?? last)} running />
           </View>
         )}
+        {k && (
+          <View style={{ gap: 2 }}>
+            <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {latest.today ? tt("today") : dm(latest.day)} {later(latest.at, -Number(tf))}–{latest.at}</T>
+            <Ohlc whole c={k} />
+          </View>
+        )}
         {/* only the button opens the full screen; the chart itself slides (user, 23 Dec 2026: "when i click on chart do not make it open") */}
         <View>
-          <Pressable accessibilityRole="button" accessibilityLabel={`${tt("Full screen")}: ${x.name}`} onPress={() => setFull(true)} hitSlop={8}
-            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", alignSelf: "flex-end", gap: 6, height: 32, opacity: pressed ? 0.6 : 1 })}><Ionicons name="expand" size={15} color={th.brand} /><T s={12} b c={th.brand}>{tt("Full screen")}</T></Pressable>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 28 }}>
+            <T s={12} soft numberOfLines={1} style={{ flex: 1 }}>RSI <T s={12} b c={rsi < d.low ? th.gain : rsi > d.high ? th.loss : undefined}>{rsi.toFixed(1)}</T> · {tt("Smoothed")} <T s={12} b>{ma.toFixed(1)}</T></T>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${tt("Full screen")}: ${x.name}`} onPress={() => setFull(true)} hitSlop={8}
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 28, opacity: pressed ? 0.6 : 1 })}><Ionicons name="expand" size={15} color={th.brand} /><T s={12} b c={th.brand}>{tt("Full screen")}</T></Pressable>
+          </View>
           {/* inside the card's padding, so it sits in the middle (user, 23 Dec 2026: "it looks like going in left too much") */}
-          <IndexChart chart={f.chart} plan={plan} low={d.low} high={d.high} />
+          <IndexChart chart={f.chart} plan={plan} low={d.low} high={d.high} height={chartH} />
         </View>
         <FullChart name={x.name} tf={tf} chart={f.chart} plan={plan} low={d.low} high={d.high} open={full} onClose={() => setFull(false)} />
-        <Cells cells={[["RSI 14", rsi.toFixed(1), rsi < d.low ? th.gain : rsi > d.high ? th.loss : undefined], [tt("Smoothed"), ma.toFixed(1)], r.live ? [tt("Live price"), pulse!.at] : [dm(x.day), f.at]]} />
-        <View style={{ marginBottom: -8 }}>
-          {odds && <><Rule /><Fold label={tt("Odds")} end={<T s={12} soft>{tt("{0} past signals", { 0: odds[0] })}</T>}><View style={{ paddingBottom: 12 }}><OddsBar bare target={odds[1]} sl={odds[2]} /></View></Fold></>}
+        {odds && <T s={12} soft numberOfLines={1} accessibilityLabel={`${tt("Odds")}: ${tt("Target")} ${odds[1]}%, ${tt("Stop loss")} ${odds[2]}%, ${tt("{0} past signals", { 0: odds[0] })}`}>{tt("Odds")} ({odds[0].toLocaleString("en-IN")}): {tt("Target")} <T s={12} b c={th.gain}>{odds[1]}%</T> · {tt("Stop loss")} <T s={12} b c={th.loss}>{odds[2]}%</T></T>}
+        <View style={{ marginBottom: -12 }}>
           <Rule />
           <Fold label={tt("Last signals")} end={<T s={12} soft>{f.signals.length}</T>}><View style={{ marginHorizontal: -EDGE }}>
         {f.signals.length ? f.signals.map((s, i) => {
@@ -139,7 +147,7 @@ function Cards({ rows, tf, d, pulse, at, setAt, list }: { rows: IndexRow[]; tf: 
         {rows.map((x) => <View key={x.name} style={{ width: page }}><View style={{ marginHorizontal: CARD_GAP - SIDE }}><IndexCard x={x} tf={tf} d={d} pulse={pulse} /></View></View>)}
       </ScrollView>
       {rows.length > 1 && (
-        <View accessibilityRole="tablist" style={{ flexDirection: "row", justifyContent: "center", gap: 6, paddingTop: 12 }}>
+        <View accessibilityRole="tablist" style={{ flexDirection: "row", justifyContent: "center", gap: 6, paddingTop: 8 }}>
           {rows.map((x, i) => <Pressable key={x.name} accessibilityRole="tab" accessibilityLabel={x.name} aria-selected={i === at} hitSlop={10} onPress={() => list.current?.scrollTo({ x: i * page, animated: true })}><View style={{ width: i === at ? 18 : 7, height: 7, borderRadius: 4, backgroundColor: i === at ? th.brand : th.track }} /></Pressable>)}
         </View>
       )}
@@ -163,18 +171,18 @@ function Lights({ d, tf, pulse, failed }: { d: Indexes; tf: Tf; pulse?: Pulse; f
 }
 
 export default function IndexTab() {
-  const { index, pulse } = useBoards();
+  const { index, limits, pulse } = useBoards();
   const [tf, setTf] = useKept<Tf>("index:tf", "5", ["5", "15"]);
   const d = index.data;
   const parts = [["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]] as const;
   return (
-    <Slides<Tf> swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")}>
+    <Slides<Tf> swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<Limits />}>
       {(v) => (
       <Scroll refresh={() => Promise.all([index.refresh(), pulse.refresh()])}>
         {d?.rows?.length ? (
           <>
             <Lights d={d} tf={v} pulse={pulse.data} failed={index.failed} />
-            <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below 30. Sell: it crosses below it above 70. Tested on 2020–26 with no reliable profit: information only.")}</Note>
+            {!limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}
           </>
         ) : <Note>{index.failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note>}
       </Scroll>
