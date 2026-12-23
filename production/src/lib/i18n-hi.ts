@@ -2173,4 +2173,6 @@ export const HI: Record<string, string> = {
   "{0} earlier": "{0} और पहले",
   "P&L a share, ₹": "प्रति शेयर नफ़ा/नुक़सान, ₹",
   "Before charges.": "चार्ज से पहले।",
+  "Price hit": "हिट भाव",
+  "SL {0}": "SL {0}",
 }

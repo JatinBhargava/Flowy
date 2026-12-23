@@ -83,6 +83,7 @@ export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySig
               <th className="pr-2 sm:pr-3 text-left font-normal">{tt("Signal")}</th>
               <th className="pr-2 sm:pr-3 text-right font-normal">{tt("Entry")}</th>
               <th className="pr-2 sm:pr-3 text-left font-normal">{tt("Result")}</th>
+              <th className="pr-2 text-right font-normal sm:pr-3">{tt("Price hit")}</th>
               <th className="text-right font-normal">{tt("P&L a share, ₹")}</th>
             </tr>
           </thead>
@@ -91,15 +92,17 @@ export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySig
               <tr key={at}>
                 <td className="pr-2 sm:pr-3">{at}</td>
                 <td className="pr-2 text-right sm:pr-3">{price(entry).replace("₹", "")}</td>
-                <td className={cn("pr-2 sm:pr-3 whitespace-nowrap", hit === "target" ? "font-semibold" : "opacity-75")}>
+                <td className={cn("pr-2 sm:pr-3", hit === "target" ? "font-semibold" : "opacity-75")}>
                   {hit === "target"
-                    ? tt("target hit {0}", { 0: hitAt ?? "" })
+                    ? tt("Target {0}", { 0: hitAt ?? "" })
                     : hit === "sl"
-                      ? tt("SL hit {0}", { 0: hitAt ?? "" })
+                      ? tt("SL {0}", { 0: hitAt ?? "" })
                       : over
                         ? tt("neither by the close")
                         : tt("still open")}
                 </td>
+                {/* the target or SL that was hit (user, 23 Dec 2026: "add target or sl whatever was hit every time") */}
+                <td className="pr-2 text-right sm:pr-3">{hit ? price(exit).replace("₹", "") : "—"}</td>
                 <td className="text-right"><Made entry={entry} exit={hit || over ? exit : now} /></td>
               </tr>
             ))}
