@@ -886,5 +886,21 @@
   "Not saved to your account. Try again.": [
     "आपके खाते में सेव नहीं हुआ। फिर कोशिश करें।",
     "Aapke account mein save nahi hua. Phir try karein."
+  ],
+  "Average": [
+    "औसत",
+    "Average"
+  ],
+  "At T{0}": [
+    "T{0} पर",
+    "T{0} par"
+  ],
+  "Shares to sell": [
+    "बेचने के शेयर",
+    "Bechne ke shares"
+  ],
+  "T1 is 1% from the breakout price, T2 2% and so on. At T2 the stop moves to the breakout price, at T3 to T1, always two steps behind.": [
+    "T1 ब्रेकआउट प्राइस से 1% दूर है, T2 2%, और ऐसे ही आगे। T2 पर स्टॉप ब्रेकआउट प्राइस पर आता है, T3 पर T1 पर, हमेशा दो क़दम पीछे।",
+    "T1 breakout price se 1% door hai, T2 2%, aur aise hi aage. T2 par stop breakout price par aata hai, T3 par T1 par, hamesha do kadam peeche."
   ]
 }

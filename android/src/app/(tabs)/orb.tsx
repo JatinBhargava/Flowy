@@ -2,37 +2,51 @@ import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { memo, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { View } from "react-native";
 
-import { atR, Lead, LevelLine, type Mood, Pairs, Prices, Row } from "@/components/trade";
+import { atR, Lead, type Mood, type Pair, Pairs, Prices, Row, Track } from "@/components/trade";
 import { Block, Cells, Chip, Chips, Choice, EDGE, Empty, Fold, Group, Head, IconButton, Note, NumberBox, Pick, Rows, Rule, Scroll, Search, Sheet, SIDE, SideTag, Slides, T, Toggle, Wrap } from "@/components/ui";
 import { type Pulse, useBoards } from "@/lib/boards";
 import { usePoll } from "@/lib/data";
 import { dm, ist, pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept, useKeptObject } from "@/lib/kept";
-import { changed, choose, type ClaudeBook, claudeRows, deltaOf, everyPlan, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, planMoney, type PlanState, type Range, rOf, RULES, SCAN_KEY, type ScanResult, sortPlans, START, STATES, type Trade } from "@/lib/orb";
-import { rescan } from "@/lib/orb-second";
+import { changed, choose, type ClaudeBook, claudeRows, everyPlan, madeOf, moneyAt, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, type PlanState, type Range, riskOf, RULES, SCAN_KEY, type ScanResult, sortPlans, START, STATES, stepWords, type Trade } from "@/lib/orb";
+import { rescan, stepsShown } from "@/lib/orb-second";
 import { search } from "@/lib/search";
 import { type Theme, useTheme } from "@/lib/theme";
 
 type Tab = "signals" | "claude";
 const rs = (v: number) => `${v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 const money = (v: number) => `${v > 0 ? "+" : ""}${rs(v)}`;
-const signedR = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}R`;
+/** What a trade's row and its details draw: the first stop, the breakout price and the last of the three Ts shown on one line, and the prices under it. */
+interface Way { entry: number; long: boolean; stop: number; stop0?: number; top?: number }
+const lineOf = (w: Way) => ({ stop: w.stop0 ?? w.stop, entry: w.entry, target: stepsShown(w.entry, w.long, w.top)[2].price });
+function Steps({ w, words }: { w: Way; words: { entry: string } }) {
+  const th = useTheme();
+  const moved = w.stop0 != null && w.stop !== w.stop0;
+  return (
+    <>
+      <Cells quiet cells={[[words.entry, price(w.entry)], [moved ? tt("Stop now") : tt("Stop loss"), price(w.stop)], [moved ? tt("First stop") : tt("Stop distance"), moved ? price(w.stop0) : `${(riskOf(w) ?? 0).toFixed(1)}%`]]} />
+      <Cells quiet cells={stepsShown(w.entry, w.long, w.top).map((s) => [`${s.hit ? "✓ " : ""}T${s.n}`, price(s.price), s.hit ? th.gain : undefined] as const)} />
+    </>
+  );
+}
 const tone = (th: Theme, v: number) => (v > 0 ? th.gain : v < 0 ? th.loss : th.soft);
 
 /** What the row and its details both say about a plan. */
 function readPlan(p: Plan, th: Theme) {
   const moods: Partial<Record<PlanState, Mood>> = { wait: "wait", active: "live", target: "won", stopped: "lost" };
   const breaking = p.live?.breaking;
-  const pill = breaking ? (breaking === "up" ? tt("Breaking above now") : tt("Breaking below now")) : p.state === "closed" ? tt("Squared off") : tt(STATES.find(([k]) => k === p.state)?.[1] ?? "Skip");
-  const levels = Number.isNaN(p.entry) ? undefined : { stop: p.stop, entry: p.entry, target: p.target };
-  const r = rOf(p);
-  const delta = deltaOf(p, "pct");
+  const words = p.state === "active" && !p.live?.stop_touched ? stepWords(p.top ?? 0, "open") : p.state === "target" ? stepWords(p.top ?? 0, "trail") : p.state === "closed" ? stepWords(p.top ?? 0, p.out_at === "15:14" ? "15:14" : "trail") : null;
+  const pill = breaking ? (breaking === "up" ? tt("Breaking above now") : tt("Breaking below now")) : words ? words : p.state === "active" && p.live?.stop_touched ? tt("At its stop now") : p.state === "closed" ? tt("Squared off") : tt(STATES.find(([k]) => k === p.state)?.[1] ?? "Skip");
+  const long = p.side !== "SHORT";
+  const way: Way | undefined = Number.isNaN(p.entry) ? undefined : { entry: p.entry, long, stop: p.stop, stop0: p.stop0, top: p.top };
+  const levels = way && lineOf(way);
+  const made = madeOf(p);
   return {
-    pill, mood: breaking ? ("live" as const) : (moods[p.state] ?? "off"), levels, running: r != null,
-    r: r ?? (levels && (p.state === "wait" || p.state === "forming") ? atR(levels, p.price) : null), // waiting: how near the price is
-    result: r != null && levels ? pct((100 * r * Math.abs(levels.entry - levels.stop)) / levels.entry) : undefined, resultC: tone(th, r ?? 0), change: pct(p.chg_pct, 1), changeC: tone(th, p.chg_pct), delta: delta != null ? `${delta.toFixed(1)}%` : undefined,
-    words: { stop: tt("Stop loss"), entry: p.side !== "SHORT" ? tt("Buy above") : tt("Sell below") },
+    pill, mood: breaking ? ("live" as const) : (moods[p.state] ?? "off"), way, levels, running: made != null,
+    r: levels && (made != null || p.state === "wait") ? atR(levels, made != null && p.state !== "active" ? (p.out ?? p.price) : p.price) : null, // waiting: how near the price is
+    result: made != null ? pct(made) : undefined, resultC: tone(th, made ?? 0), change: pct(p.chg_pct, 1), changeC: tone(th, p.chg_pct),
+    words: { entry: long ? tt("Buy above") : tt("Sell below") },
   };
 }
 function PlanRow({ p, onOpen, children }: { p: Plan; onOpen: (p: Plan) => void; children?: ReactNode }) {
@@ -42,7 +56,7 @@ function PlanRow({ p, onOpen, children }: { p: Plan; onOpen: (p: Plan) => void; 
       value={price(p.price)} change={v.change} changeC={v.changeC} line={v.levels && { levels: v.levels, r: v.r, running: v.running }}
       fold={() => (
         <>
-          {v.levels && <Prices levels={v.levels} words={v.words} delta={v.delta} />}
+          {v.way && <Steps w={v.way} words={v.words} />}
           <Cells quiet cells={[[tt("Volume"), `${p.rvol?.toFixed(1) ?? "—"}×`], [tt("Broke out"), p.break_at || "—"], [tt("Trend (EMA)"), p.ema_state === "bull" ? tt("▲ Bull") : p.ema_state === "bear" ? tt("▼ Bear") : p.ema_state === "mixed" ? tt("◆ Mixed") : "—"]]} />
           <Wrap><Chip tall icon="reader-outline" text={tt("All details")} onPress={() => onOpen(p)} /></Wrap>
         </>
@@ -54,15 +68,17 @@ function PlanRow({ p, onOpen, children }: { p: Plan; onOpen: (p: Plan) => void; 
 function PlanAbout({ p }: { p: Plan }) {
   const th = useTheme();
   const v = readPlan(p, th);
-  const m = v.levels && p.qty > 0 ? planMoney(p) : undefined;
+  const at = v.way && p.qty > 0 ? moneyAt(p) : undefined;
   const long = p.side !== "SHORT";
   const colour = p.or_color === "red" || p.or_color === "green" ? p.or_color : null;
   return (
     <>
       <Lead value={price(p.price)} change={v.change} changeC={v.changeC} pill={v.pill} mood={v.mood} result={v.result} resultC={v.resultC} />
-      {v.levels && <LevelLine big levels={v.levels} r={v.r} running={v.running} delta={v.delta} words={v.words} />}
+      {v.levels && <Track big levels={v.levels} r={v.r} running={v.running} />}
+      {v.way && <Steps w={v.way} words={v.words} />}
       <T soft>{p.status}</T>
-      {m && <Pairs title={tt("Shares to buy")} pairs={[[tt("Shares"), p.qty.toLocaleString("en-IN")], [tt("Worth"), rs(m.value)], [tt("At target"), money(m.win), th.gain], [tt("At stop loss"), money(m.loss), th.loss]]} />}
+      {at && <Pairs title={long ? tt("Shares to buy") : tt("Shares to sell")} pairs={[[tt("Shares"), p.qty.toLocaleString("en-IN")], [tt("Worth"), rs(p.entry * p.qty)],
+        ...stepsShown(p.entry, long, p.top).map((s): Pair => [tt("At T{0}", { 0: s.n }), money(at(s.price)), tone(th, at(s.price))]), [tt("At stop loss"), money(at(p.stop)), tone(th, at(p.stop))]]} />}
       <Pairs title={tt("The breakout")} pairs={[
         p.or_done && [tt("Range"), `${price(p.or_low)} – ${price(p.or_high)}`], colour && [tt("Range colour"), `${tt(colour)} · ${colour === (long ? "green" : "red") ? tt("fits the trade") : tt("against the trade")}`],
         [tt("Volume"), `${p.rvol?.toFixed(1) ?? "—"}×`], !!p.listed_at && [tt("Joined the list"), p.listed_at], !!p.break_at && [tt("Broke out"), `${p.break_at}${p.break_rvol != null ? ` · ${p.break_rvol.toFixed(1)}×` : ""}`],
@@ -101,12 +117,6 @@ function Filters({ f, set, sort, setSort, desc, setDesc, counts, open, close, fo
       <Group label={tt("Side")}>
         <Choice<OrbFilters["sides"]> value={f.sides === "split" ? "mixed" : f.sides} onChange={(v) => set({ sides: v })} options={[["mixed", tt("Buy & sell")], ["long", tt("Buy only")], ["short", tt("Sell only")]]} />
         <Toggle label={tt("Best buys and best sells separately")} value={f.sides === "split"} onChange={(on) => set({ sides: on ? "split" : "mixed" })} />
-      </Group>
-      <Group label={tt("Potential at least")} note={tt("Gap from entry to target")}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <NumberBox bare label={tt("Potential at least")} value={f.min_delta} empty={tt("any")} unit={f.delta_unit === "pct" ? "%" : "₹"} onChange={(v) => set({ min_delta: v })} />
-          <Choice<"pct" | "rs"> value={f.delta_unit} onChange={(v) => set({ delta_unit: v })} options={[["pct", "%"], ["rs", "₹"]]} />
-        </View>
       </Group>
       <Fold label={tt("More filters")}><View style={{ gap: 20, paddingTop: 8 }}>
       <Group label={tt("Trend (EMA 9/21 + RSI)")}>
@@ -151,6 +161,8 @@ function outcome(t: Trade | undefined): string {
   if (t?.breaking) return tt("Breaking out now");
   if (!t || t.state === "wait") return tt("Waiting for the break");
   if (t.state === "none") return t.why === "no break" ? tt("No break") : tt("Not taken");
+  const words = stepWords(t.top ?? 0, t.state === "open" ? "open" : t.why === "15:15" ? "15:14" : "trail");
+  if (words && (t.state === "open" || t.why === "trail" || t.why === "15:15")) return words;
   if (t.state === "open") return tt("In trade since {0}", { 0: t.in_at ?? "" });
   return t.why === "target" ? tt("Target hit") : t.why === "stop" ? tt("Stopped out") : tt("Squared off");
 }
@@ -159,13 +171,16 @@ function PickRow({ p, t, lines }: ReturnType<typeof claudeRows>[number]) {
   const th = useTheme();
   const one = lines.length === 1 ? lines[0] : undefined;
   const mood: Mood = t?.breaking || t?.state === "open" ? "live" : t?.state === "done" ? ((t.net ?? 0) > 0 ? "won" : "lost") : t?.state === "none" ? "off" : "wait";
-  const said = { pill: outcome(t), mood, value: t?.net != null ? money(t.net) : "—", valueC: t?.net != null ? tone(th, t.net) : th.soft, change: one && t?.exit != null ? pct((100 * (one.side === "LONG" ? 1 : -1) * (t.exit - one.entry)) / one.entry) : undefined, changeC: t?.r != null ? tone(th, t.r) : undefined };
-  const at = one && t?.exit != null ? atR(one, t.exit) : null;
+  const said = { pill: outcome(t), mood, value: t?.net != null ? money(t.net) : "—", valueC: t?.net != null ? tone(th, t.net) : th.soft, change: t?.net != null && t.entry && t.qty ? pct((100 * t.net) / (t.entry * t.qty)) : undefined, changeC: t?.net != null ? tone(th, t.net) : undefined };
+  // the days before 24 Dec 2026 had one target; now the Ts count from the breakout price
+  const wayOf = (l: (typeof lines)[number]): Way | undefined => (l.level == null ? undefined : { entry: l.level, long: l.side === "LONG", stop: l.stop, stop0: l.stop0, top: l.top });
+  const drawn = one && (wayOf(one) ? lineOf(wayOf(one)!) : one);
+  const at = drawn && t?.exit != null ? atR(drawn, t.exit) : null;
   return (
-    <Row name={p.sym} tag={one && <SideTag long={one.side === "LONG"} />} {...said} line={one && at != null ? { levels: one, r: at, running: true } : undefined}
+    <Row name={p.sym} tag={one && <SideTag long={one.side === "LONG"} />} {...said} line={drawn && at != null ? { levels: drawn, r: at, running: true } : undefined}
       fold={() => (
         <>
-          {lines.map((l) => <View key={l.side} style={{ gap: 6 }}>{!one && <SideTag long={l.side === "LONG"} />}<Prices levels={l} words={{ stop: tt("Stop loss"), entry: tt("Entry") }} /></View>)}
+          {lines.map((l) => <View key={l.side} style={{ gap: 6 }}>{!one && <SideTag long={l.side === "LONG"} />}{wayOf(l) ? <Steps w={wayOf(l)!} words={{ entry: tt("Entry") }} /> : <Prices levels={l} words={{ stop: tt("Stop loss"), entry: tt("Entry") }} />}</View>)}
           <View style={{ gap: 2 }}><T s={12} soft>{tt("Why")}</T><T>{p.reason}</T></View>
           <View style={{ gap: 2 }}><T s={12} soft>{tt("Risk")}</T><T>{p.risk}</T></View>
         </>
@@ -223,6 +238,7 @@ const Claude = memo(function Claude({ v, failed, range, pulse, refresh }: { v?: 
         </>
       )}
       <Note>{tt("₹2,00,000 for each range, ₹40,000 a stock, all sold by 15:15. After slippage and charges.")}</Note>
+      <Note>{tt("T1 is 1% from the breakout price, T2 2% and so on. At T2 the stop moves to the breakout price, at T3 to T1, always two steps behind.")}</Note>
     </Scroll>
   );
 });
@@ -256,7 +272,7 @@ const Signals = memo(function Signals({ items, filtered, loading, stale, missing
   const th = useTheme();
   return (
     <Rows<Item> data={items} id={(i) => i.key} refresh={refresh} loading={loading}
-      row={(i) => (i.p ? <PlanRow p={i.p} onOpen={onOpen} /> : <Head title={i.title!} note={i.note} end={i.total != null && <T b c={tone(th, i.total)}>{tt("Total")} {signedR(i.total)}</T>} />)}
+      row={(i) => (i.p ? <PlanRow p={i.p} onOpen={onOpen} /> : <Head title={i.title!} note={i.note} end={i.total != null && <T b c={tone(th, i.total)}>{tt("Average")} {pct(i.total, 1)}</T>} />)}
       before={stale ? <Note>{tt("Could not update. Showing the last saved board.")}</Note> : undefined}
       empty={missing ? <Empty icon="cloud-offline-outline" text={tt("Could not load. Pull down to try again.")} />
         : filtered ? <Empty icon="options-outline" text={tt("No stock passes these filters.")} action={tt("Clear filters")} onAction={onClear} />
@@ -293,7 +309,7 @@ export default function OrbTab() {
   // the buttons show a choice at once; the list takes it over right after (`want`), and a further tap interrupts it
   const want = useDeferredValue(useMemo(() => ({ f, by, dir }), [f, by, dir]));
   const listRange = want.f.plan_from;
-  const planned = useMemo(() => (listRange === "09:30" ? scan.data : rescan(scan.data, listRange)), [scan.data, listRange]);
+  const planned = useMemo(() => rescan(scan.data, listRange), [scan.data, listRange]);
   const listed = useMemo(() => (planned ? passing(planned, want.f, px) : []), [planned, want.f, px]);
   const counts: Partial<Record<PlanState, number>> = {};
   for (const p of listed) counts[p.state] = (counts[p.state] ?? 0) + 1;
@@ -308,8 +324,8 @@ export default function OrbTab() {
     const order = (x: Plan[]) => (w.breakouts && want.by === "rvol" ? x : sortPlans(x, want.by, want.dir === "d"));
     const trades = order(top);
     const others = order(pool.filter((p) => !taken.has(p.symbol)));
-    const done = trades.map(rOf).filter((r) => r != null);
-    const total = done.length ? done.reduce((a, r) => a + r, 0) : undefined;
+    const done = trades.map(madeOf).filter((r) => r != null);
+    const total = done.length ? done.reduce((a, r) => a + r, 0) / done.length : undefined;
     const rows: Item[] = [
       ...(trades.length ? [{ key: "#trades", total, title: `${w.breakouts ? tt("All breakouts") : tt("Trades by the rules")} ${trades.length}`, note: w.breakouts ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: w.min_rvol, 1: w.atr_min, 2: w.atr_max }) }] : []),
       ...trades.map((p) => ({ key: p.symbol, p })),
@@ -322,7 +338,7 @@ export default function OrbTab() {
   const every = useMemo(() => {
     const r = scan.data;
     if (!looking || !r) return [];
-    const ranges = RANGES.map((v) => [v, everyPlan(v === "09:30" ? r : rescan(r, v), want.f, px)] as const);
+    const ranges = RANGES.map((v) => [v, everyPlan(rescan(r, v), want.f, px)] as const);
     const picked = (sym: string) => RANGES.filter((v) => claude.data?.day === r.info.day && claudeRows(claude.data, v, px).some((c) => c.p.sym === sym));
     const extra = r.picks.filter((p) => !r.all.some((x) => x.symbol === p.symbol)).map((p) => ({ symbol: p.symbol, price: p.price, chg_pct: p.chg_pct, why: "" }));
     return [...r.all, ...extra].map((x) => ({
