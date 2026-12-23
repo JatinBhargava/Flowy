@@ -64,8 +64,9 @@ function IndexCard({ x, tf, d, pulse }: { x: IndexRow; tf: Tf; d: Indexes; pulse
   const res = plan && outcome(plan, last);
   const latest = f.signals[0];
   const k = signalCandle(f, 0);
-  // the chart takes what the rest of the page leaves, so the card ends above the bar (user: "don't have to scroll down much")
-  const chartH = Math.max(170, Math.min(300, height - top - bottom - (getLang() === "hi" ? 12 : 0) - 480 - (plan ? 82 : 0) - (odds ? 26 : 0) - (forming ? 18 : 0)));
+  // the chart takes what the rest of the page leaves, so the card fills the screen down to the bar; never under 240, which may
+  // need a little scroll (user, 23 Dec 2026: "use full page size but no so scroll down, little bit is okay")
+  const chartH = Math.max(240, Math.min(460, height - top - bottom - (getLang() === "hi" ? 12 : 0) - 480 - (plan ? 82 : 0) - (odds ? 26 : 0) - (forming ? 18 : 0)));
   return (
     <View style={{ marginTop: 10 }}>
       <Block gap={10}>
