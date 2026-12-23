@@ -100,9 +100,10 @@ function Filters({ f, set, counts, open, close, found }: {
   f: OrbFilters; set: (part: Partial<OrbFilters>) => void;
   counts: Record<Show, number>; open: boolean; close: () => void; found: number;
 }) {
+  const rule = ruleOf(f.volume);
   return (
     <Sheet open={open} title={tt("Filters")} onClose={close} onReset={() => set({ ...START, plan_from: f.plan_from })} done={tt("Show {0} stocks", { 0: found })}>
-      <Group label={tt("Volume at least")} note={f.volume === 5 ? tt("Volume 5× and a daily move of 2.5–6%: the rule tested on 2020–26.") : !f.volume ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : undefined}>
+      <Group label={tt("Volume at least")} note={f.volume === 5 ? tt("Volume 5× and a daily move of 2.5–6%: the rule tested on 2020–26.") : !f.volume ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: rule.min_rvol, 1: rule.atr_min, 2: rule.atr_max })}>
         <Choice<string> value={String(f.volume)} onChange={(v) => set({ volume: Number(v) as Volume })} options={volumes()} />
       </Group>
       <Group label={tt("Side")}><Choice<OrbFilters["sides"]> value={f.sides} onChange={(v) => set({ sides: v })} options={SIDES()} /></Group>
@@ -226,7 +227,7 @@ function Found({ x, onOpen }: { x: Hit; onOpen: (p: Plan) => void }) {
 }
 
 /** The list and the line above it. */
-interface Listed { plans: Plan[]; head?: { title: string; note: string; total?: number } }
+interface Listed { plans: Plan[]; head?: { title: string; total?: number } }
 
 /** The list of signals. Drawn again only when its own rows change, not at every tap on the page. */
 const Signals = memo(function Signals({ items, paged, filtered, loading, stale, missing, onOpen, onClear, refresh }: {
@@ -237,7 +238,7 @@ const Signals = memo(function Signals({ items, paged, filtered, loading, stale, 
   return (
     <Rows<Plan> paged={paged} data={plans} id={(p) => p.symbol} refresh={refresh} loading={loading}
       row={(p) => <PlanRow p={p} onOpen={onOpen} />}
-      before={<>{stale && <Note>{tt("Could not update. Showing the last saved board.")}</Note>}{head && <Head title={head.title} note={head.note} end={head.total != null && <T b c={tone(th, head.total)}>{tt("Average")} {pct(head.total, 1)}</T>} />}</>}
+      before={<>{stale && <Note>{tt("Could not update. Showing the last saved board.")}</Note>}{head && <Head slim title={head.title} end={head.total != null && <T b c={tone(th, head.total)}>{tt("Average")} {pct(head.total, 1)}</T>} />}</>}
       empty={missing ? <Empty icon="cloud-offline-outline" text={tt("Could not load. Pull down to try again.")} />
         : filtered ? <Empty icon="options-outline" text={tt("No stock passes these filters.")} action={tt("Clear filters")} onAction={onClear} />
         : <Empty text={tt("No stock here right now.")} />} />
@@ -281,7 +282,6 @@ export default function OrbTab() {
     const pool = onSide(listed, w.sides);
     const seen = pool.filter((p) => shown(p, w.show));
     const counts = Object.fromEntries((["all", "enter", "trade", "done"] as const).map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>;
-    const rule = ruleOf(w.volume);
     // any volume comes earliest first until another sort is chosen
     const order = (x: Plan[]) => (!w.volume && want.by === "rvol" ? x : sortPlans(x, want.by, want.dir === "d"));
     const trades = order(seen);
@@ -289,7 +289,7 @@ export default function OrbTab() {
     const total = done.length ? done.reduce((a, r) => a + r, 0) / done.length : undefined;
     const rows: Listed = {
       plans: trades,
-      head: trades.length ? { total, title: `${w.volume ? tt("Trades by the rules") : tt("All breakouts")} ${trades.length}`, note: w.volume ? tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: rule.min_rvol, 1: rule.atr_min, 2: rule.atr_max }) : tt("Every stock that broke its range, earliest first. Not the tested rule.") } : undefined,
+      head: trades.length ? { total, title: `${w.volume ? tt("Trades by the rules") : tt("All breakouts")} ${trades.length}` } : undefined,
     };
     return { counts, items: rows, found: trades.length, place: new Set(seen.map((p) => p.symbol)) };
   }, [listed, want]);

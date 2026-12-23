@@ -166,18 +166,18 @@ export function Empty({ icon, text, action, onAction }: { icon?: Icon; text: str
 }
 /** Stocks on one page of a list (user, 24 Dec 2026: "7 stocks per page pagination in app"). */
 export const PAGE = 7;
-/** "1–7 of 22" and the way to the pages before and after. */
+/** "1–7 of 22" and the way to the pages before and after. It stays under the list, so the buttons never move from under the finger. */
 function Pages({ at, total, go }: { at: number; total: number; go: (page: number) => void }) {
   const th = useTheme();
   const last = Math.ceil(total / PAGE) - 1;
   const step = (icon: Icon, label: string, to: number, off: boolean) => (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} aria-disabled={off} disabled={off} onPress={() => go(to)} android_ripple={{ color: th.brandBg, borderless: true, radius: 24 }}
-      style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: th.border, backgroundColor: th.card, alignItems: "center", justifyContent: "center", opacity: off ? 0.4 : 1 }}>
-      <Ionicons name={icon} size={20} color={th.ink} />
+    <Pressable accessibilityRole="button" accessibilityLabel={label} aria-disabled={off} disabled={off} onPress={() => go(to)} hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }} android_ripple={{ color: th.brandBg, borderless: true, radius: 18 }}
+      style={{ width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: th.border, backgroundColor: th.card, alignItems: "center", justifyContent: "center", opacity: off ? 0.4 : 1 }}>
+      <Ionicons name={icon} size={18} color={th.ink} />
     </Pressable>
   );
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: EDGE, paddingTop: 8 }}>
+    <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: EDGE, paddingVertical: 5, borderTopWidth: 1, borderTopColor: th.border, backgroundColor: th.paper }}>
       <T soft style={{ flex: 1 }} accessibilityLiveRegion="polite">{tt("{0} of {1}", { 0: `${at * PAGE + 1}–${Math.min(total, (at + 1) * PAGE)}`, 1: total })}</T>
       {step("chevron-back", tt("Previous page"), at - 1, at === 0)}
       <T b style={{ minWidth: 64, textAlign: "center" }}>{`${at + 1} / ${last + 1}`}</T>
@@ -192,14 +192,15 @@ export function Rows<X>({ data, row, id, refresh, before, loading, empty, paged 
   const [page, setPage] = useState({ of: paged, at: 0 });
   if (page.of !== paged) setPage({ of: paged, at: 0 });
   const at = Math.max(0, Math.min(page.at, Math.ceil(data.length / PAGE) - 1)); // fewer stocks than before
-  const go = (to: number) => {
-    setPage({ of: paged, at: to });
-    list.current?.scrollToOffset({ offset: 0, animated: false });
-  };
+  // the list stays where it is scrolled to (user, 24 Dec 2026: "when i am chaning page it jump to top")
+  const go = (to: number) => setPage({ of: paged, at: to });
   const many = paged != null && data.length > PAGE;
   return (
-    <FlatList ref={list} data={many ? data.slice(at * PAGE, (at + 1) * PAGE) : data} ListFooterComponent={many ? <Pages at={at} total={data.length} go={go} /> : undefined} keyExtractor={id} renderItem={({ item }) => row(item)} refreshControl={useRefresh(refresh)} ListHeaderComponent={before}
-      ListEmptyComponent={loading ? <Waiting /> : empty} contentContainerStyle={{ paddingTop: SIDE, paddingBottom: 32 }} initialNumToRender={6} maxToRenderPerBatch={6} windowSize={7} keyboardShouldPersistTaps="handled" />
+    <View style={{ flex: 1 }}>
+    <FlatList ref={list} style={{ flex: 1 }} data={many ? data.slice(at * PAGE, (at + 1) * PAGE) : data} keyExtractor={id} renderItem={({ item }) => row(item)} refreshControl={useRefresh(refresh)} ListHeaderComponent={before}
+      ListEmptyComponent={loading ? <Waiting /> : empty} contentContainerStyle={{ paddingTop: paged == null ? SIDE : 8, paddingBottom: many ? 4 : 32 }} initialNumToRender={PAGE} maxToRenderPerBatch={PAGE} windowSize={7} keyboardShouldPersistTaps="handled" />
+    {many && <Pages at={at} total={data.length} go={go} />}
+    </View>
   );
 }
 export function Scroll({ refresh, children }: { refresh?: () => Promise<unknown>; children: ReactNode }) {
@@ -208,8 +209,8 @@ export function Scroll({ refresh, children }: { refresh?: () => Promise<unknown>
   return <ScrollView ref={page} refreshControl={useRefresh(refresh)} contentContainerStyle={{ paddingBottom: 32 }}>{children}</ScrollView>;
 }
 /** A heading between groups of rows: more room above than below. */
-export const Head = ({ title, note, end }: { title: string; note?: string; end?: ReactNode }) => (
-  <View style={{ paddingHorizontal: EDGE, paddingTop: 20, paddingBottom: 8 }}>
+export const Head = ({ title, note, end, slim }: { /** right above a page of a list */ slim?: boolean; title: string; note?: string; end?: ReactNode }) => (
+  <View style={{ paddingHorizontal: EDGE, paddingTop: slim ? 0 : 20, paddingBottom: slim ? 5 : 8 }}>
     <View style={{ flexDirection: "row", gap: 12 }}><T b accessibilityRole="header" style={{ flex: 1 }}>{title}</T>{end}</View>
     {note ? <T s={12} soft>{note}</T> : null}
   </View>

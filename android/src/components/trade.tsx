@@ -99,7 +99,7 @@ export function LevelLine({ levels, r, running, delta, words, big }: { levels: L
 
 /**
  * One card of any list, at a glance: who, what it is doing, the price, what it made, and its line. A tap opens the rest under
- * it (`fold`). At its right edge is the one thing to do with it (`act`), or the arrow. Only the result is in colour.
+ * it (`fold`). Slim, so that a page of seven fits a phone with little or no scrolling (user, 24 Dec 2026). At its right edge is the one thing to do with it (`act`), or the arrow. Only the result is in colour.
  */
 export function Row({ name, tag, pill, mood, result, resultC, meta, goal, value, valueC, change, changeC, line, act, fold, children }: {
   name: string; tag?: ReactNode; pill: string; mood: Mood; result?: string; resultC?: string; meta?: string; /** `meta` is how far the target is: a flag says so */ goal?: boolean; value: string; valueC?: string; change?: string; changeC?: string;
@@ -110,17 +110,17 @@ export function Row({ name, tag, pill, mood, result, resultC, meta, goal, value,
   const [open, setOpen] = useState(false);
   const end = result ?? change;
   return (
-    <View style={{ ...cardOf(th), marginBottom: 8 }}>
+    <View style={{ ...cardOf(th), borderRadius: 16, marginBottom: 5 }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 12 }}>
         <Pressable accessibilityRole={fold && "button"} aria-expanded={fold ? open : undefined} disabled={!fold} onPress={() => setOpen(!open)} unstable_pressDelay={60}
-          style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 16, paddingVertical: 13, opacity: pressed ? 0.55 : 1 })}>
-          <View style={{ flex: 1, minWidth: 0, gap: 8 }}>
+          style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingVertical: 6, opacity: pressed ? 0.55 : 1 })}>
+          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
             <View style={{ flexDirection: "row", gap: 12 }}>
-              <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+              <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><T s={16} b numberOfLines={1} style={{ flexShrink: 1 }}>{name}</T>{tag}</View>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><State text={pill} mood={mood} />{roomy && meta ? <View accessible accessibilityLabel={goal ? `${tt("Target")} ${meta}` : meta} style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>{goal && <Ionicons name="flag-outline" size={11} color={th.soft} />}<T s={12} soft numberOfLines={1}>{meta}</T></View> : null}</View>
               </View>
-              <View style={{ alignItems: "flex-end", gap: 1 }}><T s={16} b c={valueC}>{value}</T>{end ? <T s={12} b={!!result} c={result ? resultC : valueC ? th.soft : changeC}>{end}</T> : null}</View>
+              <View style={{ alignItems: "flex-end" }}><T s={16} b c={valueC}>{value}</T>{end ? <T s={12} b={!!result} c={result ? resultC : valueC ? th.soft : changeC}>{end}</T> : null}</View>
             </View>
             {line && <Track {...line} />}
           </View>

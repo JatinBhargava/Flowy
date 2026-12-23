@@ -12,6 +12,7 @@ if command -v ccache >/dev/null; then
   ccache -z >/dev/null
 fi
 print -r -- "settingsEvaluated { s -> s.buildCache.local.directory = new File('$CACHE/gradle') }" > $CACHE/cache.init.gradle
+python3 -c 'import json,re; p="src/lib/version.ts"; s=open(p).read(); open(p,"w").write(re.sub(r"\"\d+\.\d+\.\d+\"", "\"%s\"" % json.load(open("app.json"))["expo"]["version"], s))'
 npx expo prebuild -p android --no-install 2>&1 | tail -3
 START=$SECONDS
 (cd android && ./gradlew assembleRelease "-Dorg.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=1g" --build-cache -I $CACHE/cache.init.gradle -PreactNativeArchitectures=arm64-v8a --max-workers=4 --console=plain 2>&1 | tail -15)

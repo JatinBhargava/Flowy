@@ -1,5 +1,4 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import Constants from "expo-constants";
 import { isRunningInExpoGo } from "expo";
 import { File, Paths } from "expo-file-system";
 import { startActivityAsync } from "expo-intent-launcher";
@@ -7,6 +6,8 @@ import { getNetworkStateAsync, NetworkStateType } from "expo-network";
 import * as Updates from "expo-updates";
 import { useSyncExternalStore } from "react";
 import { Linking, Platform } from "react-native";
+
+import { VERSION } from "@/lib/version";
 
 /**
  * New versions of the app itself (user, 23 Dec 2026: "give option in app to auto update when new release happend"). They are the
@@ -35,7 +36,7 @@ interface State {
   smallGet: "idle" | "loading" | "failed";
   smallLater?: string;
 }
-export const VERSION = Constants.expoConfig?.version ?? "0.0.0";
+export { VERSION };
 let state: State = { look: "idle", get: "idle", part: 0, auto: false, ready: false, smallGet: "idle" };
 const heard = new Set<() => void>();
 const set = (v: Partial<State>) => {
