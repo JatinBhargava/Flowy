@@ -1,3 +1,4 @@
+import { ChevronDown } from "lucide-react"
 import { Fragment, type ReactNode, useState } from "react"
 
 import { CELL, Notes, OpenButton, rowCls, SUB, TH, useWide } from "@/components/board"
@@ -351,6 +352,12 @@ function Stat({ label, children, sub, cls }: { label: string; children: ReactNod
 export function OrbPortfolio({ today, pulse }: { today: string; pulse?: Pulse }) {
   const [range, setRange] = useState<Range>("09:30")
   const [day, setDay] = useState<string>()
+  // folded to its heading and the day's money (user, 23 Dec 2026), and remembered in this browser
+  const [shut, setShut] = useState(() => localStorage.getItem("orb:claude-shut") === "1")
+  const fold = () => {
+    localStorage.setItem("orb:claude-shut", shut ? "0" : "1")
+    setShut(!shut)
+  }
   const got = usePoll<Answer>("/api/orb/claude", 60_000)
   const v = dataOf(got)
   const latest = !day || day === v?.day
@@ -376,9 +383,12 @@ export function OrbPortfolio({ today, pulse }: { today: string; pulse?: Pulse })
   return (
     <section data-nav="" aria-labelledby="orb-portfolio" className="mc-card overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
-        <div>
+        <div className="min-w-0">
           <h2 id="orb-portfolio" className="font-heading text-sm font-semibold">
-            {tt("Claude's picks: paper portfolio")}
+            <button type="button" aria-expanded={!shut} aria-controls="orb-portfolio-body" onClick={fold} className="-my-1 flex items-center gap-1.5 rounded-sm py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring">
+              {tt("Claude's picks: paper portfolio")}
+              <ChevronDown aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none", !shut && "rotate-180")} />
+            </button>
           </h2>
           <p className="mt-0.5 text-[0.7rem] text-muted-foreground tabular-nums">
             {tt("range {0}", { 0: r.of })}
@@ -391,99 +401,105 @@ export function OrbPortfolio({ today, pulse }: { today: string; pulse?: Pulse })
             )}
           </p>
         </div>
-        <Segmented value={range} onChange={setRange} label={tt("Opening range")} options={RANGES.map((k) => [k.key, tt("{0} picks", { 0: k.key })] as const)} />
+        {shut ? (
+          rows.length > 0 && <span className={cn("text-sm font-semibold tabular-nums", tone(net))}>{money(net)}</span>
+        ) : (
+          <Segmented value={range} onChange={setRange} label={tt("Opening range")} options={RANGES.map((k) => [k.key, tt("{0} picks", { 0: k.key })] as const)} />
+        )}
       </div>
-      {got.state === "offline" && !v && <p className={note}>{tt("The picks could not be loaded. Trying again every minute.")}</p>}
-      {got.state === "loading" && !v && (
-        <p role="status" className={note}>
-          {tt("Loading the picks…")}
-        </p>
-      )}
-      {!latest && !shown && (
-        <p role="status" className={note}>
-          {past.state === "offline" ? tt("This day's picks could not be loaded.") : tt("Loading the picks…")}
-        </p>
-      )}
-      {v && !!book?.days.length && (
-        <dl className="grid grid-cols-3 gap-3 border-t px-4 py-3 tabular-nums">
-          <Stat label={isToday ? tt("Today") : shownDay ? dayOf(shownDay) : tt("Day")} cls={tone(net)} sub={running(rows) && isToday ? tt("so far") : undefined}>
-            {money(net)}
-          </Stat>
-          <Stat label={tt("Balance")} sub={tt("started with {0}", { 0: rupees(book.start) })}>
-            {rupees(balance)}
-          </Stat>
-          <Stat label={tt("Since the start")} cls={tone(balance - book.start)} sub={`${((100 * (balance - book.start)) / book.start).toFixed(2)}%`}>
-            {money(balance - book.start)}
-          </Stat>
-        </dl>
-      )}
-      {v && latest && !isToday && (
-        <p className={note}>
-          {tt("Picks come at about {0} on a market day.", { 0: r.at })}
-          {x && ` ${tt("Below: the last picks, from {0}.", { 0: dayOf(v.day!) })}`}
-        </p>
-      )}
-      {shown && isToday && !x && <p className={note}>{tt("Picks come at about {0} on a market day.", { 0: r.at })}</p>}
-      {shown && !latest && !x && <p className={note}>{tt("No picks were made for this range that day.")}</p>}
-      {x?.status === "empty" && <p className={note}>{tt("Nothing to pick from: no stock passed the rule when it looked.")}</p>}
-      {x?.status === "failed" && (
-        <p className={note}>
-          {tt("No picks: Claude did not answer.")} {x.why && `(${x.why})`}
-        </p>
-      )}
-      {x?.status === "ok" && (rows.length ? <PicksTable key={`${range}-${shownDay}`} rows={rows} /> : <p className={note}>{tt("It picked none of the {0} stocks that passed.", { 0: x.cands.length })}</p>)}
-      {!!book?.days.length && (
-        <div className="border-t">
-          <Notes title={tt("Day by day ({0})", { 0: book.days.length })}>
-            <Days days={book.days} shown={shownDay} today={today} now={now} onDay={setDay} />
-          </Notes>
-        </div>
-      )}
-      {x?.status === "ok" && x.skipped.length > 0 && (
-        <div className="border-t">
-          <Notes title={tt("Skipped, and why ({0})", { 0: x.skipped.length })}>
-            <ul className="space-y-2 px-4 pb-3 text-xs tabular-nums">
-              {x.skipped.map((s) => {
-                const t = x.trades?.[s.sym]
-                return (
-                  <li key={s.sym} className="max-w-[80ch] leading-relaxed text-muted-foreground">
-                    <span className="font-heading font-semibold text-foreground">{s.sym}</span>
-                    {t?.net != null && <span className={cn("ml-1.5 font-semibold", tone(t.net))}>{money(t.net)}</span>} {s.reason || tt("No reason given.")}
-                  </li>
-                )
-              })}
-            </ul>
-          </Notes>
-        </div>
-      )}
-      <div className="border-t">
-        <Notes>
-          <div className="space-y-3 px-4 pb-3 text-xs leading-relaxed text-muted-foreground tabular-nums">
-            {!!rec?.days && (
-              <dl className="max-w-md space-y-1">
-                {(
-                  [
-                    [tt("Claude's picks"), rec.claude],
-                    [tt("Just the 5 loudest"), rec.loudest],
-                    [tt("What Claude skipped"), rec.skipped],
-                  ] as const
-                ).map(([label, s]) => (
-                  <div key={label} className="flex justify-between gap-3">
-                    <dt>
-                      {label} · {tt("{0} trades", { 0: s.n })}
-                    </dt>
-                    <dd className={cn("font-semibold whitespace-nowrap", tone(s.avg ?? 0))}>{s.avg == null ? "—" : `${rs(s.avg)} ${tt("a trade")}`}</dd>
-                  </div>
-                ))}
-              </dl>
-            )}
-            {!!rec?.days && rec.claude.n < ENOUGH && <p>{tt("Too few trades to judge yet: wait for at least {0}.", { 0: ENOUGH })}</p>}
-            <p className="max-w-[80ch]">{tt("₹2,00,000 for each range, ₹40,000 a stock, all sold by 15:15. After slippage and charges.")}</p>
-            <p className="max-w-[80ch]">
-              {tt("Claude reads the stocks with volume at least 2× usual, a usual day of 1.5–6% and at least 1.5% from entry to target (the 20 loudest): their levels, last candles, trend, the news headlines and NIFTY. It picks up to 5 for each range, once a day; your page filters don't change its list. The paper trade starts with the first 5-minute candle after the pick, so an earlier breakout is never counted. An open trade moves with the live price; entries and exits are confirmed from the candles every 15 minutes. It is an opinion, not a tested edge, and it never places an order.")}
-            </p>
+      <div id="orb-portfolio-body" hidden={shut}>
+        {got.state === "offline" && !v && <p className={note}>{tt("The picks could not be loaded. Trying again every minute.")}</p>}
+        {got.state === "loading" && !v && (
+          <p role="status" className={note}>
+            {tt("Loading the picks…")}
+          </p>
+        )}
+        {!latest && !shown && (
+          <p role="status" className={note}>
+            {past.state === "offline" ? tt("This day's picks could not be loaded.") : tt("Loading the picks…")}
+          </p>
+        )}
+        {v && !!book?.days.length && (
+          <dl className="grid grid-cols-3 gap-3 border-t px-4 py-3 tabular-nums">
+            <Stat label={isToday ? tt("Today") : shownDay ? dayOf(shownDay) : tt("Day")} cls={tone(net)} sub={running(rows) && isToday ? tt("so far") : undefined}>
+              {money(net)}
+            </Stat>
+            <Stat label={tt("Balance")} sub={tt("started with {0}", { 0: rupees(book.start) })}>
+              {rupees(balance)}
+            </Stat>
+            <Stat label={tt("Since the start")} cls={tone(balance - book.start)} sub={`${((100 * (balance - book.start)) / book.start).toFixed(2)}%`}>
+              {money(balance - book.start)}
+            </Stat>
+          </dl>
+        )}
+        {v && latest && !isToday && (
+          <p className={note}>
+            {tt("Picks come at about {0} on a market day.", { 0: r.at })}
+            {x && ` ${tt("Below: the last picks, from {0}.", { 0: dayOf(v.day!) })}`}
+          </p>
+        )}
+        {shown && isToday && !x && <p className={note}>{tt("Picks come at about {0} on a market day.", { 0: r.at })}</p>}
+        {shown && !latest && !x && <p className={note}>{tt("No picks were made for this range that day.")}</p>}
+        {x?.status === "empty" && <p className={note}>{tt("Nothing to pick from: no stock passed the rule when it looked.")}</p>}
+        {x?.status === "failed" && (
+          <p className={note}>
+            {tt("No picks: Claude did not answer.")} {x.why && `(${x.why})`}
+          </p>
+        )}
+        {x?.status === "ok" && (rows.length ? <PicksTable key={`${range}-${shownDay}`} rows={rows} /> : <p className={note}>{tt("It picked none of the {0} stocks that passed.", { 0: x.cands.length })}</p>)}
+        {!!book?.days.length && (
+          <div className="border-t">
+            <Notes title={tt("Day by day ({0})", { 0: book.days.length })}>
+              <Days days={book.days} shown={shownDay} today={today} now={now} onDay={setDay} />
+            </Notes>
           </div>
-        </Notes>
+        )}
+        {x?.status === "ok" && x.skipped.length > 0 && (
+          <div className="border-t">
+            <Notes title={tt("Skipped, and why ({0})", { 0: x.skipped.length })}>
+              <ul className="space-y-2 px-4 pb-3 text-xs tabular-nums">
+                {x.skipped.map((s) => {
+                  const t = x.trades?.[s.sym]
+                  return (
+                    <li key={s.sym} className="max-w-[80ch] leading-relaxed text-muted-foreground">
+                      <span className="font-heading font-semibold text-foreground">{s.sym}</span>
+                      {t?.net != null && <span className={cn("ml-1.5 font-semibold", tone(t.net))}>{money(t.net)}</span>} {s.reason || tt("No reason given.")}
+                    </li>
+                  )
+                })}
+              </ul>
+            </Notes>
+          </div>
+        )}
+        <div className="border-t">
+          <Notes>
+            <div className="space-y-3 px-4 pb-3 text-xs leading-relaxed text-muted-foreground tabular-nums">
+              {!!rec?.days && (
+                <dl className="max-w-md space-y-1">
+                  {(
+                    [
+                      [tt("Claude's picks"), rec.claude],
+                      [tt("Just the 5 loudest"), rec.loudest],
+                      [tt("What Claude skipped"), rec.skipped],
+                    ] as const
+                  ).map(([label, s]) => (
+                    <div key={label} className="flex justify-between gap-3">
+                      <dt>
+                        {label} · {tt("{0} trades", { 0: s.n })}
+                      </dt>
+                      <dd className={cn("font-semibold whitespace-nowrap", tone(s.avg ?? 0))}>{s.avg == null ? "—" : `${rs(s.avg)} ${tt("a trade")}`}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              {!!rec?.days && rec.claude.n < ENOUGH && <p>{tt("Too few trades to judge yet: wait for at least {0}.", { 0: ENOUGH })}</p>}
+              <p className="max-w-[80ch]">{tt("₹2,00,000 for each range, ₹40,000 a stock, all sold by 15:15. After slippage and charges.")}</p>
+              <p className="max-w-[80ch]">
+                {tt("Claude reads the stocks with volume at least 2× usual, a usual day of 1.5–6% and at least 1.5% from entry to target (the 20 loudest): their levels, last candles, trend, the news headlines and NIFTY. It picks up to 5 for each range, once a day; your page filters don't change its list. The paper trade starts with the first 5-minute candle after the pick, so an earlier breakout is never counted. An open trade moves with the live price; entries and exits are confirmed from the candles every 15 minutes. It is an opinion, not a tested edge, and it never places an order.")}
+              </p>
+            </div>
+          </Notes>
+        </div>
       </div>
     </section>
   )
