@@ -1,8 +1,8 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useContext, useLayoutEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, Pressable, useWindowDimensions, View } from "react-native";
 
-import { cardOf, Cells, Dot, Reveal, Rule, T, Turn } from "@/components/ui";
+import { CardHeight, cardOf, Cells, Dot, GAP, Reveal, Rule, T, Turn } from "@/components/ui";
 import { pts } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { type Theme, useTheme } from "@/lib/theme";
@@ -109,12 +109,14 @@ export function Row({ name, tag, pill, mood, result, resultC, meta, goal, value,
   const roomy = useWindowDimensions().fontScale <= 1.15;
   const [open, setOpen] = useState(false);
   const end = result ?? change;
+  const tall = useContext(CardHeight);
+  const air = Math.min(8, Math.max(2, (tall - 60) / 3)); // a taller card: part of the room goes between the words and the line
   return (
-    <View style={{ ...cardOf(th), borderRadius: 16, marginBottom: 5 }}>
+    <View style={{ ...cardOf(th), borderRadius: 16, marginBottom: GAP }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingRight: 12 }}>
         <Pressable accessibilityRole={fold && "button"} aria-expanded={fold ? open : undefined} disabled={!fold} onPress={() => setOpen(!open)} unstable_pressDelay={60}
-          style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 14, paddingVertical: 6, opacity: pressed ? 0.55 : 1 })}>
-          <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+          style={({ pressed }) => ({ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 12, minHeight: tall, paddingLeft: 14, paddingVertical: 6, opacity: pressed ? 0.55 : 1 })}>
+          <View style={{ flex: 1, minWidth: 0, gap: air }}>
             <View style={{ flexDirection: "row", gap: 12 }}>
               <View style={{ flex: 1, minWidth: 0 }}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}><T s={16} b numberOfLines={1} style={{ flexShrink: 1 }}>{name}</T>{tag}</View>

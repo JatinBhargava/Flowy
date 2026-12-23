@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useIsFocused, useScrollToTop } from "expo-router";
-import { type ComponentRef, type ReactElement, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentRef, createContext, type ReactElement, type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, BackHandler, Easing, FlatList, KeyboardAvoidingView, Modal, PanResponder, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, type TextProps, type TextStyle, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabView } from "react-native-tab-view";
@@ -185,6 +185,12 @@ function Pages({ at, total, go }: { at: number; total: number; go: (page: number
     </View>
   );
 }
+/** The gap under a card of a list. */
+export const GAP = 6;
+/** How tall a card in a paged list is at least, so that PAGE of them fill the screen exactly: no gap that looks like a missing card (user, 24 Dec 2026). 0: as tall as its content. */
+export const CardHeight = createContext(0);
+/** the room for the cards, of the last list drawn: the next one starts with the right height */
+let lastRoom = 0;
 /** A long list: only the rows on screen are drawn. With `paged` it comes PAGE at a time, and a new `paged` text (another filter or sort) starts at the first page again; new prices leave the page as it is. */
 export function Rows<X>({ data, row, id, refresh, before, loading, empty, paged }: { paged?: string; data: X[]; row: (x: X) => ReactElement; id: (x: X) => string; refresh?: () => Promise<unknown>; before?: ReactElement; loading?: boolean; empty: ReactElement }) {
   const list = useRef<FlatList<X>>(null);
@@ -195,12 +201,22 @@ export function Rows<X>({ data, row, id, refresh, before, loading, empty, paged 
   // the list stays where it is scrolled to (user, 24 Dec 2026: "when i am chaning page it jump to top")
   const go = (to: number) => setPage({ of: paged, at: to });
   const many = paged != null && data.length > PAGE;
+  const [view, setView] = useState(0);
+  const [head, setHead] = useState(0);
+  const room = view ? view - (before ? head : 0) - 8 - GAP : lastRoom; // GAP more at the foot: the same air as above
+  useEffect(() => {
+    if (paged != null && view) lastRoom = room;
+  }, [paged, view, room]);
+  // a tall head (today's orders) leaves less: then the cards are as slim as they can be and the list scrolls
+  const card = paged == null ? 0 : Math.min(96, Math.max(0, Math.floor(room / PAGE) - GAP));
   return (
+    <CardHeight value={card}>
     <View style={{ flex: 1 }}>
-    <FlatList ref={list} style={{ flex: 1 }} data={many ? data.slice(at * PAGE, (at + 1) * PAGE) : data} keyExtractor={id} renderItem={({ item }) => row(item)} refreshControl={useRefresh(refresh)} ListHeaderComponent={before}
-      ListEmptyComponent={loading ? <Waiting /> : empty} contentContainerStyle={{ paddingTop: paged == null ? SIDE : 8, paddingBottom: many ? 4 : 32 }} initialNumToRender={PAGE} maxToRenderPerBatch={PAGE} windowSize={7} keyboardShouldPersistTaps="handled" />
+    <FlatList ref={list} style={{ flex: 1 }} onLayout={(e) => setView(e.nativeEvent.layout.height)} data={many ? data.slice(at * PAGE, (at + 1) * PAGE) : data} keyExtractor={id} renderItem={({ item }) => row(item)} refreshControl={useRefresh(refresh)} ListHeaderComponent={before && <View onLayout={(e) => setHead(e.nativeEvent.layout.height)}>{before}</View>}
+      ListEmptyComponent={loading ? <Waiting /> : empty} contentContainerStyle={{ paddingTop: paged == null ? SIDE : 8, paddingBottom: paged == null ? 32 : GAP }} initialNumToRender={PAGE} maxToRenderPerBatch={PAGE} windowSize={7} keyboardShouldPersistTaps="handled" />
     {many && <Pages at={at} total={data.length} go={go} />}
     </View>
+    </CardHeight>
   );
 }
 export function Scroll({ refresh, children }: { refresh?: () => Promise<unknown>; children: ReactNode }) {
