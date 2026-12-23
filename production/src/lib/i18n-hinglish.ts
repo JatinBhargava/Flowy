@@ -2195,7 +2195,7 @@ export const HINGLISH: Record<string, string> = {
   "Buy forming": "Buy ban raha hai",
   "Sell forming": "Sell ban raha hai",
   "No signal": "Koi signal nahi",
-  "Buy: RSI 14 crosses above its smoothed line and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "Buy: RSI 14 apni smoothed line ke upar jaye aur dono 30 se neeche milein. Sell: neeche jaye aur dono 70 se upar milein. Price aur RSI har 20 second mein badalte hain; signal candle poori hone par gina jata hai, aur chart har 5 minute mein update hota hai.",
+  "Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "Buy: RSI 14 apni smoothed line (SMA 14) ke upar jaye aur dono 30 se neeche milein. Sell: neeche jaye aur dono 70 se upar milein. Price aur RSI har 20 second mein badalte hain; signal candle poori hone par gina jata hai, aur chart har 5 minute mein update hota hai.",
   "Neither": "Dono nahi",
   "cross {0}": "cross {0}",
   "neither by 15:15 {0}%": "15:15 tak dono nahi {0}%",

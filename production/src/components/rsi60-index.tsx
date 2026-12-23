@@ -33,8 +33,8 @@ interface Frame {
   at: string;
   rsi: number;
   ma: number;
-  /** after the last finished candle: close, average gain, average loss, RSI, smoothed line */
-  st?: [number, number, number, number, number];
+  /** after the last finished candle: close, average gain, average loss, RSI, smoothed line, sum of the last 13 RSIs */
+  st?: [number, number, number, number, number, number];
   /** newest first, from about the last month; `rsi` is the level the two lines crossed at */
   signals: Sig[];
   chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
@@ -78,12 +78,12 @@ const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANK
 const N = 14;
 
 /** RSI 14 and its smoothed line if the candle now forming ended at `px` (user, 23 Dec 2026: every 20 seconds). */
-function liveRsi([close, gain, loss, , line]: NonNullable<Frame["st"]>, px: number) {
+function liveRsi([close, gain, loss, , , sum]: NonNullable<Frame["st"]>, px: number) {
   const d = px - close;
   const g = (gain * (N - 1) + Math.max(d, 0)) / N;
   const l = (loss * (N - 1) + Math.max(-d, 0)) / N;
   const rsi = l === 0 ? 100 : 100 - 100 / (1 + g / l);
-  return { rsi, ma: line + (rsi - line) / N };
+  return { rsi, ma: (sum + rsi) / N }; // SMA 14
 }
 
 /** One index on one timeframe with the 20-second price in it: RSI, its line, a cross under way, today's last signal. */
@@ -92,7 +92,7 @@ function read(x: IndexRow, tf: Tf, low: number, high: number, pulse?: Pulse) {
   if (!f) return undefined;
   const px = pulse && pulse.day === x.day ? pulse.px[PULSE[x.name]]?.[0] : undefined;
   // a candle is forming only until 15:30; after it the finished one stands
-  const live = px && f.st && f.at < "15:30" && pulse!.at.slice(0, 5) < "15:30" ? liveRsi(f.st, px) : undefined;
+  const live = px && f.st?.length === 6 && f.at < "15:30" && pulse!.at.slice(0, 5) < "15:30" ? liveRsi(f.st, px) : undefined;
   const { rsi, ma } = live ?? f;
   // where the RSI and its line meet, as on the chart: the server's cross_level() (aitrader/index_rsi.py)
   const [r0, m0] = f.st ? [f.st[3], f.st[4]] : [f.rsi, f.ma];
@@ -301,7 +301,7 @@ export function IndexRsi({ board: { got, v, tf, setTf }, pulse }: { board: Retur
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <Segmented<Tf> value={tf} onChange={setTf} label={tt("Candles")} options={[["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]]} />
         <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
-          {tt("Buy: RSI 14 crosses above its smoothed line and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.")}
+          {tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.")}
         </p>
       </div>
       {v?.rows?.length ? (

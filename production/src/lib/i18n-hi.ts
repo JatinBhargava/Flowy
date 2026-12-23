@@ -2195,7 +2195,7 @@ export const HI: Record<string, string> = {
   "Buy forming": "खरीद बन रही है",
   "Sell forming": "बिक्री बन रही है",
   "No signal": "कोई सिग्नल नहीं",
-  "Buy: RSI 14 crosses above its smoothed line and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "खरीद: RSI 14 अपनी स्मूद लाइन के ऊपर जाए और दोनों 30 से नीचे मिलें। बिक्री: नीचे जाए और दोनों 70 से ऊपर मिलें। भाव और RSI हर 20 सेकंड में बदलते हैं; सिग्नल कैंडल पूरी होने पर गिना जाता है, और चार्ट हर 5 मिनट में अपडेट होता है।",
+  "Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "खरीद: RSI 14 अपनी स्मूद लाइन (SMA 14) के ऊपर जाए और दोनों 30 से नीचे मिलें। बिक्री: नीचे जाए और दोनों 70 से ऊपर मिलें। भाव और RSI हर 20 सेकंड में बदलते हैं; सिग्नल कैंडल पूरी होने पर गिना जाता है, और चार्ट हर 5 मिनट में अपडेट होता है।",
   "Neither": "दोनों नहीं",
   "cross {0}": "क्रॉस {0}",
   "neither by 15:15 {0}%": "15:15 तक दोनों नहीं {0}%",

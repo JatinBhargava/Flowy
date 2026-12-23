@@ -3,7 +3,8 @@
 The user's rule (23 Dec 2026, translated from Hindi):
     BUY    RSI 14 crosses ABOVE its smoothed line with the crossing point below 30
     SELL   RSI 14 crosses BELOW its smoothed line with the crossing point above 70
-The smoothed line is the RMA 14 of the RSI, as on the RSI Reversal board (srsi.py); the crossing point is
+The smoothed line is the simple average (SMA 14) of the RSI, the usual chart setting: it was the RMA 14 of the RSI
+Reversal board (srsi.py) until the user's chart crossed two 15-minute candles earlier on 22 Dec 2026. The crossing point is
 where the two lines meet on the chart, not RSI at the end of that candle: BANK NIFTY on 22 Dec 2026 crossed at 24 but
 ended the candle at 32 (user: "it was around 25 so it is below 30 ... it should be a signal"). Finished candles only. No timeframe was named, so 5 and 15 minutes are both kept.
 
@@ -12,7 +13,7 @@ average is reliably away from zero, so nothing here is an order or a paper trade
 
 Between boards the page moves the price and the RSI itself with the 20-second prices (user, 23 Dec 2026: "these values
 also can be update 20sec"): "st" is the state after the last finished candle, [close, average gain, average loss,
-RSI, smoothed line].
+RSI, smoothed line, sum of the last 13 RSIs].
 """
 from __future__ import annotations
 
@@ -32,17 +33,18 @@ CLOSES = Path("runs/index_close.json")                             # {"day", "cl
 GROWW = {"NIFTY 50": "NSE_NIFTY", "NIFTY BANK": "NSE_BANKNIFTY"}
 NAMES = {"NIFTY 50": "NIFTY 50", "NIFTY BANK": "BANK NIFTY"}       # index_intraday.py's name → shown
 LOW, HIGH = 30.0, 70.0
+MA = 14
 FRAMES = (5, 15)
 CHART_BARS, SIGNALS = 100, 10
 # (index, minutes, side) → signals, average % to 15:15, ± 95 %
-TEST = {"NIFTY 50": {"5": {"buy": [195, -0.05, 0.09], "sell": [384, -0.05, 0.06]}, "15": {"buy": [102, 0.09, 0.22], "sell": [188, -0.03, 0.07]}},
-        "NIFTY BANK": {"5": {"buy": [198, -0.09, 0.13], "sell": [274, 0.0, 0.10]}, "15": {"buy": [74, 0.29, 0.37], "sell": [132, 0.07, 0.14]}}}
+TEST = {"NIFTY 50": {"5": {"buy": [489, -0.10, 0.07], "sell": [761, -0.07, 0.04]}, "15": {"buy": [223, 0.01, 0.12], "sell": [317, -0.02, 0.05]}},
+        "NIFTY BANK": {"5": {"buy": [452, -0.12, 0.10], "sell": [600, -0.06, 0.07]}, "15": {"buy": [202, 0.17, 0.16], "sell": [267, 0.12, 0.10]}}}
 
 
 # with plan()'s levels, the same history: signals, % that reached the target first, % the SL first (the rest neither by
-# 15:15). On average 0.0 to −0.1R at 5 minutes, about +0.05R ± 0.10 at 15, before charges: no reliable edge
-ODDS = {"NIFTY 50": {"5": {"buy": [193, 21, 64], "sell": [383, 25, 66]}, "15": {"buy": [100, 16, 35], "sell": [187, 16, 45]}},
-        "NIFTY BANK": {"5": {"buy": [194, 24, 63], "sell": [274, 28, 58]}, "15": {"buy": [73, 12, 29], "sell": [130, 20, 44]}}}
+# 15:15). On average −0.04 to −0.14R at 5 minutes and −0.06 to +0.04R at 15, before charges: no reliable edge
+ODDS = {"NIFTY 50": {"5": {"buy": [482, 23, 62], "sell": [756, 27, 65]}, "15": {"buy": [221, 17, 46], "sell": [313, 21, 55]}},
+        "NIFTY BANK": {"5": {"buy": [449, 24, 64], "sell": [599, 27, 61]}, "15": {"buy": [197, 15, 46], "sell": [265, 22, 49]}}}
 STOP_BARS, TARGET_R, OUT = 10, 2.0, time(15, 15)
 
 
@@ -77,7 +79,11 @@ def cross_level(r0, m0, r1, m1):
 
 def crosses(close: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """RSI, its smoothed line, the candles that give a buy / a sell, and the level of each cross."""
-    r, m, up, dn = _lines(close)
+    r = _lines(close)[0]
+    m = pd.Series(r).rolling(MA).mean().to_numpy()
+    p, q = r - m, np.r_[np.nan, (r - m)[:-1]]
+    with np.errstate(invalid="ignore"):
+        up, dn = (p > 0) & (q <= 0), (p < 0) & (q >= 0)
     at = np.full(len(r), np.nan)
     at[1:] = cross_level(r[:-1], m[:-1], r[1:], m[1:])
     with np.errstate(invalid="ignore"):
@@ -105,7 +111,7 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     w = b.iloc[first:]
     done = df5[df5.index + pd.Timedelta(minutes=5) <= pd.Timestamp(now)]
     return {"at": end[-1].strftime("%H:%M"), "rsi": _f(r[-1]), "ma": _f(m[-1]),
-            "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1])],
+            "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1], r[-MA + 1:].sum())],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
                          "price": round(c[i], 2), "rsi": _f(lv[i]), "today": end[i].date() == today,
                          **plan(b, i, "buy" if buy[i] else "sell", end[i], done, pd.Timestamp(now))} for i in reversed(hits)],

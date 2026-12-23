@@ -48,12 +48,12 @@ def test_the_state_gives_the_next_candles_rsi_and_line():
     d, now = _walk(), datetime(2026, 12, 23, 11, 7)
     a = X.board({"NIFTY 50": d}, now)["rows"][0]
     b = X.board({"NIFTY 50": d}, datetime(2026, 12, 23, 11, 12))["rows"][0]["tf"]["5"]
-    close, gain, loss, rsi, line = a["tf"]["5"]["st"]
+    close, gain, loss, rsi, line, last13 = a["tf"]["5"]["st"]
     assert abs(rsi - (100 - 100 / (1 + gain / loss))) < 1e-3
     px = b["st"][0]                                                    # as the page does it (rsi60-index.tsx liveRsi)
     g, x = (gain * 13 + max(px - close, 0)) / 14, (loss * 13 + max(close - px, 0)) / 14
     live = 100 - 100 / (1 + g / x)
-    assert abs(live - b["st"][3]) < 1e-3 and abs(line + (live - line) / 14 - b["st"][4]) < 1e-3
+    assert abs(live - b["st"][3]) < 1e-3 and abs((last13 + live) / 14 - b["st"][4]) < 1e-3
     assert a["prev"] == round(float(d.loc["2026-12-22", "close"].iloc[-1]), 2)
 
 
