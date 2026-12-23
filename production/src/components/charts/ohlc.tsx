@@ -15,8 +15,7 @@ export interface OhlcProps {
   c: number[]
   lines?: { label: string; values: (number | null)[]; dash?: string; stroke?: string }[]
   levels?: { label: string; value: number; stroke: string; dash?: string }[]
-  /** `price`: a dot at that price (an exit) instead of the arrow; `at` is then the side its label goes */
-  marks?: { i: number; label?: string; at?: "high" | "low"; price?: number; color?: string }[]
+  marks?: { i: number; label?: string; at?: "high" | "low" }[]
   /** straight lines between two candles, on the price pane or the RSI pane (a divergence: price falls while RSI rises) */
   trends?: { i1: number; v1: number; i2: number; v2: number; color: string; label?: string; pane?: "price" | "rsi" }[]
   /** `fromLow`: mark the last RSI low in the window and draw the move up from it */
@@ -322,23 +321,19 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
           const { low, yy } = m
           return (
             <g key={k}>
-              {m.price != null ? (
-                <circle cx={x(m.i)} cy={y(m.price)} r={3.5} fill={m.color ?? "var(--foreground)"} stroke="var(--card)" strokeWidth={1.25} />
-              ) : (
-                <path
-                  d={low ? `M${x(m.i)},${yy - 6} l-4,6 h8 z` : `M${x(m.i)},${yy + 6} l-4,-6 h8 z`}
-                  fill="var(--mustard)"
-                  stroke="var(--outline)"
-                  strokeWidth={1}
-                />
-              )}
+              <path
+                d={low ? `M${x(m.i)},${yy - 6} l-4,6 h8 z` : `M${x(m.i)},${yy + 6} l-4,-6 h8 z`}
+                fill="var(--mustard)"
+                stroke="var(--outline)"
+                strokeWidth={1}
+              />
               {m.label && (
                 <text
                   x={x(m.i)}
                   y={m.ty}
                   fontSize={9}
                   textAnchor="middle"
-                  fill={m.color ?? "var(--foreground)"}
+                  fill="var(--foreground)"
                   fontWeight={600}
                   stroke="var(--card)"
                   strokeWidth={2.5}
