@@ -3,11 +3,12 @@ import { useRouter } from "expo-router";
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 
-import { Peek } from "@/components/logo";
+import { Watch } from "@/components/logo";
 import { Act, atR, Prices, State, Track } from "@/components/trade";
 import { Button, cardOf, Choice, Fold, Group, IconButton, NumberBox, Reveal, Rule, Sheet, SheetBody, SIDE, T, Toggle, Turn } from "@/components/ui";
 import { type Row, rowAt, useBoards } from "@/lib/boards";
 import { price } from "@/lib/format";
+import { setHidden, useHidden } from "@/lib/hide";
 import { tt } from "@/lib/i18n";
 import { type Kind, LEVERAGE, type Order, preview, qtyFor, type Said, type Size, type Trade, useOrders } from "@/lib/orders";
 import { useTheme } from "@/lib/theme";
@@ -281,34 +282,43 @@ function One({ t }: { t: Trade }) {
 export function OrdersToday() {
   const th = useTheme();
   const { balance, trades, stale, notice, tell } = useOrders();
+  const hidden = useHidden();
   if (balance == null || (!trades.length && !notice)) return null;
   const running = trades.filter((t) => t.status === "open");
   const waiting = trades.filter((t) => t.status === "waiting");
   const over = trades.filter((t) => t.status !== "open" && t.status !== "waiting");
   const sums = trades.map(madeBy).filter((v) => v != null);
   const sum = sums.reduce((a, v) => a + v, 0);
-  // a problem is said before anything sweet
+  // a problem is said before anything sweet, and also while the amounts are hidden
   const alarm = running.some((t) => t.unprotected);
-  const says = alarm ? tt("Please check Groww now") : running.length ? tt("Watching {0} for you", { 0: running.map((t) => t.sym).filter((v, i, a) => a.indexOf(v) === i).join(", ") }) : waiting.length ? tt("Waiting for your price") : tt("All done. Time to rest.");
+  const says = alarm ? tt("Please check Groww now") : hidden ? tt("Amounts and orders are hidden") : running.length ? tt("Watching {0} for you", { 0: running.map((t) => t.sym).filter((v, i, a) => a.indexOf(v) === i).join(", ") }) : waiting.length ? tt("Waiting for your price") : tt("All done. Time to rest.");
   const list = (x: Trade[]) => x.map((t, i) => <View key={t.id}>{i > 0 && <Rule />}<One t={t} /></View>);
   const live = [...running, ...waiting];
+  const flip = () => setHidden(!hidden);
+  const under = !hidden || stale || !!notice; // hidden: only the head of the card is left
   return (
     <View style={{ ...cardOf(th), marginBottom: SIDE }}>
-      <View style={{ flexDirection: "row", minHeight: 104, paddingLeft: 16, borderTopLeftRadius: 20, borderTopRightRadius: 20, overflow: "hidden", backgroundColor: th.brandBg }}>
+      <View style={{ flexDirection: "row", minHeight: 104, paddingLeft: 16, borderTopLeftRadius: 20, borderTopRightRadius: 20, borderBottomLeftRadius: under ? 0 : 20, borderBottomRightRadius: under ? 0 : 20, overflow: "hidden", backgroundColor: th.brandBg }}>
         <View style={{ flex: 1, minWidth: 0, justifyContent: "center", paddingVertical: 12, gap: 2 }}>
-          <T s={16} round accessibilityRole="header">{tt("Your orders today")}</T>
-          {sums.length > 0 && <T s={22} b c={Math.abs(sum) < 0.5 ? th.ink : sum > 0 ? th.gain : th.loss}>{rupees(sum)}</T>}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <T s={16} round accessibilityRole="header" style={{ flexShrink: 1 }}>{tt("Your orders today")}</T>
+            <Pressable accessibilityRole="button" accessibilityLabel={hidden ? tt("Show amounts and orders") : tt("Hide amounts and orders")} onPress={flip} hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}><Ionicons name={hidden ? "eye-off-outline" : "eye-outline"} size={20} color={th.brand} /></Pressable>
+          </View>
+          {sums.length > 0 && hidden ? <T s={22} b accessibilityLabel={tt("Hidden")}>₹ ••••</T> : sums.length > 0 && <T s={22} b c={Math.abs(sum) < 0.5 ? th.ink : sum > 0 ? th.gain : th.loss}>{rupees(sum)}</T>}
           <T s={12} b={alarm} c={alarm ? th.loss : th.quiet} numberOfLines={2}>{says}</T>
         </View>
-        <View style={{ width: 124 }}><View style={{ position: "absolute", right: 4, bottom: -14 }}><Peek size={116} breathe={live.length > 0 && !alarm} /></View></View>
+        {/* a tap on the panda does the same as the eye */}
+        <Pressable onPress={flip} accessible={false} importantForAccessibility="no-hide-descendants" aria-hidden style={{ width: 124 }}><View style={{ position: "absolute", right: 4, bottom: -14 }}><Watch size={116} breathe={live.length > 0 && !alarm} shut={hidden} /></View></Pressable>
       </View>
-      <View style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
+      {under && <View style={{ paddingHorizontal: 16, paddingVertical: 4 }}>
         {stale && <T s={12} c={th.loss} style={{ paddingTop: 8 }}>{tt("Could not update: this may be old. Check Groww.")}</T>}
         {notice && <View style={{ flexDirection: "row", alignItems: "center" }}><T b accessibilityLiveRegion="assertive" c={notice.ok ? th.gain : th.loss} style={{ flex: 1 }}>{notice.text}</T><IconButton icon="close" label={tt("Close")} onPress={() => tell(undefined)} /></View>}
+        {!hidden && <Reveal>
         {list(live)}
         {over.length > 0 && <>{live.length > 0 && <Rule />}<Fold label={tt("Finished")} end={<T s={12} soft>{over.length}</T>}>{list(over)}</Fold></>}
         <T s={12} soft style={{ paddingVertical: 8 }}>{tt("Real orders on your Groww account")}</T>
-      </View>
+        </Reveal>}
+      </View>}
     </View>
   );
 }

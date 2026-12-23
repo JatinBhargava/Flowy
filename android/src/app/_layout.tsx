@@ -16,6 +16,7 @@ import { Button, Chip, T } from "@/components/ui";
 import { REDIRECT, signIn, start, useAuth } from "@/lib/auth";
 import { BoardsProvider } from "@/lib/boards";
 import { BucketProvider } from "@/lib/bucket";
+import { loadHidden } from "@/lib/hide";
 import { getLang, LANGS, loadLang, onLang, setLang, tt } from "@/lib/i18n";
 import { OrdersProvider } from "@/lib/orders";
 import { loadMode, useDark, useTheme } from "@/lib/theme";
@@ -28,7 +29,7 @@ export default function Root() {
   const [font, noFont] = useFonts({ Baloo2_700Bold });
   const [lang, heard] = useState(getLang());
   useEffect(() => {
-    void Promise.all([loadLang(), loadMode()]).then(() => {
+    void Promise.all([loadLang(), loadMode(), loadHidden()]).then(() => {
       heard(getLang());
       setReady(true);
       void start();

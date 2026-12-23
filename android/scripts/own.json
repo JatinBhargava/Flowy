@@ -730,5 +730,17 @@
   "Only for you, here and on the website. The signals, chart, lights and odds follow them. The usual limits are {0} and {1}.": [
     "सिर्फ़ आपके लिए, यहाँ और वेबसाइट पर। सिग्नल, चार्ट, लाइटें और ऑड्स इन्हीं पर चलते हैं। सामान्य सीमाएँ {0} और {1} हैं।",
     "Sirf aapke liye, yahan aur website par. Signal, chart, lights aur odds inhi par chalte hain. Usual limits {0} aur {1} hain."
+  ],
+  "Amounts and orders are hidden": [
+    "रकम और ऑर्डर छिपे हैं",
+    "Amount aur orders chhupe hain"
+  ],
+  "Show amounts and orders": [
+    "रकम और ऑर्डर दिखाएँ",
+    "Amount aur orders dikhayein"
+  ],
+  "Hide amounts and orders": [
+    "रकम और ऑर्डर छिपाएँ",
+    "Amount aur orders chhupayein"
   ]
 }

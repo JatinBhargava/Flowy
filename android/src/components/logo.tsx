@@ -27,12 +27,30 @@ function useBreath(on?: boolean) {
   return up;
 }
 
-/** The panda alone, looking out over the lower edge of what holds it (which cuts it off). */
-export function Peek({ size, breathe }: { size: number; breathe?: boolean }) {
+const LIDS = [
+  { at: [1, 0, 0], source: require("../../assets/watch.png") },
+  { at: [0, 1, 0], source: require("../../assets/watch-half.png") },
+  { at: [0, 0, 1], source: require("../../assets/watch-shut.png") },
+];
+/**
+ * The panda awake, with an order slip, over the lower edge of what holds it (which cuts it off): not the sleeping one of Home's
+ * banner (user: "in order today use different image"). `shut`: its eyelids close, and open again after.
+ */
+export function Watch({ size, breathe, shut }: { size: number; breathe?: boolean; shut?: boolean }) {
   const up = useBreath(breathe);
+  const [lid] = useState(() => new Animated.Value(shut ? 1 : 0));
+  useEffect(() => {
+    const move = Animated.timing(lid, { toValue: shut ? 1 : 0, duration: 240, easing: Easing.linear, useNativeDriver: true });
+    move.start();
+    return () => move.stop();
+  }, [shut, lid]);
   return (
     <Animated.View aria-hidden importantForAccessibility="no-hide-descendants" pointerEvents="none" style={{ width: size, height: size, transform: [{ translateY: up.interpolate({ inputRange: [0, 1], outputRange: [0, -size * 0.035] }) }] }}>
-      <Image source={require("../../assets/panda.png")} style={{ width: size, height: size }} accessibilityIgnoresInvertColors />
+      {/* one picture at a time: open, half, shut */}
+      {LIDS.map(({ at: [a, b, c], source }) => (
+        <Animated.Image key={source} source={source} accessibilityIgnoresInvertColors
+          style={{ position: "absolute", width: size, height: size, opacity: lid.interpolate({ inputRange: [0, 0.3, 0.301, 0.7, 0.701, 1], outputRange: [a, a, b, b, c, c] }) }} />
+      ))}
     </Animated.View>
   );
 }
