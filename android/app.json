@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Flowy",
+    "slug": "flowy",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0b0b0c",
+        "foregroundImage": "./assets/icon-foreground.png",
+        "monochromeImage": "./assets/icon-foreground.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "app.flowy.mobile",
+      "versionCode": 1
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-system-ui",
+      "expo-status-bar",
+      "expo-font"
+    ],
+    "scheme": "flowy",
+    "platforms": [
+      "android",
+      "web"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

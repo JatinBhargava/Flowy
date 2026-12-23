@@ -1,0 +1,87 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
+
+import { ANON, BASE, accessToken } from "./auth";
+
+async function get(url: string, init: RequestInit = {}) {
+  const t = (await accessToken()) ?? ANON;
+  const stop = new AbortController();
+  const id = setTimeout(() => stop.abort(), 30_000);
+  try {
+    return await fetch(url, { ...init, signal: stop.signal, headers: { apikey: ANON, Authorization: `Bearer ${t}`, ...(init.headers as Record<string, string>) } });
+  } finally {
+    clearTimeout(id);
+  }
+}
+
+/** One saved answer of the server's (table "snapshots"), as the website reads it: production/src/lib/cloud.ts. */
+export async function snapshot<T>(key: string): Promise<T> {
+  const r = await get(`${BASE}/rest/v1/snapshots?select=data&key=eq.${encodeURIComponent(key)}`);
+  if (!r.ok) throw new Error(`Data store: ${r.status}`);
+  const rows = (await r.json()) as { data: T & { $file?: string } }[];
+  if (!rows.length) throw new Error("Not saved yet");
+  const file = rows[0].data?.$file;
+  if (!file) return rows[0].data;
+  const f = await get(`${BASE}/storage/v1/object/authenticated/flowy/${file}`);
+  if (!f.ok) throw new Error(`Data store: ${f.status}`);
+  return (await f.json()) as T;
+}
+
+/** The signed-in user's own rows (row level security keeps them private). */
+export async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const r = await get(`${BASE}/rest/v1/${path}`, { ...init, headers: { "Content-Type": "application/json", ...(init.headers as Record<string, string>) } });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`Data store: ${r.status}`);
+  return (text ? JSON.parse(text) : null) as T;
+}
+
+export interface Polled<T> {
+  data?: T;
+  /** the last read failed; `data` is then the last good one */
+  failed: boolean;
+  refresh: () => Promise<void>;
+}
+
+/** Reads `key` now and every `every` ms while the app is on screen. The last answer is kept, so the app opens with it. */
+export function usePoll<T>(key: string, every: number, keep = true): Polled<T> {
+  const [data, setData] = useState<T>();
+  const [failed, setFailed] = useState(false);
+  const alive = useRef(true);
+  const fresh = useRef(false);
+
+  const refresh = useCallback(async () => {
+    try {
+      const v = await snapshot<T>(key);
+      fresh.current = true;
+      if (!alive.current) return;
+      setData(v);
+      setFailed(false);
+      if (keep) void AsyncStorage.setItem(`poll:${key}`, JSON.stringify(v)).catch(() => {});
+    } catch {
+      if (alive.current) setFailed(true);
+    }
+  }, [key, keep]);
+
+  useEffect(() => {
+    alive.current = true;
+    if (keep)
+      void AsyncStorage.getItem(`poll:${key}`)
+        .then((v) => v && !fresh.current && alive.current && setData(JSON.parse(v) as T))
+        .catch(() => {});
+    let id: ReturnType<typeof setInterval> | undefined;
+    const go = () => {
+      clearInterval(id);
+      void refresh();
+      id = setInterval(refresh, every);
+    };
+    go();
+    const sub = AppState.addEventListener("change", (s) => (s === "active" ? go() : clearInterval(id)));
+    return () => {
+      alive.current = false;
+      clearInterval(id);
+      sub.remove();
+    };
+  }, [key, every, keep, refresh]);
+  return { data, failed, refresh };
+}
