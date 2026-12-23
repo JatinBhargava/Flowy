@@ -2186,9 +2186,12 @@ export const HINGLISH: Record<string, string> = {
   "Last signals": "Pichhle signals",
   "No signal in the last month.": "Pichhle ek mahine mein koi signal nahi.",
   "Move since": "Tab se move",
-  "Buy: RSI 14 crosses above its smoothed line while below 30. Sell: it crosses below the line while above 70. Read when a candle finishes; updated every 5 minutes.": "Buy: RSI 14, 30 se neeche rehte hue apni smoothed line ke upar jaye. Sell: 70 se upar rehte hue line ke neeche jaye. Candle poori hone par dekha jata hai; har 5 minute mein update.",
   "Tested on 2020–26 at this setting: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.": "2020–26 par is setting ka test: 15:15 tak {0} buys ka average {1} aur {2} sells ka {3}, charges se pehle. Reliable profit nahi, isliye sirf jaankari ke liye.",
   "The index board could not be loaded. Trying again every minute.": "Index board load nahi hua. Har minute phir try hoga.",
   "No index candles yet: they come with the next update in market hours.": "Abhi index candles nahi: market hours mein agle update ke saath aayengi.",
   "Index": "Index",
+  "Buy: RSI 14 crosses above its smoothed line while below 30. Sell: it crosses below the line while above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "Buy: RSI 14, 30 se neeche rehte hue apni smoothed line ke upar jaye. Sell: 70 se upar rehte hue line ke neeche jaye. Price aur RSI har 20 second mein badalte hain; signal candle poori hone par gina jata hai, aur chart har 5 minute mein update hota hai.",
+  "Crossing up below 30 now: a buy if this candle ends so": "Abhi 30 se neeche upar cross: candle aise hi band ho to buy",
+  "Crossing down above 70 now: a sell if this candle ends so": "Abhi 70 se upar neeche cross: candle aise hi band ho to sell",
+  "live {0}": "live {0}",
 }

@@ -152,7 +152,7 @@ export function usePoll<T>(url: string | null, everyMs: number, persist = true):
       }
       if (wait === 0) void tick()
       first = window.setTimeout(() => {
-        if (wait > 0) void tick()
+        void tick() // also after a load that fetched at once: without it the first refresh came at twice everyMs
         id = window.setInterval(tick, everyMs)
       }, wait || everyMs)
     })()

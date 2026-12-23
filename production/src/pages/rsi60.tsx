@@ -769,7 +769,7 @@ export function Rsi60() {
           ]}
         />
       </div>
-      {board === "indexes" && <IndexRsi />}
+      {board === "indexes" && <IndexRsi pulse={pulse} />}
       <div className={cn(board === "indexes" && "hidden")}>
 
       {/* the owner's real orders placed from this board today (Place / Instant on a passing row) */}

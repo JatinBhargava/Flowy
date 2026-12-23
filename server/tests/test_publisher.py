@@ -178,9 +178,9 @@ def test_the_pulse_adds_the_rsi60_boards_stocks(monkeypatch):
     class S:
         market = type("M", (), {"rsi60": type("B", (), {"out": {"rows": [{"sym": "AAA"}, {"sym": "ZZZ"}]}})()})()
     monkeypatch.setitem(P._SESSION, "s", S())
-    assert P.pulse_syms(["AAA", "BBB"]) == ["AAA", "BBB", "ZZZ"]                 # F&O first, the board's others after
+    assert P.pulse_syms(["AAA", "BBB"]) == ["AAA", "BBB", "ZZZ", "NIFTY", "BANKNIFTY"]                 # F&O first, the board's others after
     monkeypatch.setitem(P._SESSION, "s", None)
-    assert P.pulse_syms(["AAA"]) == ["AAA"]                                     # no board yet: F&O only
+    assert P.pulse_syms(["AAA"]) == ["AAA", "NIFTY", "BANKNIFTY"]                                     # no board yet: F&O only
 
 
 def test_with_the_order_plan_off_the_first_scan_starts_at_0931(tmp_path):

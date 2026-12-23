@@ -50,6 +50,7 @@ QUIET = (time(9, 24), time(9, 36))               # no run starts here: the real-
 DAILY_AT = time(16, 30)
 BEAT_S = 60
 PULSE_KEY, PULSE_S = "/api/orb/pulse", 20
+PULSE_INDEXES = ("NIFTY", "BANKNIFTY")              # Groww's names; the same requests take them
 # the RSI 60 board every 5 minutes (user, 18 Dec 2026; was with the 15-minute live run): 50 s after each 5-minute close
 # (Yahoo has the candle by then), from the first finished candle to the close; never 09:29–09:34, so the 1-vCPU
 # droplet is free for the 09:31 real-order plan. Yahoo only: no Groww request
@@ -176,7 +177,7 @@ def pulse_once(g, syms: list[str]) -> dict[str, list[float]]:
                 out[s] = [round(px, 2), round(hl[0], 2), round(hl[1], 2)]
     last = {s: v[0] for s, v in out.items()}
     try:
-        n = (g.get_ltp(("NSE_NIFTY",), segment=g.SEGMENT_CASH, timeout=10) or {}).get("NSE_NIFTY")
+        n = None if "NIFTY" in last else (g.get_ltp(("NSE_NIFTY",), segment=g.SEGMENT_CASH, timeout=10) or {}).get("NSE_NIFTY")
         if n:
             last["NIFTY"] = float(n)
     except Exception:                                                    # noqa: BLE001
@@ -191,11 +192,12 @@ _SESSION: dict = {}                              # the day's cloud.Session, set 
 
 def pulse_syms(fno: list[str]) -> list[str]:
     """The pulse's stocks: every F&O stock, plus the RSI 60 board's (user, 21 Dec 2026: "new price in 20 secs in the
-    rsi60 board"; its NIFTY 500 shortlist, about 100, many of them F&O already) from the board held in this process."""
+    rsi60 board"; its NIFTY 500 shortlist, about 100, many of them F&O already) from the board held in this process, and NIFTY 50 and BANK NIFTY
+    for its Index tab (user, 23 Dec 2026)."""
     s = _SESSION.get("s")
     out = getattr(getattr(getattr(s, "market", None), "rsi60", None), "out", None) or {}
     extra = {r["sym"] for r in out.get("rows") or []} - set(fno)
-    return list(fno) + sorted(extra)
+    return list(fno) + sorted(extra) + list(PULSE_INDEXES)
 
 
 def side_loop(sb, stop: threading.Event) -> None:

@@ -6,6 +6,7 @@ import { Segmented } from "@/components/mc";
 import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
+import type { Pulse } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 
 /*
@@ -18,6 +19,8 @@ interface Frame {
   at: string;
   rsi: number;
   ma: number;
+  /** after the last finished candle: close, average gain, average loss, RSI, smoothed line */
+  st?: [number, number, number, number, number];
   /** newest first, from about the last month */
   signals: { side: Side; day: string; at: string; price: number; rsi: number; today: boolean }[];
   chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
@@ -27,6 +30,8 @@ interface IndexRow {
   day: string;
   price: number;
   chg: number | null;
+  /** yesterday's close */
+  prev?: number | null;
   tf: Partial<Record<Tf, Frame>>;
   /** the backtest: signals, average % to 15:15, ± 95 % */
   test: Record<Tf, Record<Side, [number, number, number]>>;
@@ -43,16 +48,37 @@ const pts = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2,
 const tone = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground");
 const dm = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
-function IndexCard({ x, tf, low, high }: { x: IndexRow; tf: Tf; low: number; high: number }) {
+/** the pulse's name for each index */
+const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY" };
+const N = 14;
+
+/** RSI 14 and its smoothed line if the candle now forming ended at `px` (user, 23 Dec 2026: every 20 seconds). */
+function liveRsi([close, gain, loss, , line]: NonNullable<Frame["st"]>, px: number) {
+  const d = px - close;
+  const g = (gain * (N - 1) + Math.max(d, 0)) / N;
+  const l = (loss * (N - 1) + Math.max(-d, 0)) / N;
+  const rsi = l === 0 ? 100 : 100 - 100 / (1 + g / l);
+  return { rsi, ma: line + (rsi - line) / N };
+}
+
+function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; low: number; high: number; pulse?: Pulse }) {
   const wide = useWide();
-  const f = x.tf[tf];
+  const f = saved.tf[tf];
   if (!f) return null;
+  const px = pulse && pulse.day === saved.day ? pulse.px[PULSE[saved.name]]?.[0] : undefined;
+  const x = px ? { ...saved, price: px, chg: saved.prev ? 100 * (px / saved.prev - 1) : saved.chg } : saved;
+  // a candle is forming only until 15:30; after it the finished one stands
+  const live = px && f.st && f.at < "15:30" && pulse!.at.slice(0, 5) < "15:30" ? liveRsi(f.st, px) : undefined;
+  const { rsi, ma } = live ?? f;
+  const forming = live && f.st ? (rsi < low && rsi > ma && f.st[3] <= f.st[4] ? "buy" : rsi > high && rsi < ma && f.st[3] >= f.st[4] ? "sell" : undefined) : undefined;
   const now = f.signals.find((s) => s.today);
-  const [state, dot] = now
+  const [state, dot] = forming
+    ? [forming === "buy" ? tt("Crossing up below 30 now: a buy if this candle ends so") : tt("Crossing down above 70 now: a sell if this candle ends so"), "bg-mustard"]
+    : now
     ? [now.side === "buy" ? tt("Buy signal at {0}", { 0: now.at }) : tt("Sell signal at {0}", { 0: now.at }), now.side === "buy" ? "bg-gain" : "bg-loss"]
-    : f.rsi < low && f.rsi <= f.ma
+    : rsi < low && rsi <= ma
       ? [tt("RSI below 30: a buy comes if it crosses above its line now"), "bg-mustard"]
-      : f.rsi > high && f.rsi >= f.ma
+      : rsi > high && rsi >= ma
         ? [tt("RSI above 70: a sell comes if it crosses below its line now"), "bg-mustard"]
         : [tt("No signal today"), "bg-muted-foreground/40"];
   const c = f.chart;
@@ -64,7 +90,7 @@ function IndexCard({ x, tf, low, high }: { x: IndexRow; tf: Tf; low: number; hig
           <h2 className="font-heading text-base leading-tight font-semibold">{x.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />
-            <span className={cn(now && "font-medium text-foreground")}>{state}</span>
+            <span className={cn((now || forming) && "font-medium text-foreground")}>{state}</span>
           </p>
         </div>
         <div className="text-right">
@@ -73,9 +99,9 @@ function IndexCard({ x, tf, low, high }: { x: IndexRow; tf: Tf; low: number; hig
         </div>
       </div>
       <dl className="flex gap-6 px-4 pt-3 text-xs">
-        <Fact label={tt("RSI 14")} cls={f.rsi < low ? "text-gain" : f.rsi > high ? "text-loss" : ""}>{f.rsi.toFixed(1)}</Fact>
-        <Fact label={tt("Smoothed")}>{f.ma.toFixed(1)}</Fact>
-        <Fact label={dm(x.day)}>{tt("candles to {0}", { 0: f.at })}</Fact>
+        <Fact label={tt("RSI 14")} cls={rsi < low ? "text-gain" : rsi > high ? "text-loss" : ""}>{rsi.toFixed(1)}</Fact>
+        <Fact label={tt("Smoothed")}>{ma.toFixed(1)}</Fact>
+        <Fact label={dm(x.day)}>{live ? tt("live {0}", { 0: pulse!.at }) : tt("candles to {0}", { 0: f.at })}</Fact>
       </dl>
       <div className="px-3 pt-3">
         <Ohlc
@@ -128,7 +154,7 @@ function IndexCard({ x, tf, low, high }: { x: IndexRow; tf: Tf; low: number; hig
   );
 }
 
-export function IndexRsi() {
+export function IndexRsi({ pulse }: { pulse?: Pulse }) {
   const got = usePoll<Answer>("/api/rsi60/index", 60_000);
   const v = dataOf(got);
   const [tf, setTfState] = useState<Tf>(() => (localStorage.getItem("rsi60:index-tf") === "15" ? "15" : "5"));
@@ -141,12 +167,12 @@ export function IndexRsi() {
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <Segmented<Tf> value={tf} onChange={setTf} label={tt("Candles")} options={[["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]]} />
         <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
-          {tt("Buy: RSI 14 crosses above its smoothed line while below 30. Sell: it crosses below the line while above 70. Read when a candle finishes; updated every 5 minutes.")}
+          {tt("Buy: RSI 14 crosses above its smoothed line while below 30. Sell: it crosses below the line while above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.")}
         </p>
       </div>
       {v?.rows?.length ? (
         <div className="grid items-start gap-5 lg:grid-cols-2">
-          {v.rows.map((x) => <IndexCard key={x.name} x={x} tf={tf} low={v.low} high={v.high} />)}
+          {v.rows.map((x) => <IndexCard key={x.name} x={x} tf={tf} low={v.low} high={v.high} pulse={pulse} />)}
         </div>
       ) : (
         <p role="status" className="mc-card px-4 py-6 text-sm text-muted-foreground">

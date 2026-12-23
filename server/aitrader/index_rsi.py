@@ -8,6 +8,10 @@ crosses, once it is finished. No timeframe was named, so 5 and 15 minutes are bo
 
 Tested on 2020-01-01 – 2026-12-04, entry at the next candle's open, out at 15:15, before charges (TEST): rare, and no
 average is reliably away from zero, so nothing here is an order or a paper trade.
+
+Between boards the page moves the price and the RSI itself with the 20-second prices (user, 23 Dec 2026: "these values
+also can be update 20sec"): "st" is the state after the last finished candle, [close, average gain, average loss,
+RSI, smoothed line].
 """
 from __future__ import annotations
 
@@ -16,6 +20,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
+from .gfs15 import wilder_states
 from .srsi import _f, _lines
 
 NAMES = {"NIFTY 50": "NIFTY 50", "NIFTY BANK": "BANK NIFTY"}       # index_intraday.py's name → shown
@@ -47,12 +52,14 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     r, m, buy, sell = crosses(c)
     if np.isnan(r[-1]) or np.isnan(m[-1]):
         return None
+    ag, al = wilder_states(c, 14)
     end = b.index + step
     today = b.index[-1].date()
     hits = [i for i in np.flatnonzero(buy | sell)][-SIGNALS:]
     first = max(0, len(b) - CHART_BARS)
     w = b.iloc[first:]
     return {"at": end[-1].strftime("%H:%M"), "rsi": _f(r[-1]), "ma": _f(m[-1]),
+            "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1])],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
                          "price": round(c[i], 2), "rsi": _f(r[i]), "today": end[i].date() == today} for i in reversed(hits)],
             "chart": {"t": [t.strftime("%d %b %H:%M") for t in w.index],
@@ -77,6 +84,7 @@ def board(data: dict[str, pd.DataFrame], now: datetime) -> dict:
         last, day = float(d["close"].iloc[-1]), d.index[-1].normalize()
         prev = d["close"][d.index < day]
         rows.append({"name": shown, "day": day.date().isoformat(), "price": round(last, 2),
+                     "prev": round(float(prev.iloc[-1]), 2) if len(prev) else None,
                      "chg": round(100 * (last / float(prev.iloc[-1]) - 1), 2) if len(prev) else None, "tf": tf, "test": TEST[name]})
     if not rows:
         return {"ok": False, "error": "no index candles yet"}
