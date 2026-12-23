@@ -20,7 +20,8 @@ interface State {
   wants: Wants;
   /** the account was read: the switches say what is really on */ known: boolean;
   busy: boolean;
-  /** "blocked": the phone does not allow them; "failed": not saved */ trouble?: "blocked" | "failed";
+  /** "blocked": the phone does not allow them; "google": no address from Google; "failed": the account did not answer */ trouble?: "blocked" | "google" | "failed";
+  /** the error's own words, shown small: the only way to learn what happened on someone's phone */ why?: string;
 }
 
 /** Expo Go and the browser cannot get them. */
@@ -50,6 +51,28 @@ function read(meta: Record<string, unknown>): { wants: Wants; devices: Device[] 
   };
 }
 
+/** What failed, with its own words. */
+class Failed extends Error {
+  constructor(readonly at: "google" | "failed", e: unknown) {
+    super((e instanceof Error ? e.message : String(e)).slice(0, 160));
+  }
+}
+const step = <R,>(at: "google" | "failed", work: Promise<R>): Promise<R> => work.catch((e) => {
+  throw e instanceof Failed ? e : new Failed(at, e);
+});
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Google's service on the phone can be asleep at the first try. */
+async function fromGoogle(get: () => Promise<{ data: unknown }>): Promise<string> {
+  for (const pause of [1000, 3000]) {
+    try {
+      return String((await get()).data);
+    } catch {
+      await wait(pause);
+    }
+  }
+  return String((await get()).data);
+}
+
 /** This phone's address, once the user allows notifications; `ask` false: only when they already do. */
 async function address(ask: boolean): Promise<string | null> {
   const N = await notifications();
@@ -60,7 +83,7 @@ async function address(ask: boolean): Promise<string | null> {
   await N.setNotificationChannelAsync("stocks", { name: tt("Momentum stocks"), importance: I.DEFAULT });
   let ok = (await N.getPermissionsAsync()).granted;
   if (!ok && ask) ok = (await N.requestPermissionsAsync()).granted;
-  return ok ? String((await N.getDevicePushTokenAsync()).data) : null;
+  return ok ? fromGoogle(N.getDevicePushTokenAsync) : null;
 }
 
 /** One change at a time: each reads the account, changes its part and saves. */
@@ -96,17 +119,17 @@ export const startPush = () => inLine(async () => {
 /** A switch was tapped. */
 export const want = (part: Partial<Wants>) => inLine(async () => {
   if (!CAN) return;
-  set({ busy: true, trouble: undefined });
+  set({ busy: true, trouble: undefined, why: undefined });
   try {
-    const { wants, devices } = read(await account());
+    const { wants, devices } = read(await step("failed", account()));
     const next = { ...wants, ...part };
     const more = any({ ...NONE, ...part }); // something is turned on: ask. Turning off always works
-    const token = any(next) ? await address(more) : null;
+    const token = any(next) ? await step("google", address(more)) : null;
     if (more && !token) return set({ wants, known: true, trouble: "blocked" });
-    await save(next, devices, token);
+    await step("failed", save(next, devices, token));
     set({ wants: next, known: true });
-  } catch {
-    set({ trouble: "failed" });
+  } catch (e) {
+    set({ trouble: e instanceof Failed ? e.at : "failed", why: e instanceof Error ? e.message : undefined });
   } finally {
     set({ busy: false });
   }

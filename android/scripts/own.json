@@ -867,10 +867,6 @@
     "सूचनाएँ इंस्टॉल किए गए Panda ऐप में चलती हैं, Expo Go में नहीं।",
     "Notifications installed Panda app mein chalti hain, Expo Go mein nahi."
   ],
-  "Not saved. Check the internet and try again.": [
-    "सेव नहीं हुआ। इंटरनेट देखें और फिर कोशिश करें।",
-    "Save nahi hua. Internet dekhein aur phir try karein."
-  ],
   "Your phone does not allow notifications from Panda.": [
     "आपका फ़ोन Panda की सूचनाओं की अनुमति नहीं देता।",
     "Aapka phone Panda ki notifications allow nahi karta."
@@ -882,5 +878,13 @@
   "Your orders": [
     "आपके ऑर्डर",
     "Aapke orders"
+  ],
+  "Google did not register this phone. Try again in a minute.": [
+    "Google ने यह फ़ोन रजिस्टर नहीं किया। एक मिनट बाद फिर कोशिश करें।",
+    "Google ne yeh phone register nahi kiya. Ek minute baad phir try karein."
+  ],
+  "Not saved to your account. Try again.": [
+    "आपके खाते में सेव नहीं हुआ। फिर कोशिश करें।",
+    "Aapke account mein save nahi hua. Phir try karein."
   ]
 }

@@ -25,9 +25,16 @@ export function Push() {
 /** What stands in the way, said under the switches. */
 function Trouble() {
   const th = useTheme();
-  const { trouble } = usePush();
+  const { trouble, why } = usePush();
   if (!CAN) return <T s={12} soft>{tt("Notifications work in the installed Panda app, not in Expo Go.")}</T>;
-  if (trouble === "failed") return <T s={12} c={th.loss} accessibilityLiveRegion="polite">{tt("Not saved. Check the internet and try again.")}</T>;
+  if (trouble === "failed" || trouble === "google") {
+    return (
+      <View style={{ gap: 2 }} accessibilityLiveRegion="polite">
+        <T s={12} c={th.loss}>{trouble === "google" ? tt("Google did not register this phone. Try again in a minute.") : tt("Not saved to your account. Try again.")}</T>
+        {why ? <T s={12} soft selectable>{why}</T> : null}
+      </View>
+    );
+  }
   if (trouble !== "blocked") return null;
   return (
     <View style={{ gap: 8 }}>
@@ -36,6 +43,9 @@ function Trouble() {
     </View>
   );
 }
+
+/** Greyed and untouchable where notifications cannot work, instead of a switch that ignores the tap. */
+const Able = ({ children }: { children: ReactNode }) => <View pointerEvents={CAN ? "auto" : "none"} style={{ gap: 10, opacity: CAN ? 1 : 0.45 }}>{children}</View>;
 
 function IndexSwitch() {
   const { wants } = usePush();
@@ -59,7 +69,7 @@ function Bell({ on, title, children }: { on: boolean; title: string; children: R
     <>
       <IconButton icon={on ? "notifications" : "notifications-outline"} label={`${title}: ${on ? tt("on") : tt("off")}`} onPress={() => setOpen(true)} />
       <Sheet open={open} title={title} onClose={() => setOpen(false)} done={tt("Done")}>
-        <View style={{ gap: 14 }}>{children}<Trouble /></View>
+        <View style={{ gap: 14 }}><Able>{children}</Able><Trouble /></View>
       </Sheet>
     </>
   );
@@ -90,10 +100,12 @@ export function AlertsPart({ now }: { /** the filter on Momentum, for turning it
   return (
     <Block pad={false}>
       <View style={{ paddingHorizontal: EDGE, paddingVertical: 8, gap: 8 }}>
+        <Able>
         <IndexSwitch />
         <Rule />
         <Toggle label={tt("Momentum stocks")} note={said(wants.stocks ?? now)} value={!!wants.stocks} onChange={(v) => void want({ stocks: v ? now : null })} />
         {owner && <><Rule /><Toggle label={tt("Your orders")} note={tt("Bought, target, stop loss, sold, or a problem")} value={wants.orders} onChange={(v) => void want({ orders: v })} /></>}
+        </Able>
         <Trouble />
       </View>
     </Block>
