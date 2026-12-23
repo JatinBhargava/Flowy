@@ -95,12 +95,13 @@ const volumes = () => VOLUMES.map(([k, l]) => [k, k === "0" ? tt("Any") : l] as 
 const SIDES = () => [["mixed", tt("Buy & sell")], ["long", tt("Buy only")], ["short", tt("Sell only")]] as const;
 const shows = (n: Record<Show, number>) => ([["all", tt("All")], ["enter", tt("Can enter")], ["trade", tt("In trade")], ["done", tt("Finished")]] as const).map(([k, l]) => [k, `${l} ${n[k]}`] as const);
 
-function Filters({ f, set, sort, setSort, desc, setDesc, counts, open, close, found }: {
-  f: OrbFilters; set: (part: Partial<OrbFilters>) => void; sort: OrbSort; setSort: (s: OrbSort) => void; desc: boolean; setDesc: (d: boolean) => void;
+/** The sort is not here: it has its own button in the row above the list (user, 24 Dec 2026). */
+function Filters({ f, set, counts, open, close, found }: {
+  f: OrbFilters; set: (part: Partial<OrbFilters>) => void;
   counts: Record<Show, number>; open: boolean; close: () => void; found: number;
 }) {
   return (
-    <Sheet open={open} title={tt("Filters and sort")} onClose={close} onReset={() => { set({ ...START, plan_from: f.plan_from }); setSort("rvol"); setDesc(true); }} done={tt("Show {0} stocks", { 0: found })}>
+    <Sheet open={open} title={tt("Filters")} onClose={close} onReset={() => set({ ...START, plan_from: f.plan_from })} done={tt("Show {0} stocks", { 0: found })}>
       <Group label={tt("Volume at least")} note={f.volume === 5 ? tt("Volume 5× and a daily move of 2.5–6%: the rule tested on 2020–26.") : !f.volume ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : undefined}>
         <Choice<string> value={String(f.volume)} onChange={(v) => set({ volume: Number(v) as Volume })} options={volumes()} />
       </Group>
@@ -112,10 +113,6 @@ function Filters({ f, set, sort, setSort, desc, setDesc, counts, open, close, fo
         <Choice<string> value={String(f.max_stop)} onChange={(v) => set({ max_stop: Number(v) })} options={[["0", tt("Any")], ["1", "1%"], ["2", "2%"], ["3", "3%"]]} />
       </Group>
       <Toggle label={tt("With the trend")} note={tt("Buys only in an up-trend, sells only in a down-trend (15-minute EMA 9/21 and RSI)")} value={f.trend} onChange={(on) => set({ trend: on })} />
-      <Group label={tt("Sort")}>
-        <Choice<OrbSort> value={sort} onChange={(k) => { setSort(k); setDesc(k !== "symbol" && k !== "break"); }} options={ORB_SORTS.map(([k, label]) => [k, tt(label)] as const)} />
-        <Choice<"d" | "a"> value={desc ? "d" : "a"} onChange={(v) => setDesc(v === "d")} options={[["d", tt("High to low")], ["a", tt("Low to high")]]} />
-      </Group>
     </Sheet>
   );
 }
@@ -327,7 +324,7 @@ export default function OrbTab() {
       action={
         <View style={{ flexDirection: "row" }}>
           <IconButton icon="search" label={tt("Search a stock")} onPress={() => setLooking(true)} />
-          {tab === "signals" && <IconButton icon="options-outline" label={tt("Filters and sort")} onPress={() => setOpen(true)} dot={n > 0} />}
+          {tab === "signals" && <IconButton icon="options-outline" label={tt("Filters")} onPress={() => setOpen(true)} dot={n > 0} />}
         </View>
       }
       head={
@@ -352,7 +349,7 @@ export default function OrbTab() {
     </Slides>
       {looking && <Search label={tt("Search a stock")} hint={scan.data ? tt("Type a name: all {0} stocks of today are searched, whatever the filters.", { 0: every.length }) : tt("Loading…")} find={find} id={(x) => x.sym} row={(x) => <Found x={x} onOpen={onOpen} />} onClose={stop} />}
       <Sheet open={about && !!plan} title={plan?.symbol ?? ""} sub={plan && `${plan.side !== "SHORT" ? tt("Buy") : tt("Sell")} · ${tt("Range ends")} ${range}`} onClose={() => setAbout(false)}>{plan && <PlanAbout p={plan} />}</Sheet>
-      <Filters f={f} set={set} sort={by} setSort={setBy} desc={dir === "d"} setDesc={(d) => setDir(d ? "d" : "a")} counts={counts} open={open} close={() => setOpen(false)} found={found} />
+      <Filters f={f} set={set} counts={counts} open={open} close={() => setOpen(false)} found={found} />
     </>
   );
 }
