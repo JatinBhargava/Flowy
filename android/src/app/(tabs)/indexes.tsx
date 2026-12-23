@@ -50,16 +50,18 @@ function Past({ s, c, last }: { s: Sig; c?: { o: number; h: number; l: number; c
   const [open, setOpen] = useState(false);
   const o = useOutcome()(s, last);
   const levels = s.sl != null && s.target != null ? { stop: s.sl, entry: s.price, target: s.target } : undefined;
+  // opened, a border holds the row and what belongs to it together, apart from the next one (user, 23 Dec 2026). It is
+  // always there, unseen while closed, so that nothing moves
   return (
-    <View>
-      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} android_ripple={{ color: th.muted }} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: EDGE, paddingVertical: 8 }}>
+    <View style={{ marginHorizontal: EDGE - 10, marginVertical: open ? 6 : 0, borderWidth: 1, borderRadius: 14, borderColor: open ? th.soft : "transparent", overflow: "hidden" }}>
+      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} android_ripple={{ color: th.muted }} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 9, paddingVertical: 8 }}>
         <View style={{ flex: 1.45, minWidth: 0 }}><SideTag long={s.side === "buy"} /><T s={12} soft>{s.today ? tt("today") : dm(s.day)} {s.at}</T></View>
         <View style={{ flex: 1.35, alignItems: "flex-end" }}><T s={12} b>{pts(s.price)}</T><T s={12} soft>{tt("{0} since", { 0: pct(100 * (last / s.price - 1)) })}</T></View>
         <View style={{ flex: 1.1, alignItems: "flex-end" }}><T s={12} b c={o.c}>{o.word}</T>{o.gain != null && <T s={12} c={o.gain >= 0 ? th.gain : th.loss}>{pct(o.gain)}</T>}</View>
         <Turn open={open} c={th.soft} />
       </Pressable>
       {open && (
-        <Reveal><View style={{ gap: 8, paddingHorizontal: EDGE, paddingTop: 4, paddingBottom: 14 }}>
+        <Reveal><View style={{ gap: 8, paddingHorizontal: 9, paddingTop: 4, paddingBottom: 14 }}>
           {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} running /> : <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
           {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
         </View></Reveal>
