@@ -299,6 +299,7 @@ def main() -> None:
     s, s_day, last_beat, kept = None, None, 0.0, None
     pulled, waited = False, None
     from .cloud import Supabase
+    sb0 = Supabase()
     threading.Thread(target=side_loop, args=(Supabase(), threading.Event()), daemon=True).start()
     threading.Thread(target=rsi60_loop, args=(Supabase(), threading.Event()), daemon=True, name="rsi60").start()
     from . import telegram_bot                                         # Mr. Green's Telegram bot: links users' chats
@@ -318,6 +319,8 @@ def main() -> None:
                 _SESSION["s"] = s
                 pulled = True
                 log.info("session for %s ready", today)
+                # the index board once at each start: after the close nothing else would show a changed rule until morning
+                threading.Thread(target=save_index_rsi, args=(sb0, s.market.indices), daemon=True).start()
             if kept != today and now.time() >= time(8, 30):
                 log.info("housekeeping: %s old files deleted", housekeep(now=now))
                 kept = today

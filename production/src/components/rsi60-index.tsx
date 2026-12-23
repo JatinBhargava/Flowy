@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { Minus, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 
 import { CELL, Fact, SUB, TH, useWide } from "@/components/board";
 import { Ohlc } from "@/components/charts/ohlc";
@@ -6,12 +7,15 @@ import { Segmented } from "@/components/mc";
 import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
+import { type Levels, RANGE, useLevels } from "@/lib/index-levels";
+import ODDS from "@/lib/index-odds.json";
 import type { Pulse } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
 
 /*
  * The RSI 60 page's index tab (user, 23 Dec 2026): NIFTY 50 and BANK NIFTY, a buy when RSI 14 crosses above its smoothed
  * line and the two meet under 30, a sell when it crosses below and they meet over 60 (server: aitrader/index_rsi.py). Watch only.
+ * Each user can set their own two limits (lib/index-levels.ts): withLevels() below picks the signals again from every cross.
  */
 type Side = "buy" | "sell";
 type Tf = "5" | "15";
@@ -29,6 +33,8 @@ interface Sig {
   hit_at?: string | null;
   exit?: number | null;
 }
+/** candles ago, side, day, at, price, level, SL, target, hit, hit at, exit */
+type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null];
 interface Frame {
   at: string;
   rsi: number;
@@ -37,6 +43,8 @@ interface Frame {
   st?: [number, number, number, number, number, number];
   /** newest first, from about the last month; `rsi` is the level the two lines crossed at */
   signals: Sig[];
+  /** newest first: every cross up below 50 and down above 50 */
+  crosses?: Cross[];
   chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
 }
 interface IndexRow {
@@ -71,6 +79,41 @@ function outcome(s: Sig, last: number) {
   const word =
     s.sl == null ? "—" : s.hit === "target" ? tt("Target {0}", { 0: s.hit_at! }) : s.hit === "sl" ? tt("SL {0}", { 0: s.hit_at! }) : s.hit === "out" ? tt("Neither") : tt("open");
   return { word, gain: s.sl == null ? null : gain, cls: s.hit === "target" ? "text-gain" : s.hit === "sl" ? "text-loss" : "" };
+}
+
+const SHOWN = 10; // signals in the table, as the server's
+const FEW = 30; // fewer past signals than this say nothing
+
+type Past = Record<string, Record<Tf, Record<Side, Record<string, number[]>>>>;
+
+/** The board as if the server's limits were the user's: signals, chart marks and past results (index-odds.json). */
+function withLevels(v: Answer, { low, high }: Levels): Answer {
+  return {
+    ...v,
+    low,
+    high,
+    rows: v.rows?.map((x) => {
+      const past = (ODDS as unknown as Past)[x.name];
+      const of = (tf: Tf, a: number, b: number) =>
+        Object.fromEntries((["buy", "sell"] as const).map((s) => { const p = past[tf][s][s === "buy" ? low : high]; return [s, [p[a], p[b], p[b + 1]]]; })) as Record<Side, [number, number, number]>;
+      return {
+        ...x,
+        tf: Object.fromEntries(Object.entries(x.tf).map(([k, f]) => {
+          const hits = f.crosses!.filter((c) => (c[1] === "buy" ? c[5] < low : c[5] > high)).slice(0, SHOWN);
+          const n = f.chart.t.length;
+          return [k, {
+            ...f,
+            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit]) => ({
+              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, exit,
+            })),
+            chart: { ...f.chart, marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]) },
+          }];
+        })),
+        test: { "5": of("5", 0, 1), "15": of("15", 0, 1) },
+        odds: { "5": of("5", 3, 4), "15": of("15", 3, 4) },
+      };
+    }),
+  };
 }
 
 /** the pulse's name for each index */
@@ -208,7 +251,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
             <Fact label={tt("Target")} cls="text-gain">{pts(p.target!)}</Fact>
             <Fact label={tt("Result")} cls={outcome(p, x.price).cls}>{outcome(p, x.price).word} {pct(outcome(p, x.price).gain!)}</Fact>
           </dl>
-          {odds && (
+          {odds && odds[0] >= FEW && (
             <p className="mt-2 text-xs text-muted-foreground">
               {tt("Odds")}: <span className="font-medium text-gain">{tt("target {0}%", { 0: odds[1] })}</span> · <span className="font-medium text-loss">{tt("SL {0}%", { 0: odds[2] })}</span> ·{" "}
               {tt("neither by 15:15 {0}%", { 0: 100 - odds[1] - odds[2] })} · {tt("{0} past signals", { 0: odds[0] })}
@@ -275,7 +318,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
       </div>
       <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
         {tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")}{" "}
-        {tt("Tested on 2020–26 at this setting: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
+        {Math.min(t.buy[0], t.sell[0]) < FEW ? tt("Only {0} buys and {1} sells at these limits in 2020–26: too few to say how they do. Use it as information only.", { 0: t.buy[0], 1: t.sell[0] }) : tt("Tested on 2020–26 at this setting: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
           0: t.buy[0], 1: pct(t.buy[1]), 2: t.sell[0], 3: pct(t.sell[1]),
         })}
       </p>
@@ -286,22 +329,86 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
 /** The board and the chosen timeframe, held by the page: its lights read them on both tabs. */
 export function useIndexRsi() {
   const got = usePoll<Answer>("/api/rsi60/index", 60_000);
-  const v = dataOf(got);
+  const sent = dataOf(got);
+  const { mine, set, state } = useLevels();
+  // a board saved before the server sent every cross has only its own limits' signals
+  const can = !!sent?.rows?.length && sent.rows.every((x) => Object.values(x.tf).every((f) => f.crosses));
+  const v = useMemo(() => (sent && can ? withLevels(sent, mine ?? sent) : sent), [sent, can, mine]);
   const [tf, setTfState] = useState<Tf>(() => (localStorage.getItem("rsi60:index-tf") === "15" ? "15" : "5"));
   const setTf = (x: Tf) => {
     setTfState(x);
     localStorage.setItem("rsi60:index-tf", x);
   };
-  return { got, v, tf, setTf };
+  const levels = can ? { usual: { low: sent.low, high: sent.high }, mine, set, state } : undefined;
+  return { got, v, tf, setTf, levels };
 }
 
-export function IndexRsi({ board: { got, v, tf, setTf }, pulse }: { board: ReturnType<typeof useIndexRsi>; pulse?: Pulse }) {
+const STEP = "grid size-9 place-items-center text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-35 pointer-coarse:size-11";
+
+/** One limit: − and + by 1, or type it (kept on Enter or when leaving the box). */
+function Limit({ label, hint, value, range: [min, max], onChange }: { label: string; hint: string; value: number; range: readonly [number, number]; onChange: (v: number) => void }) {
+  const [typed, setTyped] = useState<string>();
+  const keep = () => {
+    const n = Math.round(Number(typed));
+    if (typed?.trim() && Number.isFinite(n)) {
+      const to = Math.min(max, Math.max(min, n));
+      if (to !== value) onChange(to);
+    }
+    setTyped(undefined);
+  };
+  return (
+    <label className="block text-xs">
+      <span className="mb-1 block"><span className="font-medium">{label}</span> <span className="text-muted-foreground">{hint}</span></span>
+      <span className="inline-flex items-center overflow-hidden rounded-lg border bg-card focus-within:ring-2 focus-within:ring-ring">
+        <button type="button" className={STEP} disabled={value <= min} aria-label={tt("{0}: one less", { 0: label })} onClick={() => onChange(value - 1)}><Minus aria-hidden className="size-3.5" /></button>
+        <input
+          inputMode="numeric"
+          aria-label={tt("{0}, from {1} to {2}", { 0: label, 1: min, 2: max })}
+          className="h-9 w-11 bg-transparent text-center text-sm font-semibold tabular-nums outline-none max-sm:text-base pointer-coarse:h-11"
+          value={typed ?? value}
+          maxLength={3}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => setTyped(e.target.value.replace(/[^0-9]/g, ""))}
+          onBlur={keep}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") e.currentTarget.blur(); // which keeps it
+            if (e.key === "Escape") setTyped(undefined);
+          }}
+        />
+        <button type="button" className={STEP} disabled={value >= max} aria-label={tt("{0}: one more", { 0: label })} onClick={() => onChange(value + 1)}><Plus aria-hidden className="size-3.5" /></button>
+      </span>
+    </label>
+  );
+}
+
+function Limits({ usual, mine, set, state }: NonNullable<ReturnType<typeof useIndexRsi>["levels"]>) {
+  const now = mine ?? usual;
+  const own = !!mine && (mine.low !== usual.low || mine.high !== usual.high);
+  return (
+    <div className="flex flex-wrap items-end gap-x-4 gap-y-2" role="group" aria-label={tt("Your RSI limits")}>
+      <Limit label={tt("Lower limit")} hint={tt("buy below")} value={now.low} range={RANGE.low} onChange={(low) => set({ ...now, low })} />
+      <Limit label={tt("Upper limit")} hint={tt("sell above")} value={now.high} range={RANGE.high} onChange={(high) => set({ ...now, high })} />
+      {own && (
+        <div className="text-xs leading-tight">
+          <button type="button" className="min-h-9 font-medium underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring" onClick={() => set(null)}>
+            {tt("Back to {0} / {1}", { 0: usual.low, 1: usual.high })}
+          </button>
+          <p role="status" className="text-muted-foreground">{state === "saved" ? tt("Saved to your account") : state === "saving" ? tt("Saving…") : tt("Saved in this browser only")}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function IndexRsi({ board: { got, v, tf, setTf, levels }, pulse }: { board: ReturnType<typeof useIndexRsi>; pulse?: Pulse }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <Segmented<Tf> value={tf} onChange={setTf} label={tt("Candles")} options={[["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]]} />
+        {levels && <Limits {...levels} />}
         <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
           {tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below {0}. Sell: it crosses below it and they meet above {1}. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.", { 0: v?.low ?? 30, 1: v?.high ?? 60 })}
+          {levels && <> {tt("The limits are yours: the signals, chart, lights and past results here follow them.")}</>}
         </p>
       </div>
       {v?.rows?.length ? (

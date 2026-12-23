@@ -12,6 +12,10 @@ ended the candle at 32 (user: "it was around 25 so it is below 30 ... it should 
 Tested on 2020-01-01 – 2026-12-04, entry at the next candle's open, out at 15:15, before charges (TEST): rare, and no
 average is reliably away from zero, so nothing here is an order or a paper trade.
 
+Each user can set their own limits on the page (user, 23 Dec 2026: "add customized upper limit and lower limit per
+user"): "crosses" has every cross up below 50 and down above 50, and the page keeps those beyond the user's limits
+(production/src/lib/index-levels.ts). "signals", "test" and "odds" stay at LOW / HIGH.
+
 Between boards the page moves the price and the RSI itself with the 20-second prices (user, 23 Dec 2026: "these values
 also can be update 20sec"): "st" is the state after the last finished candle, [close, average gain, average loss,
 RSI, smoothed line, sum of the last 13 RSIs].
@@ -37,6 +41,7 @@ LOW, HIGH = 30.0, 60.0
 MA = 14
 FRAMES = (5, 15)
 CHART_BARS, SIGNALS = 100, 10
+MID = 50.0                                                         # a user's limits: lower up to it, upper from it
 # (index, minutes, side) → signals, average % to 15:15, ± 95 %
 TEST = {"NIFTY 50": {"5": {"buy": [489, -0.10, 0.07], "sell": [2872, -0.01, 0.02]}, "15": {"buy": [223, 0.01, 0.12], "sell": [1067, 0.02, 0.03]}},
         "NIFTY BANK": {"5": {"buy": [452, -0.12, 0.10], "sell": [2557, -0.03, 0.03]}, "15": {"buy": [202, 0.17, 0.16], "sell": [977, 0.03, 0.05]}}}
@@ -78,8 +83,9 @@ def cross_level(r0, m0, r1, m1):
         return r0 + (r1 - r0) * (m0 - r0) / ((m0 - r0) + (r1 - m1))
 
 
-def crosses(close: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """RSI, its smoothed line, the candles that give a buy / a sell, and the level of each cross."""
+def crosses(close: np.ndarray, low: float | None = None, high: float | None = None) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """RSI, its smoothed line, the candles that give a buy / a sell (at LOW / HIGH unless given), and the level of each cross."""
+    low, high = LOW if low is None else low, HIGH if high is None else high
     r = _lines(close)[0]
     m = pd.Series(r).rolling(MA).mean().to_numpy()
     p, q = r - m, np.r_[np.nan, (r - m)[:-1]]
@@ -88,7 +94,7 @@ def crosses(close: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.n
     at = np.full(len(r), np.nan)
     at[1:] = cross_level(r[:-1], m[:-1], r[1:], m[1:])
     with np.errstate(invalid="ignore"):
-        return r, m, up & (at < LOW), dn & (at > HIGH), at
+        return r, m, up & (at < low), dn & (at > high), at
 
 
 def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
@@ -108,15 +114,25 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     end = b.index + step
     today = b.index[-1].date()
     hits = [i for i in np.flatnonzero(buy | sell)][-SIGNALS:]
+    _, _, ups, downs, _ = crosses(c, MID, MID)
     first = max(0, len(b) - CHART_BARS)
     w = b.iloc[first:]
     done = df5[df5.index + pd.Timedelta(minutes=5) <= pd.Timestamp(now)]
+    by_day = {k: g for k, g in done.groupby(done.index.normalize())}
+
+    def cross(i: int) -> list:
+        """[candles ago, side, day, time, price, level, SL, target, hit, hit at, exit], short as there are hundreds."""
+        side = "buy" if ups[i] else "sell"
+        p = plan(b, i, side, end[i], by_day.get(end[i].normalize(), done.iloc[:0]), pd.Timestamp(now))
+        return [int(len(b) - 1 - i), side, end[i].date().isoformat(), end[i].strftime("%H:%M"), round(c[i], 2), round(float(lv[i]), 2),
+                *(p.get(k) for k in ("sl", "target", "hit", "hit_at", "exit"))]
     return {"at": end[-1].strftime("%H:%M"), "rsi": _f(r[-1]), "ma": _f(m[-1]),
             "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1], r[-MA + 1:].sum())],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
                          "price": round(c[i], 2), "rsi": _f(lv[i]), "today": end[i].date() == today,
                          "ohl": [round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")],  # its candle; the close is the price
                          **plan(b, i, "buy" if buy[i] else "sell", end[i], done, pd.Timestamp(now))} for i in reversed(hits)],
+            "crosses": [cross(i) for i in np.flatnonzero(ups | downs)[::-1]],
             "chart": {"t": [t.strftime("%d %b %H:%M") for t in w.index],
                       **{k[0]: [round(float(x), 2) for x in w[k]] for k in ("open", "high", "low", "close")},
                       "rsi": [_f(x) for x in r[first:]], "ma": [_f(x) for x in m[first:]],

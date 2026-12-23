@@ -116,3 +116,20 @@ def test_each_signal_carries_its_candle():
         for s in f["signals"]:
             k = b.loc[pd.Timestamp(f"{s['day']} {s['at']}") - pd.Timedelta(minutes=minutes)]  # the candle that ends at the signal
             assert [*s["ohl"], s["price"]] == [round(float(k[c]), 2) for c in ("open", "high", "low", "close")]
+
+
+def test_every_cross_is_sent_so_a_user_can_set_their_own_limits():
+    df = _walk(days=40)
+    now = df.index[-1] + pd.Timedelta(minutes=5)
+    for minutes in (5, 15):
+        f = X.frame(df, minutes, now)
+        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit")
+        rows = [dict(zip(keys, r, strict=True)) for r in f["crosses"]]
+        assert all(r["level"] <= 50 if r["side"] == "buy" else r["level"] >= 50 for r in rows)
+        # the page's filter at the usual limits gives the server's own signals and marks
+        mine = [r for r in rows if (r["level"] < X.LOW if r["side"] == "buy" else r["level"] > X.HIGH)][:X.SIGNALS]
+        assert len(rows) > len(mine) > 0
+        for r, s in zip(mine, f["signals"], strict=True):
+            assert all(r[k] == s.get(k) for k in keys[1:5] + keys[6:])
+        n = len(f["chart"]["t"])
+        assert sorted([n - 1 - r["ago"], r["side"]] for r in mine if r["ago"] < n) == f["chart"]["marks"]
