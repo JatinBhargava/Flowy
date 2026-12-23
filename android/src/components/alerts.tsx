@@ -6,11 +6,15 @@ import { Block, Button, Chip, EDGE, IconButton, Rule, Sheet, T, Toggle } from "@
 import { type Tf, TFS } from "@/lib/boards";
 import { tt } from "@/lib/i18n";
 import { useOrders } from "@/lib/orders";
-import { CAN, type Filter, onTap, openSettings, startPush, usePush, want } from "@/lib/push";
+import { CAN, type Filter, type OrbWish, onTap, openSettings, startPush, usePush, want } from "@/lib/push";
 import { useTheme } from "@/lib/theme";
 
 const said = (f: Filter) => `RSI > ${f.r5} · ${f.min > 0 ? `${tt("Potential")} ≥ ${f.unit === "rs" ? "₹" : ""}${f.min}${f.unit === "pct" ? "%" : ""}` : tt("Any potential")}`;
 const same = (a: Filter, b: Filter) => a.r5 === b.r5 && a.min === b.min && (a.min === 0 || a.unit === b.unit);
+
+/** The Breakouts filter in words. */
+const saidOrb = (f: OrbWish) => [f.range, f.volume ? `${tt("Volume")} ≥ ${f.volume}×` : tt("Any volume"), f.sides === "long" ? tt("Buy only") : f.sides === "short" ? tt("Sell only") : tt("Buy & sell"),
+  f.max_stop > 0 && `${tt("Stop within")} ${f.max_stop}%`, f.trend && tt("With the trend")].filter(Boolean).join(" · ");
 
 /** Once per sign-in and language: this phone's address, and the page a tapped notification opens. */
 export function Push() {
@@ -93,8 +97,21 @@ export function StocksBell({ now }: { now: Filter }) {
   );
 }
 
+/** On Breakouts: for the filter as it is set now (user, 24 Dec 2026: "add notification setting in breakouts also"). */
+export function BreakoutsBell({ now }: { now: OrbWish }) {
+  const { wants, busy } = usePush();
+  const on = wants.orb;
+  return (
+    <Bell on={!!on} title={tt("Notifications")}>
+      <Toggle label={tt("New breakouts on this filter")} note={saidOrb(on ?? now)} value={!!on} onChange={(v) => void want({ orb: v ? now : null })} />
+      {on && saidOrb(on) !== saidOrb(now) && <Button quiet busy={busy} text={`${tt("Change to")} ${saidOrb(now)}`} onPress={() => void want({ orb: now })} />}
+      <T s={12} soft>{tt("When a stock breaks out of its range, usually within a minute, once a day for each stock. Not when it is already at T1: that is too late to enter.")}</T>
+    </Bell>
+  );
+}
+
 /** On Account: all of them. The orders' only for the owner, whom the server knows. */
-export function AlertsPart({ now }: { /** the filter on Momentum, for turning it on here */ now: Filter }) {
+export function AlertsPart({ now, orb }: { /** the filters on Momentum and Breakouts, for turning them on here */ now: Filter; orb: OrbWish }) {
   const { wants } = usePush();
   const owner = useOrders().balance != null;
   return (
@@ -104,6 +121,8 @@ export function AlertsPart({ now }: { /** the filter on Momentum, for turning it
         <IndexSwitch />
         <Rule />
         <Toggle label={tt("Momentum stocks")} note={said(wants.stocks ?? now)} value={!!wants.stocks} onChange={(v) => void want({ stocks: v ? now : null })} />
+        <Rule />
+        <Toggle label={tt("Breakouts")} note={saidOrb(wants.orb ?? orb)} value={!!wants.orb} onChange={(v) => void want({ orb: v ? orb : null })} />
         {owner && <><Rule /><Toggle label={tt("Your orders")} note={tt("Bought, target, stop loss, sold, or a problem")} value={wants.orders} onChange={(v) => void want({ orders: v })} /></>}
         </Able>
         <Trouble />

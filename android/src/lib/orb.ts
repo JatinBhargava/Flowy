@@ -67,6 +67,8 @@ export interface OrbFilters {
   trend: boolean;
 }
 export const START: OrbFilters = { plan_from: "09:30", volume: 2, sides: "mixed", show: "all", max_stop: 0, trend: false };
+/** What a notification goes by: the filter without "Show". */
+export const wishOf = (f: OrbFilters) => ({ range: f.plan_from, volume: f.volume, sides: f.sides, max_stop: f.max_stop, trend: f.trend });
 /** The rule behind each volume: 5× is the tested one, with its daily range of 2.5–6 %; the others use the paper portfolio's. */
 export const ruleOf = (v: Volume) => ({ min_rvol: v || 2, atr_min: v === 5 ? 2.5 : 1.5, atr_max: 6 });
 /** How many filters hide something (the range and the volume are always a choice). */

@@ -3,9 +3,12 @@ giving option to opt-in for notification on current filter applied"). Every kind
 
     WHO      each user's choice is kept with their account (Supabase Auth user_metadata "push", written by the app):
              {"devices": [{"t": FCM token, "lang": "en" | "hi" | "hinglish"}], "index": ["15", ...] timeframes or null,
-              "stocks": {"r5": "60" | "55" | "50", "min": 1.5, "unit": "pct" | "rs"} or null, "orders": true | false}
+              "stocks": {"r5": "60" | "55" | "50", "min": 1.5, "unit": "pct" | "rs"} or null, "orders": true | false,
+              "orb": {"range": "09:30" | "09:45", "volume": 0 | 2 | 3 | 5, "sides": "mixed" | "long" | "short", "max_stop": 0-3,
+              "trend": true | false} or null}
     INDEX    a cross that has just finished, at the user's own limits (user_metadata "index_rsi"); publisher
     STOCKS   a stock that newly passes the user's filter on the RSI 60 board, once a stock a day; publisher
+    BREAKOUTS a stock that leaves its range while it passes the user's Breakouts filter: orb_alerts.py; publisher
     ORDERS   the owner's own trades (aitrader/manual_trades.py): filled, closed, failed, without a stop loss. Only to a
              sign-in in OWNER_EMAILS, whatever the account says; order service
     SEND     Firebase Cloud Messaging. Its key file (FCM_KEY_FILE, default ~/.flowy/fcm.json) is on the droplet only;
@@ -49,6 +52,9 @@ TEXT = {
     "sell": {"en": "Sell signal", "hi": "बिक्री का सिग्नल", "hinglish": "Sell signal"},
     "stock1": {"en": "New signal", "hi": "नया सिग्नल", "hinglish": "Naya signal"},
     "stocks": {"en": "{n} new signals", "hi": "{n} नए सिग्नल", "hinglish": "{n} naye signal"},
+    "orb_buy": {"en": "Buy breakout", "hi": "खरीद का ब्रेकआउट", "hinglish": "Buy breakout"},
+    "orb_sell": {"en": "Sell breakout", "hi": "बिक्री का ब्रेकआउट", "hinglish": "Sell breakout"},
+    "orbs": {"en": "{n} new breakouts", "hi": "{n} नए ब्रेकआउट", "hinglish": "{n} naye breakout"},
     "entry": {"en": "Entry", "hi": "एंट्री", "hinglish": "Entry"},
     "sl": {"en": "Stop loss", "hi": "स्टॉप लॉस", "hinglish": "Stop loss"},
     "target": {"en": "Target", "hi": "टारगेट", "hinglish": "Target"},
@@ -147,12 +153,17 @@ def clean(user: dict) -> dict | None:
         least = s.get("min")
         stocks = {"r5": s["r5"], "unit": "rs" if s.get("unit") == "rs" else "pct",
                   "min": float(least) if isinstance(least, (int, float)) and not isinstance(least, bool) and least > 0 else 0.0}
+    o, orb = p.get("orb"), None
+    if isinstance(o, dict) and o.get("range") in ("09:30", "09:45"):
+        pick = lambda k, known, other: o[k] if type(o.get(k)) in (int, str) and o[k] in known else other  # noqa: E731
+        orb = {"range": o["range"], "volume": pick("volume", (0, 2, 3, 5), 2), "sides": pick("sides", ("mixed", "long", "short"), "mixed"),
+               "max_stop": pick("max_stop", (0, 1, 2, 3), 0), "trend": o.get("trend") is True}
     lv = meta.get("index_rsi")
     lv = lv if isinstance(lv, dict) else {}
     num = lambda k: float(lv[k]) if isinstance(lv.get(k), (int, float)) and not isinstance(lv.get(k), bool) else None  # noqa: E731
     return {"id": str(user.get("id")), "email": (user.get("email") or "").lower(), "devices": devices,
             "index": [t for t in tfs if t in ("5", "15", "30")] if isinstance(tfs, list) else [],
-            "low": num("low"), "high": num("high"), "stocks": stocks, "orders": p.get("orders") is True}
+            "low": num("low"), "high": num("high"), "stocks": stocks, "orb": orb, "orders": p.get("orders") is True}
 
 
 def people(max_age: float = 60.0) -> list[dict]:

@@ -361,6 +361,11 @@ def claude_picks(sb, scan: dict | None, index: dict | None = None) -> None:
     if not scan or not (scan.get("info") or {}).get("day"):
         return
     try:
+        from . import orb_alerts
+        orb_alerts.note(scan)                                # the ranges the phone's breakout messages go by
+    except Exception:                                        # noqa: BLE001
+        log.exception("breakout messages: scan not read")
+    try:
         orb = (index or {}).get("orb") or []
         out = orb_claude.update(scan, orb[0] if orb else None)
         if sb is not None:

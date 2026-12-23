@@ -2,6 +2,7 @@ import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { memo, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react";
 import { View } from "react-native";
 
+import { BreakoutsBell } from "@/components/alerts";
 import { atR, Lead, type Mood, type Pair, Pairs, Prices, Row, Track } from "@/components/trade";
 import { Block, Cells, Chip, Chips, Choice, EDGE, Empty, Fold, Group, Head, IconButton, Note, Pick, Rows, Rule, Scroll, Search, Sheet, SIDE, SideTag, Slides, T, Toggle, Wrap } from "@/components/ui";
 import { type Pulse, useBoards } from "@/lib/boards";
@@ -9,7 +10,7 @@ import { usePoll } from "@/lib/data";
 import { dm, ist, pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept, useKeptObject } from "@/lib/kept";
-import { changed, type ClaudeBook, claudeRows, everyPlan, madeOf, moneyAt, onSide, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, type PlanState, type Range, riskOf, ruleOf, SCAN_KEY, type ScanResult, sortPlans, START, STATES, stepWords, type Trade, type Volume } from "@/lib/orb";
+import { changed, type ClaudeBook, claudeRows, everyPlan, madeOf, moneyAt, onSide, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, type PlanState, type Range, riskOf, ruleOf, SCAN_KEY, type ScanResult, sortPlans, START, STATES, stepWords, type Trade, type Volume, wishOf } from "@/lib/orb";
 import { rescan, type Show, shown, stepsShown } from "@/lib/orb-second";
 import { search } from "@/lib/search";
 import { type Theme, useTheme } from "@/lib/theme";
@@ -324,6 +325,7 @@ export default function OrbTab() {
       action={
         <View style={{ flexDirection: "row" }}>
           <IconButton icon="search" label={tt("Search a stock")} onPress={() => setLooking(true)} />
+          {tab === "signals" && <BreakoutsBell now={wishOf(f)} />}
           {tab === "signals" && <IconButton icon="options-outline" label={tt("Filters")} onPress={() => setOpen(true)} dot={n > 0} />}
         </View>
       }

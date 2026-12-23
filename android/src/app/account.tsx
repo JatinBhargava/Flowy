@@ -11,7 +11,8 @@ import { UpdatePart } from "@/components/update";
 import { signOut, useAuth } from "@/lib/auth";
 import { useR5 } from "@/lib/boards";
 import { getLang, LANGS, setLang, tt } from "@/lib/i18n";
-import { useKept } from "@/lib/kept";
+import { useKept, useKeptObject } from "@/lib/kept";
+import { type OrbFilters, START, wishOf } from "@/lib/orb";
 import { leave } from "@/lib/push";
 import { type Mode, setMode, useMode, useTheme } from "@/lib/theme";
 import { VERSION } from "@/lib/update";
@@ -38,6 +39,7 @@ function Pick<V extends string>({ value, options, onChange }: { value: V; option
 export default function Account() {
   const th = useTheme();
   const [guide, setGuide] = useState(false);
+  const [orb] = useKeptObject<OrbFilters>("orb:six", START);
   const mode = useMode();
   const router = useRouter();
   const { gate, email } = useAuth();
@@ -62,7 +64,7 @@ export default function Account() {
         <Block pad={false}>
           <Pressable accessibilityRole="button" onPress={() => setGuide(true)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: EDGE, opacity: pressed ? 0.6 : 1 })}><Ionicons name="school-outline" size={20} color={th.brand} /><T b style={{ flex: 1 }}>{tt("How to read a signal")}</T><Ionicons name="chevron-forward" size={18} color={th.soft} /></Pressable>
         </Block>
-        {gate === "ok" && <><Head title={tt("Notifications")} /><AlertsPart now={{ r5, min: Number(min) || 0, unit }} /></>}
+        {gate === "ok" && <><Head title={tt("Notifications")} /><AlertsPart now={{ r5, min: Number(min) || 0, unit }} orb={wishOf(orb)} /></>}
         <Head title={tt("App update")} />
         <UpdatePart />
         <Head title={tt("Appearance")} />

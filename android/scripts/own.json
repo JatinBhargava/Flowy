@@ -914,5 +914,13 @@
   "On Wi-Fi only. A new version is about 35 MB and you only tap Install; a small update is there the next time Panda starts.": [
     "सिर्फ़ Wi-Fi पर। नया वर्ज़न लगभग 35 MB का है और आपको बस Install दबाना है; छोटा अपडेट अगली बार Panda खुलने पर मिल जाता है।",
     "Sirf Wi-Fi par. Naya version lagbhag 35 MB ka hai aur aapko bas Install dabana hai; chhota update agli baar Panda khulne par mil jaata hai."
+  ],
+  "New breakouts on this filter": [
+    "इस फ़िल्टर पर नए ब्रेकआउट",
+    "Is filter par naye breakout"
+  ],
+  "When a stock breaks out of its range, usually within a minute, once a day for each stock. Not when it is already at T1: that is too late to enter.": [
+    "जब कोई स्टॉक अपनी रेंज से बाहर निकले, आम तौर पर एक मिनट के अंदर, हर स्टॉक के लिए दिन में एक बार। T1 पर पहुँच चुका हो तो नहीं: तब एंट्री के लिए देर हो चुकी है।",
+    "Jab koi stock apni range se bahar nikle, aam taur par ek minute ke andar, har stock ke liye din mein ek baar. T1 par pahunch chuka ho to nahi: tab entry ke liye der ho chuki hai."
   ]
 }

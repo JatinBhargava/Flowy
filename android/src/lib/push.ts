@@ -9,13 +9,15 @@ import { account } from "./data";
 import { getLang, tt } from "./i18n";
 
 /*
- * Notifications (user, 23 Dec 2026): index signals, stocks that newly pass the filter on Momentum, the owner's orders. Each
+ * Notifications (user, 23 Dec 2026): index signals, stocks that newly pass the filter on Momentum, breakouts on the filter of their page (24 Dec 2026), the owner's orders. Each
  * is off until its switch is tapped. What is on is kept with the account (Supabase Auth user_metadata "push"), next to this
  * phone's address at Google; the server reads it there and sends (server/aitrader/push.py).
  */
 export interface Filter { r5: R5; min: number; unit: "pct" | "rs" }
+/** The Breakouts page's filter, without "Show": a message comes at the break itself. */
+export interface OrbWish { range: "09:30" | "09:45"; volume: 0 | 2 | 3 | 5; sides: "mixed" | "long" | "short"; max_stop: number; trend: boolean }
 interface Device { t: string; lang: string }
-export interface Wants { index: Tf[] | null; stocks: Filter | null; orders: boolean }
+export interface Wants { index: Tf[] | null; stocks: Filter | null; orb: OrbWish | null; orders: boolean }
 interface State {
   wants: Wants;
   /** the account was read: the switches say what is really on */ known: boolean;
@@ -27,8 +29,8 @@ interface State {
 /** Expo Go and the browser cannot get them. */
 const able = () => Platform.OS === "android" && !isRunningInExpoGo();
 export const CAN = able();
-const NONE: Wants = { index: null, stocks: null, orders: false };
-const PAGES = ["/", "/rsi", "/indexes"];
+const NONE: Wants = { index: null, stocks: null, orb: null, orders: false };
+const PAGES = ["/", "/rsi", "/orb", "/indexes"];
 const MINE = "push:token";
 
 let state: State = { wants: NONE, known: false, busy: false };
@@ -38,7 +40,7 @@ const set = (part: Partial<State>) => {
   heard.forEach((f) => f());
 };
 export const usePush = () => useSyncExternalStore((f) => (heard.add(f), () => void heard.delete(f)), () => state, () => state);
-const any = (w: Wants) => !!w.index?.length || !!w.stocks || w.orders;
+const any = (w: Wants) => !!w.index?.length || !!w.stocks || !!w.orb || w.orders;
 
 // only when needed: in Expo Go the package itself reports an error
 const notifications = () => import("expo-notifications");
@@ -46,7 +48,7 @@ const notifications = () => import("expo-notifications");
 function read(meta: Record<string, unknown>): { wants: Wants; devices: Device[] } {
   const p = (meta.push ?? {}) as Partial<Wants> & { devices?: Device[] };
   return {
-    wants: { index: Array.isArray(p.index) && p.index.length ? p.index : null, stocks: p.stocks ?? null, orders: p.orders === true },
+    wants: { index: Array.isArray(p.index) && p.index.length ? p.index : null, stocks: p.stocks ?? null, orb: p.orb ?? null, orders: p.orders === true },
     devices: Array.isArray(p.devices) ? p.devices.filter((d) => typeof d?.t === "string") : [],
   };
 }
@@ -81,6 +83,7 @@ async function address(ask: boolean): Promise<string | null> {
   await N.setNotificationChannelAsync("orders", { name: tt("Your orders"), importance: I.HIGH });
   await N.setNotificationChannelAsync("index", { name: tt("Index signals"), importance: I.HIGH });
   await N.setNotificationChannelAsync("stocks", { name: tt("Momentum stocks"), importance: I.DEFAULT });
+  await N.setNotificationChannelAsync("breakouts", { name: tt("Breakouts"), importance: I.HIGH });
   let ok = (await N.getPermissionsAsync()).granted;
   if (!ok && ask) ok = (await N.requestPermissionsAsync()).granted;
   return ok ? fromGoogle(N.getDevicePushTokenAsync) : null;

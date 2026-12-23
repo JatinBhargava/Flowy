@@ -205,6 +205,7 @@ def pulse_syms(fno: list[str]) -> list[str]:
 def side_loop(sb, stop: threading.Event) -> None:
     """The heartbeat every BEAT_S and, in market hours, the live-price pulse every PULSE_S: on its own thread, so
     neither waits for a run."""
+    from . import orb_alerts
     from .scanner import _groww, universe
     syms: list[str] = []
     last_beat = last_pulse = 0.0
@@ -222,6 +223,7 @@ def side_loop(sb, stop: threading.Event) -> None:
             px = pulse_once(_groww(), pulse_syms(syms))
             if px:
                 sb.put(PULSE_KEY, {"day": now.date().isoformat(), "at": now.strftime("%H:%M:%S"), "px": px})
+                orb_alerts.after_pulse(px, now)                          # breakouts on the phone; own thread, never raises
         except Exception as exc:                                         # noqa: BLE001
             log.info("pulse skipped: %s", str(exc)[:120])               # a rate limit or a network blip: next one
 
