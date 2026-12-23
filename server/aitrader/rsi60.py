@@ -382,7 +382,7 @@ def _run(ok: np.ndarray, times, d: pd.DataFrame, n_day: int, rs: dict, r5: np.nd
 
 def _signals(ok: np.ndarray, times, d: pd.DataFrame, n_day: int) -> list[list]:
     """The day's signals, oldest first, each [time, entry, "target" / "sl" / None, when, the price it ended
-    at: the target, the SL or, with neither, the last close]."""
+    at: the target, the SL or, with neither, the last close]; with neither, also the target it waits for."""
     start = len(d) - n_day
     last = round(float(d["close"].iloc[-1]), 2)
     out = []
@@ -390,7 +390,7 @@ def _signals(ok: np.ndarray, times, d: pd.DataFrame, n_day: int) -> list[list]:
         lv = levels(d, start + int(j), start)
         if lv:
             out.append([times[j], lv["entry"], lv["hit"], lv["hit_at"],
-                        lv[lv["hit"]] if lv["hit"] else last])
+                        *([lv[lv["hit"]]] if lv["hit"] else [last, lv["target"]])])
     return out
 
 

@@ -2173,6 +2173,6 @@ export const HINGLISH: Record<string, string> = {
   "{0} earlier": "{0} aur pehle",
   "P&L a share, ₹": "P&L per share, ₹",
   "Before charges.": "Charges se pehle.",
-  "Price hit": "Hit price",
   "SL {0}": "SL {0}",
+  "Target / SL": "Target / SL",
 }

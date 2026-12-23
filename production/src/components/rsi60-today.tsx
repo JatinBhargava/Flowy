@@ -6,8 +6,9 @@ import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-/** One signal of the day (server: rsi60.py _signals()): its time, entry, what came first, when, and the price it ended at. */
-export type DaySignal = [at: string, entry: number, hit: "target" | "sl" | null, hitAt: string | null, exit: number];
+/** One signal of the day (server: rsi60.py _signals()): its time, entry, what came first, when, the price it ended at, and, if neither came,
+ *  the target it waits for (missing on a board saved before that was added). */
+export type DaySignal = [at: string, entry: number, hit: "target" | "sl" | null, hitAt: string | null, exit: number, target?: number];
 
 const SHOWN = 8;
 /** profit and loss on the box, which is dark on the light page and light on the dark one */
@@ -83,12 +84,12 @@ export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySig
               <th className="pr-2 sm:pr-3 text-left font-normal">{tt("Signal")}</th>
               <th className="pr-2 sm:pr-3 text-right font-normal">{tt("Entry")}</th>
               <th className="pr-2 sm:pr-3 text-left font-normal">{tt("Result")}</th>
-              <th className="pr-2 text-right font-normal sm:pr-3">{tt("Price hit")}</th>
+              <th className="pr-2 text-right font-normal sm:pr-3">{tt("Target / SL")}</th>
               <th className="text-right font-normal">{tt("P&L a share, ₹")}</th>
             </tr>
           </thead>
           <tbody>
-            {latest.slice(0, SHOWN).map(([at, entry, hit, hitAt, exit]) => (
+            {latest.slice(0, SHOWN).map(([at, entry, hit, hitAt, exit, target]) => (
               <tr key={at}>
                 <td className="pr-2 sm:pr-3">{at}</td>
                 <td className="pr-2 text-right sm:pr-3">{price(entry).replace("₹", "")}</td>
@@ -101,8 +102,11 @@ export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySig
                         ? tt("neither by the close")
                         : tt("still open")}
                 </td>
-                {/* the target or SL that was hit (user, 23 Dec 2026: "add target or sl whatever was hit every time") */}
-                <td className="pr-2 text-right sm:pr-3">{hit ? price(exit).replace("₹", "") : "—"}</td>
+                {/* the target or SL that was hit, or the target an open one waits for (user, 23 Dec 2026: "add target or sl
+                    whatever was hit every time", "price hit or target for open so make it comman name") */}
+                <td className={cn("pr-2 text-right sm:pr-3", !hit && "opacity-75")}>
+                  {hit ? price(exit).replace("₹", "") : target != null ? price(target).replace("₹", "") : "—"}
+                </td>
                 <td className="text-right"><Made entry={entry} exit={hit || over ? exit : now} /></td>
               </tr>
             ))}
