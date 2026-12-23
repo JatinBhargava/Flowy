@@ -14,10 +14,14 @@ export const RIGHT = 44;
 
 type Chart = Frame["chart"];
 /** "13:45" and 5 minutes: "13:50"; minus 5: "13:40". */
-export const later = (hm: string, minutes: number) => {
+const later = (hm: string, minutes: number) => {
   const m = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)) + minutes;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 };
+/** When the candle that starts at `hm` ends. The day's last one at 30 minutes is short: 15:15 to 15:30. */
+const endOf = (hm: string, minutes: number) => (later(hm, minutes) > "15:30" ? "15:30" : later(hm, minutes));
+/** And when the one that ends at `hm` starts. */
+export const startOf = (hm: string, minutes: number) => (minutes === 30 && hm === "15:30" ? "15:15" : later(hm, -minutes));
 /** The latest signal on the chart. */
 export const lastMark = (c: Chart) => c.marks.reduce<Chart["marks"][number] | undefined>((a, m) => (!a || m[0] > a[0] ? m : a), undefined);
 /** The candle of the `i`th latest signal: sent with it, or found on the chart (its marks are the same signals, oldest first). */
@@ -28,7 +32,7 @@ export function signalCandle(f: Frame, i: number) {
   return s && o != null ? { o, h: h!, l: l!, c: s.price } : undefined;
 }
 /** One candle, with its start and end ("22 Dec 12:45–13:00"): a signal comes at the end. */
-export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: `${c.t[i]}–${later(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i] });
+export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: `${c.t[i]}–${endOf(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i] });
 
 /**
  * Candles with the Buy / Sell marks and today's target and SL, and below them RSI 14 (blue) with its smoothed line.

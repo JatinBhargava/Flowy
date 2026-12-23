@@ -7,7 +7,8 @@ The user's rule (23 Dec 2026, translated from Hindi):
 The smoothed line is the simple average (SMA 14) of the RSI, the usual chart setting: it was the RMA 14 of the RSI
 Reversal board (srsi.py) until the user's chart crossed two 15-minute candles earlier on 22 Dec 2026. The crossing point is
 where the two lines meet on the chart, not RSI at the end of that candle: BANK NIFTY on 22 Dec 2026 crossed at 24 but
-ended the candle at 32 (user: "it was around 25 so it is below 30 ... it should be a signal"). Finished candles only. No timeframe was named, so 5 and 15 minutes are both kept.
+ended the candle at 32 (user: "it was around 25 so it is below 30 ... it should be a signal"). Finished candles only. No timeframe was named, so 5 and 15 minutes are both kept;
+30 minutes came later that day (user: "add 30 min timeframe also in index").
 
 Tested on 2020-01-01 – 2026-12-04, entry at the next candle's open, out at 15:15, before charges (TEST): rare, and no
 average is reliably away from zero, so nothing here is an order or a paper trade.
@@ -39,18 +40,19 @@ GROWW = {"NIFTY 50": "NSE_NIFTY", "NIFTY BANK": "NSE_BANKNIFTY"}
 NAMES = {"NIFTY 50": "NIFTY 50", "NIFTY BANK": "BANK NIFTY"}       # index_intraday.py's name → shown
 LOW, HIGH = 30.0, 60.0
 MA = 14
-FRAMES = (5, 15)
+FRAMES = (5, 15, 30)
+CLOSE = pd.Timedelta(hours=15, minutes=30)
 CHART_BARS, SIGNALS = 100, 10
 MID = 50.0                                                         # a user's limits: lower up to it, upper from it
 # (index, minutes, side) → signals, average % to 15:15, ± 95 %
-TEST = {"NIFTY 50": {"5": {"buy": [489, -0.10, 0.07], "sell": [2872, -0.01, 0.02]}, "15": {"buy": [223, 0.01, 0.12], "sell": [1067, 0.02, 0.03]}},
-        "NIFTY BANK": {"5": {"buy": [452, -0.12, 0.10], "sell": [2557, -0.03, 0.03]}, "15": {"buy": [202, 0.17, 0.16], "sell": [977, 0.03, 0.05]}}}
+TEST = {"NIFTY 50": {"5": {"buy": [489, -0.10, 0.07], "sell": [2872, -0.01, 0.02]}, "15": {"buy": [223, 0.01, 0.12], "sell": [1067, 0.02, 0.03]}, "30": {"buy": [93, 0.12, 0.16], "sell": [502, 0.02, 0.04]}},
+        "NIFTY BANK": {"5": {"buy": [452, -0.12, 0.10], "sell": [2557, -0.03, 0.03]}, "15": {"buy": [202, 0.17, 0.16], "sell": [977, 0.03, 0.05]}, "30": {"buy": [90, 0.14, 0.21], "sell": [462, 0.04, 0.06]}}}
 
 
 # with plan()'s levels, the same history: signals, % that reached the target first, % the SL first (the rest neither by
 # 15:15). On average −0.15 to +0.06R at 5 minutes and −0.03 to +0.01R at 15, before charges: no reliable edge
-ODDS = {"NIFTY 50": {"5": {"buy": [482, 23, 62], "sell": [2864, 27, 61]}, "15": {"buy": [221, 17, 46], "sell": [1066, 21, 50]}},
-        "NIFTY BANK": {"5": {"buy": [449, 24, 64], "sell": [2556, 29, 56]}, "15": {"buy": [197, 15, 46], "sell": [977, 19, 45]}}}
+ODDS = {"NIFTY 50": {"5": {"buy": [482, 23, 62], "sell": [2864, 27, 61]}, "15": {"buy": [221, 17, 46], "sell": [1066, 21, 50]}, "30": {"buy": [93, 9, 25], "sell": [502, 13, 29]}},
+        "NIFTY BANK": {"5": {"buy": [449, 24, 64], "sell": [2556, 29, 56]}, "15": {"buy": [197, 15, 46], "sell": [977, 19, 45]}, "30": {"buy": [90, 16, 23], "sell": [462, 9, 30]}}}
 STOP_BARS, TARGET_R, OUT = 10, 2.0, time(15, 15)
 
 
@@ -97,13 +99,20 @@ def crosses(close: np.ndarray, low: float | None = None, high: float | None = No
         return r, m, up & (at < low), dn & (at > high), at
 
 
-def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
-    """One index on one timeframe, from its finished candles only."""
+def bars(df5: pd.DataFrame, minutes: int) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
+    """Candles of ``minutes`` and when each ends. They count from 09:15, as on Groww's and TradingView's charts, so the
+    last one at 30 minutes is short: 15:15 to 15:30."""
     b = df5
     if minutes > 5:
-        b = df5.resample(f"{minutes}min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
-    step = pd.Timedelta(minutes=minutes)
-    b = b[b.index + step <= pd.Timestamp(now)]
+        b = df5.resample(f"{minutes}min", offset="15min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+    return b, pd.DatetimeIndex(np.minimum(b.index + pd.Timedelta(minutes=minutes), b.index.normalize() + CLOSE))
+
+
+def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
+    """One index on one timeframe, from its finished candles only."""
+    b, end = bars(df5, minutes)
+    over = end <= pd.Timestamp(now)
+    b, end = b[over], end[over]
     if len(b) < 60:
         return None
     c = b["close"].to_numpy(float)
@@ -111,7 +120,6 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     if np.isnan(r[-1]) or np.isnan(m[-1]):
         return None
     ag, al = wilder_states(c, 14)
-    end = b.index + step
     today = b.index[-1].date()
     hits = [i for i in np.flatnonzero(buy | sell)][-SIGNALS:]
     _, _, ups, downs, _ = crosses(c, MID, MID)

@@ -109,19 +109,19 @@ def test_a_signals_sl_target_and_what_came_first():
 
 def test_each_signal_carries_its_candle():
     df = _walk(days=40)
-    for minutes in (5, 15):
+    for minutes in X.FRAMES:
         f = X.frame(df, minutes, df.index[-1] + pd.Timedelta(minutes=5))
-        b = df.resample(f"{minutes}min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+        b, end = X.bars(df, minutes)
         assert f["signals"]
         for s in f["signals"]:
-            k = b.loc[pd.Timestamp(f"{s['day']} {s['at']}") - pd.Timedelta(minutes=minutes)]  # the candle that ends at the signal
+            k = b[end == pd.Timestamp(f"{s['day']} {s['at']}")].iloc[0]  # the candle that ends at the signal
             assert [*s["ohl"], s["price"]] == [round(float(k[c]), 2) for c in ("open", "high", "low", "close")]
 
 
 def test_every_cross_is_sent_so_a_user_can_set_their_own_limits():
     df = _walk(days=40)
     now = df.index[-1] + pd.Timedelta(minutes=5)
-    for minutes in (5, 15):
+    for minutes in X.FRAMES:
         f = X.frame(df, minutes, now)
         keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit", "o", "h", "l")
         rows = [dict(zip(keys, r, strict=True)) for r in f["crosses"]]
@@ -133,3 +133,17 @@ def test_every_cross_is_sent_so_a_user_can_set_their_own_limits():
             assert all(r[k] == s.get(k) for k in keys[1:5] + keys[6:11]) and [r["o"], r["h"], r["l"]] == s["ohl"]
         n = len(f["chart"]["t"])
         assert sorted([n - 1 - r["ago"], r["side"]] for r in mine if r["ago"] < n) == f["chart"]["marks"]
+
+
+def test_thirty_minute_candles_count_from_the_open():
+    d = _walk()
+    b, end = X.bars(d, 30)
+    day = b.index.normalize() == pd.Timestamp("2026-12-22")
+    assert [t.strftime("%H:%M") for t in b.index[day]][:3] == ["09:15", "09:45", "10:15"] and day.sum() == 13
+    assert [t.strftime("%H:%M") for t in end[day]][-2:] == ["15:15", "15:30"]              # the last one is short
+    k = d.loc["2026-12-22 09:45":"2026-12-22 10:14"]
+    assert list(b.loc["2026-12-22 09:45"]) == [k["open"].iloc[0], k["high"].max(), k["low"].min(), k["close"].iloc[-1]]
+    old = d.resample("15min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+    assert np.array_equal(X.bars(d, 15)[0], old) and X.bars(d, 15)[0].index.equals(old.index)  # 15 minutes: as before
+    at = lambda h, m: X.board({"NIFTY 50": d}, datetime(2026, 12, 22, h, m))["rows"][0]["tf"]["30"]["at"]  # noqa: E731
+    assert (at(10, 14), at(10, 15), at(15, 29), at(15, 30)) == ("09:45", "10:15", "15:15", "15:30")

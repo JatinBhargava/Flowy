@@ -26,6 +26,8 @@ for (const [name, files, side, px] of [
   draw(name, `${at} ${at} ${side} ${side}`, px, px, files.map(shapes).join(""));
 }
 // Home's picture: the same hills, wide, with the panda asleep on the right
+// while the app starts: the icon with its round corners, as large as the app shows it right after (_layout.tsx)
+draw("splash", "0 0 100 100", 672, 672, `<clipPath id="corners"><rect width="100" height="100" rx="24"/></clipPath><g clip-path="url(#corners)">${shapes("logo-dusk.svg")}${shapes("logo.svg")}</g>`);
 draw("scene", "-50 5 200 83.33", 1080, 450, `${shapes("logo-dusk.svg")}<g transform="translate(56 9) scale(0.86)">${shapes("logo.svg")}</g>`);
 fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 

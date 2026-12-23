@@ -45,7 +45,7 @@ export default function Root() {
       <StatusBar style={isDark ? "light" : "dark"} />
       <NavigationBar style={isDark ? "light" : "dark"} />
       {!ready || !(font || noFont) || gate === "checking" ? (
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Mark size={72} /></View>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Mark size={112} /></View>
       ) : gate === "ok" || gate === "open" ? (
         <BoardsProvider>
           <BucketProvider>

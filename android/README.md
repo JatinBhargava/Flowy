@@ -8,7 +8,7 @@ Home shows the day at a glance and opens every other page. The RSI 60 and ORB pa
 ORB trades and Claude's picks, in English, हिंदी and Hinglish. It reads the same saved boards as the website, after the same Google sign-in. The owner (only) can place real Groww orders from a passing RSI 60 stock, through the website's order service (`EXPO_PUBLIC_ORDER_URL` in `.env.local`): the server checks who is signed in and every limit, and each order is confirmed by hand.
 
 The app uses plain names for the website's pages: Momentum is RSI 60, Breakouts is ORB, Watchlist is My bucket (the same saved list), Potential is delta. Cards show the % made; R is in the details.
-Index follows each user's own RSI limits, the same on the website (`src/lib/levels.ts`, kept with the account); its chart takes the height the phone has left, so a card fits one screen.
+Index follows each user's own RSI limits, the same on the website (`src/lib/levels.ts`, kept with the account); its chart takes the height the phone has left, so a card fits one screen. 5, 15 and 30 minutes; the 30-minute candles count from 09:15.
 Updates (`src/lib/update.ts`): the app looks at this repo's GitHub releases. One counts when its tag is `android-vX.Y.Z` and it has an `.apk`; lines of its notes that start with `- ` are shown as what is new. It must be signed with the same key as the installed app.
 
 - **Set up:** `npm install`, then copy `.env.example` to `.env` and fill in the website's two public Supabase values.

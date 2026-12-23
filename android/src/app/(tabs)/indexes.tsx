@@ -2,13 +2,13 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { type ComponentRef, type RefObject, useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
-import { IndexChart, later, signalCandle } from "@/components/chart";
+import { IndexChart, signalCandle, startOf } from "@/components/chart";
 import { FullChart } from "@/components/full-chart";
 import { lightOf } from "@/components/light";
 import { Limits } from "@/components/limits";
 import { atR, LevelLine, Pill } from "@/components/trade";
-import { Block, Dot, EDGE, Fold, Note, Rule, Scroll, SIDE, SideTag, Slides, T } from "@/components/ui";
-import { type IndexRow, type Indexes, type Pulse, type Sig, type Tf, readIndex, useBoards } from "@/lib/boards";
+import { Block, Dot, EDGE, Fold, Note, Reveal, Rule, Scroll, SIDE, SideTag, Slides, T, Turn } from "@/components/ui";
+import { type IndexRow, type Indexes, type Pulse, type Sig, type Tf, readIndex, TFS, useBoards } from "@/lib/boards";
 import { dm, pct, pts } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
@@ -23,10 +23,10 @@ function useOutcome() {
   };
 }
 
-/** The four prices of a candle; `whole`: whole points, so that they stay on one line. */
-function Ohlc({ c, whole }: { c: { o: number; h: number; l: number; c: number }; whole?: boolean }) {
+/** The four prices of a candle in whole points, so that they stay on one line. */
+function Ohlc({ c }: { c: { o: number; h: number; l: number; c: number } }) {
   const th = useTheme();
-  return <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 10 }}>{([["O", "Open", c.o], ["H", "High", c.h], ["L", "Low", c.l], ["C", "Close", c.c]] as const).map(([short, word, v]) => <T key={short} s={12} soft accessibilityLabel={`${tt(word)} ${pts(v)}`}>{short} <T s={12} c={short === "C" ? (c.c >= c.o ? th.gain : th.loss) : th.quiet}>{whole ? Math.round(v).toLocaleString("en-IN") : pts(v)}</T></T>)}</View>;
+  return <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 10 }}>{([["O", "Open", c.o], ["H", "High", c.h], ["L", "Low", c.l], ["C", "Close", c.c]] as const).map(([short, word, v]) => <T key={short} s={12} soft accessibilityLabel={`${tt(word)} ${pts(v)}`}>{short} <T s={12} c={short === "C" ? (c.c >= c.o ? th.gain : th.loss) : th.quiet}>{Math.round(v).toLocaleString("en-IN")}</T></T>)}</View>;
 }
 
 function Light({ x, d, pulse, onPress }: { x: IndexRow; d: Indexes; pulse?: Pulse; onPress?: () => void }) {
@@ -44,13 +44,37 @@ function Light({ x, d, pulse, onPress }: { x: IndexRow; d: Indexes; pulse?: Puls
   );
 }
 
+/** One of the last signals. A tap opens its entry, stop loss and target under it, and its candle (user, 23 Dec 2026: "for every signal their entry sl target in dropdown"). */
+function Past({ s, c, last }: { s: Sig; c?: { o: number; h: number; l: number; c: number }; last: number }) {
+  const th = useTheme();
+  const [open, setOpen] = useState(false);
+  const o = useOutcome()(s, last);
+  const levels = s.sl != null && s.target != null ? { stop: s.sl, entry: s.price, target: s.target } : undefined;
+  return (
+    <View>
+      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} android_ripple={{ color: th.muted }} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: EDGE, paddingVertical: 8 }}>
+        <View style={{ flex: 1.45, minWidth: 0 }}><SideTag long={s.side === "buy"} /><T s={12} soft>{s.today ? tt("today") : dm(s.day)} {s.at}</T></View>
+        <View style={{ flex: 1.35, alignItems: "flex-end" }}><T s={12} b>{pts(s.price)}</T><T s={12} soft>{tt("{0} since", { 0: pct(100 * (last / s.price - 1)) })}</T></View>
+        <View style={{ flex: 1.1, alignItems: "flex-end" }}><T s={12} b c={o.c}>{o.word}</T>{o.gain != null && <T s={12} c={o.gain >= 0 ? th.gain : th.loss}>{pct(o.gain)}</T>}</View>
+        <Turn open={open} c={th.soft} />
+      </Pressable>
+      {open && (
+        <Reveal><View style={{ gap: 8, paddingHorizontal: EDGE, paddingTop: 4, paddingBottom: 14 }}>
+          {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} running /> : <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
+          {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
+        </View></Reveal>
+      )}
+    </View>
+  );
+}
+
 function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes; pulse?: Pulse; /** the height for the card */ room: number }) {
   const th = useTheme();
   const outcome = useOutcome();
   const [full, setFull] = useState(false);
   const [above, setAbove] = useState(0); // where the chart starts in the card
   const r = readIndex(x, tf, d.low, d.high, pulse);
-  if (!r) return null;
+  if (!r) return <View style={{ marginTop: 10 }}><Block><T s={16} b>{x.name}</T><T s={12} soft>{tt("Not here yet: it comes with the next update of the prices.")}</T></Block></View>;
   const { f, last, rsi, ma, forming, now } = r;
   const plan = now?.sl != null ? now : undefined;
   const odds = plan && x.odds?.[tf][plan.side];
@@ -87,8 +111,8 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
         )}
         {k && (
           <View style={{ gap: 2 }}>
-            <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {latest.today ? tt("today") : dm(latest.day)} {later(latest.at, -Number(tf))}–{latest.at}</T>
-            <Ohlc whole c={k} />
+            <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {latest.today ? tt("today") : dm(latest.day)} {startOf(latest.at, Number(tf))}–{latest.at}</T>
+            <Ohlc c={k} />
           </View>
         )}
         {/* only the button opens the full screen; the chart itself slides (user, 23 Dec 2026: "when i click on chart do not make it open") */}
@@ -106,21 +130,8 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
         <View style={{ marginBottom: -12 }}>
           <Rule />
           <Fold label={tt("Last signals")} end={<T s={12} soft>{f.signals.length}</T>}><View style={{ marginHorizontal: -EDGE }}>
-        {f.signals.length ? f.signals.map((s, i) => {
-          const o = outcome(s, last);
-          const c = signalCandle(f, i);
-          return (
-            <View key={`${s.day}${s.at}`}>
-              {i > 0 && <Rule inset={EDGE} />}
-              <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: EDGE, paddingVertical: 8 }}>
-                <View style={{ flex: 1.1, minWidth: 0 }}><SideTag long={s.side === "buy"} /><T s={12} soft>{s.today ? tt("today") : dm(s.day)} {s.at}</T></View>
-                <View style={{ flex: 1.2, alignItems: "flex-end" }}><T s={12} b>{pts(s.price)}</T><T s={12} soft>{tt("{0} since", { 0: pct(100 * (last / s.price - 1)) })}</T></View>
-                <View style={{ flex: 1.1, alignItems: "flex-end" }}><T s={12} b c={o.c}>{o.word}</T>{o.gain != null && <T s={12} c={o.gain >= 0 ? th.gain : th.loss}>{pct(o.gain)}</T>}</View>
-              </View>
-              {c && <View style={{ paddingHorizontal: EDGE, paddingBottom: 10, marginTop: -4 }}><Ohlc c={c} /></View>}
-            </View>
-          );
-        }) : <T s={12} soft style={{ padding: EDGE }}>{tt("No signal in the last month.")}</T>}
+        {f.signals.length ? f.signals.map((s, i) => <View key={`${s.day}${s.at}`}>{i > 0 && <Rule inset={EDGE} />}<Past s={s} c={signalCandle(f, i)} last={last} /></View>
+        ) : <T s={12} soft style={{ padding: EDGE }}>{tt("No signal in the last month.")}</T>}
           </View></Fold>
         </View>
       </Block>
@@ -133,7 +144,7 @@ const CARD_GAP = 6; // between a card and the page's edge (the cards' usual 12, 
 
 /**
  * The index cards side by side (user, 23 Dec 2026: "whole card slideable", "cards should be slide to right"): a swipe moves to
- * the next card; each card sits in the middle, the edges of those beside it showing; the dots under them say which is open. The 5 / 15 minute parts and the tabs
+ * the next card; each card sits in the middle, the edges of those beside it showing; the dots under them say which is open. The 5 / 15 / 30 minute parts and the tabs
  * don't swipe (user: "stop slide to next screen"): they took this swipe. Their switch and the bar are tapped.
  */
 function Cards({ rows, tf, d, pulse, room, at, setAt, list }: { room: number; rows: IndexRow[]; tf: Tf; d: Indexes; pulse?: Pulse; at: number; setAt: (i: number) => void; list: RefObject<ComponentRef<typeof ScrollView> | null> }) {
@@ -155,7 +166,7 @@ function Cards({ rows, tf, d, pulse, room, at, setAt, list }: { room: number; ro
   );
 }
 
-/** One part (5 or 15 minutes): the lights, which jump to their card, and the cards. Each part keeps its own place. */
+/** One part (5, 15 or 30 minutes): the lights, which jump to their card, and the cards. Each part keeps its own place. */
 function Lights({ d, tf, pulse, failed, page }: { /** the height between the head and the bar */ page: number; d: Indexes; tf: Tf; pulse?: Pulse; failed: boolean }) {
   const { width } = useWindowDimensions();
   const cards = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -174,9 +185,9 @@ function Lights({ d, tf, pulse, failed, page }: { /** the height between the hea
 export default function IndexTab() {
   const { index, limits, pulse } = useBoards();
   const [page, setPage] = useState(0);
-  const [tf, setTf] = useKept<Tf>("index:tf", "5", ["5", "15"]);
+  const [tf, setTf] = useKept<Tf>("index:tf", "5", TFS);
   const d = index.data;
-  const parts = [["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]] as const;
+  const parts = TFS.map((v) => [v, tt("{0} min", { 0: v })] as const);
   return (
     <Slides<Tf> swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<Limits />}>
       {(v) => (

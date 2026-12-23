@@ -1,14 +1,14 @@
-import { type IndexRow, type Indexes, type Pulse, readIndex } from "@/lib/boards";
+import { type IndexRow, type Indexes, type Pulse, readIndex, TFS } from "@/lib/boards";
 import { ist, mins } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import type { Mood } from "@/components/trade";
 
 const FRESH = 15; // minutes a signal counts as new
 
-/** The signal light of one index, 5 and 15 minutes together: none today, a cross under way, a buy or a sell. */
+/** The signal light of one index, 5, 15 and 30 minutes together: none today, a cross under way, a buy or a sell. */
 export function lightOf(x: IndexRow, d: Indexes, pulse?: Pulse) {
   const now = ist();
-  const all = x.day !== now.slice(0, 10) ? [] : (["5", "15"] as const).flatMap((tf) => {
+  const all = x.day !== now.slice(0, 10) ? [] : TFS.flatMap((tf) => {
     const r = readIndex(x, tf, d.low, d.high, pulse);
     return r ? [{ tf, ...r }] : [];
   });

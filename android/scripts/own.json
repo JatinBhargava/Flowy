@@ -786,5 +786,13 @@
   "Check for updates": [
     "अपडेट देखें",
     "Update check karein"
+  ],
+  "Came too late in the day for a stop loss and a target.": [
+    "दिन में बहुत देर से आया, इसलिए स्टॉप लॉस और टारगेट नहीं है।",
+    "Din mein bahut der se aaya, isliye stop loss aur target nahi hai."
+  ],
+  "Not here yet: it comes with the next update of the prices.": [
+    "अभी यहाँ नहीं है: कीमतों के अगले अपडेट के साथ आएगा।",
+    "Abhi yahan nahi hai: prices ke agle update ke saath aayega."
   ]
 }

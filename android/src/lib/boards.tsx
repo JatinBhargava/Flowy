@@ -75,7 +75,8 @@ export function rowAt(row: Row, r5: R5, q: Pulse | undefined, day: string | unde
 
 // ---- NIFTY 50 / BANK NIFTY (server/aitrader/index_rsi.py; production/src/components/rsi60-index.tsx)
 export type Side = "buy" | "sell";
-export type Tf = "5" | "15";
+export const TFS = ["5", "15", "30"] as const;
+export type Tf = (typeof TFS)[number];
 export interface Sig {
   side: Side;
   day: string;
@@ -132,12 +133,12 @@ function withLevels(v: Indexes, { low, high }: Levels): Indexes {
     ...v, low, high,
     rows: v.rows?.map((x) => {
       const odds = (tf: Tf) => Object.fromEntries((["buy", "sell"] as const).flatMap((s) => {
-        const p = (ODDS as unknown as Past)[x.name]?.[tf][s][s === "buy" ? low : high];
+        const p = (ODDS as unknown as Past)[x.name]?.[tf]?.[s][s === "buy" ? low : high];
         return p && p[3] >= FEW ? [[s, p.slice(3)]] : [];
       }));
       return {
         ...x,
-        odds: { "5": odds("5"), "15": odds("15") },
+        odds: { "5": odds("5"), "15": odds("15"), "30": odds("30") },
         tf: Object.fromEntries(Object.entries(x.tf).map(([k, f]) => {
           const hits = f.crosses!.filter((c) => (c[1] === "buy" ? c[5] < low : c[5] > high)).slice(0, SHOWN);
           const n = f.chart.t.length;
