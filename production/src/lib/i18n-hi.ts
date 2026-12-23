@@ -2190,11 +2190,12 @@ export const HI: Record<string, string> = {
   "The index board could not be loaded. Trying again every minute.": "इंडेक्स बोर्ड लोड नहीं हुआ। हर मिनट फिर कोशिश होगी।",
   "No index candles yet: they come with the next update in market hours.": "अभी इंडेक्स कैंडल नहीं: बाज़ार के समय अगले अपडेट के साथ आएँगी।",
   "Index": "इंडेक्स",
-  "Buy: RSI 14 crosses above its smoothed line while below 30. Sell: it crosses below the line while above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "खरीद: RSI 14, 30 से नीचे रहते हुए अपनी स्मूद लाइन के ऊपर जाए। बिक्री: 70 से ऊपर रहते हुए लाइन के नीचे जाए। भाव और RSI हर 20 सेकंड में बदलते हैं; सिग्नल कैंडल पूरी होने पर गिना जाता है, और चार्ट हर 5 मिनट में अपडेट होता है।",
   "Crossing up below 30 now: a buy if this candle ends so": "अभी 30 से नीचे ऊपर की ओर क्रॉस: कैंडल ऐसे ही बंद हो तो खरीद",
   "Crossing down above 70 now: a sell if this candle ends so": "अभी 70 से ऊपर नीचे की ओर क्रॉस: कैंडल ऐसे ही बंद हो तो बिक्री",
   "live {0}": "लाइव {0}",
   "Buy forming": "खरीद बन रही है",
   "Sell forming": "बिक्री बन रही है",
   "No signal": "कोई सिग्नल नहीं",
+  "Buy: RSI 14 crosses above its smoothed line and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "खरीद: RSI 14 अपनी स्मूद लाइन के ऊपर जाए और दोनों 30 से नीचे मिलें। बिक्री: नीचे जाए और दोनों 70 से ऊपर मिलें। भाव और RSI हर 20 सेकंड में बदलते हैं; सिग्नल कैंडल पूरी होने पर गिना जाता है, और चार्ट हर 5 मिनट में अपडेट होता है।",
+  "Crossed at": "क्रॉस स्तर",
 }

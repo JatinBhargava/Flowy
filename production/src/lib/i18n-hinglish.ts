@@ -2190,11 +2190,12 @@ export const HINGLISH: Record<string, string> = {
   "The index board could not be loaded. Trying again every minute.": "Index board load nahi hua. Har minute phir try hoga.",
   "No index candles yet: they come with the next update in market hours.": "Abhi index candles nahi: market hours mein agle update ke saath aayengi.",
   "Index": "Index",
-  "Buy: RSI 14 crosses above its smoothed line while below 30. Sell: it crosses below the line while above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "Buy: RSI 14, 30 se neeche rehte hue apni smoothed line ke upar jaye. Sell: 70 se upar rehte hue line ke neeche jaye. Price aur RSI har 20 second mein badalte hain; signal candle poori hone par gina jata hai, aur chart har 5 minute mein update hota hai.",
   "Crossing up below 30 now: a buy if this candle ends so": "Abhi 30 se neeche upar cross: candle aise hi band ho to buy",
   "Crossing down above 70 now: a sell if this candle ends so": "Abhi 70 se upar neeche cross: candle aise hi band ho to sell",
   "live {0}": "live {0}",
   "Buy forming": "Buy ban raha hai",
   "Sell forming": "Sell ban raha hai",
   "No signal": "Koi signal nahi",
+  "Buy: RSI 14 crosses above its smoothed line and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "Buy: RSI 14 apni smoothed line ke upar jaye aur dono 30 se neeche milein. Sell: neeche jaye aur dono 70 se upar milein. Price aur RSI har 20 second mein badalte hain; signal candle poori hone par gina jata hai, aur chart har 5 minute mein update hota hai.",
+  "Crossed at": "Cross level",
 }

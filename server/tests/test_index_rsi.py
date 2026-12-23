@@ -14,14 +14,14 @@ def _walk(seed=3, days=20):
     return pd.DataFrame({"open": c, "high": c + 5, "low": c - 5, "close": c}, index=pd.DatetimeIndex(t))
 
 
-def test_a_buy_is_a_cross_up_under_30_and_a_sell_a_cross_down_over_70():
+def test_a_buy_is_a_cross_up_meeting_under_30_and_a_sell_a_cross_down_over_70():
     c = np.concatenate([_walk(s)["close"].to_numpy() for s in range(6)])
-    r, m, buy, sell = X.crosses(c)
+    r, m, buy, sell, at = X.crosses(c)
     assert buy.any() and sell.any()
     for i in np.flatnonzero(buy):
-        assert r[i] < 30 and r[i] > m[i] and r[i - 1] <= m[i - 1]
+        assert at[i] < 30 and r[i] > m[i] and r[i - 1] <= m[i - 1]
     for i in np.flatnonzero(sell):
-        assert r[i] > 70 and r[i] < m[i] and r[i - 1] >= m[i - 1]
+        assert at[i] > 70 and r[i] < m[i] and r[i - 1] >= m[i - 1]
     _, _, up, dn = _lines(c)
     assert up.sum() > buy.sum() and dn.sum() > sell.sum()              # a cross between 30 and 70 gives nothing
 
@@ -78,3 +78,12 @@ def test_the_change_is_from_groww_s_official_close(tmp_path, monkeypatch):
     r = row({"NIFTY 50": last + 20})
     assert r["prev"] == round(last + 20, 2) and r["chg"] == round(100 * (r["price"] / (last + 20) - 1), 2)
     assert row({"NIFTY 50": last * 1.05})["prev"] == round(last, 2) == row({})["prev"]           # not that day's / unknown
+
+
+def test_a_fast_cross_counts_by_where_the_lines_meet():
+    # BANK NIFTY, 22 Dec 2026, 12:50 candle: RSI 23.8 → 32.4, line 24.1 → 24.7: met at 24, ended over 30
+    at = X.cross_level(23.8, 24.1, 32.4, 24.7)
+    assert 24.1 < at < 24.2
+    c = np.concatenate([_walk(s)["close"].to_numpy() for s in range(6)])
+    r, _, buy, sell, _ = X.crosses(c)
+    assert (r[buy] >= 30).any() and (r[sell] <= 70).any()

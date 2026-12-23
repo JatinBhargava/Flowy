@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 /*
  * The RSI 60 page's index tab (user, 23 Dec 2026): NIFTY 50 and BANK NIFTY, a buy when RSI 14 crosses above its smoothed
- * line while under 30, a sell when it crosses below while over 70 (server: aitrader/index_rsi.py). Watch only.
+ * line and the two meet under 30, a sell when it crosses below and they meet over 70 (server: aitrader/index_rsi.py). Watch only.
  */
 type Side = "buy" | "sell";
 type Tf = "5" | "15";
@@ -21,7 +21,7 @@ interface Frame {
   ma: number;
   /** after the last finished candle: close, average gain, average loss, RSI, smoothed line */
   st?: [number, number, number, number, number];
-  /** newest first, from about the last month */
+  /** newest first, from about the last month; `rsi` is the level the two lines crossed at */
   signals: { side: Side; day: string; at: string; price: number; rsi: number; today: boolean }[];
   chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
 }
@@ -69,8 +69,11 @@ function read(x: IndexRow, tf: Tf, low: number, high: number, pulse?: Pulse) {
   // a candle is forming only until 15:30; after it the finished one stands
   const live = px && f.st && f.at < "15:30" && pulse!.at.slice(0, 5) < "15:30" ? liveRsi(f.st, px) : undefined;
   const { rsi, ma } = live ?? f;
+  // where the RSI and its line meet, as on the chart: the server's cross_level() (aitrader/index_rsi.py)
+  const [r0, m0] = f.st ? [f.st[3], f.st[4]] : [f.rsi, f.ma];
+  const meet = r0 + ((rsi - r0) * (m0 - r0)) / (m0 - r0 + (rsi - ma));
   const forming: Side | undefined =
-    !live || !f.st ? undefined : rsi < low && rsi > ma && f.st[3] <= f.st[4] ? "buy" : rsi > high && rsi < ma && f.st[3] >= f.st[4] ? "sell" : undefined;
+    !live ? undefined : rsi > ma && r0 <= m0 && meet < low ? "buy" : rsi < ma && r0 >= m0 && meet > high ? "sell" : undefined;
   return { f, px, live, rsi, ma, forming, now: f.signals.find((s) => s.today) };
 }
 
@@ -143,9 +146,9 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
     ? [forming === "buy" ? tt("Crossing up below 30 now: a buy if this candle ends so") : tt("Crossing down above 70 now: a sell if this candle ends so"), "bg-mustard"]
     : now
     ? [now.side === "buy" ? tt("Buy signal at {0}", { 0: now.at }) : tt("Sell signal at {0}", { 0: now.at }), now.side === "buy" ? "bg-gain" : "bg-loss"]
-    : rsi < low && rsi <= ma
+    : ma < low && rsi <= ma
       ? [tt("RSI below 30: a buy comes if it crosses above its line now"), "bg-mustard"]
-      : rsi > high && rsi >= ma
+      : ma > high && rsi >= ma
         ? [tt("RSI above 70: a sell comes if it crosses below its line now"), "bg-mustard"]
         : [tt("No signal today"), "bg-muted-foreground/40"];
   const c = f.chart;
@@ -192,7 +195,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
                 <th className={cn(TH, "pl-4 text-left")}>{tt("When")}</th>
                 <th className={cn(TH, "text-left")}>{tt("Signal")}</th>
                 <th className={cn(TH, "text-right")}>{tt("Price")}</th>
-                <th className={cn(TH, "text-right")}>RSI</th>
+                <th className={cn(TH, "text-right")}>{tt("Crossed at")}</th>
                 <th className={cn(TH, "pr-4 text-right")}>{tt("Move since")}</th>
               </tr>
             </thead>
@@ -239,7 +242,7 @@ export function IndexRsi({ board: { got, v, tf, setTf }, pulse }: { board: Retur
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <Segmented<Tf> value={tf} onChange={setTf} label={tt("Candles")} options={[["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]]} />
         <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
-          {tt("Buy: RSI 14 crosses above its smoothed line while below 30. Sell: it crosses below the line while above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.")}
+          {tt("Buy: RSI 14 crosses above its smoothed line and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.")}
         </p>
       </div>
       {v?.rows?.length ? (

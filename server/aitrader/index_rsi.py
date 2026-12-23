@@ -1,10 +1,11 @@
 """NIFTY 50 and BANK NIFTY: RSI 14 crossing its smoothed line (the RSI 60 page's "Indexes" tab). Watch only.
 
 The user's rule (23 Dec 2026, translated from Hindi):
-    BUY    RSI 14 crosses ABOVE its smoothed line while RSI is below 30
-    SELL   RSI 14 crosses BELOW its smoothed line while RSI is above 70
-The smoothed line is the RMA 14 of the RSI, as on the RSI Reversal board (srsi.py); RSI is read on the candle that
-crosses, once it is finished. No timeframe was named, so 5 and 15 minutes are both kept.
+    BUY    RSI 14 crosses ABOVE its smoothed line with the crossing point below 30
+    SELL   RSI 14 crosses BELOW its smoothed line with the crossing point above 70
+The smoothed line is the RMA 14 of the RSI, as on the RSI Reversal board (srsi.py); the crossing point is
+where the two lines meet on the chart, not RSI at the end of that candle: BANK NIFTY on 22 Dec 2026 crossed at 24 but
+ended the candle at 32 (user: "it was around 25 so it is below 30 ... it should be a signal"). Finished candles only. No timeframe was named, so 5 and 15 minutes are both kept.
 
 Tested on 2020-01-01 – 2026-12-04, entry at the next candle's open, out at 15:15, before charges (TEST): rare, and no
 average is reliably away from zero, so nothing here is an order or a paper trade.
@@ -34,15 +35,23 @@ LOW, HIGH = 30.0, 70.0
 FRAMES = (5, 15)
 CHART_BARS, SIGNALS = 100, 10
 # (index, minutes, side) → signals, average % to 15:15, ± 95 %
-TEST = {"NIFTY 50": {"5": {"buy": [75, 0.02, 0.15], "sell": [179, -0.07, 0.07]}, "15": {"buy": [36, -0.01, 0.27], "sell": [82, -0.04, 0.10]}},
-        "NIFTY BANK": {"5": {"buy": [74, -0.11, 0.21], "sell": [131, 0.01, 0.14]}, "15": {"buy": [34, 0.24, 0.35], "sell": [64, 0.06, 0.20]}}}
+TEST = {"NIFTY 50": {"5": {"buy": [195, -0.05, 0.09], "sell": [384, -0.05, 0.06]}, "15": {"buy": [102, 0.09, 0.22], "sell": [188, -0.03, 0.07]}},
+        "NIFTY BANK": {"5": {"buy": [198, -0.09, 0.13], "sell": [274, 0.0, 0.10]}, "15": {"buy": [74, 0.29, 0.37], "sell": [132, 0.07, 0.14]}}}
 
 
-def crosses(close: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """RSI, its smoothed line, and the candles that give a buy / a sell."""
+def cross_level(r0, m0, r1, m1):
+    """The RSI level where the RSI and its line, straight from one candle to the next, meet (rsi60-index.tsx has it too)."""
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return r0 + (r1 - r0) * (m0 - r0) / ((m0 - r0) + (r1 - m1))
+
+
+def crosses(close: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """RSI, its smoothed line, the candles that give a buy / a sell, and the level of each cross."""
     r, m, up, dn = _lines(close)
+    at = np.full(len(r), np.nan)
+    at[1:] = cross_level(r[:-1], m[:-1], r[1:], m[1:])
     with np.errstate(invalid="ignore"):
-        return r, m, up & (r < LOW), dn & (r > HIGH)
+        return r, m, up & (at < LOW), dn & (at > HIGH), at
 
 
 def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
@@ -55,7 +64,7 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     if len(b) < 60:
         return None
     c = b["close"].to_numpy(float)
-    r, m, buy, sell = crosses(c)
+    r, m, buy, sell, lv = crosses(c)
     if np.isnan(r[-1]) or np.isnan(m[-1]):
         return None
     ag, al = wilder_states(c, 14)
@@ -67,7 +76,7 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     return {"at": end[-1].strftime("%H:%M"), "rsi": _f(r[-1]), "ma": _f(m[-1]),
             "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1])],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
-                         "price": round(c[i], 2), "rsi": _f(r[i]), "today": end[i].date() == today} for i in reversed(hits)],
+                         "price": round(c[i], 2), "rsi": _f(lv[i]), "today": end[i].date() == today} for i in reversed(hits)],
             "chart": {"t": [t.strftime("%d %b %H:%M") for t in w.index],
                       **{k[0]: [round(float(x), 2) for x in w[k]] for k in ("open", "high", "low", "close")},
                       "rsi": [_f(x) for x in r[first:]], "ma": [_f(x) for x in m[first:]],
