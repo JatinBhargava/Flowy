@@ -24,6 +24,7 @@ import { type Bucket, useBucket } from "@/lib/bucket";
 import { LEVERAGE, sizeFor, useGrowwFunds } from "@/lib/funds";
 import { ManualTrades, PlaceButtons } from "@/components/place-order";
 import { LevelsDot, LevelsPanel, type Pivots, type Weekly } from "@/components/rsi60-levels";
+import { type DaySignal, TodayHits } from "@/components/rsi60-today";
 import type { Pulse } from "@/lib/scanner";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -60,6 +61,8 @@ interface Row {
   hit?: "sl" | "target" | null;
   hit_at?: string | null;
   r_now?: number;
+  /** every signal of the day, oldest first (none on a board saved before 23 Dec 2026) */
+  today?: DaySignal[];
   /** history of the same rule (aitrader/rsi60_odds.json): target first, stop first, neither by the close */
   p_target?: number;
   p_sl?: number;
@@ -105,7 +108,7 @@ interface Orb2 {
 }
 
 /** The fields that depend on the 5-minute RSI level: swapped for the "> 55" version on the switch. */
-const LEVEL_FIELDS = ["all", "since", "first", "miss", "entry", "sl", "target", "risk_pct", "hit", "hit_at", "r_now",
+const LEVEL_FIELDS = ["all", "since", "first", "miss", "entry", "sl", "target", "risk_pct", "hit", "hit_at", "r_now", "today",
   "p_target", "p_sl", "p_none", "p_n", "p_avg_r", "p_basis", "p_sessions"] as const;
 
 /** A row at the pulse's last price (publisher.py: every 20 s, Groww): Now, today's %, and R now for each level's
@@ -492,9 +495,10 @@ function SignalList({ rows, bucket, funds, level, level5, minOpen, openSym, setO
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex items-center">
+                    <div className="flex flex-wrap items-center">
                       <StockLink sym={x.sym} className="text-[0.85rem]" />
                       <LevelsDot sym={x.sym} v={x.piv} w={x.wk} now={x.now} />
+                      <TodayHits sym={x.sym} list={x.today} now={x.now} over={x.time >= "15:25"} />
                     </div>
                     <State x={x} />
                   </div>
@@ -580,9 +584,10 @@ function SignalTable({ rows, bucket, funds, level, level5, minOpen, openSym, set
                   <TickBox on={bucket.has(x.sym)} toggle={() => bucket.toggle(x.sym, x.name, x.now)} label={tt("{0} in my bucket", { 0: x.sym })} />
                 </TableCell>
                 <TableCell className="px-2 py-2 pl-0" title={x.name}>
-                  <div className="flex items-center">
+                  <div className="flex flex-wrap items-center">
                     <StockLink sym={x.sym} className="text-[0.85rem]" />
                     <LevelsDot sym={x.sym} v={x.piv} w={x.wk} now={x.now} />
+                    <TodayHits sym={x.sym} list={x.today} now={x.now} over={x.time >= "15:25"} />
                   </div>
                   <State x={x} />
                 </TableCell>

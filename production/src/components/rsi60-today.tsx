@@ -1,0 +1,113 @@
+import { Check, X } from "lucide-react";
+import { useState } from "react";
+
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { price } from "@/lib/format";
+import { tt } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
+
+/** One signal of the day (server: rsi60.py _signals()): its time, entry, what came first, when, and the price it ended at. */
+export type DaySignal = [at: string, entry: number, hit: "target" | "sl" | null, hitAt: string | null, exit: number];
+
+const SHOWN = 8;
+/** profit and loss on the box, which is dark on the light page and light on the dark one */
+const UP = "text-green-400 dark:text-green-700";
+const DOWN = "text-red-400 dark:text-red-700";
+
+/** A signal's profit or loss a share, in ₹ and % (user, 23 Dec 2026: "profit and loss also in each result"). */
+function Made({ entry, exit }: { entry: number; exit: number }) {
+  const v = Math.round((exit - entry) * 100) / 100;
+  const sign = v > 0 ? "+" : v < 0 ? "−" : "";
+  return (
+    <span className={cn("font-semibold whitespace-nowrap", v > 0 ? UP : v < 0 ? DOWN : "")}>
+      {sign}
+      {price(Math.abs(v)).replace("₹", "")} <span className="font-normal">{sign}{Math.abs((100 * v) / entry).toFixed(2)}%</span>
+    </span>
+  );
+}
+
+/**
+ * How often the stock's signals reached the target and the SL today (user, 23 Dec 2026: "last target hit at today and
+ * total times it when tap of win/loss some icon"): the two counts beside the name; hover or a tap gives the times.
+ */
+export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySignal[]; /** the live price, for a signal still open */ now: number; /** the session has ended */ over: boolean }) {
+  const [open, setOpen] = useState(false);
+  if (!list?.length) return null;
+  const by = (k: "target" | "sl") => list.filter((x) => x[2] === k).map((x) => x[3] ?? "").sort();
+  const won = by("target");
+  const lost = by("sl");
+  const latest = [...list].reverse();
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={tt("Results today of {0}: target {1}, SL {2}", { 0: sym, 1: won.length, 2: lost.length })}
+          // as LevelsDot: the row opens on a click, this only shows its box
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(true);
+          }}
+          className="-my-2 inline-flex h-8 shrink-0 cursor-help items-center gap-1 rounded-md px-0.5 text-[0.7rem] font-semibold tabular-nums"
+        >
+          <span className={cn("inline-flex items-center", won.length ? "text-gain" : "text-muted-foreground")}>
+            <Check aria-hidden className="size-3" strokeWidth={3} />
+            {won.length}
+          </span>
+          <span className={cn("inline-flex items-center", lost.length ? "text-loss" : "text-muted-foreground")}>
+            <X aria-hidden className="size-3" strokeWidth={3} />
+            {lost.length}
+          </span>
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start" collisionPadding={8} className="max-w-[calc(100vw-1rem)] max-sm:px-2" onClick={(e) => e.stopPropagation()}>
+        <p className="font-semibold">
+          {won.length > 1
+            ? tt("Target hit {0} times today, last at {1}", { 0: won.length, 1: won.at(-1)! })
+            : won.length
+              ? tt("Target hit once today, at {0}", { 0: won[0] })
+              : tt("Target not hit today")}
+        </p>
+        <p className="opacity-75">
+          {lost.length > 1
+            ? tt("SL hit {0} times, last at {1}", { 0: lost.length, 1: lost.at(-1)! })
+            : lost.length
+              ? tt("SL hit once, at {0}", { 0: lost[0] })
+              : tt("SL not hit")}
+        </p>
+        <table className="tabular-nums">
+          <thead className="opacity-75">
+            <tr>
+              <th className="pr-2 sm:pr-3 text-left font-normal">{tt("Signal")}</th>
+              <th className="pr-2 sm:pr-3 text-right font-normal">{tt("Entry")}</th>
+              <th className="pr-2 sm:pr-3 text-left font-normal">{tt("Result")}</th>
+              <th className="text-right font-normal">{tt("P&L a share, ₹")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {latest.slice(0, SHOWN).map(([at, entry, hit, hitAt, exit]) => (
+              <tr key={at}>
+                <td className="pr-2 sm:pr-3">{at}</td>
+                <td className="pr-2 text-right sm:pr-3">{price(entry).replace("₹", "")}</td>
+                <td className={cn("pr-2 sm:pr-3 whitespace-nowrap", hit === "target" ? "font-semibold" : "opacity-75")}>
+                  {hit === "target"
+                    ? tt("target hit {0}", { 0: hitAt ?? "" })
+                    : hit === "sl"
+                      ? tt("SL hit {0}", { 0: hitAt ?? "" })
+                      : over
+                        ? tt("neither by the close")
+                        : tt("still open")}
+                </td>
+                <td className="text-right"><Made entry={entry} exit={hit || over ? exit : now} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="opacity-75">{tt("Before charges.")}</p>
+        {latest.length > SHOWN && <p className="opacity-75">{tt("{0} earlier", { 0: latest.length - SHOWN })}</p>}
+      </TooltipContent>
+    </Tooltip>
+  );
+}

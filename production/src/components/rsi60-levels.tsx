@@ -89,7 +89,7 @@ export function LevelsDot({ sym, v, w, now }: { sym: string; v?: Pivots | null; 
             e.stopPropagation();
             setOpen(true);
           }}
-          className="-my-2 inline-grid size-8 shrink-0 cursor-help place-items-center rounded-full"
+          className="-my-2 inline-grid h-8 w-6 shrink-0 cursor-help place-items-center rounded-full"
         >
           <span aria-hidden className="size-2 rounded-full bg-[var(--line-blue)]" />
         </button>

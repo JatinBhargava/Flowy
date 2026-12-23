@@ -275,3 +275,16 @@ def test_weekly_levels_leave_this_week_out_and_keep_the_day_of_the_cross():
     m = R.weekly(d, date(2026, 12, 21))                                # Monday: nothing of this week yet
     assert m["wh"] is None and m["up"] is None and R.week_day(m, "2026-12-21", 261.0, 251.0)["wh"] == 261.0
     assert R.weekly(d, date(2025, 12, 1)) is None
+
+
+def test_every_signal_of_the_day_is_kept_with_its_own_result():
+    t = pd.DatetimeIndex(list(pd.date_range("2026-12-22 15:20", periods=2, freq="5min")) + list(pd.date_range("2026-12-23 09:15", periods=9, freq="5min")))
+    c = [50, 50, 100, 100, 104, 104, 104, 100, 100, 100, 100]
+    d = pd.DataFrame({"open": c, "high": [x + .5 for x in c], "low": [x - 1.0 for x in c], "close": c}, index=t, dtype=float)
+    ok = np.array([False, True, True, False, True, False, False, True, True])
+    out = R._signals(ok, t[2:].strftime("%H:%M"), d, 9)
+    # 09:20 at 100 (SL 98.95, target 102.10): 104.5 on the next candle; 09:35 at 104 falls to 99 on the next one; the
+    # run from 09:50 is one signal, still open
+    assert out == [["09:20", 100.0, "target", "09:25", 102.1], ["09:35", 104.0, "sl", "09:40", 102.95],
+                   ["09:50", 100.0, None, None, 100.0]]
+    assert R._signals(np.zeros(9, bool), t[2:].strftime("%H:%M"), d, 9) == []

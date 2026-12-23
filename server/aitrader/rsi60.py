@@ -37,6 +37,9 @@ yet, never traded.
             also") the highest price of the 52 weeks before this week and last week's low, both fixed Monday to Friday;
             this week's own high and low, which move; the day each was first crossed; the 52-week low (typically 44 %
             under these stocks, so not the row's support). Shown only, like PIVOTS.
+    TODAY   (user, 23 Dec 2026: "last target hit at today and total times it") every signal of the day, a signal being
+            the candle a stock starts to pass on, as in ODDS: its time, entry, and whether the target or the SL came
+            first and when. Each is counted by itself, also one that starts while an earlier one is still open.
     GREEN   (user, 21 Dec 2026: "a live helper called mr.green") the top 5 followed until their trade ends, with a
             hold / tighten / exit call, notes and the latest headlines: aitrader/rsi60_green.py, under "green".
 
@@ -374,7 +377,21 @@ def _run(ok: np.ndarray, times, d: pd.DataFrame, n_day: int, rs: dict, r5: np.nd
     if not op > MIN_OPEN:
         miss.append("open ≤ ₹200")
     return {"all": bool(ok[-1]), "since": since, "first": times[int(np.argmax(ok))] if ok.any() else None, "miss": miss,
-            **(lv or {})}
+            "today": _signals(ok, times, d, n_day), **(lv or {})}
+
+
+def _signals(ok: np.ndarray, times, d: pd.DataFrame, n_day: int) -> list[list]:
+    """The day's signals, oldest first, each [time, entry, "target" / "sl" / None, when, the price it ended
+    at: the target, the SL or, with neither, the last close]."""
+    start = len(d) - n_day
+    last = round(float(d["close"].iloc[-1]), 2)
+    out = []
+    for j in np.flatnonzero(ok & ~np.r_[False, ok[:-1]]):
+        lv = levels(d, start + int(j), start)
+        if lv:
+            out.append([times[j], lv["entry"], lv["hit"], lv["hit_at"],
+                        lv[lv["hit"]] if lv["hit"] else last])
+    return out
 
 
 def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | None:
