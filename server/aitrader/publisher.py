@@ -240,9 +240,10 @@ def rsi60_due(now: datetime, last: str | None, closed: bool = False) -> str | No
 
 
 def save_index_rsi(sb, indices) -> None:
-    from .index_rsi import board
+    from .index_rsi import board, official_close
     try:
-        out = board(indices.get(), datetime.now(IST))
+        now = datetime.now(IST)
+        out = board(indices.get(), now, official_close(now))
         if out["ok"]:
             sb.put(RSI60_INDEX, out)
     except Exception as exc:                                             # noqa: BLE001

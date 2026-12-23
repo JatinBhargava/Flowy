@@ -55,3 +55,26 @@ def test_the_state_gives_the_next_candles_rsi_and_line():
     live = 100 - 100 / (1 + g / x)
     assert abs(live - b["st"][3]) < 1e-3 and abs(line + (live - line) / 14 - b["st"][4]) < 1e-3
     assert a["prev"] == round(float(d.loc["2026-12-22", "close"].iloc[-1]), 2)
+
+
+def test_the_change_is_from_groww_s_official_close(tmp_path, monkeypatch):
+    monkeypatch.setattr(X, "CLOSES", tmp_path / "c.json")
+
+    class G:
+        SEGMENT_CASH, calls = "CASH", 0
+
+        def get_ohlc(self, names, segment, timeout=None):
+            G.calls += 1
+            return {"NSE_NIFTY": {"close": 25465.2}, "NSE_BANKNIFTY": {"close": 62739.0}}
+    assert X.official_close(datetime(2026, 12, 23, 15, 40), G()) == {} and G.calls == 0          # after the close: not asked
+    want = {"NIFTY 50": 25465.2, "NIFTY BANK": 62739.0}
+    assert X.official_close(datetime(2026, 12, 23, 9, 21), G()) == want
+    assert X.official_close(datetime(2026, 12, 23, 18, 0), G()) == want and G.calls == 1         # kept for the evening
+    assert X.official_close(datetime(2026, 12, 24, 8, 0), G()) == {}                             # not for the next day
+
+    d, now = _walk(), datetime(2026, 12, 23, 11, 7)
+    last = float(d.loc["2026-12-22", "close"].iloc[-1])
+    row = lambda c, t=now: X.board({"NIFTY 50": d}, t, c)["rows"][0]                             # noqa: E731
+    r = row({"NIFTY 50": last + 20})
+    assert r["prev"] == round(last + 20, 2) and r["chg"] == round(100 * (r["price"] / (last + 20) - 1), 2)
+    assert row({"NIFTY 50": last * 1.05})["prev"] == round(last, 2) == row({})["prev"]           # not that day's / unknown

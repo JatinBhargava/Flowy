@@ -23,7 +23,7 @@ import { dataOf, usePoll } from "@/lib/api";
 import { type Bucket, useBucket } from "@/lib/bucket";
 import { LEVERAGE, sizeFor, useGrowwFunds } from "@/lib/funds";
 import { ManualTrades, PlaceButtons } from "@/components/place-order";
-import { IndexRsi } from "@/components/rsi60-index";
+import { IndexLights, IndexRsi, useIndexRsi } from "@/components/rsi60-index";
 import { LevelsDot, LevelsPanel, type Pivots, type Weekly } from "@/components/rsi60-levels";
 import { type DaySignal, TodayHits } from "@/components/rsi60-today";
 import type { Pulse } from "@/lib/scanner";
@@ -655,6 +655,7 @@ export function Rsi60() {
   const data = dataOf(r);
   // the last price every 20 s (user, 21 Dec 2026): the publisher's pulse now carries the board's stocks too
   const pulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false));
+  const index = useIndexRsi();
   const livePx = !!pulse && pulse.day === data?.session;
   // the owner's Groww intraday balance (user, 22 Dec 2026: "add quantity as per current groww account"): shares for a
   // fifth of it (the record book's 5 slots); null for anyone else
@@ -743,7 +744,20 @@ export function Rsi60() {
   const filtersOn = r5 !== "60" || deltaOn || sort !== "rsi";
   return (
     <>
-      <Hero bold={tt("RSI 60,")} light={tt("every timeframe.")}>
+      <Hero
+        bold={tt("RSI 60,")}
+        light={tt("every timeframe.")}
+        aside={
+          <IndexLights
+            data={index.v}
+            pulse={pulse}
+            onOpen={(tf) => {
+              if (tf) index.setTf(tf);
+              setBoard("indexes");
+            }}
+          />
+        }
+      >
         {data?.session
           ? tt("{0} · {1} of {2} on today's shortlist pass · checked {3}", {
               0: data.session, 1: passing ?? 0, 2: data.shortlist ?? 0, 3: data.computed?.slice(0, 5) ?? "—",
@@ -769,7 +783,7 @@ export function Rsi60() {
           ]}
         />
       </div>
-      {board === "indexes" && <IndexRsi pulse={pulse} />}
+      {board === "indexes" && <IndexRsi board={index} pulse={pulse} />}
       <div className={cn(board === "indexes" && "hidden")}>
 
       {/* the owner's real orders placed from this board today (Place / Instant on a passing row) */}

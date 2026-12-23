@@ -15,7 +15,10 @@ RSI, smoothed line].
 """
 from __future__ import annotations
 
-from datetime import datetime
+import json
+import logging
+from datetime import datetime, time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -23,6 +26,9 @@ import pandas as pd
 from .gfs15 import wilder_states
 from .srsi import _f, _lines
 
+log = logging.getLogger(__name__)
+CLOSES = Path("runs/index_close.json")                             # {"day", "close": {name: yesterday's official close}}
+GROWW = {"NIFTY 50": "NSE_NIFTY", "NIFTY BANK": "NSE_BANKNIFTY"}
 NAMES = {"NIFTY 50": "NIFTY 50", "NIFTY BANK": "BANK NIFTY"}       # index_intraday.py's name → shown
 LOW, HIGH = 30.0, 70.0
 FRAMES = (5, 15)
@@ -68,7 +74,35 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
                       "marks": [[int(i - first), "buy" if buy[i] else "sell"] for i in hits if i >= first]}}
 
 
-def board(data: dict[str, pd.DataFrame], now: datetime) -> dict:
+def official_close(now: datetime, g=None) -> dict[str, float]:
+    """Yesterday's official close of each index, as Groww shows its % change (user, 23 Dec 2026): the last 5-minute
+    candle ends some points away from it. Asked once a day and only while the market trades, because after the close the
+    same field can turn into today's; kept on disk for the rest of the day. {} when unknown: board() uses the candle."""
+    day = now.date().isoformat()
+    try:
+        held = json.loads(CLOSES.read_text())
+        if held["day"] == day and all(held["close"].get(n) for n in GROWW):
+            return held["close"]
+    except (OSError, ValueError, KeyError):
+        pass
+    if now.weekday() >= 5 or not time(9, 16) <= now.time() < time(15, 29):
+        return {}
+    try:
+        if g is None:
+            from .scanner import _groww
+            g = _groww()
+        got = g.get_ohlc(tuple(GROWW.values()), segment=g.SEGMENT_CASH, timeout=10) or {}
+        out = {n: float(got[s]["close"]) for n, s in GROWW.items() if (got.get(s) or {}).get("close")}
+        if len(out) == len(GROWW):
+            CLOSES.parent.mkdir(parents=True, exist_ok=True)
+            CLOSES.write_text(json.dumps({"day": day, "close": out}))
+        return out
+    except Exception as exc:                                             # noqa: BLE001
+        log.info("index closes skipped: %s", str(exc)[:120])
+        return {}
+
+
+def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float] | None = None) -> dict:
     """The tab's answer from ``IndexIntraday.get()``'s 5-minute candles (IST, no time zone)."""
     now = now.replace(tzinfo=None)
     rows = []
@@ -82,10 +116,14 @@ def board(data: dict[str, pd.DataFrame], now: datetime) -> dict:
         if not tf:
             continue
         last, day = float(d["close"].iloc[-1]), d.index[-1].normalize()
-        prev = d["close"][d.index < day]
+        before = d["close"][d.index < day]
+        prev = float(before.iloc[-1]) if len(before) else None
+        off = (closes or {}).get(name) if day.date() == now.date() else None
+        if off and (prev is None or abs(off / prev - 1) < 0.01):           # 1 % apart is not the same day's close
+            prev = off
         rows.append({"name": shown, "day": day.date().isoformat(), "price": round(last, 2),
-                     "prev": round(float(prev.iloc[-1]), 2) if len(prev) else None,
-                     "chg": round(100 * (last / float(prev.iloc[-1]) - 1), 2) if len(prev) else None, "tf": tf, "test": TEST[name]})
+                     "prev": round(prev, 2) if prev else None,
+                     "chg": round(100 * (last / prev - 1), 2) if prev else None, "tf": tf, "test": TEST[name]})
     if not rows:
         return {"ok": False, "error": "no index candles yet"}
     return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "low": LOW, "high": HIGH, "rows": rows}

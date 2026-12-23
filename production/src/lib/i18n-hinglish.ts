@@ -2194,4 +2194,7 @@ export const HINGLISH: Record<string, string> = {
   "Crossing up below 30 now: a buy if this candle ends so": "Abhi 30 se neeche upar cross: candle aise hi band ho to buy",
   "Crossing down above 70 now: a sell if this candle ends so": "Abhi 70 se upar neeche cross: candle aise hi band ho to sell",
   "live {0}": "live {0}",
+  "Buy forming": "Buy ban raha hai",
+  "Sell forming": "Sell ban raha hai",
+  "No signal": "Koi signal nahi",
 }

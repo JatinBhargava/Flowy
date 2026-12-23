@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { CELL, Fact, TH, useWide } from "@/components/board";
 import { Ohlc } from "@/components/charts/ohlc";
@@ -61,17 +61,84 @@ function liveRsi([close, gain, loss, , line]: NonNullable<Frame["st"]>, px: numb
   return { rsi, ma: line + (rsi - line) / N };
 }
 
-function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; low: number; high: number; pulse?: Pulse }) {
-  const wide = useWide();
-  const f = saved.tf[tf];
-  if (!f) return null;
-  const px = pulse && pulse.day === saved.day ? pulse.px[PULSE[saved.name]]?.[0] : undefined;
-  const x = px ? { ...saved, price: px, chg: saved.prev ? 100 * (px / saved.prev - 1) : saved.chg } : saved;
+/** One index on one timeframe with the 20-second price in it: RSI, its line, a cross under way, today's last signal. */
+function read(x: IndexRow, tf: Tf, low: number, high: number, pulse?: Pulse) {
+  const f = x.tf[tf];
+  if (!f) return undefined;
+  const px = pulse && pulse.day === x.day ? pulse.px[PULSE[x.name]]?.[0] : undefined;
   // a candle is forming only until 15:30; after it the finished one stands
   const live = px && f.st && f.at < "15:30" && pulse!.at.slice(0, 5) < "15:30" ? liveRsi(f.st, px) : undefined;
   const { rsi, ma } = live ?? f;
-  const forming = live && f.st ? (rsi < low && rsi > ma && f.st[3] <= f.st[4] ? "buy" : rsi > high && rsi < ma && f.st[3] >= f.st[4] ? "sell" : undefined) : undefined;
-  const now = f.signals.find((s) => s.today);
+  const forming: Side | undefined =
+    !live || !f.st ? undefined : rsi < low && rsi > ma && f.st[3] <= f.st[4] ? "buy" : rsi > high && rsi < ma && f.st[3] >= f.st[4] ? "sell" : undefined;
+  return { f, px, live, rsi, ma, forming, now: f.signals.find((s) => s.today) };
+}
+
+const mins = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+const istNow = () => new Date().toLocaleString("sv-SE", { timeZone: "Asia/Kolkata" }); // "2026-12-23 14:50:00"
+const FRESH = 15; // minutes a new signal's light pulses
+
+/**
+ * The page's signal lights, top right on both tabs (user, 23 Dec 2026: "keep signal light if single come make it green
+ * ... for both nifty50 and bank"): grey none today, amber a cross under way, green a buy, red a sell, from the 5- and
+ * 15-minute candles, whichever signalled last. A tap opens the Index tab on that timeframe.
+ */
+export function IndexLights({ data, pulse, onOpen }: { data?: Answer; pulse?: Pulse; onOpen: (tf?: Tf) => void }) {
+  const [ist, setIst] = useState(istNow);
+  useEffect(() => {
+    const id = window.setInterval(() => setIst(istNow()), 20_000);
+    return () => window.clearInterval(id);
+  }, []);
+  if (!data?.rows?.length) return null;
+  return (
+    <div className="flex flex-wrap gap-2" aria-live="polite">
+      {data.rows.map((x) => {
+        const today = x.day === ist.slice(0, 10); // before the first candle the board is still yesterday's
+        const all = (["5", "15"] as const).flatMap((tf) => {
+          const r = today ? read(x, tf, data.low, data.high, pulse) : undefined;
+          return r ? [{ tf, ...r }] : [];
+        });
+        const hit = all.filter((r) => r.now).sort((a, b) => b.now!.at.localeCompare(a.now!.at))[0];
+        const soon = all.find((r) => r.forming);
+        const fresh = !!hit && mins(ist.slice(11, 16)) - mins(hit.now!.at) <= FRESH;
+        // a new cross under way shows over an old signal, never over a fresh one
+        const amber = soon && !fresh ? soon : undefined;
+        const side = amber ? amber.forming : hit?.now?.side;
+        const text = amber
+          ? side === "buy" ? tt("Buy forming") : tt("Sell forming")
+          : hit ? `${side === "buy" ? tt("Buy") : tt("Sell")} ${hit.now!.at}` : tt("No signal");
+        const tf = (amber ?? hit)?.tf;
+        const dot = amber ? "bg-amber-400" : side === "buy" ? "bg-gain" : side === "sell" ? "bg-loss" : "bg-muted-foreground/40";
+        return (
+          <button
+            key={x.name}
+            type="button"
+            onClick={() => onOpen(tf)}
+            className={cn(
+              "flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs whitespace-nowrap tabular-nums outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
+              !amber && side === "buy" && "border-gain/50 bg-gain/10",
+              !amber && side === "sell" && "border-loss/50 bg-loss/10",
+            )}
+          >
+            <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", dot, (amber || fresh) && "motion-safe:animate-pulse")} />
+            <span className="font-semibold">{x.name}</span>
+            <span className={cn(!tf && "text-muted-foreground")}>
+              {text}
+              {tf && <span className="text-muted-foreground"> · {tt("{0} min", { 0: tf })}</span>}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; low: number; high: number; pulse?: Pulse }) {
+  const wide = useWide();
+  const got = read(saved, tf, low, high, pulse);
+  if (!got) return null;
+  const { f, px, live, rsi, ma, forming, now } = got;
+  const x = px ? { ...saved, price: px, chg: saved.prev ? 100 * (px / saved.prev - 1) : saved.chg } : saved;
   const [state, dot] = forming
     ? [forming === "buy" ? tt("Crossing up below 30 now: a buy if this candle ends so") : tt("Crossing down above 70 now: a sell if this candle ends so"), "bg-mustard"]
     : now
@@ -154,7 +221,8 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
   );
 }
 
-export function IndexRsi({ pulse }: { pulse?: Pulse }) {
+/** The board and the chosen timeframe, held by the page: its lights read them on both tabs. */
+export function useIndexRsi() {
   const got = usePoll<Answer>("/api/rsi60/index", 60_000);
   const v = dataOf(got);
   const [tf, setTfState] = useState<Tf>(() => (localStorage.getItem("rsi60:index-tf") === "15" ? "15" : "5"));
@@ -162,6 +230,10 @@ export function IndexRsi({ pulse }: { pulse?: Pulse }) {
     setTfState(x);
     localStorage.setItem("rsi60:index-tf", x);
   };
+  return { got, v, tf, setTf };
+}
+
+export function IndexRsi({ board: { got, v, tf, setTf }, pulse }: { board: ReturnType<typeof useIndexRsi>; pulse?: Pulse }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
