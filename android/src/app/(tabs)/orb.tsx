@@ -340,7 +340,8 @@ export default function OrbTab() {
     setAbout(true);
   }, []);
   const onClear = useCallback(() => set({ ...START, plan_from: range }), [set, range]);
-  const parts = [["signals", tt("Signals")], ["claude", tt("Claude's picks")]] as const;
+  // as many as the list shows, after the filters
+  const parts = [["signals", scan.data ? tt("Signals {0}", { 0: found }) : tt("Signals")], ["claude", tt("Claude's picks")]] as const;
   const sortName = tt(f.breakouts && by === "rvol" ? "Broke out" : ORB_SORTS.find(([k]) => k === by)![1]);
   return (
     <>

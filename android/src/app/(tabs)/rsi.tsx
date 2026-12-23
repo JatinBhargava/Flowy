@@ -53,18 +53,19 @@ export default function Stocks() {
   // the buttons show a choice at once; the lists take it over right after, and a further tap interrupts them
   const rows = useMemo(() => (d?.rows ?? []).map((x) => rowAt(x, listR5, pulse.data, d?.session)), [d, listR5, pulse.data]);
   const by = useDeferredValue(useMemo(() => ({ least, unit, sort, dir }), [least, unit, sort, dir]));
-  const [count, lists] = useMemo(() => {
+  const lists = useMemo(() => {
     const all = rows.filter((x) => x.all);
     const near = rows.filter((x) => !x.all && x.miss.length === 1);
     const order = (v: Row[]) => sorted(by.least > 0 ? v.filter((x) => (delta(x, by.unit) ?? -Infinity) >= by.least) : v, by.sort, by.dir);
-    return [{ all: all.length, near: near.length, list: rows.length }, { all: order(all), near: order(near), list: order(rows) }];
+    return { all: order(all), near: order(near), list: order(rows) };
   }, [rows, by]);
   // the search: every stock of the board, whatever the filters, with how it stands at each level
   const find = useCallback((typed: string) => search(d?.rows ?? [], typed, (x) => x.sym, (x) => x.name).map((x) => ({
     x: rowAt(x, listR5, pulse.data, d?.session), modes: LEVELS.map(([v]) => [v, rowAt(x, v, pulse.data, d?.session)] as [string, Row]),
   })), [d, listR5, pulse.data]);
   const stop = useCallback(() => setLooking(false), []);
-  const parts = [["all", tt("Signals {0}", { 0: count.all })], ["near", tt("Almost {0}", { 0: count.near })], ["list", tt("All {0}", { 0: count.list })]] as const;
+  // as many as each list shows, after the filters (user, 23 Dec 2026)
+  const parts = [["all", tt("Signals {0}", { 0: lists.all.length })], ["near", tt("Almost {0}", { 0: lists.near.length })], ["list", tt("All {0}", { 0: lists.list.length })]] as const;
   const onOpen = useCallback((x: Row) => {
     setSel(x);
     setAbout(true);
