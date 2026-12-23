@@ -13,7 +13,8 @@ related to stocks over the internet? ... using claude or without ... by the end 
             but not held back by Mr. Green's cap: two a day at most. Only with ANTHROPIC_API_KEY.
             Kept in runs/news/briefs.json (the last BRIEFS_KEPT).
 
-Moneycontrol's feeds were left out: they stopped in April 2024 (checked 23 Dec 2026). Paper and watch only: nothing
+Moneycontrol's feeds were left out: they stopped in April 2024 (checked 23 Dec 2026). CNBC's too: they refuse the server
+(HTTP 403); world news comes from the Google News search. Paper and watch only: nothing
 here places an order or changes a board.
 """
 from __future__ import annotations
@@ -66,8 +67,6 @@ FEEDS = [
     ("Business Standard", "https://www.business-standard.com/rss/economy-102.rss", False, False),
     ("BusinessLine", "https://www.thehindubusinessline.com/markets/feeder/default.rss", False, False),
     ("NDTV Profit", "https://feeds.feedburner.com/ndtvprofit-latest", False, True),
-    ("CNBC", "https://www.cnbc.com/id/100003114/device/rss/rss.html", True, True),
-    ("CNBC", "https://www.cnbc.com/id/20910258/device/rss/rss.html", True, False),
     (None, _google('sensex OR nifty OR "stock market"'), False, False),
     (None, _google("RBI OR inflation OR GDP OR rupee economy India"), False, True),
     (None, _google('"Wall Street" OR "Federal Reserve" OR "crude oil"', world=True), True, True),
