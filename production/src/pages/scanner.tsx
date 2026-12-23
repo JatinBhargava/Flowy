@@ -108,15 +108,11 @@ export function Scanner() {
   const ixR = useIndexIntraday(ixOpen)
   const ixData = dataOf(ixR)
   const ixPlans = (ixData?.orb ?? []).filter((p) => indexMatches(filters.q, p.symbol))
-  // every plan that passes on the chosen side, then the day's trades: its 3 loudest
+  // every plan that passes, on the chosen side: all of them are the day's trades (user, 24 Dec 2026: no "3 trades only")
   const listed = useMemo(() => result?.picks ?? [], [result])
   const pool = useMemo(() => onSide(listed, filters), [listed, filters])
-  const taken = useMemo(() => new Set((filters.volume ? pool.slice(0, settings.top) : pool).map((p) => p.symbol)), [pool, filters.volume, settings.top])
-  // "Show" hides rows but never changes which stocks are the day's trades
-  const seen = pool.filter((p) => shown(p, filters.show) && matches(filters.q, p.symbol))
-  const picks = seen.filter((p) => taken.has(p.symbol))
+  const picks = pool.filter((p) => shown(p, filters.show) && matches(filters.q, p.symbol))
   const nFilters = activeFilters(filters)
-  const extra = seen.filter((p) => !taken.has(p.symbol))
   const counts = useMemo(() => Object.fromEntries((["all", "enter", "trade", "done"] as const).map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>, [pool])
 
   const wide = useWide()
@@ -125,31 +121,21 @@ export function Scanner() {
   const tapSort = (k: OrbSort) => setSort((s) => (s.k === k ? { k, desc: !s.desc } : { k, desc: k !== "symbol" && k !== "break" }))
   // any volume comes earliest first (the scan's order) until another sort is chosen
   useEffect(() => setSort(filters.volume === 0 ? { k: "break", desc: false } : { k: "rvol", desc: true }), [filters.volume])
-  // the trades, then the others that pass, 25 rows a page (the tested rules give a handful; the loose ones dozens)
+  // 25 rows a page
   const ROWS = 25
   const trades = sortPlans(picks, sort.k, sort.desc)
-  const others = sortPlans(extra, sort.k, sort.desc)
-  const total = trades.length + others.length
+  const total = trades.length
   const [rowPage, setRowPage] = useState(0)
   const at = Math.min(rowPage, Math.max(0, Math.ceil(total / ROWS) - 1))
   useEffect(() => setRowPage(0), [total, filters.q])
   const from = at * ROWS
-  const pageOthers = others.slice(Math.max(0, from - trades.length), Math.max(0, from + ROWS - trades.length))
-  const groups: Group[] = [
-    { key: "trades", rows: trades.slice(from, from + ROWS) },
-    {
-      key: "others",
-      title: tt("Also pass the rules · not traded"),
-      note: tt("the plan takes only the {0} loudest a day", { 0: settings.top }),
-      rows: pageOthers,
-    },
-  ].filter((g) => g.rows.length)
+  const groups: Group[] = total ? [{ key: "trades", rows: trades.slice(from, from + ROWS) }] : []
 
   // the open row; a stock picked elsewhere (a breakout, who is close) opens its row and scrolls to it
   const [sel, setSel] = useState<string | null>(null)
   const goTo = (sym: string) => {
     setSel(sym)
-    const i = [...trades, ...others].findIndex((p) => p.symbol === sym)
+    const i = trades.findIndex((p) => p.symbol === sym)
     if (i < 0) return
     setTab("signals")
     setRowPage(Math.floor(i / ROWS))
@@ -331,7 +317,7 @@ export function Scanner() {
 
           <div className={cn("min-w-0 space-y-5", tab === "signals" && "max-[1359px]:hidden")}>
             <div className={only("breakouts")}>
-              <BreakoutTimes plans={[...trades, ...others]} onPick={goTo} />
+              <BreakoutTimes plans={trades} onPick={goTo} />
             </div>
             <div className={only("indices")}>
               <IndexPlans

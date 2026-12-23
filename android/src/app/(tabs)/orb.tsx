@@ -9,7 +9,7 @@ import { usePoll } from "@/lib/data";
 import { dm, ist, pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept, useKeptObject } from "@/lib/kept";
-import { changed, type ClaudeBook, claudeRows, everyPlan, madeOf, moneyAt, onSide, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, type PlanState, type Range, riskOf, ruleOf, SCAN_KEY, type ScanResult, sortPlans, START, STATES, stepWords, TOP, type Trade, type Volume } from "@/lib/orb";
+import { changed, type ClaudeBook, claudeRows, everyPlan, madeOf, moneyAt, onSide, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, type PlanState, type Range, riskOf, ruleOf, SCAN_KEY, type ScanResult, sortPlans, START, STATES, stepWords, type Trade, type Volume } from "@/lib/orb";
 import { rescan, type Show, shown, stepsShown } from "@/lib/orb-second";
 import { search } from "@/lib/search";
 import { type Theme, useTheme } from "@/lib/theme";
@@ -213,7 +213,7 @@ const Claude = memo(function Claude({ v, failed, range, pulse, refresh }: { v?: 
 const RANGES = ["09:30", "09:45"] as const;
 
 /** One stock of the search: its plan on the chosen range, and how it stands on both and in the user's own list. */
-interface Hit { sym: string; price?: number; chg?: number; why?: string; place?: "trade" | "passes"; picked: Range[]; p?: Plan; on: (readonly [Range, Plan | undefined])[] }
+interface Hit { sym: string; price?: number; chg?: number; why?: string; place: boolean; picked: Range[]; p?: Plan; on: (readonly [Range, Plan | undefined])[] }
 function Found({ x, onOpen }: { x: Hit; onOpen: (p: Plan) => void }) {
   const th = useTheme();
   if (!x.p) { // the scan makes no plan for it: say why
@@ -222,7 +222,7 @@ function Found({ x, onOpen }: { x: Hit; onOpen: (p: Plan) => void }) {
   }
   return (
     <PlanRow p={x.p} onOpen={onOpen}>
-      <Cells quiet cells={[...x.on.map(([v, p]) => [v, p ? readPlan(p, th).pill : "—"] as const), [tt("Your filters"), x.place === "trade" ? tt("In trades") : x.place ? tt("Passes") : tt("Hidden"), x.place ? th.gain : undefined] as const]} />
+      <Cells quiet cells={[...x.on.map(([v, p]) => [v, p ? readPlan(p, th).pill : "—"] as const), [tt("Your filters"), x.place ? tt("Passes") : tt("Hidden"), x.place ? th.gain : undefined] as const]} />
       {x.picked.length > 0 && <T s={12} soft>{tt("Picked by Claude: {0}", { 0: x.picked.join(", ") })}</T>}
     </PlanRow>
   );
@@ -279,26 +279,20 @@ export default function OrbTab() {
   const plan = listed.find((p) => p.symbol === sel?.symbol) ?? sel;
   const { items, found, place, counts } = useMemo(() => {
     const w = want.f;
-    // the day's trades are chosen loudest first, whatever the sort
     const pool = onSide(listed, w.sides);
-    const taken = new Set((w.volume ? pool.slice(0, TOP) : pool).map((p) => p.symbol));
-    // "Show" hides rows but never changes which stocks are the day's trades
     const seen = pool.filter((p) => shown(p, w.show));
     const counts = Object.fromEntries((["all", "enter", "trade", "done"] as const).map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>;
     const rule = ruleOf(w.volume);
     // any volume comes earliest first until another sort is chosen
     const order = (x: Plan[]) => (!w.volume && want.by === "rvol" ? x : sortPlans(x, want.by, want.dir === "d"));
-    const trades = order(seen.filter((p) => taken.has(p.symbol)));
-    const others = order(seen.filter((p) => !taken.has(p.symbol)));
+    const trades = order(seen);
     const done = trades.map(madeOf).filter((r) => r != null);
     const total = done.length ? done.reduce((a, r) => a + r, 0) / done.length : undefined;
     const rows: Item[] = [
       ...(trades.length ? [{ key: "#trades", total, title: `${w.volume ? tt("Trades by the rules") : tt("All breakouts")} ${trades.length}`, note: !w.volume ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: rule.min_rvol, 1: rule.atr_min, 2: rule.atr_max }) }] : []),
       ...trades.map((p) => ({ key: p.symbol, p })),
-      ...(others.length ? [{ key: "#others", title: `${tt("Also pass the rules · not traded")} ${others.length}`, note: tt("the plan takes only the {0} loudest a day", { 0: TOP }) }] : []),
-      ...others.map((p) => ({ key: p.symbol, p })),
     ];
-    return { counts, items: rows, found: trades.length + others.length, place: new Map(pool.map((p) => [p.symbol, taken.has(p.symbol) ? ("trade" as const) : ("passes" as const)])) };
+    return { counts, items: rows, found: trades.length, place: new Set(seen.map((p) => p.symbol)) };
   }, [listed, want]);
   // the search: every stock of the scan, whatever the filters, with how it stands on both ranges
   const every = useMemo(() => {
@@ -308,7 +302,7 @@ export default function OrbTab() {
     const picked = (sym: string) => RANGES.filter((v) => claude.data?.day === r.info.day && claudeRows(claude.data, v, px).some((c) => c.p.sym === sym));
     const extra = r.picks.filter((p) => !r.all.some((x) => x.symbol === p.symbol)).map((p) => ({ symbol: p.symbol, price: p.price, chg_pct: p.chg_pct, why: "" }));
     return [...r.all, ...extra].map((x) => ({
-      sym: x.symbol, price: x.price, chg: x.chg_pct, why: x.why, place: place.get(x.symbol), picked: picked(x.symbol),
+      sym: x.symbol, price: x.price, chg: x.chg_pct, why: x.why, place: place.has(x.symbol), picked: picked(x.symbol),
       p: ranges.find(([v]) => v === listRange)![1].get(x.symbol), on: ranges.map(([v, m]) => [v, m.get(x.symbol)] as const),
     }));
   }, [looking, scan.data, want, px, claude.data, place, listRange]);

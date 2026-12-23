@@ -334,8 +334,8 @@ export const onSide = (plans: Plan[], f: Pick<Filters, "sides">) => (f.sides ===
 export const matches = (q: string, symbol: string) => !q.trim() || symbol.toLowerCase().includes(q.trim().toLowerCase())
 
 /** The rule behind each volume: 5× is the tested one, with its daily range of 2.5–6 % (ROADMAP.md, phase 1); the others use the
- *  paper portfolio's 1.5–6 %. The 3 loudest a day are the trades; shares are for ₹2,00,000 at 1 % risk. */
-export const settingsFor = (v: Volume): Settings => ({ universe: "fno", min_rvol: v || 2, atr_min: v === 5 ? 2.5 : 1.5, atr_max: 6, top: 3, capital: 200_000, risk_pct: 1, target_r: 2 })
+ *  paper portfolio's 1.5–6 %. Every stock that passes is a trade; shares are for ₹2,00,000 at 1 % risk. */
+export const settingsFor = (v: Volume): Settings => ({ universe: "fno", min_rvol: v || 2, atr_min: v === 5 ? 2.5 : 1.5, atr_max: 6, top: 0, capital: 200_000, risk_pct: 1, target_r: 2 })
 
 /**
  * Intraday equity charges for one round trip, discount-broker pricing.
