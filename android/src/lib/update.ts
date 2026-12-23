@@ -3,6 +3,7 @@ import Constants from "expo-constants";
 import { isRunningInExpoGo } from "expo";
 import { File, Paths } from "expo-file-system";
 import { startActivityAsync } from "expo-intent-launcher";
+import { getNetworkStateAsync, NetworkStateType } from "expo-network";
 import { useSyncExternalStore } from "react";
 import { Linking, Platform } from "react-native";
 
@@ -23,9 +24,11 @@ interface State {
   get: "idle" | "loading" | "opening" | "failed";
   /** 0 to 1, in whole hundredths */ part: number;
   /** "Later" was tapped for this version */ later?: string;
+  /** download new versions without a tap; off until the user turns it on (user: "give auto-update opt in toggle also") */ auto: boolean;
+  /** the file is here: only Install is left */ ready: boolean;
 }
 export const VERSION = Constants.expoConfig?.version ?? "0.0.0";
-let state: State = { look: "idle", get: "idle", part: 0 };
+let state: State = { look: "idle", get: "idle", part: 0, auto: false, ready: false };
 const heard = new Set<() => void>();
 const set = (v: Partial<State>) => {
   state = { ...state, ...v };
@@ -72,8 +75,11 @@ export async function lookForUpdate(now?: boolean) {
     if (!res.ok) throw new Error(String(res.status));
     const r = newest((await res.json()) as Answer[]);
     const found = r && newer(r.version, VERSION) ? r : undefined;
-    set({ found, look: "latest", ...(found?.version !== state.found?.version && { get: "idle" as const, part: 0 }) });
-    if (found) void AsyncStorage.setItem(SAVED, JSON.stringify(found)).catch(() => {});
+    set({ found, look: "latest", ...(found?.version !== state.found?.version && { get: "idle" as const, part: 0 }), ready: !!found && here(found) });
+    if (found) {
+      void AsyncStorage.setItem(SAVED, JSON.stringify(found)).catch(() => {});
+      void byItself();
+    }
     else {
       void AsyncStorage.removeItem(SAVED).catch(() => {});
       clean();
@@ -87,10 +93,11 @@ export async function lookForUpdate(now?: boolean) {
 }
 /** What was found the last time, so that the card is there also without internet; then a new look. */
 export async function startUpdates() {
-  const [found, later] = await Promise.all([AsyncStorage.getItem(SAVED), AsyncStorage.getItem("update:later")]).catch(() => [null, null]);
+  const [found, later, auto] = await Promise.all([AsyncStorage.getItem(SAVED), AsyncStorage.getItem("update:later"), AsyncStorage.getItem("update:auto")]).catch(() => [null, null, null]);
+  set({ later: later ?? undefined, auto: auto === "1" });
   try {
     const r = found ? (JSON.parse(found) as Release) : undefined;
-    set({ later: later ?? undefined, found: r && newer(r.version, VERSION) && r.url.startsWith(FILES) ? r : undefined });
+    if (r && newer(r.version, VERSION) && r.url.startsWith(FILES)) set({ found: r, ready: here(r) });
   } catch {} // an unreadable save
   await lookForUpdate();
 }
@@ -102,8 +109,18 @@ export function notNow() {
 }
 
 /** Expo Go and the browser cannot install: there the release's page opens. */
-const CAN = Platform.OS === "android" && !isRunningInExpoGo();
+export const CAN = Platform.OS === "android" && !isRunningInExpoGo();
 const fileOf = (r: Release) => new File(Paths.cache, `panda-${r.version}.apk`);
+/** Is the whole file on the phone? */
+function here(r: Release) {
+  if (!CAN) return false;
+  try {
+    const f = fileOf(r);
+    return f.exists && f.size === r.size;
+  } catch {
+    return false;
+  }
+}
 /** The app files of earlier updates, 35 MB each. */
 function clean(but?: string) {
   if (!CAN) return;
@@ -113,25 +130,44 @@ function clean(but?: string) {
 }
 export const openPage = (r: Release) => void Linking.openURL(r.page).catch(() => {});
 
+async function download(r: Release) {
+  set({ get: "loading", part: 0 });
+  clean();
+  await File.createDownloadTask(r.url, fileOf(r), {
+    onProgress: ({ bytesWritten }) => {
+      const part = Math.min(1, Math.floor((100 * bytesWritten) / r.size) / 100);
+      if (part !== state.part) set({ part });
+    },
+  }).downloadAsync();
+  if (!here(r)) throw new Error("incomplete");
+  set({ get: "idle", part: 1, ready: true });
+}
+/** With the switch on: the download without a tap, on Wi-Fi only, and quiet when it fails. Installing always waits for the user: it closes the app. */
+async function byItself() {
+  const r = state.found;
+  if (!CAN || !state.auto || !r || state.ready || state.get !== "idle" || state.later === r.version) return;
+  try {
+    if ((await getNetworkStateAsync()).type !== NetworkStateType.WIFI) return;
+    if (state.get !== "idle" || state.found !== r) return; // a tap was faster
+    await download(r);
+  } catch {
+    set({ get: "idle", part: 0 });
+  }
+}
+export function setAuto(auto: boolean) {
+  set({ auto });
+  void AsyncStorage.setItem("update:auto", auto ? "1" : "0").catch(() => {});
+  if (auto) void (state.found ? byItself() : lookForUpdate());
+}
+
 /** Downloads the new version, unless it is here already, and opens Android's installer. */
 export async function getUpdate() {
   const r = state.found;
   if (!r || state.get === "loading" || state.get === "opening") return;
   if (!CAN) return openPage(r);
   try {
-    const file = fileOf(r);
-    if (!file.exists || file.size !== r.size) {
-      set({ get: "loading", part: 0 });
-      clean();
-      await File.createDownloadTask(r.url, file, {
-        onProgress: ({ bytesWritten }) => {
-          const part = Math.min(1, Math.floor((100 * bytesWritten) / r.size) / 100);
-          if (part !== state.part) set({ part });
-        },
-      }).downloadAsync();
-      if (fileOf(r).size !== r.size) throw new Error("incomplete");
-    }
-    set({ get: "opening", part: 1 });
+    if (!here(r)) await download(r);
+    set({ get: "opening" });
     // 1: the installer may read this one file. It comes back here when the user says no
     await startActivityAsync("android.intent.action.VIEW", { data: fileOf(r).contentUri, type: "application/vnd.android.package-archive", flags: 1 });
     set({ get: "idle" });

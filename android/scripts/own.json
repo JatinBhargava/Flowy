@@ -794,5 +794,21 @@
   "Not here yet: it comes with the next update of the prices.": [
     "अभी यहाँ नहीं है: कीमतों के अगले अपडेट के साथ आएगा।",
     "Abhi yahan nahi hai: prices ke agle update ke saath aayega."
+  ],
+  "Install": [
+    "इंस्टॉल करें",
+    "Install karein"
+  ],
+  "Downloaded. Panda closes for a moment while it installs.": [
+    "डाउनलोड हो गया। इंस्टॉल होते समय Panda थोड़ी देर के लिए बंद होगा।",
+    "Download ho gaya. Install hote waqt Panda thodi der ke liye band hoga."
+  ],
+  "Download updates by itself": [
+    "अपडेट अपने आप डाउनलोड करें",
+    "Update apne aap download karein"
+  ],
+  "On Wi-Fi only, about 35 MB each. You then only tap Install.": [
+    "सिर्फ़ Wi-Fi पर, हर बार लगभग 35 MB। फिर आपको बस इंस्टॉल दबाना है।",
+    "Sirf Wi-Fi par, har baar lagbhag 35 MB. Phir aapko bas Install dabana hai."
   ]
 }
