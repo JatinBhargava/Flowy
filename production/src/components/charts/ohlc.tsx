@@ -15,7 +15,8 @@ export interface OhlcProps {
   c: number[]
   lines?: { label: string; values: (number | null)[]; dash?: string; stroke?: string }[]
   levels?: { label: string; value: number; stroke: string; dash?: string }[]
-  marks?: { i: number; label?: string; at?: "high" | "low" }[]
+  /** `price`: a dot at that price (an exit) instead of the arrow; `at` is then the side its label goes */
+  marks?: { i: number; label?: string; at?: "high" | "low"; price?: number; color?: string }[]
   /** straight lines between two candles, on the price pane or the RSI pane (a divergence: price falls while RSI rises) */
   trends?: { i1: number; v1: number; i2: number; v2: number; color: string; label?: string; pane?: "price" | "rsi" }[]
   /** `fromLow`: mark the last RSI low in the window and draw the move up from it */
@@ -57,6 +58,16 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
     labelY.set(lv.label, floor)
   }
 
+  // the marks' labels, each moved away from its candle until it is clear of the ones before it
+  const placed: ((typeof marks)[number] & { low: boolean; yy: number; ty: number })[] = []
+  for (const m of marks) {
+    const low = m.at !== "high"
+    const yy = low ? y(l[m.i]) + 10 : y(h[m.i]) - 10
+    let ty = low ? yy + 9 : yy - 4
+    const wide = (q: { label?: string }) => (q.label?.length ?? 0) * 2.7
+    while (placed.some((q) => q.label && Math.abs(x(q.i) - x(m.i)) < wide(q) + wide(m) + 2 && Math.abs(q.ty - ty) < 9)) ty += low ? 9 : -9
+    placed.push({ ...m, low, yy, ty })
+  }
   return (
     <div className="relative">
       {lines.length > 0 && (
@@ -110,26 +121,6 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
             strokeDasharray={ln.dash}
           />
         ))}
-        {marks.map((m, k) => {
-          const low = m.at !== "high"
-          const yy = low ? y(l[m.i]) + 10 : y(h[m.i]) - 10
-          return (
-            <g key={k}>
-              <path
-                d={low ? `M${x(m.i)},${yy - 6} l-4,6 h8 z` : `M${x(m.i)},${yy + 6} l-4,-6 h8 z`}
-                fill="var(--mustard)"
-                stroke="var(--outline)"
-                strokeWidth={1}
-              />
-              {m.label && (
-                <text x={x(m.i)} y={low ? yy + 9 : yy - 4} fontSize={9} textAnchor="middle" fill="var(--foreground)" fontWeight={600}>
-                  {m.label}
-                </text>
-              )}
-            </g>
-          )
-        })}
-
         {trends
           .filter((tr) => (tr.pane ?? "price") === "price" && tr.i1 >= 0 && tr.i2 >= 0)
           .map((tr, k) => {
@@ -326,6 +317,39 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
             </text>
           </g>
         )}
+        {/* after the RSI pane: a label under the lowest candle would sit half behind it */}
+        {placed.map((m, k) => {
+          const { low, yy } = m
+          return (
+            <g key={k}>
+              {m.price != null ? (
+                <circle cx={x(m.i)} cy={y(m.price)} r={3.5} fill={m.color ?? "var(--foreground)"} stroke="var(--card)" strokeWidth={1.25} />
+              ) : (
+                <path
+                  d={low ? `M${x(m.i)},${yy - 6} l-4,6 h8 z` : `M${x(m.i)},${yy + 6} l-4,-6 h8 z`}
+                  fill="var(--mustard)"
+                  stroke="var(--outline)"
+                  strokeWidth={1}
+                />
+              )}
+              {m.label && (
+                <text
+                  x={x(m.i)}
+                  y={m.ty}
+                  fontSize={9}
+                  textAnchor="middle"
+                  fill={m.color ?? "var(--foreground)"}
+                  fontWeight={600}
+                  stroke="var(--card)"
+                  strokeWidth={2.5}
+                  paintOrder="stroke"
+                >
+                  {m.label}
+                </text>
+              )}
+            </g>
+          )
+        })}
         {hover != null && <line x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={height - PAD.b} stroke="var(--muted-foreground)" strokeDasharray="2 3" />}
         {[0, Math.floor(n / 2), n - 1].map((i, j) => (
           <text

@@ -73,6 +73,29 @@ function outcome(s: Sig, last: number) {
   return { word, gain: s.sl == null ? null : gain, cls: s.hit === "target" ? "text-gain" : s.hit === "sl" ? "text-loss" : "" };
 }
 
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]; // the chart's own dates
+
+/** Where each signal on the chart ended (user, 23 Dec 2026: "also mark exit in chart"): a dot at the target, the SL or the 15:15 price. */
+function exits(f: Frame, tf: Tf) {
+  const seen = new Set<string>();
+  return f.signals.flatMap((s) => {
+    if (!s.hit || !s.hit_at || s.exit == null) return [];
+    const m = mins(s.hit_at) - (s.hit === "out" ? 1 : 0); // 15:15 is the end of the candle before it
+    const from = 555 + Math.floor((m - 555) / Number(tf)) * Number(tf); // candles count from 09:15
+    const at = `${String(Math.floor(from / 60)).padStart(2, "0")}:${String(from % 60).padStart(2, "0")}`;
+    const i = f.chart.t.indexOf(`${s.day.slice(8)} ${MON[Number(s.day.slice(5, 7)) - 1]} ${at}`);
+    const key = `${i} ${s.hit}`; // two signals stopped in one candle: one mark
+    if (i < 0 || seen.has(key)) return [];
+    seen.add(key);
+    const up = (s.side === "buy") === (s.hit === "target") || s.hit === "out";
+    return [{
+      i, price: s.exit, at: up ? ("high" as const) : ("low" as const),
+      label: s.hit === "target" ? tt("Target") : s.hit === "sl" ? tt("SL") : tt("Exit"),
+      color: s.hit === "target" ? "var(--gain)" : s.hit === "sl" ? "var(--loss)" : undefined,
+    }];
+  });
+}
+
 /** the pulse's name for each index */
 const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY" };
 const N = 14;
@@ -223,7 +246,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
           h={c.h}
           l={c.l}
           c={c.c}
-          marks={c.marks.map(([i, side]) => ({ i, label: side === "buy" ? tt("Buy") : tt("Sell"), at: side === "buy" ? "low" : "high" }))}
+          marks={[...c.marks.map(([i, side]) => ({ i, label: side === "buy" ? tt("Buy") : tt("Sell"), at: side === "buy" ? ("low" as const) : ("high" as const) })), ...exits(f, tf)]}
           levels={p ? [{ label: tt("Target"), value: p.target!, stroke: "var(--gain)" }, { label: tt("SL"), value: p.sl!, stroke: "var(--loss)" }] : undefined}
           rsi={{ values: c.rsi, ma: c.ma, guides: [low, high], share: 0.45 }}
           height={330}
