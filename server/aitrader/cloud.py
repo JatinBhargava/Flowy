@@ -75,7 +75,7 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     # board kept the last live run's 15:15 prices overnight. One download after the close, then that board (and the
     # movers built from it) from those candles; before "picks", so the RSI Reversal book settles on them too.
     + [("RUN", "close", None), ("RUN", "archive", None), ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None), ("GET", "/api/movers", None),
-       ("GET", "/api/rsi60/live", None)]
+       ("GET", "/api/rsi60/live", None), ("GET", "/api/rsi60/charts", None)]
     + [
               ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
     "results": RESULTS,

@@ -53,6 +53,7 @@ PULSE_KEY, PULSE_S = "/api/orb/pulse", 20
 # the RSI 60 board every 5 minutes (user, 18 Dec 2026; was with the 15-minute live run): 50 s after each 5-minute close
 # (Yahoo has the candle by then), from the first finished candle to the close; never 09:29–09:34, so the 1-vCPU
 # droplet is free for the 09:31 real-order plan. Yahoo only: no Groww request
+RSI60_CHARTS = "/api/rsi60/charts"                  # its candles for the R1 / S1 chart, read when a row is opened
 RSI60_KEY, RSI60_EVERY, RSI60_LAG = "/api/rsi60/live", 5, 50
 RSI60_FROM, RSI60_TO = time(9, 20), time(15, 30)
 RSI60_QUIET = (time(9, 29), time(9, 34))
@@ -251,6 +252,7 @@ def rsi60_loop(sb, stop: threading.Event) -> None:
             out = s.market.rsi60.refresh()
             if out and out.get("ok"):
                 sb.put(RSI60_KEY, out)
+                sb.put(RSI60_CHARTS, s.market.rsi60.charts)
                 log.info("RSI 60 (%s): %s pass, saved in %ss", slot, out.get("passing"), round(_time.time() - t0))
         except Exception as exc:                                         # noqa: BLE001
             log.info("RSI 60 (%s) skipped: %s", slot, str(exc)[:120])

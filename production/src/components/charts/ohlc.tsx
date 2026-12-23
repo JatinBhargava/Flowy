@@ -33,7 +33,7 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
   const n = c.length
   if (!n) return <p className="py-6 text-center text-xs text-muted-foreground">{tt("No candles.")}</p>
 
-  const priceH = rsi ? height * (1 - (rsi.share ?? (rsi.fromLow ? 0.45 : 0.3))) : height
+  const priceH = rsi ? height * (1 - (rsi.share ?? (rsi.fromLow ? 0.45 : 0.3))) : height - PAD.b + 2 // without an RSI pane the dates keep their own strip
   const fl = rsi?.fromLow ? fromLow(rsi.values, rsi.fromLow) : null
   const rsiTop = priceH + 6
   const vals = [...h, ...l, ...levels.map((x) => x.value), ...lines.flatMap((x) => x.values.filter((v): v is number => v != null))]

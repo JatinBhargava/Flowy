@@ -23,6 +23,7 @@ import { dataOf, usePoll } from "@/lib/api";
 import { type Bucket, useBucket } from "@/lib/bucket";
 import { LEVERAGE, sizeFor, useGrowwFunds } from "@/lib/funds";
 import { ManualTrades, PlaceButtons } from "@/components/place-order";
+import { LevelsPanel, NearLevels, type Pivots } from "@/components/rsi60-levels";
 import type { Pulse } from "@/lib/scanner";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -75,6 +76,8 @@ interface Row {
   spark?: number[];
   /** the ORB · RVOL ≥ 2 book's levels for a buy on this stock today (null until the 09:15–09:30 range is done) */
   orb2?: Orb2 | null;
+  /** today's R1, R2, S1, S2 (yesterday's high, low and close); shown only */
+  piv?: Pivots | null;
 }
 
 interface Orb2 {
@@ -455,6 +458,7 @@ function RowDetails({ x, funds, level, level5, minOpen, phone }: { x: Row; funds
           })}
         </p>
       )}
+      <LevelsPanel sym={x.sym} v={x.piv} now={x.now} />
     </div>
   );
 }
@@ -501,6 +505,7 @@ function SignalList({ rows, bucket, funds, level, level5, minOpen, openSym, setO
                     <div><dt>{tt("Target")}</dt><dd className="text-gain">{price(x.target)}</dd></div>
                   </dl>
                 )}
+                <NearLevels v={x.piv} now={x.now} />
               </div>
               <OpenButton sym={x.sym} open={open} toggle={toggle} />
             </div>
@@ -573,6 +578,7 @@ function SignalTable({ rows, bucket, funds, level, level5, minOpen, openSym, set
                 <TableCell className="px-2 py-2 pl-0" title={x.name}>
                   <StockLink sym={x.sym} className="text-[0.85rem]" />
                   <State x={x} />
+                  <NearLevels v={x.piv} now={x.now} />
                 </TableCell>
                 <TableCell className={cell}>
                   <span className="text-[0.85rem] font-semibold">{price(x.now)}</span>

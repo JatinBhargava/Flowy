@@ -2144,4 +2144,12 @@ export const HINGLISH: Record<string, string> = {
   "started with {0}": "shuruaat {0} se",
   "Day by day ({0})": "Din-b-din ({0})",
   "{0} of {1}": "{1} mein se {0}",
+  "above R2": "R2 se upar",
+  "below S2": "S2 se neeche",
+  "Resistance and support": "Resistance aur support",
+  "from the high, low and close of {0}": "{0} ke high, low aur close se",
+  "Loading the chart…": "Chart load ho raha hai…",
+  "No chart yet: it comes with the next update in market hours.": "Abhi chart nahi: market hours mein agle update ke saath aayega.",
+  "15-minute candles, the last two days. Only for information: the entry, SL and target don't use these levels, and they are not tested as a signal.": "15-minute candles, pichhle do din. Sirf jaankari ke liye: entry, SL aur target in levels ka use nahi karte, aur yeh signal ke roop mein test nahi hue hain.",
+  "The nearest daily pivot above and below the price": "Price ke sabse paas upar aur neeche ka daily pivot",
 }

@@ -233,3 +233,28 @@ def test_picks_need_all_three_above_60_and_lead_with_the_widest_day():
     assert got["rows"][0]["range_pct"] == 5.0 and got["rows"][0]["above"] < 300
     many = R.picks([row(f"S{k}", atr=1.0 + k) for k in range(15)], date(2026, 12, 23))
     assert len(many["rows"]) == R.PICKS_N and many["of"] == 15
+
+
+def test_pivots_come_from_the_last_finished_day_at_traded_prices():
+    from datetime import date
+    d = pd.DataFrame({"open": 0.0, "high": [50.0, 110.0, 999.0], "low": [40.0, 100.0, 1.0], "close": [45.0, 105.0, 500.0]},
+                     index=pd.to_datetime(["2026-12-21", "2026-12-22", "2026-12-23"]))
+    v = R.pivots(d, date(2026, 12, 23))                                # the session's own candle is not used
+    assert v == {"day": "2026-12-22", "p": 105.0, "r1": 110.0, "r2": 115.0, "s1": 100.0, "s2": 95.0}
+    half = d.assign(**{k: d[k] / 2 for k in ("high", "low", "close")}, close_raw=d["close"])   # lowered for a dividend since
+    assert R.pivots(half, date(2026, 12, 23)) == v
+    assert R.pivots(d, date(2026, 12, 21)) is None
+
+
+def test_the_chart_is_the_last_two_days_in_15_minute_candles():
+    t = [x for day in ("2026-12-18", "2026-12-21", "2026-12-22") for x in pd.date_range(f"{day} 09:15", periods=6, freq="5min")]
+    c = np.arange(18.0) + 100
+    out = R.chart(pd.DataFrame({"open": c, "high": c + 2, "low": c - 2, "close": c + 1}, index=pd.DatetimeIndex(t)))
+    assert out["t"] == ["21 Dec 09:15", "21 Dec 09:30", "22 Dec 09:15", "22 Dec 09:30"]
+    assert (out["o"][0], out["h"][0], out["l"][0], out["c"][0]) == (106, 110, 104, 109)
+
+
+def test_the_board_keeps_its_charts_apart(monkeypatch):
+    monkeypatch.setattr(R, "build", lambda now: {"session": "2026-12-23", "rows": [], "charts": {"A": {"c": [1]}}})
+    b = R.Board()
+    assert "charts" not in b.refresh() and b.charts["charts"] == {"A": {"c": [1]}}

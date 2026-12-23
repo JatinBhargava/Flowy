@@ -29,6 +29,10 @@ yet, never traded.
             and daily RSI all > 60 at the close, close > ₹200, the widest normal day (ATR 14 %) first, and the price
             each must hold for the three to stay > 60. Of what is known at a close only the ATR helped in 2020–26: the
             target reached first 17–18 % against 13 %, still a loss after costs. A watchlist: aitrader/rsi60.py picks().
+    PIVOTS  (user, 23 Dec 2026: "r1 r2 and s1 s2 … show on board those values") the classic daily pivots from the last
+            finished day's high, low and close: P = (H + L + C) / 3, R1 = 2P − L, R2 = P + H − L, S1 = 2P − H,
+            S2 = P − (H − L); fixed for the session. With 15-minute candles of the last two days for the page's chart,
+            served on their own (/api/rsi60/charts). Shown only: no rule, order or book reads them.
     GREEN   (user, 21 Dec 2026: "a live helper called mr.green") the top 5 followed until their trade ends, with a
             hold / tighten / exit call, notes and the latest headlines: aitrader/rsi60_green.py, under "green".
 
@@ -152,6 +156,14 @@ def shortlist(session: date, now: datetime | None = None) -> list[dict]:
             log.info("rsi60 shortlist for %s: built on the close of %s, now %s: built again", session, had or "?", asof)
             out = None
     if out is not None:
+        if any("piv" not in r for r in out):                          # saved before the pivots (23 Dec 2026)
+            for r in out:
+                try:
+                    d = load(r["sym"])
+                    r["piv"] = pivots(d, session) if d is not None else None
+                except Exception:                                      # noqa: BLE001
+                    r["piv"] = None
+            f.write_text(json.dumps(out))
         if any("atr" not in r for r in out):                          # saved before the ORB2 levels (21 Dec 2026)
             for r in out:
                 if "atr" not in r:
@@ -173,7 +185,7 @@ def shortlist(session: date, now: datetime | None = None) -> list[dict]:
             st = None
         if st and all(st["prev"][k] >= PRE for k, _ in FREQS):
             out.append({"sym": sym, "name": str(uni.loc[sym, "name"]) if "name" in uni.columns else sym, **st,
-                        "atr": _atr(d, session), "asof": asof.isoformat() if asof else None})
+                        "atr": _atr(d, session), "piv": pivots(d, session), "asof": asof.isoformat() if asof else None})
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(out))
     tmp.replace(f)                                                     # whole or not at all: the live feed reads it too
@@ -217,6 +229,31 @@ def _atr(daily: pd.DataFrame, session: date) -> float | None:
     from .scanner import atr_pct
     a = atr_pct(daily, session)
     return round(float(a[0]), 2) if a else None
+
+
+def pivots(daily: pd.DataFrame, session: date) -> dict | None:
+    """The session's classic pivots from the last daily candle before it, at the prices traded that day (the files'
+    prices are lowered for later dividends; close_raw is not)."""
+    d = daily[pd.to_datetime(daily.index).normalize() < pd.Timestamp(session)]
+    if d.empty:
+        return None
+    x = d.iloc[-1]
+    c = float(x["close_raw"]) if "close_raw" in d.columns and pd.notna(x["close_raw"]) else float(x["close"])
+    k = c / float(x["close"]) if x["close"] else np.nan
+    h, lo = float(x["high"]) * k, float(x["low"]) * k
+    if not (np.isfinite([h, lo, c]).all() and 0 < lo <= h):
+        return None
+    p = (h + lo + c) / 3
+    return {"day": pd.Timestamp(d.index[-1]).date().isoformat(),
+            **{n: round(v, 2) for n, v in (("p", p), ("r1", 2 * p - lo), ("r2", p + h - lo), ("s1", 2 * p - h), ("s2", p - h + lo))}}
+
+
+def chart(d: pd.DataFrame, days: int = 2) -> dict:
+    """The last ``days`` sessions of finished 5-minute candles as 15-minute ones, for the page's chart."""
+    day = d.index.normalize()
+    d = d[day >= sorted(set(day))[-days:][0]] if len(d) else d
+    b = d.resample("15min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+    return {"t": [t.strftime("%d %b %H:%M") for t in b.index], **{k[0]: [round(float(v), 2) for v in b[k]] for k in ("open", "high", "low", "close")}}
 
 
 def orb2(day: pd.DataFrame, atr: float | None) -> dict | None:
@@ -401,7 +438,7 @@ def build(now: datetime) -> dict:
     sl = shortlist(session, now)
     syms = [r["sym"] for r in sl]
     intra = fetch_intraday(syms, 3, period="5d", source="yahoo") if syms else {}
-    rows, missing, ok55 = [], [], {}
+    rows, missing, ok55, charts = [], [], {}, {}
     for r in sl:
         df = intra.get(r["sym"])
         try:
@@ -413,7 +450,15 @@ def build(now: datetime) -> dict:
             missing.append(r["sym"])
             continue
         ok55[r["sym"]] = s.pop("_ok55")
-        rows.append({"sym": r["sym"], "name": r["name"], **s})
+        piv = r.get("piv")
+        if piv and not 0.75 < s["open"] / piv["p"] < 1.35:              # a split or bonus today: yesterday's prices don't fit
+            piv = None
+        rows.append({"sym": r["sym"], "name": r["name"], **s, "piv": piv})
+        try:
+            d = _clean(df)
+            charts[r["sym"]] = chart(d[d.index + M5 <= pd.Timestamp(now)])
+        except Exception:                                              # noqa: BLE001
+            log.warning("rsi60: no chart for %s", r["sym"], exc_info=True)
     rows.sort(key=lambda x: (not x["all"], -(x["rsi_5"] or 0)))
     try:                                                               # Mr. Green: the top 5 followed, hold or exit
         from .rsi60_green import advise
@@ -448,7 +493,7 @@ def build(now: datetime) -> dict:
     return {"session": session.isoformat(), "shortlist": len(sl), "rows": rows, "missing": missing,
             "passing": sum(x["all"] for x in rows), "passing_55": sum(x["r5_55"]["all"] for x in rows),
             "passing_50": sum(x["r5_50"]["all"] for x in rows), "green": green, "picks": plan,
-            "book": book, "live": live,
+            "book": book, "live": live, "charts": charts,
             "rules": {"level": LEVEL, "min_open": MIN_OPEN, "pre": PRE, "list": "NIFTY 500"}}
 
 
@@ -460,6 +505,7 @@ class Board:
         import threading
         self.max_age, self.lock = max_age, threading.Lock()
         self.out: dict | None = None
+        self.charts: dict = {"ok": False, "error": "no candles yet"}   # kept apart: only an opened row needs them
         self.t = self.started = 0.0
         self.busy = False
 
@@ -468,6 +514,7 @@ class Board:
         try:
             now = datetime.now(IST).replace(tzinfo=None)
             out = {"ok": True, "computed": datetime.now(IST).strftime("%H:%M:%S"), **build(now)}
+            self.charts = {"ok": True, "session": out.get("session"), "charts": out.pop("charts", {})}
         except Exception as exc:                                       # noqa: BLE001
             log.exception("rsi60 board failed")
             out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}

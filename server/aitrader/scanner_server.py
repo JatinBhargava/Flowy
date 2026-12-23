@@ -400,6 +400,8 @@ def make_handler(market: Market, board: Board | None = None):
                 if not out.get("ok"):
                     return self._send(200, json.dumps({k: out[k] for k in ("ok", "loading", "error") if k in out}).encode())
                 return self._send(200, json.dumps(movers(out), default=str).encode())
+            if path == "/api/rsi60/charts":            # that board's 15-minute candles, for the chart with R1 / R2 / S1 / S2
+                return self._send(200, json.dumps(market.rsi60.charts).encode())
             if path == "/api/srsi/charts":             # every stock's chart for that board: candles, 5m and 15m RSI + MA
                 out = market.srsi.get()
                 keep = ("ok", "loading", "error", "as_of", "computed", "charts")

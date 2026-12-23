@@ -2144,4 +2144,12 @@ export const HI: Record<string, string> = {
   "started with {0}": "शुरुआत {0} से",
   "Day by day ({0})": "दिन-ब-दिन ({0})",
   "{0} of {1}": "{1} में से {0}",
+  "above R2": "R2 से ऊपर",
+  "below S2": "S2 से नीचे",
+  "Resistance and support": "रेज़िस्टेंस और सपोर्ट",
+  "from the high, low and close of {0}": "{0} के हाई, लो और क्लोज़ से",
+  "Loading the chart…": "चार्ट लोड हो रहा है…",
+  "No chart yet: it comes with the next update in market hours.": "अभी चार्ट नहीं: बाज़ार के समय अगले अपडेट के साथ आएगा।",
+  "15-minute candles, the last two days. Only for information: the entry, SL and target don't use these levels, and they are not tested as a signal.": "15 मिनट की कैंडल, पिछले दो दिन। सिर्फ़ जानकारी के लिए: एंट्री, SL और टारगेट इन लेवल का इस्तेमाल नहीं करते, और इन्हें सिग्नल के तौर पर जाँचा नहीं गया है।",
+  "The nearest daily pivot above and below the price": "भाव के सबसे पास ऊपर और नीचे का डेली पिवट",
 }
