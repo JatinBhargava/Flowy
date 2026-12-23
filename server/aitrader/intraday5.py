@@ -21,6 +21,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import orb_steps as steps
 from .config import IST
 from .scan_backtest import Account, charges_groww
 
@@ -61,12 +62,17 @@ BOOKS = {
               # entries until 15:00 from 12 Dec 2026 (user, 11 Dec: a stock in the day's 5 that hasn't broken out by
               # 12:00 is still traded); through 11 Dec none from 12:00. Backtest (runs/orb2_validation.py): no
               # cut-off +0.048R net a trade, ₹2L → ₹6.48L, worst fall −15.2 % vs 12:00's +0.055R, ₹6.84L, −12.4 %
+              # percent rule (user, 24 Dec 2026: "only update obr page and paper portfolio"): stop at the range candle's
+              # other end, T1 = 1 %, T2 = 2 % ..., the stop two steps behind (orb_steps.py). Read by this paper book only:
+              # autotrade.py runs this book's other settings (the lock below) and never looks at steps_from
+              "steps_from": "2026-12-24",
               "lock": (2.0, 0.5), "colour": True, "colour_until": "2026-12-21", "red_close": None, "orders": True,   # strong red off (user, 18 Dec 2026); was 0.3
               "last_entry": "15:00", "last_entry_old": ("2026-12-11", "12:00"),
               "rule": "the 5 F&O stocks with the highest RVOL that pass RVOL ≥ 2 and ATR 1.5–6%; only the side the 15-minute "
                       "range's colour points to (buy after a green range, sell after a red one; a break the other way first "
                       "skips the stock, 10–21 Dec 2026; off from 22 Dec 2026: the side broken first); exit: no sale at 2R, the stop moves to 2R there and up to each "
-                      "further 0.5R reached (from 9 Dec 2026); entries until 15:00 (from 12 Dec 2026; 11 Dec: none from "
+                      "further 0.5R reached (9–23 Dec 2026); from 24 Dec 2026 the stop is the range candle's other end, T1 is 1% "
+                      "from the breakout, T2 2% and so on, and from T2 the stop follows two steps behind; entries until 15:00 (from 12 Dec 2026; 11 Dec: none from "
                       "12:00); the strong-red rule (a sell only after a red range that closed in its lowest 30%, "
                       "11–18 Dec 2026) is off from 19 Dec 2026",
               "backtest": "5 a day on ₹2L, 2020–26 (runs/orb2_filters.py, orb2_cutoff_study.py, orb2_short_rules.py): with "
@@ -123,6 +129,42 @@ def colour_on(cfg: dict, day=None) -> bool:
     from datetime import date as _date
     d = str(day)[:10] if day is not None else _date.today().isoformat()
     return d <= until
+
+
+def steps_on(cfg: dict, day) -> bool:
+    """Whether the book trades the percent rule (orb_steps) on ``day``."""
+    return bool(cfg.get("steps_from")) and str(day or "")[:10] >= cfg["steps_from"]
+
+
+def _step_levels(pick: dict) -> tuple[float, float] | None:
+    hi, lo = pick.get("or_high"), pick.get("or_low")
+    if hi is None or lo is None or not hi > lo or pick.get("side") not in ("LONG", "SHORT"):
+        return None
+    return steps.levels(float(hi), float(lo), pick["side"] == "LONG")
+
+
+def step_trade(pick: dict, equity: float, last_entry: str | None = None) -> dict | None:
+    """trade() on the percent rule: the same fills, size (1 % of the purse at the first stop) and costs."""
+    got = _step_levels(pick)
+    bars = [b for b in pick.get("candles") or [] if OR_END <= b["t"] <= "15:10"]
+    atr = pick.get("atr_rs") or 0
+    if not got or not bars or abs(got[0] - got[1]) <= 0.1 * atr:          # too narrow a range: no real stop, as scanner.plan
+        return None
+    (entry, stop), long = got, pick["side"] == "LONG"
+    k = next((i for i, b in enumerate(bars) if ((b["h"] >= entry) if long else (b["l"] <= entry))), None)
+    if k is None or (last_entry and bars[k]["t"] >= last_entry):
+        return None
+    fin0 = max(bars[k]["o"], entry) if long else min(bars[k]["o"], entry)
+    w = steps.walk(bars[k:], entry, stop, long)
+    sgn, risk = (1 if long else -1), abs(entry - stop)
+    qty = int(min(equity * RISK_PCT / 100 / risk, equity * LEVERAGE / SLOTS / (fin0 * (1 + sgn * SLIP))))
+    if qty < 1:
+        return None
+    fin, fout, gross, cost = _money(pick["side"], fin0, w["exit"], qty, equity)
+    return {"sym": pick["symbol"], "side": pick["side"], "rvol": round(float(pick.get("rvol") or 0), 1), "qty": qty,
+            "in_at": bars[k]["t"], "out_at": bars[k + w["k"]]["t"] if w["why"] else "15:14", "entry": round(fin, 2), "exit": round(fout, 2),
+            "stop": round(stop, 2), "target": None, "top": w["top"], "why": steps.out_at(w["top"], w["why"]) if w["why"] else WHY["eod"],
+            "r": round(sgn * (fout - fin) / risk, 2), "gross": round(gross, 2), "charges": round(cost, 2), "net": round(gross - cost, 2)}
 
 
 def _cfg(book: str) -> dict:
@@ -341,6 +383,37 @@ def trade(pick: dict, equity: float, be_r: float | None = None, lock=None, base_
     return out
 
 
+def _booked(pick: dict, equity: float, cfg: dict, day) -> dict | None:
+    """The pick's trade on the rule the book had on ``day``."""
+    if steps_on(cfg, day):
+        return step_trade(pick, equity, last_entry(cfg, day))
+    return trade(pick, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), last_entry(cfg, day))
+
+
+def step_plan(x: dict, pick: dict) -> dict:
+    """A plan row of the page on the percent rule: the stop now, the next T as its target, and where it stands."""
+    got = _step_levels(pick)
+    if not got:
+        return x
+    (entry, stop), long = got, pick["side"] == "LONG"
+    x = {**x, "entry": entry, "stop": stop, "target": steps.at(entry, long, 1)}
+    if "too narrow" in (pick.get("status") or ""):
+        return {**x, "state": "skip"}
+    bars = [b for b in pick.get("candles") or [] if OR_END <= b["t"] <= "15:10"]
+    k = next((i for i, b in enumerate(bars) if ((b["h"] >= entry) if long else (b["l"] <= entry))), None)
+    if k is None:
+        over = bool(bars) and bars[-1]["t"] >= "15:10"
+        return {**x, "state": "skip", "status": "no break of the range: day over"} if over else \
+            {**x, "state": "wait", "status": f"waiting for a break: {'buy above' if long else 'sell below'} ₹{entry:,.2f} (stop ₹{stop:,.2f})"}
+    w = steps.walk(bars[k:], entry, stop, long)
+    if w["why"]:
+        return {**x, "state": "stopped" if w["why"] == "stop" else "closed", "status": f"{steps.out_at(w['top'], w['why'])} at {bars[k + w['k']]['t']} (₹{w['exit']:,.2f})"}
+    if bars[-1]["t"] >= "15:10":
+        return {**x, "state": "closed", "status": "squared off at 15:14"}
+    hit = f"T{w['top']} hit, stop now ₹{w['stop']:,.2f}" if w["top"] >= steps.BACK else f"T{w['top']} hit" if w["top"] else "in the trade"
+    return {**x, "stop": w["stop"], "target": steps.at(entry, long, w["top"] + 1), "state": "active", "status": hit}
+
+
 def _day_bars(df, day: str) -> list[dict]:
     """One day's 5-minute candles of a loaded frame, 09:30–15:10, as trade() reads them."""
     import pandas as pd
@@ -407,7 +480,7 @@ def settle(scan: dict, now: datetime | None = None, book: str = "orb5") -> dict:
     picks = (scan.get("picks") or [])[:SLOTS]
     cfg = _cfg(book)
     skipped = {p["symbol"]: why for p in picks if colour_on(cfg, day) and (why := colour_skip(p, cfg.get("red_close")))}
-    trades = [t for t in (trade(p, equity, cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), last_entry(cfg, day))
+    trades = [t for t in (_booked(p, equity, cfg, day)
                           for p in picks if p["symbol"] not in skipped) if t]
     record_orders(st, book, day, trades, now, final=True)
     net = round(sum(t["net"] for t in trades), 2)
@@ -465,7 +538,7 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5", now_scan: 
     if _cfg(book).get("orders"):
         # the order book: what has been filled (and closed) so far today, on the same rules settle() books with
         cfg = _cfg(book)
-        done = [t for t in (trade(p, st["equity"], cfg.get("be_r"), cfg.get("lock"), cfg.get("base_lock"), last_entry(cfg, info.get("day")))
+        done = [t for t in (_booked(p, st["equity"], cfg, info.get("day"))
                             for p in picks if not (colour_on(cfg, info.get("day")) and colour_skip(p, cfg.get("red_close")))) if t]
         record_orders(st, book, info.get("day"), done, now)
     plans = []
@@ -486,6 +559,13 @@ def live(scan: dict, now: datetime | None = None, book: str = "orb5", now_scan: 
                          target=round(s["entry"] + (2 if want == "LONG" else -2) * risk, 2),
                          status=f"inside the range, {p.get('or_color')}: only a {'buy above' if want == 'LONG' else 'sell below'} "
                                 f"₹{s['entry']:,.2f}; a break the other way first skips the day")
+        if steps_on(_cfg(book), info.get("day")):
+            x = step_plan(x, p)
+            cut = last_entry(_cfg(book), info.get("day"))
+            if cut and (info.get("as_of") or "") >= cut and x["state"] == "wait":
+                x.update(state="skip", status=f"no entry from {cut}: not traded today")
+            plans.append(x)
+            continue
         be_r = _cfg(book).get("be_r")
         if be_r and p.get("candles") and p.get("entry") and p.get("stop"):
             bars = [b for b in p["candles"] if OR_END <= b["t"] <= "15:10"]
@@ -551,5 +631,6 @@ def view(book: str = "orb5") -> dict:
             "orders": _recent_orders(st) if _cfg(book).get("orders") else None,
             "book": book, "label": _cfg(book)["label"], "backtest": _cfg(book)["backtest"], "be_r": _cfg(book).get("be_r"),
             "effect": round(sum(t.get("effect") or 0 for t in trades), 2) if _cfg(book).get("be_r") else None,
-            "rule": f"Each trading day: {_cfg(book)['rule']}; buy above / short below "
-                    "the 15-minute range, stop at the other side (≤ 0.5 ATR), target 2R, squared off at 15:14; 1% of the purse at risk a trade."}
+            "rule": f"Each trading day: {_cfg(book)['rule']}; buy above / short below the 15-minute range, "
+                    + ("" if _cfg(book).get("steps_from") else "stop at the other side (≤ 0.5 ATR), target 2R, ")
+                    + "squared off at 15:14; 1% of the purse at risk a trade."}

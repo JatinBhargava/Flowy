@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, TriangleAlert } from "lucide-react";
+import { ArrowDown, ArrowUp, Check } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { CELL, Fact, OpenButton, SUB, TH, rowCls } from "@/components/board";
@@ -6,28 +6,28 @@ import { StockLink } from "@/components/mc";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { deltaOf, planMoney, rOf, type Plan } from "@/lib/scanner";
+import { stepsShown } from "@/lib/orb-second";
+import { madeOf, moneyAt, riskOf, type Plan } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
-import { STATE, rMultiple } from "./plan-card";
+import { STATE, planLabel } from "./plan-card";
 
 /*
  * The ORB page's signals: one row a stock instead of a card, a side table and chips that repeated each other. First the
  * day's trades, then the stocks that also pass but aren't traded. A tap opens the plan, the money and the reasons.
  */
 
-export type OrbSort = "rvol" | "atr" | "delta_pct" | "delta_rs" | "r" | "break" | "symbol";
+export type OrbSort = "rvol" | "atr" | "risk" | "r" | "break" | "symbol";
 export const ORB_SORTS: [OrbSort, string][] = [
   ["rvol", "RVOL"],
   ["atr", "ATR"],
-  ["delta_pct", "Delta %"],
-  ["delta_rs", "Delta ₹"],
+  ["risk", "Stop distance"],
   ["r", "Result"],
   ["break", "Broke out"],
   ["symbol", "Stock"],
 ];
 
 export function sortPlans(plans: Plan[], by: OrbSort, desc: boolean): Plan[] {
-  const val = (p: Plan) => (by === "rvol" ? p.rvol : by === "atr" ? p.atr_pct : by === "r" ? rOf(p) : by === "delta_pct" ? deltaOf(p, "pct") : by === "delta_rs" ? deltaOf(p, "rs") : by === "break" ? p.break_at : p.symbol);
+  const val = (p: Plan) => (by === "rvol" ? p.rvol : by === "atr" ? p.atr_pct : by === "r" ? madeOf(p) : by === "risk" ? riskOf(p) : by === "break" ? p.break_at : p.symbol);
   return [...plans].sort((a, b) => {
     const x = val(a);
     const y = val(b);
@@ -39,7 +39,21 @@ export function sortPlans(plans: Plan[], by: OrbSort, desc: boolean): Plan[] {
 
 const rs = (v: number) => `${v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 const tone = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground");
-const signedR = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}R`;
+/** T1, T2, T3 with their prices; the ones reached in green with a tick, then the next ones. */
+function Steps({ p, stack }: { p: Plan; stack?: boolean }) {
+  if (Number.isNaN(p.entry)) return <>—</>;
+  return (
+    <span className={cn("tabular-nums", stack ? "flex flex-col" : "flex flex-wrap gap-x-3")}>
+      {stepsShown(p.entry, p.side !== "SHORT", p.top).map((s) => (
+        <span key={s.n} className={cn("inline-flex items-center gap-1 whitespace-nowrap", stack && "justify-end", s.hit ? "font-medium text-gain" : "text-muted-foreground")}>
+          {s.hit && <Check aria-label={tt("reached")} className="size-3" strokeWidth={3} />}T{s.n} <span className={s.hit ? "" : "text-foreground"}>{price(s.price)}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+/** The stop has moved from where it started. */
+const moved = (p: Plan) => p.stop0 != null && p.stop !== p.stop0;
 
 function Side({ long }: { long: boolean }) {
   const Icon = long ? ArrowUp : ArrowDown;
@@ -58,28 +72,26 @@ function State({ p }: { p: Plan }) {
   return (
     <span className="flex min-w-0 items-center gap-1.5 text-[0.7rem] text-muted-foreground" title={p.status}>
       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", now ? "bg-[#2563eb]" : st.dot)} />
-      <span className="truncate">{now ? (now === "up" ? tt("Breaking above now") : tt("Breaking below now")) : st.label}</span>
+      <span className="truncate">{planLabel(p)}</span>
     </span>
   );
 }
 
 function PlanDetails({ p, phone }: { p: Plan; phone?: boolean }) {
   const long = p.side !== "SHORT";
-  const m = planMoney(p);
-  const thin = p.qty > 0 && m.costShare >= 0.25; // the target barely covers the charges (ROADMAP phase 1)
+  const at = moneyAt(p);
+  const steps = Number.isNaN(p.entry) ? [] : stepsShown(p.entry, long, p.top);
   const colour = p.or_color === "red" || p.or_color === "green" ? p.or_color : null;
   const agrees = colour === (long ? "green" : "red");
   const trend = p.ema_state === "bull" ? tt("▲ Bull") : p.ema_state === "bear" ? tt("▼ Bear") : p.ema_state === "mixed" ? tt("◆ Mixed") : "—";
   return (
     <div className="space-y-3 text-xs tabular-nums">
       <p>{p.status}</p>
-      {p.live && (p.live.breaking || p.live.r_now != null) && (
+      {p.live && (p.live.breaking || p.state === "active") && (
         <p className="font-medium">
           {p.live.breaking
             ? tt("Breaking out {0} now (candle not closed) · {1}", { 0: p.live.breaking === "up" ? tt("above") : tt("below"), 1: p.live.at })
-            : p.live.target_touched
-              ? tt("Target touched · now {0}R · {1}", { 0: p.live.r_now, 1: p.live.at })
-              : tt("Now {0}R from entry · {1}", { 0: p.live.r_now, 1: p.live.at })}
+            : tt("Now {0} from entry · {1}", { 0: pct(madeOf(p) ?? 0, 1), 1: p.live.at })}
         </p>
       )}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2.5 md:grid-cols-6">
@@ -99,24 +111,21 @@ function PlanDetails({ p, phone }: { p: Plan; phone?: boolean }) {
           </Fact>
         )}
         {p.lot ? <Fact label={tt("F&O lot")}>{p.lot}</Fact> : null}
-        {deltaOf(p, "rs") != null && (
-          <Fact label={tt("Entry to target")} cls="text-gain">{price(deltaOf(p, "rs"))} · {deltaOf(p, "pct")!.toFixed(2)}%</Fact>
-        )}
+        {moved(p) && <Fact label={tt("First stop")}>{price(p.stop0!)}</Fact>}
         {p.qty > 0 && (
           <>
-        <Fact label={tt("Quantity")}>{p.qty.toLocaleString("en-IN")} · {rs(m.value)}</Fact>
-        <Fact label={tt("Net at target")} cls={tone(m.win.net)}>{rs(m.win.net)}</Fact>
-        <Fact label={tt("Net at stop")} cls={tone(m.loss.net)}>{rs(m.loss.net)}</Fact>
-        <Fact label={tt("Charges")} cls={thin ? "text-loss" : ""}>
-          {thin && <TriangleAlert aria-hidden className="mr-1 inline size-3 align-[-1px]" />}
-          ~{rs(m.win.cost)} · {Math.round(m.costShare * 100)}{tt("% of target gain")}{thin ? tt(": barely covered") : ""}
-        </Fact>
+        <Fact label={tt("Quantity")}>{p.qty.toLocaleString("en-IN")} · {rs(p.entry * p.qty)}</Fact>
+        {steps.map((s) => (
+          <Fact key={s.n} label={tt("Net at T{0}", { 0: s.n })} cls={tone(at(s.price).net)}>{rs(at(s.price).net)}</Fact>
+        ))}
+        <Fact label={tt("Net at stop")} cls={tone(at(p.stop).net)}>{rs(at(p.stop).net)}</Fact>
+        <Fact label={tt("Charges")}>~{rs(at(p.target).cost)}</Fact>
           </>
         )}
       </dl>
       {colour && (
         <p className="max-w-[75ch] leading-relaxed text-muted-foreground">
-          {tt("Backtest 2020–26 (RVOL ≥ 5), colour of the first 15 minutes: sells after a red range +0.11 to +0.14R a trade, after a green one about 0; buys after a red range lose.")}
+          {tt("Backtest 2020–26 (RVOL ≥ 5, the older stop and target), colour of the first 15 minutes: sells after a red range did best, after a green one about nothing; buys after a red range lose.")}
           {p.rng && p.rng !== "OR" && tt(" Here the colour is the 09:30–{0} candle's: not tested that way.", { 0: p.rng.slice(-5) })}
         </p>
       )}
@@ -155,7 +164,7 @@ export function PlanList({ groups, openSym, setOpenSym }: ListProps) {
             {g.rows.map((p) => {
               const open = openSym === p.symbol;
               const toggle = () => setOpenSym(open ? null : p.symbol);
-              const r = rOf(p);
+              const r = madeOf(p);
               return (
                 <li key={p.symbol} id={`orb-${p.symbol}`} className="scroll-mt-24 tabular-nums">
                   <div onClick={toggle} className="flex cursor-pointer items-center gap-2 py-2.5 pr-2 pl-4">
@@ -171,15 +180,16 @@ export function PlanList({ groups, openSym, setOpenSym }: ListProps) {
                           <p className="text-[0.85rem] font-semibold">{price(p.price)}</p>
                           <p className="text-[0.7rem] font-medium">
                             <span className={tone(p.chg_pct)}>{pct(p.chg_pct, 1)}</span>
-                            {r != null && <span className={tone(r)}> · {signedR(r)}</span>}
+                            {r != null && <span className={tone(r)}> · {pct(r, 1)}</span>}
                           </p>
                         </div>
                       </div>
                       <dl className="grid grid-cols-3 gap-x-3 text-[0.7rem] text-muted-foreground">
                         <div><dt>{p.side !== "SHORT" ? tt("Buy above") : tt("Sell below")}</dt><dd className="text-foreground">{price(p.entry)}</dd></div>
-                        <div><dt>{tt("Stop")}</dt><dd className="text-loss">{price(p.stop)}</dd></div>
-                        <div><dt>{tt("Target")} {rMultiple(p)}</dt><dd className="text-gain">{price(p.target)}{deltaOf(p, "pct") != null && <span className="block">{deltaOf(p, "pct")!.toFixed(1)}%</span>}</dd></div>
+                        <div><dt>{moved(p) ? tt("Stop now") : tt("Stop")}</dt><dd className="text-loss">{price(p.stop)}</dd></div>
+                        <div><dt>{tt("Stop from entry")}</dt><dd className="text-foreground">{riskOf(p) != null ? `${riskOf(p)!.toFixed(1)}%` : "—"}</dd></div>
                       </dl>
+                      <div className="text-[0.7rem]"><Steps p={p} /></div>
                     </div>
                     <OpenButton sym={p.symbol} open={open} toggle={toggle} />
                   </div>
@@ -222,8 +232,8 @@ export function PlanTable({ groups, openSym, setOpenSym, sort, desc, tapSort }: 
           </TableHead>
           <TableHead className={cn(TH, "text-right")} aria-sort={by("break")}>{head("break", tt("Broke out"))}</TableHead>
           <TableHead className={cn(TH, "text-right")}>{tt("Entry")}</TableHead>
-          <TableHead className={cn(TH, "text-right")}>{tt("Stop")}</TableHead>
-          <TableHead className={cn(TH, "text-right")}>{tt("Target")}</TableHead>
+          <TableHead className={cn(TH, "text-right")} aria-sort={by("risk")}>{head("risk", tt("Stop"))}</TableHead>
+          <TableHead className={cn(TH, "text-right")} title={tt("T1 is 1% from the breakout price, T2 2% and so on")}>{tt("Targets")}</TableHead>
           <TableHead className={cn(TH, "text-right")} aria-sort={by("r")}>{head("r", tt("Result"))}</TableHead>
           <TableHead className="w-10 p-0"><span className="sr-only">{tt("Details")}</span></TableHead>
         </TableRow>
@@ -239,9 +249,8 @@ export function PlanTable({ groups, openSym, setOpenSym, sort, desc, tapSort }: 
             {g.rows.map((p) => {
               const open = openSym === p.symbol;
               const toggle = () => setOpenSym(open ? null : p.symbol);
-              const r = rOf(p);
-              const delta = deltaOf(p, "pct");
-              const risk = p.entry > 0 ? (100 * Math.abs(p.entry - p.stop)) / p.entry : null;
+              const r = madeOf(p);
+              const risk = riskOf(p);
               return (
                 <Fragment key={p.symbol}>
                   <TableRow id={`orb-${p.symbol}`} onClick={toggle} className={cn(rowCls(open), "scroll-mt-24")}>
@@ -268,14 +277,11 @@ export function PlanTable({ groups, openSym, setOpenSym, sort, desc, tapSort }: 
                     </TableCell>
                     <TableCell className={cn(CELL, "text-loss")}>
                       {price(p.stop)}
-                      {risk != null && <span className={SUB}>{tt("risk {0}%", { 0: risk.toFixed(1) })}</span>}
+                      {moved(p) ? <span className={cn(SUB, "text-muted-foreground")}>{tt("was {0}", { 0: price(p.stop0!) })}</span> : risk != null && <span className={SUB}>{tt("risk {0}%", { 0: risk.toFixed(1) })}</span>}
                     </TableCell>
-                    <TableCell className={cn(CELL, "text-gain")}>
-                      {price(p.target)}
-                      {delta != null && <span className={SUB} title={tt("Gap from entry to target")}>{delta.toFixed(1)}% · {rMultiple(p)}</span>}
-                    </TableCell>
+                    <TableCell className={cn(CELL, "text-[0.7rem] leading-snug")}><Steps p={p} stack /></TableCell>
                     <TableCell className={cn(CELL, "text-[0.85rem] font-semibold", r != null ? tone(r) : "text-muted-foreground")}>
-                      {r != null ? signedR(r) : "—"}
+                      {r != null ? pct(r, 1) : "—"}
                     </TableCell>
                     <TableCell className="p-0 pr-2"><OpenButton sym={p.symbol} open={open} toggle={toggle} /></TableCell>
                   </TableRow>

@@ -5,8 +5,9 @@ import { CELL, Notes, OpenButton, rowCls, SUB, TH, useWide } from "@/components/
 import { Segmented, StockLink } from "@/components/mc"
 import { rupees } from "@/components/picks/trade-log"
 import { dataOf, usePoll } from "@/lib/api"
-import { price } from "@/lib/format"
+import { pct, price } from "@/lib/format"
 import { tt } from "@/lib/i18n"
+import { outStep, raisedStop, stepAt, stepsShown, stepsTo } from "@/lib/orb-second"
 import type { Pulse } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
 
@@ -45,7 +46,10 @@ interface Trade {
   qty?: number
   charges?: number
   net?: number
-  r?: number
+  /** the percent rule (server: aitrader/orb_steps.py): the breakout price, the first stop, the highest T reached */
+  level?: number
+  stop0?: number
+  top?: number
   /** worked out from the live price, not a finished candle */
   live?: boolean
   breaking?: boolean
@@ -53,6 +57,8 @@ interface Trade {
 }
 interface Decision {
   status: "ok" | "empty" | "failed"
+  /** "steps": the percent rule; days before 24 Dec 2026 have none (0.5 ATR stop, 2R target) */
+  rule?: "steps"
   why?: string
   at: string
   asof?: string
@@ -74,7 +80,7 @@ interface BookDay {
 }
 interface Stats {
   n: number
-  avg: number | null
+  avg_pct?: number | null
 }
 interface Answer {
   ok: boolean
@@ -86,7 +92,6 @@ interface Answer {
 
 const tone = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground")
 const money = (v: number) => `${v > 0 ? "+" : ""}${rupees(v)}`
-const rs = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(2)}R`
 const dayOf = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" })
 /** Fewer finished trades than this say nothing either way. */
 const ENOUGH = 50
@@ -96,12 +101,17 @@ interface Line {
   entry: number
   stop: number
   target: number
+  /** the percent rule's breakout price and highest T; none on the older days */
+  level?: number
+  top?: number
 }
 /** A stock's levels: the trade's own once it is in, else the plan's; both sides while no side has broken. */
-function linesOf(c: Cand | undefined, t: Trade | undefined): Line[] {
-  if (t?.side && t.entry != null && t.stop != null && t.target != null) return [{ side: t.side, entry: t.entry, stop: t.stop, target: t.target }]
+function linesOf(c: Cand | undefined, t: Trade | undefined, steps: boolean): Line[] {
+  if (t?.side && t.entry != null && t.stop != null && t.target != null) return [{ side: t.side, entry: t.entry, stop: t.stop, target: t.target, level: t.level, top: t.top }]
   if (!c) return []
-  if (c.state === "active") return [{ side: c.side, entry: c.entry, stop: c.stop, target: c.target }]
+  if (c.state === "active") return [{ side: c.side, entry: c.entry, stop: c.stop, target: c.target, level: steps ? c.entry : undefined }]
+  if (steps)
+    return ([["LONG", c.or_high + 0.05, c.or_low], ["SHORT", c.or_low - 0.05, c.or_high]] as const).map(([side, entry, stop]) => ({ side, entry, stop, target: stepAt(entry, side === "LONG", 1), level: entry }))
   const cap = 0.5 * c.atr_rs // as the server's levels()
   const up = c.or_high + 0.05
   const dn = c.or_low - 0.05
@@ -113,6 +123,24 @@ function linesOf(c: Cand | undefined, t: Trade | undefined): Line[] {
   ]
 }
 const deltaOf = (l: Line) => (100 * Math.abs(l.target - l.entry)) / l.entry
+/** "T1 ₹101 · T2 ₹102 · T3 ₹103", the reached ones in green; the one target on the older days. */
+function Targets({ l }: { l: Line }) {
+  if (l.level == null)
+    return (
+      <>
+        {price(l.target)} <span className="text-muted-foreground">{deltaOf(l).toFixed(1)}%</span>
+      </>
+    )
+  return (
+    <span className="inline-flex flex-wrap gap-x-2">
+      {stepsShown(l.level, l.side === "LONG", l.top).map((s) => (
+        <span key={s.n} className={cn("whitespace-nowrap", s.hit ? "font-medium text-gain" : "text-muted-foreground")}>
+          {s.hit && <span aria-label={tt("reached")}>✓</span>}T{s.n} {price(s.price)}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 /** A trade at the live price, between the server's 15-minute updates: an open one's money moves, and one that reached its
  *  stop or target ends there; a waiting one is only marked, its entry comes from the candles. */
@@ -124,17 +152,25 @@ function atPrice(t: Trade | undefined, lines: Line[], px: number | undefined): T
   }
   if (t.state !== "open" || t.entry == null || t.stop == null || t.target == null || !t.qty) return t
   const sign = t.side === "SHORT" ? -1 : 1
-  const why = sign * (px - t.stop) <= 0 ? "stop" : sign * (px - t.target) >= 0 ? "target" : undefined
+  const steps = t.level != null
+  const why = sign * (px - t.stop) <= 0 ? (steps && t.stop !== t.stop0 ? "trail" : "stop") : !steps && sign * (px - t.target) >= 0 ? "target" : undefined
   const exit = why === "stop" ? t.stop : why === "target" ? t.target : px
   const net = sign * (exit - t.entry) * t.qty - (t.charges ?? 0)
-  return { ...t, state: why ? "done" : "open", why, exit, net, r: net / (Math.abs(t.entry - t.stop) * t.qty), live: true }
+  const now: Trade = { ...t, state: why ? "done" : "open", why, exit, net, live: true }
+  if (t.level == null || why) return now
+  const long = t.side !== "SHORT"
+  const top = Math.max(t.top ?? 0, stepsTo(t.level, long, px))
+  return { ...now, top, stop: raisedStop(t.level, t.stop, long, top), target: stepAt(t.level, long, top + 1) }
 }
 
 function outcome(t: Trade | undefined): string {
   if (t?.breaking) return tt("Breaking out now")
   if (!t || t.state === "wait") return tt("Waiting for the break")
   if (t.state === "none") return t.why === "no break" ? tt("No break") : tt("Not taken")
-  if (t.state === "open") return tt("In trade since {0}", { 0: t.in_at ?? "" })
+  const top = t.top ?? 0
+  if (t.state === "open") return top ? tt("In trade · T{0} hit", { 0: top }) : tt("In trade since {0}", { 0: t.in_at ?? "" })
+  if (t.why === "trail") return outStep(top) ? tt("T{0} hit, out at T{1}", { 0: top, 1: outStep(top) }) : tt("T{0} hit, out at entry", { 0: top })
+  if (t.why === "15:15" && top) return tt("T{0} hit, sold 15:14", { 0: top })
   return t.why === "target" ? tt("Target hit") : t.why === "stop" ? tt("Stopped out") : tt("Squared off")
 }
 
@@ -147,7 +183,7 @@ function Made({ t }: { t: Trade | undefined }) {
   return (
     <span className={cn("font-semibold", tone(t.net))}>
       {money(t.net)}
-      <span className={cn(SUB, "font-normal")}>{rs(t.r ?? 0)}</span>
+      {t.entry != null && !!t.qty && <span className={cn(SUB, "font-normal")}>{pct((100 * t.net) / (t.entry * t.qty), 2)}</span>}
     </span>
   )
 }
@@ -173,8 +209,9 @@ function rowsOf(x: Decision | undefined, px?: Pulse["px"]): Row[] {
   return (x?.status === "ok" ? x.picks : []).map((p) => {
     const c = x?.cands.find((k) => k.sym === p.sym)
     const t = x?.trades?.[p.sym]
-    const lines = linesOf(c, t)
-    return { p, c, lines, t: atPrice(t, lines, px?.[p.sym]?.[0]) }
+    const steps = x?.rule === "steps"
+    const now = atPrice(t, linesOf(c, t, steps), px?.[p.sym]?.[0])
+    return { p, c, lines: linesOf(c, now, steps), t: now }
   })
 }
 const madeBy = (rows: Row[]) => rows.reduce((s, r) => s + (r.t?.net ?? 0), 0)
@@ -204,7 +241,7 @@ function PicksTable({ rows }: { rows: Row[] }) {
               </div>
               {lines.map((l) => (
                 <p key={l.side} className="text-muted-foreground">
-                  <SideTag side={l.side} /> {price(l.entry)} · {tt("Stop")} {price(l.stop)} · {tt("Target")} {price(l.target)} ({deltaOf(l).toFixed(1)}%)
+                  <SideTag side={l.side} /> {price(l.entry)} · {tt("Stop")} {price(l.stop)}{l.level == null ? ` · ${tt("Target")} ` : " "}<Targets l={l} />
                 </p>
               ))}
               {open === p.sym && <Why p={p} />}
@@ -225,7 +262,7 @@ function PicksTable({ rows }: { rows: Row[] }) {
             <th className={cn(TH, "text-left")}>{tt("Side")}</th>
             <th className={cn(TH, "text-right")}>{tt("Entry")}</th>
             <th className={cn(TH, "text-right")}>{tt("Stop")}</th>
-            <th className={cn(TH, "text-right")}>{tt("Target")}</th>
+            <th className={cn(TH, "text-right")}>{tt("Targets")}</th>
             <th className={cn(TH, "text-right")}>{tt("Quantity")}</th>
             <th className={cn(TH, "text-left")}>{tt("Status")}</th>
             <th className={cn(TH, "text-right")}>{tt("Made")}</th>
@@ -266,7 +303,7 @@ function PicksTable({ rows }: { rows: Row[] }) {
                 <td className={CELL}>
                   {lines.map((l) => (
                     <span key={l.side} className="block">
-                      {price(l.target)} <span className="text-muted-foreground">{deltaOf(l).toFixed(1)}%</span>
+                      <Targets l={l} />
                     </span>
                   ))}
                 </td>
@@ -487,15 +524,16 @@ export function OrbPortfolio({ today, pulse }: { today: string; pulse?: Pulse })
                       <dt>
                         {label} · {tt("{0} trades", { 0: s.n })}
                       </dt>
-                      <dd className={cn("font-semibold whitespace-nowrap", tone(s.avg ?? 0))}>{s.avg == null ? "—" : `${rs(s.avg)} ${tt("a trade")}`}</dd>
+                      <dd className={cn("font-semibold whitespace-nowrap", tone(s.avg_pct ?? 0))}>{s.avg_pct == null ? "—" : `${pct(s.avg_pct)} ${tt("a trade")}`}</dd>
                     </div>
                   ))}
                 </dl>
               )}
               {!!rec?.days && rec.claude.n < ENOUGH && <p>{tt("Too few trades to judge yet: wait for at least {0}.", { 0: ENOUGH })}</p>}
               <p className="max-w-[80ch]">{tt("₹2,00,000 for each range, ₹40,000 a stock, all sold by 15:15. After slippage and charges.")}</p>
+              <p className="max-w-[80ch]">{tt("From 24 Dec 2026: the first stop is the low of the range candle for a buy, its high for a sell. T1 is 1% from the breakout price, T2 2% and so on. At T2 the stop moves to the breakout price, at T3 to T1, always two steps behind. Earlier days keep the rule they were traded with.")}</p>
               <p className="max-w-[80ch]">
-                {tt("Claude reads the stocks with volume at least 2× usual, a usual day of 1.5–6% and at least 1.5% from entry to target (the 20 loudest): their levels, last candles, trend, the news headlines and NIFTY. It picks up to 5 for each range, once a day; your page filters don't change its list. The paper trade starts with the first 5-minute candle after the pick, so an earlier breakout is never counted. An open trade moves with the live price; entries and exits are confirmed from the candles every 15 minutes. It is an opinion, not a tested edge, and it never places an order.")}
+                {tt("Claude reads the stocks with volume at least 2× usual, a usual day of 1.5–6% and a breakout not yet 1% old (the 20 loudest): their levels, last candles, trend, the news headlines and NIFTY. It picks up to 5 for each range, once a day; your page filters don't change its list. The paper trade starts with the first 5-minute candle after the pick, so an earlier breakout is never counted. An open trade moves with the live price; entries and exits are confirmed from the candles every 15 minutes. It is an opinion, not a tested edge, and it never places an order.")}
               </p>
             </div>
           </Notes>

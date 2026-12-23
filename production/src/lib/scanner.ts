@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from "react"
 
 import { fetchJson } from "./api"
+import { raisedStop, stepAt, stepsTo } from "./orb-second"
 import { age, load, save } from "./store"
 
 /*
@@ -80,9 +81,16 @@ export interface Plan {
   /** RVOL at each 5-minute close from 09:30 ([["09:30", 1.2], …]): the page lists the stock for its own RVOL setting. */
   rv?: [string, number][]
   /** Set from the 20-second price pulse between scans (withPulse): the live price and what it means for the plan. */
-  live?: { at: string; breaking?: "up" | "down" | null; r_now?: number | null; target_touched?: boolean }
+  live?: { at: string; breaking?: "up" | "down" | null; /** past the stop, before the candle that says so */ stop_touched?: boolean }
   entry: number
+  /** the stop now: the ORB page's plans raise it as the Ts are reached (lib/orb-second.ts) */
   stop: number
+  /** the page's plans only: the first stop, the highest T reached, and the exit's price and time */
+  stop0?: number
+  top?: number
+  out?: number | null
+  out_at?: string | null
+  /** the page's plans: the next T */
   target: number
   risk_per_share: number
   qty: number
@@ -145,8 +153,6 @@ export interface Filters {
   min_price: number // ₹
   range_color: "off" | "match" // match = shorts only after a red range, longs only after a green one
   plan_from: PlanTime // the 15-minute candle that sets the range, by its end: 09:30 = 09:15–09:30, 09:45 = 09:30–09:45
-  min_delta: number // the gap from entry to target is at least this (0 = any), in delta_unit
-  delta_unit: "pct" | "rs"
   breakouts: boolean // every stock that broke its range, any volume and any daily range, by breakout time
 }
 
@@ -185,23 +191,23 @@ function listedFor(p: Plan, bar: number): Plan {
     ...p,
     listed_at: listed,
     state: "late",
+    stop: p.stop0 ?? p.stop, // never in the trade: its stop never moved
     status: `broke ${word} at ${p.break_at}, before it was listed at ${listed} (RVOL reached ${bar} only then): not a trade from this list, don't chase`,
   }
 }
 
-/** The gap from entry to target, in % of the entry or ₹ a share, for buys and sells alike; null before there are levels. */
-export function deltaOf(p: Pick<Plan, "entry" | "target">, unit: Filters["delta_unit"]): number | null {
-  const d = Math.abs(p.target - p.entry)
-  return !(p.entry > 0) || Number.isNaN(d) ? null : unit === "rs" ? d : (100 * d) / p.entry
+/** How far the first stop is from the entry, in % of the entry; null before there are levels. */
+export function riskOf(p: Pick<Plan, "entry" | "stop" | "stop0">): number | null {
+  const d = Math.abs(p.entry - (p.stop0 ?? p.stop))
+  return !(p.entry > 0) || Number.isNaN(d) ? null : (100 * d) / p.entry
 }
 
-type ListFilters = Pick<Filters, "ema_filter" | "range_color" | "min_gap" | "min_price" | "min_delta" | "delta_unit">
+type ListFilters = Pick<Filters, "ema_filter" | "range_color" | "min_gap" | "min_price">
 
 /** The extra filters, applied in the page to the scan of every stock (aitrader/scanner.py ema_ok / color_ok on the
  *  server). The trend is the scan's 15-minute EMA 9/21 + RSI state. "nobuy_bear": no buy while that trend is down
  *  (runs/orb2_trend_followup.py, RVOL ≥ 2 book 2020–26: +0.115R vs +0.105R a trade, both halves better). */
 function filterOk(p: Plan, f: ListFilters): boolean {
-  if (f.min_delta > 0 && (deltaOf(p, f.delta_unit) ?? Infinity) < f.min_delta) return false // no levels yet: stays
   if (p.price < f.min_price || Math.abs(p.gap_pct) < f.min_gap) return false
   const t = p.ema_state
   if (f.ema_filter === "match" && t !== (p.side === "LONG" ? "bull" : "bear")) return false
@@ -230,17 +236,19 @@ export function withPulse<R extends ScanResult>(r: R | undefined, q: Pulse | und
     // inside the first candle's, so there the last price alone decides
     const [last, high, low] = p.rng && p.rng !== "OR" ? [x[0], x[0], x[0]] : x
     const prev = p.price / (1 + p.chg_pct / 100)
-    const risk = Math.abs(p.entry - p.stop)
     const live: Plan["live"] = { at: q.at }
+    let steps: Partial<Plan> = {}
     if (p.or_done && p.state === "wait") {
       live.breaking = high >= p.or_high + 0.05 ? "up" : low <= p.or_low - 0.05 ? "down" : null
     }
-    if (p.state === "active" && risk > 0) {
+    if (p.state === "active" && p.entry > 0) {
       const long = p.side === "LONG"
-      live.r_now = Math.round(((long ? last - p.entry : p.entry - last) / risk) * 10) / 10
-      live.target_touched = long ? high >= p.target : low <= p.target
+      live.stop_touched = long ? last <= p.stop : last >= p.stop
+      // the day's high is from after the break: before it no price was above the range (a sell: its low)
+      const top = Math.max(p.top ?? 0, stepsTo(p.entry, long, long ? high : low))
+      if (top > (p.top ?? 0)) steps = { top, stop: raisedStop(p.entry, p.stop, long, top), target: stepAt(p.entry, long, top + 1) }
     }
-    return { ...p, price: last, chg_pct: prev > 0 ? 100 * (last / prev - 1) : p.chg_pct, live }
+    return { ...p, ...steps, price: last, chg_pct: prev > 0 ? 100 * (last / prev - 1) : p.chg_pct, live }
   })
   return { ...r, picks }
 }
@@ -254,7 +262,7 @@ export function withPulse<R extends ScanResult>(r: R | undefined, q: Pulse | und
  *  (entry − stop), capped so that shares × entry stays within the capital (no leverage). The saved scan is sized for
  *  ₹2,00,000 at 1 %; the card's value, risk and money follow from these shares. */
 function sized(p: Plan, s: Pick<Settings, "capital" | "risk_pct">): Plan {
-  const risk = Math.abs(p.entry - p.stop)
+  const risk = Math.abs(p.entry - (p.stop0 ?? p.stop))
   if (p.is_index || !(risk > 0) || !(p.entry > 0)) return p
   const qty = Math.max(0, Math.min(Math.floor((s.capital * s.risk_pct) / 100 / risk), Math.floor(s.capital / p.entry)))
   return { ...p, qty, max_loss: qty ? Math.round(qty * risk) : 0 }
@@ -264,20 +272,11 @@ function sized(p: Plan, s: Pick<Settings, "capital" | "risk_pct">): Plan {
  *  its counts and its filters don't show finished trades as running. */
 export const settled = (p: Plan): Plan => (p.state === "active" && p.status.includes("squared off at") ? { ...p, state: "closed" } : p)
 
-/** The trade's result in R: target and stop from the plan, in a trade from the live price (the 20-second pulse when
- *  there is one), squared off from the status line's figure. No trade (waiting, forming, too late, skipped): null. */
-export function rOf(p: Plan): number | null {
-  const risk = Math.abs(p.entry - p.stop)
-  if (!(risk > 0)) return null
-  const sign = p.side === "LONG" ? 1 : -1
-  if (p.state === "target") return Math.abs(p.target - p.entry) / risk
-  if (p.state === "stopped") return -1
-  if (p.state === "active") return p.live?.r_now ?? (sign * (p.price - p.entry)) / risk
-  if (p.state === "closed") {
-    const m = p.status.match(/\(([+\-−]?\d+(?:\.\d+)?)R\)/) // "squared off at 15:14 (+1.2R)"
-    return m ? Number(m[1].replace("−", "-")) : (sign * (p.price - p.entry)) / risk
-  }
-  return null
+/** What the trade made, or is making, in % of the entry: the exit's price, or the live one while it is in. No trade
+ *  (waiting, forming, too late, skipped): null. */
+export function madeOf(p: Plan): number | null {
+  if (!(p.entry > 0) || !["target", "stopped", "active", "closed"].includes(p.state)) return null
+  return (100 * (p.side === "LONG" ? 1 : -1) * ((p.state === "active" ? p.price : (p.out ?? p.price)) - p.entry)) / p.entry
 }
 
 export function forSettings(
@@ -308,7 +307,7 @@ export function forSettings(
   return { ...r, picks, all, info: { ...r.info, passed: picks.length, passed_long, passed_short: picks.length - passed_long, states } }
 }
 
-export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30", min_delta: 0, delta_unit: "pct", breakouts: false }
+export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30", breakouts: false }
 
 /** How many filters differ from none (the search counts as one). */
 export function activeFilters(f: Filters) {
@@ -319,7 +318,6 @@ export function activeFilters(f: Filters) {
     (f.ema_filter !== "off" ? 1 : 0) +
     (f.range_color !== "off" ? 1 : 0) +
     (f.breakouts ? 1 : 0) +
-    (f.min_delta > 0 ? 1 : 0) +
     (f.min_gap !== NO_FILTERS.min_gap ? 1 : 0) +
     (f.min_price !== NO_FILTERS.min_price ? 1 : 0)
   )
@@ -380,16 +378,21 @@ export function charges(buyValue: number, sellValue: number) {
   return brokerage + txn + sebi + stt + stamp + gst
 }
 
-/** ₹ outcomes of a plan at its target and at its stop, after charges. */
-export function planMoney(p: Plan) {
+/** ₹ at a price, after charges, for the plan's shares. */
+export function moneyAt(p: Plan) {
   const long = p.side !== "SHORT"
-  const at = (exit: number) => {
+  return (exit: number) => {
     const buy = (long ? p.entry : exit) * p.qty
     const sell = (long ? exit : p.entry) * p.qty
     const cost = charges(buy, sell)
     const gross = (long ? exit - p.entry : p.entry - exit) * p.qty
     return { gross, cost, net: gross - cost }
   }
+}
+
+/** ₹ outcomes of a plan at its target and at its stop, after charges. */
+export function planMoney(p: Plan) {
+  const at = moneyAt(p)
   const win = at(p.target)
   const loss = at(p.stop)
   return { win, loss, value: p.entry * p.qty, costShare: win.gross > 0 ? win.cost / win.gross : 1 }

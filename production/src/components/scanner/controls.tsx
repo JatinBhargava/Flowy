@@ -142,7 +142,7 @@ export function Controls({
           }
         />
         <div className="flex items-center gap-1.5">
-          <span className={LBL} title={tt("Entry, stop and target come from the high and low of the 15-minute candle that ends at this time")}>
+          <span className={LBL} title={tt("Entry and stop come from the high and low of the 15-minute candle that ends at this time")}>
             {tt("Plan from")}
           </span>
           <Tooltip>
@@ -174,29 +174,8 @@ export function Controls({
             </TooltipTrigger>
             <TooltipContent className="max-w-80 px-3 py-2 text-xs leading-snug">
               <p className="font-semibold">{tt("The range is one 15-minute candle: 09:15–09:30 or 09:30–09:45. Pick one and keep it.")}</p>
-              <table className="w-full tabular-nums">
-                <thead className="opacity-70">
-                  <tr>
-                    <th className="text-left font-normal">{tt("Range")}</th>
-                    <th className="text-right font-normal">{tt("R a trade")}</th>
-                    <th className="text-right font-normal">{tt("Total, 7 yrs")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {PLAN_TIMES.map((x) => (
-                    <tr key={x.t} className={x.recommended ? "font-semibold" : ""}>
-                      <td>
-                        {x.from}–{x.t}
-                        {x.recommended && " ★"}
-                      </td>
-                      <td className="text-right">+{x.r.toFixed(3)}R</td>
-                      <td className="text-right">{x.total}R</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
               <p className="opacity-80">
-                {tt("Backtest 2020–26, RVOL ≥ 5, ATR 2.5–6%, after slippage, before charges: both ranges were positive in all 7 years, and the difference between them is within the noise. 09:30 stays the recommended one: it is the most tested, and your paper books and real-order plan use it.")}
+                {tt("Backtest 2020–26 with the older stop and target, RVOL ≥ 5, before charges: both ranges were positive in all 7 years, and the difference between them is within the noise. 09:30 stays the recommended one: it is the most tested.")}
               </p>
             </TooltipContent>
           </Tooltip>
@@ -300,7 +279,6 @@ export function Controls({
                     ["min_rvol", tt("Volume (× usual) at least"), 0.5, "×", tt("RVOL: today's volume so far vs the usual volume by this time of day")],
                     ["atr_min", tt("Daily range from"), 0.5, "%", tt("ATR: how much the stock usually moves in a day, as % of price")],
                     ["atr_max", tt("Daily range to"), 0.5, "%", tt("ATR: how much the stock usually moves in a day, as % of price")],
-                    ["target_r", tt("Target × risk"), 0.5, "R", tt("the target, as a multiple of the risk (entry to stop): 2 = twice the risk")],
                     ["top", tt("Trades a day"), 1, undefined, tt("the loudest-volume stocks first; 0 = no limit")],
                     ["capital", tt("Capital"), 10000, "₹", tt("the paper account the share counts are sized for")],
                     ["risk_pct", tt("Risk a trade"), 0.25, "%", tt("a stop-out loses this share of the capital")],
@@ -352,7 +330,7 @@ export function Controls({
                 </div>
                 <div
                   className="space-y-1"
-                  title={tt("Colour of the first 15 minutes (close vs open). Backtest 2020–26, RVOL ≥ 5: trades where it matches the side make +0.097R vs +0.067R overall, positive 7 of 7 years, with 22% fewer trades; total profit in 2024–26 about the same. Red-range shorts +0.11 to +0.14R, green-range shorts about 0.")}
+                  title={tt("Colour of the first 15 minutes (close vs open). Backtest 2020–26, RVOL ≥ 5, the older stop and target: trades where it matches the side did better than all trades and made money in 7 of 7 years, with 22% fewer trades; total profit in 2024–26 about the same. Sells after a red range did best, after a green one about nothing.")}
                 >
                   <span className={LBL}>{tt("Range colour")}</span>
                   <Select value={filters.range_color} onValueChange={(v) => setF("range_color", v as Filters["range_color"])}>
@@ -394,7 +372,7 @@ export function Controls({
                 <span className={LBL}>{tt("Show only trades that are…")} {filters.states.length ? "" : tt("(all)")}</span>
                 <div className="flex flex-wrap gap-1">
                   {STATE_ORDER.map((s) => {
-                    const st = STATE[s]
+                    const st = s === "target" ? { ...STATE[s], label: tt("Out in profit") } : STATE[s]
                     const on = filters.states.includes(s)
                     return (
                       <button

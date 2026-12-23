@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { outStep } from "@/lib/orb-second"
 import type { Plan, PlanState } from "@/lib/scanner"
 import { cn } from "@/lib/utils"
 
@@ -25,6 +26,17 @@ export const STATE: Record<PlanState, { label: string; icon: LucideIcon; dot: st
   closed: { label: tt("Squared off 15:14"), icon: Clock, dot: "bg-muted-foreground" },
   late: { label: tt("Too late"), icon: AlarmClockOff, dot: "bg-muted-foreground" },
   skip: { label: tt("Skip"), icon: Ban, dot: "bg-muted-foreground" },
+}
+
+/** Where a plan of the ORB page stands, in words: the Ts it has reached, and where it ended. */
+export function planLabel(p: Plan): string {
+  const top = p.top ?? 0
+  if (p.live?.breaking) return p.live.breaking === "up" ? tt("Breaking above now") : tt("Breaking below now")
+  if (p.state === "active") return p.live?.stop_touched ? tt("At its stop now") : top ? tt("In trade · T{0} hit", { 0: top }) : tt("In trade")
+  if (p.state === "target") return tt("T{0} hit, out at T{1}", { 0: top, 1: outStep(top) })
+  if (p.state === "closed" && p.out_at !== "15:14") return tt("T{0} hit, out at entry", { 0: top })
+  if (p.state === "closed" && top) return tt("T{0} hit, sold 15:14", { 0: top })
+  return (STATE[p.state] ?? STATE.skip).label
 }
 
 /** The plan's target as a multiple of its risk: "2R", "2.5R". */

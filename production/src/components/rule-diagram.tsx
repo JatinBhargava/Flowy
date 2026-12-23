@@ -7,7 +7,7 @@ import { tt } from "@/lib/i18n"
  * its average, blue / amber = fast / slow EMA. Used on each strategy page and in the guide.
  */
 
-export type Rule = "orb" | "ema" | "srsi" | "golden"
+export type Rule = "orb" | "orbsteps" | "ema" | "srsi" | "golden"
 
 const C = {
   ink: "currentColor",
@@ -117,7 +117,8 @@ function Pane({ y1, y2, guides, v, children }: { y1: number; y2: number; guides:
 
 const pts = (xs: number[], ys: number[]) => xs.map((x, i) => `${i ? "L" : "M"}${x},${ys[i]}`).join(" ")
 
-function Orb() {
+/** ``steps``: the ORB page's percent rule (T1, T2, T3); without it the tested 2R rule, as the guide tells it. */
+function Orb({ steps }: { steps?: boolean }) {
   // 16 five-minute candles; the first three make the opening range (high 128, low 168)
   const bars: Bar[] = [
     [150, 128, 168, 140],
@@ -147,8 +148,12 @@ function Orb() {
       </text>
       <Candles bars={bars} x0={x0} step={step} />
       <HLine y={126} x1={x0 + step * 4} color={C.ink} label={tt("Entry: just above the range high")} />
-      <HLine y={168} x1={x0 + step * 4} color={C.loss} label={tt("Stop: the range low (risk = 1R)")} />
-      <HLine y={42} x1={x0 + step * 4} color={C.gain} label={tt("Target: 2R")} at="start" />
+      <HLine y={168} x1={x0 + step * 4} color={C.loss} label={steps ? tt("Stop: the range low") : tt("Stop: the range low (risk = 1R)")} />
+      {steps ? (
+        [98, 70, 42].map((y, i) => <HLine key={y} y={y} x1={x0 + step * 4} color={C.gain} label={`T${i + 1} · +${i + 1}%`} at="start" />)
+      ) : (
+        <HLine y={42} x1={x0 + step * 4} color={C.gain} label={tt("Target: 2R")} at="start" />
+      )}
       <line x1={612} x2={612} y1={30} y2={200} stroke={C.mute} strokeDasharray="3 4" />
       <text x={608} y={214} textAnchor="end" fontSize={12} fill={C.mute}>
         {tt("squared off 15:14")}
@@ -294,7 +299,7 @@ function Golden() {
   )
 }
 
-const DRAW: Record<Rule, () => React.ReactNode> = { orb: Orb, ema: Ema, srsi: Srsi, golden: Golden }
+const DRAW: Record<Rule, () => React.ReactNode> = { orb: () => <Orb />, orbsteps: () => <Orb steps />, ema: Ema, srsi: Srsi, golden: Golden }
 
 export function RuleDiagram({ rule, className }: { rule: Rule; className?: string }) {
   const Draw = DRAW[rule]

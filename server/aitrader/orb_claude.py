@@ -4,14 +4,17 @@ reach the order service.
 
     RANGES   "09:30" = the 09:15–09:30 opening range, "09:45" = the 09:30–09:45 candle alone (production/src/lib/
              orb-second.ts plans the same way in the page; both follow scanner.plan()).
-    WHO      candidates(): RVOL ≥ 2 (user, 23 Dec 2026: "i am using vol 2"), ATR 1.5–6 % (the ORB · RVOL ≥ 2 book's), price ₹100 to ₹39,200 (one share must fit a slot), not in the F&O ban, entry to target ≥ 1.5 %, and still
-             open to take: waiting for the break, or broken out and at most 1R past the entry. The MAX_CAND loudest.
+    WHO      candidates(): RVOL ≥ 2 (user, 23 Dec 2026: "i am using vol 2"), ATR 1.5–6 % (the ORB · RVOL ≥ 2 book's), price ₹100 to ₹39,200 (one share must fit a slot), not in the F&O ban, and still open to
+             take: waiting for the break, or broken out, not back in the range and at most 1 % (T1) past the entry. The MAX_CAND loudest.
     WHEN     the first live run whose scan is from after the range (about 09:34 and 09:48), at most WINDOW minutes after
              it. One reply a range a day, then fixed; a failed call is tried again by the next run in the window.
     COST     one call each, counted in Mr. Green's day total and stopped by the same cap (rsi60_green_ai.AI_MAX_USD).
     PAPER    every candidate is followed, picked or not, from the first 5-minute candle that starts after the reply (a
              breakout before the pick is never counted): in at the break (or at that candle's open if it had broken
-             already), stop, 2R target, out at 15:15; 0.05 % slippage a fill and Groww's charges, in R of its own risk.
+             already), out at the stop or 15:15; 0.05 % slippage a fill and Groww's charges.
+    RULE     from 24 Dec 2026 orb_steps.py: stop at the range candle's other end, T1 = 1 %, T2 = 2 % ..., the stop two
+             steps behind (user: "stop using r concept for now 1% up from the breakout means 1T then 2T"). A day
+             keeps the rule it was picked with ("rule"): before, the stop was at most 0.5 ATR away and 2R the target.
              So Claude's picks can be compared with the 5 loudest candidates and with the ones it skipped.
     BOOKS    the picks are a paper portfolio, one a range (user, 23 Dec 2026: "in table and cal at end of the day what
              they made like portfolio"): ₹2,00,000 each, a fifth (₹40,000) a stock, no leverage, everything out by
@@ -25,6 +28,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from . import orb_steps as steps
 from .config import IST
 
 log = logging.getLogger("aitrader.orb.claude")
@@ -32,7 +36,7 @@ log = logging.getLogger("aitrader.orb.claude")
 KEY = "/api/orb/claude"
 FILE = Path("runs/paper/orb_claude.json")          # saved with the paper journals (cloud.STATE_DIRS)
 RANGES = {"09:30": ("09:15", "09:30"), "09:45": ("09:30", "09:45")}
-MIN_RVOL, ATR_MIN, ATR_MAX, MIN_PRICE, MIN_DELTA = 2.0, 1.5, 6.0, 100.0, 1.5
+MIN_RVOL, ATR_MIN, ATR_MAX, MIN_PRICE = 2.0, 1.5, 6.0, 100.0
 MAX_PICKS, MAX_CAND, WINDOW, TRIES = 5, 20, 30, 2
 CAPITAL, SLIP = 200_000, 0.0005
 SLOT = CAPITAL // MAX_PICKS                       # ₹ a stock: a dearer share is not offered
@@ -41,7 +45,9 @@ EFFORT, TIMEOUT = "medium", 90.0
 
 SYSTEM = """You help a trader in India choose intraday opening-range-breakout trades for a paper account. A fixed, tested \
 rule has already found the candidates: NSE stocks trading at 2 times their usual volume or more. You are given each \
-one's levels, recent 5-minute candles, trend and news headlines, and how the NIFTY 50 is doing.
+one's levels, recent 5-minute candles, trend and news headlines, and how the NIFTY 50 is doing. A trade starts at the \
+break with its stop at the other end of the range. There is no fixed target: once the price is 2% past the entry the \
+stop follows 2% behind each further 1%, and everything is sold by 15:15.
 
 Pick the ones worth taking, at most 5, best first. Picking fewer, or none, is a good answer. The rule on its own makes \
 very little after costs and most single trades lose, so your main job is to leave out trades with a clear problem:
@@ -96,11 +102,30 @@ def plan_on(p: dict, rng: str, day: str) -> dict | None:
     out = {**{k: r[k] for k in ("or_high", "or_low", "or_color")}, **sc.plan(r, sc.ScanConfig(min_rvol=MIN_RVOL))}
     if out["break_at"] and out["listed_at"] and out["listed_at"] > out["break_at"]:
         out["state"] = "late"                                          # loud only after its breakout: not from this list
-    return out
+        return out
+    return by_steps(out, r["price"], after)
+
+
+def by_steps(q: dict, price: float, after: list[dict]) -> dict:
+    """scanner.plan()'s side and range with the page's own levels (orb_steps); "active" only while it can still be taken."""
+    long = q["side"] == "LONG"
+    e, s = steps.levels(q["or_high"], q["or_low"], long)
+    q = {**q, "entry": e, "stop": s, "target": steps.at(e, long, 1)}
+    if q["break_at"] and "too narrow" not in q["status"]:
+        t = steps.walk([b for b in after if b["t"] >= q["break_at"]], e, s, long)
+        near = not q["or_low"] <= price <= q["or_high"] and steps.reached(e, long, price) < 1
+        q["state"] = "active" if t["why"] is None and near else "late"
+    return q
 
 
 def levels(p: dict, long: bool) -> tuple[float, float, float]:
-    """Entry, stop and target of one side of the plan's range (scanner.plan()'s rules)."""
+    """Entry, stop and T1 of one side of the plan's range."""
+    e, s = steps.levels(p["or_high"], p["or_low"], long)
+    return e, s, steps.at(e, long, 1)
+
+
+def old_levels(p: dict, long: bool) -> tuple[float, float, float]:
+    """The same for a day picked before 24 Dec 2026: stop at most 0.5 ATR away, target 2R."""
     cap = 0.5 * p["atr_rs"]
     e = p["or_high"] + 0.05 if long else p["or_low"] - 0.05
     s = max(p["or_low"], e - cap) if long else min(p["or_high"], e + cap)
@@ -116,12 +141,9 @@ def candidates(scan: dict, rng: str) -> list[dict]:
         q = plan_on(p, rng, day)
         if q is None or q["state"] not in ("wait", "active"):
             continue
-        delta = 100 * abs(q["target"] - q["entry"]) / q["entry"]
-        if delta < MIN_DELTA:
-            continue
         out.append({"sym": p["symbol"], "rvol": round(p["rvol"], 1), "atr_pct": round(p["atr_pct"], 1), "atr_rs": p["atr_rs"],
                     "gap_pct": round(p["gap_pct"], 1), "chg_pct": round(p["chg_pct"], 1), "price": p["price"],
-                    "trend": p.get("ema_state"), "delta_pct": round(delta, 1),
+                    "trend": p.get("ema_state"),
                     **{k: q[k] for k in ("state", "side", "entry", "stop", "target", "or_high", "or_low", "or_color", "break_at")}})
     out.sort(key=lambda x: -x["rvol"])
     return out[:MAX_CAND]
@@ -164,12 +186,11 @@ def prompt(cands: list[dict], scan: dict, nifty: dict | None, news: dict[str, li
         lines.append(f"Usual day {c['atr_pct']}%, gap {c['gap_pct']:+}%, now {c['price']} "
                      f"({c['chg_pct']:+}% today), 15-min trend {c['trend'] or 'unknown'}, range candle {c['or_color'] or 'unknown'}.")
         if c["state"] == "wait":
-            lines.append(f"Waiting. Buy above {le[0]} (stop {le[1]}, target {le[2]}) or sell below {se[0]} (stop {se[1]}, target {se[2]}).")
+            lines.append(f"Waiting. Buy above {le[0]} (stop {le[1]}) or sell below {se[0]} (stop {se[1]}).")
         else:
-            risk = abs(c["entry"] - c["stop"]) or 1
-            past = (c["price"] - c["entry"]) * (1 if c["side"] == "LONG" else -1) / risk
+            past = 100 * (c["price"] / c["entry"] - 1) * (1 if c["side"] == "LONG" else -1)
             lines.append(f"Broke {'up' if c['side'] == 'LONG' else 'down'} at {c['break_at']}: {'buy' if c['side'] == 'LONG' else 'sell'} "
-                         f"{c['entry']}, stop {c['stop']}, target {c['target']}; now {past:+.1f}R from the entry.")
+                         f"{c['entry']}, stop {c['stop']}; now {past:+.1f}% from the entry.")
         lines.append("Candles (time open high low close volume): " +
                      "; ".join(f"{x['t']} {x['o']} {x['h']} {x['l']} {x['c']} {x['v']}" for x in bars.get(c["sym"], [])[-8:]))
         heads = news.get(c["sym"]) or []
@@ -222,12 +243,53 @@ def ask(text: str) -> tuple[dict | None, float, dict, str]:
 
 # ---------------------------------------------------------------- the paper trades
 
-def follow(c: dict, bars: list[dict], decided: str) -> dict:
+def follow(c: dict, bars: list[dict], decided: str, rule: str | None = "steps") -> dict:
     """What came of candidate ``c`` from the first candle starting at or after ``decided`` ("HH:MM:SS"): {"state":
     "wait" | "open" | "done" | "none", ...}. Within one candle the stop comes first (the cautious reading)."""
     from .scan_backtest import Account, charges_groww
     ended = bool(bars) and _mins(bars[-1]["t"]) >= _mins("15:10")
     live = [b for b in bars if f"{b['t']}:00" >= decided and b["t"] <= "15:10"]
+    t = _by_steps(c, live) if rule == "steps" else _by_r(c, live)
+    if t is None:
+        return {"state": "none", "why": "no break"} if ended else {"state": "wait"}
+    if t["state"] == "none":
+        return t
+    risk = abs(t["entry"] - t.get("stop0", t["stop"]))
+    qty = max(1, int(SLOT / t["entry"]))
+    buy, sell = (t["entry"], t["exit"]) if t["side"] == "LONG" else (t["exit"], t["entry"])
+    charges = SLIP * (buy + sell) * qty + charges_groww(buy * qty, sell * qty, Account())
+    net = (sell - buy) * qty - charges
+    return {**t, "qty": qty, "charges": round(charges, 2), "net": round(net, 2), "r": round(net / (risk * qty), 2)}
+
+
+def _by_steps(c: dict, live: list[dict]) -> dict | None:
+    """The trade on orb_steps' rule; None: no break yet. ``level`` is the breakout price the Ts count from (the fill
+    can be past it), ``stop`` the stop now, ``stop0`` the first one, ``target`` the next T."""
+    for k, b in enumerate(live):
+        if c["state"] == "active":
+            long, fill = c["side"] == "LONG", b["o"]
+            level, stop = c["entry"], c["stop"]
+        else:
+            up, dn = levels(c, True), levels(c, False)
+            if b["h"] >= up[0]:
+                long, fill, level, stop = True, max(b["o"], up[0]), up[0], up[1]
+            elif b["l"] <= dn[0]:
+                long, fill, level, stop = False, min(b["o"], dn[0]), dn[0], dn[1]
+            else:
+                continue
+        if (1 if long else -1) * (fill - stop) <= 0:
+            return {"state": "none", "why": "price already past the stop"}
+        w = steps.walk(live[k:], level, stop, long)
+        last = live[k + w["k"]]
+        why = w["why"] or ("15:15" if last["t"] == "15:10" else None)
+        return {"state": "done" if why else "open", "side": "LONG" if long else "SHORT", "in_at": b["t"], "entry": round(fill, 2),
+                "level": level, "stop0": stop, "stop": w["stop"], "top": w["top"], "target": steps.at(level, long, w["top"] + 1),
+                "exit": round(w["exit"], 2), **({"why": why, "out_at": last["t"]} if why else {})}
+    return None
+
+
+def _by_r(c: dict, live: list[dict]) -> dict | None:
+    """The rule of the days before 24 Dec 2026: the plan's stop, all out at 2R."""
     t = None
     for k, b in enumerate(live):
         if t is None:
@@ -235,7 +297,7 @@ def follow(c: dict, bars: list[dict], decided: str) -> dict:
                 long, fill = c["side"] == "LONG", b["o"]
                 stop, target = c["stop"], c["target"]
             else:
-                up, dn = levels(c, True), levels(c, False)
+                up, dn = old_levels(c, True), old_levels(c, False)
                 if b["h"] >= up[0]:
                     long, fill, stop, target = True, max(b["o"], up[0]), up[1], up[2]
                 elif b["l"] <= dn[0]:
@@ -258,16 +320,9 @@ def follow(c: dict, bars: list[dict], decided: str) -> dict:
             continue
         t.update(state="done", why=why, out_at=b["t"], exit=round(px, 2))
         break
-    if t is None:
-        return {"state": "none", "why": "no break"} if ended else {"state": "wait"}
-    if "state" not in t:
+    if t is not None and "state" not in t:
         t.update(state="open", exit=live[-1]["c"])
-    risk = abs(t["entry"] - t["stop"])
-    qty = max(1, int(SLOT / t["entry"]))
-    buy, sell = (t["entry"], t["exit"]) if t["side"] == "LONG" else (t["exit"], t["entry"])
-    charges = SLIP * (buy + sell) * qty + charges_groww(buy * qty, sell * qty, Account())
-    net = (sell - buy) * qty - charges
-    return {**t, "qty": qty, "charges": round(charges, 2), "net": round(net, 2), "r": round(net / (risk * qty), 2)}
+    return t
 
 
 # ---------------------------------------------------------------- the day
@@ -295,7 +350,7 @@ def decide(scan: dict, nifty: dict | None, rng: str, old: dict | None, now: date
         return None
     if str(scan["info"]["day"])[:10] != now.date().isoformat() or not end <= now.hour * 60 + now.minute <= end + WINDOW + 10:
         return None                                                    # never a pick for a time that has passed
-    base = {"tries": (old or {}).get("tries", 0) + 1, "scan_at": scan["info"]["as_of"], "at": now.strftime("%H:%M:%S"),
+    base = {"tries": (old or {}).get("tries", 0) + 1, "scan_at": scan["info"]["as_of"], "at": now.strftime("%H:%M:%S"), "rule": "steps",
             "usd": (old or {}).get("usd", 0.0), "cands": [], "picks": [], "skipped": [], "market": ""}
     cands = candidates(scan, rng)
     if not cands:                                                      # nothing to ask: no call
@@ -327,7 +382,7 @@ def update(scan: dict, nifty: dict | None = None, now: datetime | None = None) -
     for x in rec.values():
         if x["status"] == "ok":
             x["asof"] = scan["info"]["as_of"]
-            x["trades"] = {c["sym"]: follow(c, bars[c["sym"]], x["at"]) if bars.get(c["sym"])
+            x["trades"] = {c["sym"]: follow(c, bars[c["sym"]], x["at"], x.get("rule")) if bars.get(c["sym"])
                            else (x.get("trades") or {}).get(c["sym"], {"state": "wait"}) for c in x["cands"]}
     if rec:
         st["days"][day] = rec
@@ -335,12 +390,13 @@ def update(scan: dict, nifty: dict | None = None, now: datetime | None = None) -
     return view(st)
 
 
-def _stats(rs: list[float]) -> dict:
-    return {"n": len(rs), "avg": round(sum(rs) / len(rs), 2) if rs else None, "sum": round(sum(rs), 2), "won": sum(r > 0 for r in rs)}
+def _stats(ps: list[float]) -> dict:
+    return {"n": len(ps), "avg_pct": round(sum(ps) / len(ps), 2) if ps else None, "won": sum(p > 0 for p in ps)}
 
 
 def record(st: dict, rng: str) -> dict:
-    """Finished trades since the start: Claude's picks, the 5 loudest of the same candidates, and what Claude skipped."""
+    """Finished trades since the start: Claude's picks, the 5 loudest of the same candidates, and what Claude skipped;
+    each trade is what it made in % of the money in it, after costs."""
     groups: dict[str, list[float]] = {"claude": [], "loudest": [], "skipped": []}
     days = 0
     for rec in st["days"].values():
@@ -353,9 +409,10 @@ def record(st: dict, rng: str) -> dict:
             t = x["trades"].get(c["sym"]) or {}
             if t.get("state") != "done":
                 continue
-            groups["claude" if c["sym"] in picked else "skipped"].append(t["r"])
+            made = 100 * t["net"] / (t["qty"] * t["entry"])
+            groups["claude" if c["sym"] in picked else "skipped"].append(made)
             if k < MAX_PICKS:
-                groups["loudest"].append(t["r"])
+                groups["loudest"].append(made)
     return {"days": days, **{k: _stats(v) for k, v in groups.items()}}
 
 
@@ -386,5 +443,5 @@ def view(st: dict | None = None, day: str | None = None) -> dict:
     day = day or last
     return {"ok": True, "day": day, "latest": last, "ranges": st["days"].get(day, {}), "books": books(st),
             "record": {r: record(st, r) for r in RANGES},
-            "rules": {"min_rvol": MIN_RVOL, "atr_min": ATR_MIN, "atr_max": ATR_MAX, "min_delta": MIN_DELTA, "max": MAX_PICKS,
+            "rules": {"min_rvol": MIN_RVOL, "atr_min": ATR_MIN, "atr_max": ATR_MAX, "max": MAX_PICKS,
                       "slot": SLOT, "cap_usd": money.AI_MAX_USD}}

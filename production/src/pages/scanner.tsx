@@ -5,7 +5,6 @@ import { ListSkeleton, Notes, useWide } from "@/components/board"
 import { Hero } from "@/components/layout"
 import { FIELD, FIELD_LABEL, Pager, Segmented } from "@/components/mc"
 import { RuleExplainer } from "@/components/rule-diagram"
-import { Input } from "@/components/ui/input"
 import { BreakoutTimes } from "@/components/scanner/breakout-times"
 import { Controls } from "@/components/scanner/controls"
 import { OrbPortfolio } from "@/components/scanner/orb-portfolio"
@@ -75,8 +74,8 @@ export function Scanner() {
     }
   }, [day])
   const saved = day ? (past.day === day ? past.scan : undefined) : live
-  // 09:45: every stock planned again on its 09:30–09:45 candle, from the candles in the same scan
-  const raw = useMemo(() => (filters.plan_from === "09:30" ? saved : rescan(saved, filters.plan_from)), [saved, filters.plan_from])
+  // every stock planned on the chosen 15-minute candle with the page's percent rule, from the candles in the same scan
+  const raw = useMemo(() => rescan(saved, filters.plan_from), [saved, filters.plan_from])
   // today: every card's price moves with the publisher's 20-second pulse between the 15-minute scans
   const livePulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false)) // the portfolio shows today beside a past day
   const pulse = day ? undefined : livePulse
@@ -278,30 +277,6 @@ export function Scanner() {
                 {info?.source_note && <p className="mt-1 text-xs text-muted-foreground">{info.source_note}</p>}
               </div>
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <div className="flex items-center gap-1.5" title={tt("Gap from entry to target")}>
-                <label htmlFor="orb-delta" className={FIELD_LABEL}>
-                  {tt("Delta at least")}
-                </label>
-                <Input
-                  id="orb-delta"
-                  type="number"
-                  inputMode="decimal"
-                  min={0}
-                  step={filters.delta_unit === "pct" ? 0.1 : 1}
-                  value={filters.min_delta || ""}
-                  onChange={(e) => setFilters({ ...filters, min_delta: Math.max(0, Number(e.target.value) || 0) })}
-                  placeholder={tt("any")}
-                  className="h-8 w-16 tabular-nums"
-                />
-                <Segmented<Filters["delta_unit"]>
-                  value={filters.delta_unit}
-                  onChange={(v) => setFilters({ ...filters, delta_unit: v })}
-                  options={[
-                    ["pct", "%"],
-                    ["rs", "₹"],
-                  ]}
-                />
-              </div>
               <div className="flex items-center gap-1.5">
                 <label htmlFor="orb-sort" className={FIELD_LABEL}>
                   {tt("Sort")}
@@ -398,9 +373,9 @@ export function Scanner() {
         )}
         <section className="mc-card overflow-hidden">
           <Notes title={tt("How the rule reads a chart")}>
-            <RuleExplainer rule="orb" title={tt("A busy morning, then a breakout")}>
+            <RuleExplainer rule="orbsteps" title={tt("A busy morning, then a breakout")}>
               {result?.config.range_to && `${tt("You have the 09:30–{0} range chosen: that candle takes the place of the first 15 minutes below.", { 0: result.config.range_to })} `}
-              {tt("Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range, the target twice that risk, and anything open is squared off at 15:14.")}
+              {tt("Only stocks trading at least 5 times their usual volume qualify. The first 15 minutes set a high and a low; a break above the high is a buy, a break below the low a sell. The stop is the other side of the range. T1 is 1% from the breakout price, T2 2% and so on. Nothing is sold there: at T2 the stop moves to the entry price, at T3 to T1, and so on. Anything open is squared off at 15:14.")}
             </RuleExplainer>
           </Notes>
         </section>
@@ -422,7 +397,7 @@ function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: S
         : tt("Let the first {0} minutes set a high and a low (the opening range).", { 0: minutes }),
     ],
     [tt("Enter"), tt("Buy if the price breaks above the high, sell if it breaks below the low.")],
-    [tt("Exit"), tt("Stop at the other side of the range; target {0}× the risk; squared off at 15:14 at the latest.", { 0: s.target_r ?? 2 })],
+    [tt("Exit"), tt("First stop: the low of the range candle for a buy, its high for a sell. T1 is 1% from the breakout price, T2 2% and so on. At T2 the stop moves to the entry price, at T3 to T1, always two steps behind. Squared off at 15:14 at the latest.")],
   ]
   return (
     <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
@@ -438,7 +413,10 @@ function HowItWorks({ minutes, upTo, s }: { minutes: number; upTo?: string; s: S
         ))}
       </ol>
       <p>
-        {tt("₹ on the card: net at target / net at stop, after charges (₹20 an order cap, STT 0.025% on the sell, exchange, SEBI, stamp, GST: the backtest's formula).")}
+        {tt("Tested on 2020–26, after costs, risking ₹2,000 a trade: volume 2× or more lost about ₹60 a trade, 5× or more made about ₹14. Neither is a proven profit.")}
+      </p>
+      <p>
+        {tt("₹ in the details: at each T and at the stop, after charges (₹20 an order cap, STT 0.025% on the sell, exchange, SEBI, stamp, GST: the backtest's formula).")}
       </p>
     </div>
   )
