@@ -11,6 +11,8 @@ The app uses plain names for the website's pages: Momentum is RSI 60, Breakouts 
 Index follows each user's own RSI limits, the same on the website (`src/lib/levels.ts`, kept with the account); its chart takes the height the phone has left, so a card fits one screen. 5, 15 and 30 minutes; the 30-minute candles count from 09:15.
 Updates (`src/lib/update.ts`): the app looks at this repo's GitHub releases. One counts when its tag is `android-vX.Y.Z` and it has an `.apk`; lines of its notes that start with `- ` are shown as what is new. It must be signed with the same key as the installed app.
 
+Notifications (`src/lib/push.ts`, `server/aitrader/push.py`): through Firebase. `google-services.json` from the Firebase project goes in this folder before a build (not in git); the server has its own key. They work in the installed app only, not in Expo Go.
+
 - **Set up:** `npm install`, then copy `.env.example` to `.env` and fill in the website's two public Supabase values.
 - **Sign-in:** `flowy://auth` must be in Supabase → Authentication → URL Configuration → Redirect URLs.
 - **App file for a phone:** `npm run apk` (needs Java 21 and `ANDROID_HOME`) →

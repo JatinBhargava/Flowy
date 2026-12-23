@@ -1,0 +1,101 @@
+import { useRouter } from "expo-router";
+import { type ReactNode, useEffect, useState } from "react";
+import { View } from "react-native";
+
+import { Block, Button, Chip, EDGE, IconButton, Rule, Sheet, T, Toggle } from "@/components/ui";
+import { type Tf, TFS } from "@/lib/boards";
+import { tt } from "@/lib/i18n";
+import { useOrders } from "@/lib/orders";
+import { CAN, type Filter, onTap, openSettings, startPush, usePush, want } from "@/lib/push";
+import { useTheme } from "@/lib/theme";
+
+const said = (f: Filter) => `RSI > ${f.r5} · ${f.min > 0 ? `${tt("Potential")} ≥ ${f.unit === "rs" ? "₹" : ""}${f.min}${f.unit === "pct" ? "%" : ""}` : tt("Any potential")}`;
+const same = (a: Filter, b: Filter) => a.r5 === b.r5 && a.min === b.min && (a.min === 0 || a.unit === b.unit);
+
+/** Once per sign-in and language: this phone's address, and the page a tapped notification opens. */
+export function Push() {
+  const router = useRouter();
+  useEffect(() => {
+    void startPush();
+    return onTap((path) => router.navigate(path));
+  }, [router]);
+  return null;
+}
+
+/** What stands in the way, said under the switches. */
+function Trouble() {
+  const th = useTheme();
+  const { trouble } = usePush();
+  if (!CAN) return <T s={12} soft>{tt("Notifications work in the installed Panda app, not in Expo Go.")}</T>;
+  if (trouble === "failed") return <T s={12} c={th.loss} accessibilityLiveRegion="polite">{tt("Not saved. Check the internet and try again.")}</T>;
+  if (trouble !== "blocked") return null;
+  return (
+    <View style={{ gap: 8 }}>
+      <T s={12} c={th.loss} accessibilityLiveRegion="polite">{tt("Your phone does not allow notifications from Panda.")}</T>
+      <Button quiet text={tt("Open phone settings")} onPress={() => void openSettings()} />
+    </View>
+  );
+}
+
+function IndexSwitch() {
+  const { wants } = usePush();
+  const on = wants.index;
+  const flip = (v: Tf) => {
+    const next = TFS.filter((x) => (x === v) !== on!.includes(x)); // this one turned round, the others as they are
+    void want({ index: next.length ? next : null });
+  };
+  return (
+    <View style={{ gap: 6 }}>
+      <Toggle label={tt("Index signals")} note={tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ index: v ? [...TFS] : null })} />
+      {on && <View style={{ flexDirection: "row", gap: 8 }}>{TFS.map((v) => <Chip key={v} text={tt("{0} min", { 0: v })} on={on.includes(v)} onPress={() => flip(v)} />)}</View>}
+    </View>
+  );
+}
+
+/** The bell on a page: outlined while off, filled while on. */
+function Bell({ on, title, children }: { on: boolean; title: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <IconButton icon={on ? "notifications" : "notifications-outline"} label={`${title}: ${on ? tt("on") : tt("off")}`} onPress={() => setOpen(true)} />
+      <Sheet open={open} title={title} onClose={() => setOpen(false)} done={tt("Done")}>
+        <View style={{ gap: 14 }}>{children}<Trouble /></View>
+      </Sheet>
+    </>
+  );
+}
+
+export function IndexBell() {
+  const { wants } = usePush();
+  return <Bell on={!!wants.index} title={tt("Notifications")}><IndexSwitch /></Bell>;
+}
+
+/** On Momentum: for the filter as it is set now (user, 23 Dec 2026). Another filter later does not change it by itself. */
+export function StocksBell({ now }: { now: Filter }) {
+  const { wants, busy } = usePush();
+  const on = wants.stocks;
+  return (
+    <Bell on={!!on} title={tt("Notifications")}>
+      <Toggle label={tt("New stocks on this filter")} note={said(on ?? now)} value={!!on} onChange={(v) => void want({ stocks: v ? now : null })} />
+      {on && !same(on, now) && <Button quiet busy={busy} text={`${tt("Change to")} ${said(now)}`} onPress={() => void want({ stocks: now })} />}
+      <T s={12} soft>{tt("When a stock newly passes, once a day for each stock. Checked every 5 minutes in market hours.")}</T>
+    </Bell>
+  );
+}
+
+/** On Account: all of them. The orders' only for the owner, whom the server knows. */
+export function AlertsPart({ now }: { /** the filter on Momentum, for turning it on here */ now: Filter }) {
+  const { wants } = usePush();
+  const owner = useOrders().balance != null;
+  return (
+    <Block pad={false}>
+      <View style={{ paddingHorizontal: EDGE, paddingVertical: 8, gap: 8 }}>
+        <IndexSwitch />
+        <Rule />
+        <Toggle label={tt("Momentum stocks")} note={said(wants.stocks ?? now)} value={!!wants.stocks} onChange={(v) => void want({ stocks: v ? now : null })} />
+        {owner && <><Rule /><Toggle label={tt("Your orders")} note={tt("Bought, target, stop loss, sold, or a problem")} value={wants.orders} onChange={(v) => void want({ orders: v })} /></>}
+        <Trouble />
+      </View>
+    </Block>
+  );
+}

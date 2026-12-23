@@ -13,6 +13,8 @@ import { type Theme, useTheme } from "@/lib/theme";
  * One layout for every page: a fixed head (title, one switch between the page's parts, one row of chips), then a card for
  * each thing. Everything that is not needed on every look is in a sheet. Text starts 16 from its edge; steps of 4.
  */
+/** the height of the bar at the bottom, without the phone's own strip */
+export const BAR = 64;
 export const EDGE = 16;
 /** Cards to the screen's edge. */
 export const SIDE = 12;

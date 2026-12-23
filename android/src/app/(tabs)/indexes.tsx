@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { type ComponentRef, type RefObject, useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
+import { IndexBell } from "@/components/alerts";
 import { IndexChart, signalCandle, startOf } from "@/components/chart";
 import { FullChart } from "@/components/full-chart";
 import { lightOf } from "@/components/light";
@@ -191,7 +192,7 @@ export default function IndexTab() {
   const d = index.data;
   const parts = TFS.map((v) => [v, tt("{0} min", { 0: v })] as const);
   return (
-    <Slides<Tf> swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<Limits />}>
+    <Slides<Tf> swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<View style={{ flexDirection: "row", alignItems: "center" }}><IndexBell /><Limits /></View>}>
       {(v) => (
       <View style={{ flex: 1 }} onLayout={(e) => setPage(e.nativeEvent.layout.height)}>
       <Scroll refresh={() => Promise.all([index.refresh(), pulse.refresh()])}>

@@ -810,5 +810,77 @@
   "On Wi-Fi only, about 35 MB each. You then only tap Install.": [
     "सिर्फ़ Wi-Fi पर, हर बार लगभग 35 MB। फिर आपको बस इंस्टॉल दबाना है।",
     "Sirf Wi-Fi par, har baar lagbhag 35 MB. Phir aapko bas Install dabana hai."
+  ],
+  "See what is new": [
+    "नया क्या है देखें",
+    "Naya kya hai dekhein"
+  ],
+  "Downloaded": [
+    "डाउनलोड हो गया",
+    "Download ho gaya"
+  ],
+  "It did not work": [
+    "नहीं हो पाया",
+    "Nahi ho paaya"
+  ],
+  "Notifications": [
+    "सूचनाएँ",
+    "Notifications"
+  ],
+  "on": [
+    "चालू",
+    "on"
+  ],
+  "off": [
+    "बंद",
+    "off"
+  ],
+  "Index signals": [
+    "इंडेक्स सिग्नल",
+    "Index signals"
+  ],
+  "Momentum stocks": [
+    "मोमेंटम शेयर",
+    "Momentum stocks"
+  ],
+  "NIFTY 50 and BANK NIFTY, at your RSI limits": [
+    "NIFTY 50 और BANK NIFTY, आपकी RSI सीमाओं पर",
+    "NIFTY 50 aur BANK NIFTY, aapki RSI limits par"
+  ],
+  "Bought, target, stop loss, sold, or a problem": [
+    "खरीद, टारगेट, स्टॉप लॉस, बिक्री या कोई समस्या",
+    "Khareed, target, stop loss, bikri ya koi problem"
+  ],
+  "New stocks on this filter": [
+    "इस फ़िल्टर पर नए शेयर",
+    "Is filter par naye stocks"
+  ],
+  "Change to": [
+    "बदलें:",
+    "Badlein:"
+  ],
+  "When a stock newly passes, once a day for each stock. Checked every 5 minutes in market hours.": [
+    "जब कोई नया शेयर फ़िल्टर में आए, हर शेयर के लिए दिन में एक बार। बाज़ार के समय हर 5 मिनट में जाँच।",
+    "Jab koi naya stock filter mein aaye, har stock ke liye din mein ek baar. Market time mein har 5 minute check."
+  ],
+  "Notifications work in the installed Panda app, not in Expo Go.": [
+    "सूचनाएँ इंस्टॉल किए गए Panda ऐप में चलती हैं, Expo Go में नहीं।",
+    "Notifications installed Panda app mein chalti hain, Expo Go mein nahi."
+  ],
+  "Not saved. Check the internet and try again.": [
+    "सेव नहीं हुआ। इंटरनेट देखें और फिर कोशिश करें।",
+    "Save nahi hua. Internet dekhein aur phir try karein."
+  ],
+  "Your phone does not allow notifications from Panda.": [
+    "आपका फ़ोन Panda की सूचनाओं की अनुमति नहीं देता।",
+    "Aapka phone Panda ki notifications allow nahi karta."
+  ],
+  "Open phone settings": [
+    "फ़ोन की सेटिंग खोलें",
+    "Phone settings kholein"
+  ],
+  "Your orders": [
+    "आपके ऑर्डर",
+    "Aapke orders"
   ]
 }

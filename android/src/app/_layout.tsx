@@ -11,6 +11,7 @@ import { View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Mark, Wordmark } from "@/components/logo";
+import { Push } from "@/components/alerts";
 import { BuyProvider } from "@/components/order";
 import { Button, Chip, T } from "@/components/ui";
 import { REDIRECT, signIn, start, useAuth } from "@/lib/auth";
@@ -53,6 +54,7 @@ export default function Root() {
             <BuyProvider>
             {/* the language is part of the key: every text is read again when it changes */}
             <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: th.paper } }} />
+            {gate === "ok" && <Push key={`push ${lang}`} />}
             </BuyProvider>
             </OrdersProvider>
           </BucketProvider>

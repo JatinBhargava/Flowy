@@ -39,3 +39,6 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase's app file: from the Firebase console, needed to build (not secret, but kept out of the public repo)
+google-services.json

@@ -3,12 +3,16 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 
+import { AlertsPart } from "@/components/alerts";
 import { Guide } from "@/components/guide";
 import { Mark, Wordmark } from "@/components/logo";
 import { Block, Button, EDGE, Head, type Icon, IconButton, Note, Page, Rule, Scroll, T } from "@/components/ui";
 import { UpdatePart } from "@/components/update";
 import { signOut, useAuth } from "@/lib/auth";
+import { useR5 } from "@/lib/boards";
 import { getLang, LANGS, setLang, tt } from "@/lib/i18n";
+import { useKept } from "@/lib/kept";
+import { leave } from "@/lib/push";
 import { type Mode, setMode, useMode, useTheme } from "@/lib/theme";
 import { VERSION } from "@/lib/update";
 
@@ -37,18 +41,28 @@ export default function Account() {
   const mode = useMode();
   const router = useRouter();
   const { gate, email } = useAuth();
+  const [r5] = useR5();
+  const [min] = useKept<string>("rsi60:mindelta", ""); // the filter as Momentum keeps it
+  const [unit] = useKept<"pct" | "rs">("rsi60:deltaunit", "pct", ["pct", "rs"]);
+  const [going, setGoing] = useState(false);
+  const out = async () => {
+    setGoing(true);
+    await leave();
+    await signOut();
+  };
   return (
     <Page title={tt("Account")} action={<IconButton icon="close" label={tt("Close")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />}>
       <Scroll>
         <Head title={tt("Signed in as")} />
         <Block>
           <T>{email ?? "—"}</T>
-          {gate === "ok" && <Button quiet text={tt("Sign out")} onPress={() => void signOut()} />}
+          {gate === "ok" && <Button quiet busy={going} text={tt("Sign out")} onPress={() => void out()} />}
         </Block>
         <View style={{ height: 8 }} />
         <Block pad={false}>
           <Pressable accessibilityRole="button" onPress={() => setGuide(true)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: EDGE, opacity: pressed ? 0.6 : 1 })}><Ionicons name="school-outline" size={20} color={th.brand} /><T b style={{ flex: 1 }}>{tt("How to read a signal")}</T><Ionicons name="chevron-forward" size={18} color={th.soft} /></Pressable>
         </Block>
+        {gate === "ok" && <><Head title={tt("Notifications")} /><AlertsPart now={{ r5, min: Number(min) || 0, unit }} /></>}
         <Head title={tt("App update")} />
         <UpdatePart />
         <Head title={tt("Appearance")} />

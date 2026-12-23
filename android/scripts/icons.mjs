@@ -14,6 +14,8 @@ for (const [name, files, side, px] of [
   ["icon-background", ["logo-dusk.svg"], 150, 1024],
   ["icon-foreground", ["logo.svg"], 150, 1024],
   ["icon-mono", ["logo-mono.svg"], 150, 1024],
+  // in the phone's bar at the top, beside a notification
+  ["notify", ["logo-mono.svg"], 108, 96],
   // inside the app, apart, so that the panda can breathe. It reaches 5 units past each edge
   ["dusk", ["logo-dusk.svg"], 100, 384],
   ["panda", ["logo.svg"], 110, 420],
@@ -25,9 +27,9 @@ for (const [name, files, side, px] of [
   const at = (100 - side) / 2;
   draw(name, `${at} ${at} ${side} ${side}`, px, px, files.map(shapes).join(""));
 }
-// Home's picture: the same hills, wide, with the panda asleep on the right
 // while the app starts: the icon with its round corners, as large as the app shows it right after (_layout.tsx)
 draw("splash", "0 0 100 100", 672, 672, `<clipPath id="corners"><rect width="100" height="100" rx="24"/></clipPath><g clip-path="url(#corners)">${shapes("logo-dusk.svg")}${shapes("logo.svg")}</g>`);
+// Home's picture: the same hills, wide, with the panda asleep on the right
 draw("scene", "-50 5 200 83.33", 1080, 450, `${shapes("logo-dusk.svg")}<g transform="translate(56 9) scale(0.86)">${shapes("logo.svg")}</g>`);
 fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 });
 

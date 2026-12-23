@@ -2,7 +2,7 @@
   "expo": {
     "name": "Panda",
     "slug": "flowy",
-    "version": "3.5.0",
+    "version": "3.6.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -15,10 +15,11 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.flowy.mobile",
-      "versionCode": 32,
+      "versionCode": 33,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
-      ]
+      ],
+      "googleServicesFile": "./google-services.json"
     },
     "plugins": [
       "expo-router",
@@ -43,6 +44,14 @@
             "image": "./assets/splash.png",
             "backgroundColor": "#191317"
           }
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notify.png",
+          "color": "#7a4560",
+          "defaultChannel": "index"
         }
       ]
     ],

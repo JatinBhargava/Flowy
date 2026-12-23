@@ -2,6 +2,7 @@ import { useLocalSearchParams } from "expo-router";
 import { memo, useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { View } from "react-native";
 
+import { StocksBell } from "@/components/alerts";
 import { OrdersToday } from "@/components/order";
 import { Stock, StockSheet } from "@/components/stock";
 import { Chip, Chips, Choice, Empty, Group, IconButton, Note, NumberBox, Pick, Rows, Search, Sheet, Slides } from "@/components/ui";
@@ -86,6 +87,7 @@ export default function Stocks() {
       action={
         <View style={{ flexDirection: "row" }}>
           <IconButton icon="search" label={tt("Search a stock")} onPress={() => setLooking(true)} />
+          <StocksBell now={{ r5, min: least, unit }} />
           <IconButton icon="options-outline" label={tt("Filters and sort")} onPress={() => setOpen(true)} dot={least > 0 || sort !== "rsi"} />
         </View>
       }

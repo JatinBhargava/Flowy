@@ -2,7 +2,8 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { type MaterialTopTabBarProps, TopTabs } from "expo-router/js-top-tabs";
 import { Animated, Pressable, useWindowDimensions, View } from "react-native";
 
-import { type Icon, Lit, T } from "@/components/ui";
+import { BAR, type Icon, Lit, T } from "@/components/ui";
+import { UpdatePop } from "@/components/update";
 import { tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
@@ -21,7 +22,7 @@ function Bar({ state, descriptors, emitter, navigateToTab, insets, position }: M
     </View>
   );
   return (
-    <View accessibilityRole="tablist" style={{ flexDirection: "row", height: 64 + insets.bottom, paddingBottom: insets.bottom, backgroundColor: th.card, borderTopWidth: 1, borderTopColor: th.border }}>
+    <View accessibilityRole="tablist" style={{ flexDirection: "row", height: BAR + insets.bottom, paddingBottom: insets.bottom, backgroundColor: th.card, borderTopWidth: 1, borderTopColor: th.border }}>
       <Animated.View style={{ position: "absolute", top: 8, left: (w - PILL) / 2, width: PILL, height: 28, borderRadius: 14, backgroundColor: th.brandBg, transform: [{ translateX: Animated.multiply(position, w) }] }} />
       {state.routes.map((r, i) => {
         const press = () => {
@@ -45,6 +46,7 @@ export default function TabsLayout() {
   return (
     // every page is drawn from the start, so that none slides in empty; ORB waits with its large scan until it is opened.
     // No swipe from page to page (user, 23 Dec 2026: "stop slide to next screen"): it took the Index cards' swipe; the bar is tapped
+    <View style={{ flex: 1 }}>
     <TopTabs tabBarPosition="bottom" tabBar={(p) => <Bar {...p} />} screenOptions={{ lazy: false, swipeEnabled: false, sceneStyle: { backgroundColor: th.paper } }}>
       <TopTabs.Screen name="index" options={{ title: tt("Home") }} />
       <TopTabs.Screen name="rsi" options={{ title: tt("Momentum") }} />
@@ -52,5 +54,7 @@ export default function TabsLayout() {
       <TopTabs.Screen name="indexes" options={{ title: tt("Index") }} />
       <TopTabs.Screen name="bucket" options={{ title: tt("Watchlist") }} />
     </TopTabs>
+    <UpdatePop />
+    </View>
   );
 }

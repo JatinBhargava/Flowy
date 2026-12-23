@@ -1,7 +1,10 @@
+import { Link } from "expo-router";
 import { useEffect } from "react";
-import { AppState, View } from "react-native";
+import { AppState, Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Block, Button, EDGE, SIDE, T, Toggle } from "@/components/ui";
+import { Mark } from "@/components/logo";
+import { BAR, Block, Button, EDGE, IconButton, Reveal, SIDE, T, Toggle } from "@/components/ui";
 import { tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 import { getUpdate, lookForUpdate, notNow, openPage, setAuto, startUpdates, useUpdate, VERSION } from "@/lib/update";
@@ -16,7 +19,7 @@ export function useUpdates() {
 }
 
 /** The new version: what is new, how far the download is, and one button. */
-function Offer({ later }: { later?: boolean }) {
+function Offer() {
   const th = useTheme();
   const { found: r, get, part, ready } = useUpdate();
   if (!r) return null;
@@ -36,17 +39,47 @@ function Offer({ later }: { later?: boolean }) {
       {ready && !busy && get !== "failed" && <T s={12} soft>{tt("Downloaded. Panda closes for a moment while it installs.")}</T>}
       {get === "failed" && <T s={12} c={th.loss} accessibilityLiveRegion="polite">{tt("The update did not work. Try again, or get it from the download page.")}</T>}
       <View style={{ flexDirection: "row", gap: 8 }}>
-        {get === "failed" ? <View style={{ flex: 1 }}><Button quiet text={tt("Download page")} onPress={() => openPage(r)} /></View>
-          : later && !busy && <View style={{ flex: 1 }}><Button quiet text={tt("Later")} onPress={notNow} /></View>}
+        {get === "failed" ? <View style={{ flex: 1 }}><Button quiet text={tt("Download page")} onPress={() => openPage(r)} /></View> : null}
         <View style={{ flex: 1 }}><Button busy={busy} text={get === "failed" ? tt("Try again") : ready ? tt("Install") : `${tt("Update")} · ${Math.round(r.size / 1e6)} MB`} onPress={() => void getUpdate()} /></View>
       </View>
     </Block>
   );
 }
-/** On Home, until "Later" is tapped or the new version is in. */
-export function UpdateCard() {
-  const { found, later } = useUpdate();
-  return found && found.version !== later ? <View style={{ marginBottom: SIDE }}><Offer later /></View> : null;
+/**
+ * A new version, said small above the bar at the bottom, on whichever page is open (user, 23 Dec 2026: "when update come
+ * small ... update pop-up on screen"). The text opens Account, where what is new is listed; the cross puts this version off.
+ */
+export function UpdatePop() {
+  const th = useTheme();
+  const { bottom } = useSafeAreaInsets();
+  const { found: r, later, get, part, ready } = useUpdate();
+  const busy = get === "loading" || get === "opening";
+  if (!r || (r.version === later && !busy)) return null;
+  const line = get === "loading" ? tt("Downloading {0}%", { 0: Math.round(part * 100) }) : get === "failed" ? tt("It did not work") : ready ? tt("Downloaded") : `${tt("See what is new")} · ${Math.round(r.size / 1e6)} MB`;
+  return (
+    <View pointerEvents="box-none" style={{ position: "absolute", left: SIDE, right: SIDE, bottom: BAR + bottom + 10 }}>
+      <Reveal>
+        <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, borderRadius: 18, borderWidth: 1, borderColor: th.border, backgroundColor: th.card, boxShadow: "0 6px 20px #00000033", overflow: "hidden" }}>
+          <Link href="/account" asChild>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${tt("Panda {0} is ready", { 0: r.version })}. ${line}`} style={{ flex: 1, minWidth: 0, minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Mark size={32} />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <T s={14} b numberOfLines={1}>{tt("Panda {0} is ready", { 0: r.version })}</T>
+                <T s={12} soft={get !== "failed"} c={get === "failed" ? th.loss : undefined} numberOfLines={1}>{line}</T>
+              </View>
+            </Pressable>
+          </Link>
+          {!busy && (
+            <Pressable accessibilityRole="button" onPress={() => void getUpdate()} android_ripple={{ color: th.brandBg }} style={{ minHeight: 48, paddingHorizontal: 12, justifyContent: "center", borderRadius: 12, overflow: "hidden" }}>
+              <T b c={th.brand} numberOfLines={1}>{get === "failed" ? tt("Try again") : ready ? tt("Install") : tt("Update")}</T>
+            </Pressable>
+          )}
+          {!busy && <IconButton icon="close" label={tt("Later")} onPress={notNow} />}
+          {get === "loading" && <View style={{ position: "absolute", left: 0, bottom: 0, height: 3, width: `${part * 100}%`, backgroundColor: th.brand }} />}
+        </View>
+      </Reveal>
+    </View>
+  );
 }
 /** On Account: this version, and a look for a new one. */
 export function UpdatePart() {
