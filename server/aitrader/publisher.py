@@ -54,6 +54,7 @@ PULSE_KEY, PULSE_S = "/api/orb/pulse", 20
 # (Yahoo has the candle by then), from the first finished candle to the close; never 09:29–09:34, so the 1-vCPU
 # droplet is free for the 09:31 real-order plan. Yahoo only: no Groww request
 RSI60_CHARTS = "/api/rsi60/charts"                  # its candles for the R1 / S1 chart, read when a row is opened
+RSI60_INDEX = "/api/rsi60/index"                    # the page's Indexes tab: NIFTY 50 / BANK NIFTY (index_rsi.py)
 RSI60_KEY, RSI60_EVERY, RSI60_LAG = "/api/rsi60/live", 5, 50
 RSI60_FROM, RSI60_TO = time(9, 20), time(15, 30)
 RSI60_QUIET = (time(9, 29), time(9, 34))
@@ -236,10 +237,21 @@ def rsi60_due(now: datetime, last: str | None, closed: bool = False) -> str | No
     return None if slot == last else slot
 
 
+def save_index_rsi(sb, indices) -> None:
+    from .index_rsi import board
+    try:
+        out = board(indices.get(), datetime.now(IST))
+        if out["ok"]:
+            sb.put(RSI60_INDEX, out)
+    except Exception as exc:                                             # noqa: BLE001
+        log.info("index RSI skipped: %s", str(exc)[:120])
+
+
 def rsi60_loop(sb, stop: threading.Event) -> None:
     """The RSI 60 board, rebuilt and saved for the website every 5 minutes in market hours (rsi60_due), on its own
     thread so it never waits for a 15-minute run. A missed slot is skipped, not queued."""
     last: str | None = None
+    idx: threading.Thread | None = None
     while not stop.wait(5.0):
         now = datetime.now(IST)
         slot = rsi60_due(now, last, load_state(now.date().isoformat()).get("closed"))
@@ -247,6 +259,9 @@ def rsi60_loop(sb, stop: threading.Event) -> None:
         if not slot or s is None:
             continue
         last = slot
+        if idx is None or not idx.is_alive():                            # its own thread: a Groww call that hangs must
+            idx = threading.Thread(target=save_index_rsi, args=(sb, s.market.indices), daemon=True)   # not hold the board
+            idx.start()
         try:
             t0 = _time.time()
             out = s.market.rsi60.refresh()

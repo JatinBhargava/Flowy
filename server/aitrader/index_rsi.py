@@ -1,0 +1,83 @@
+"""NIFTY 50 and BANK NIFTY: RSI 14 crossing its smoothed line (the RSI 60 page's "Indexes" tab). Watch only.
+
+The user's rule (23 Dec 2026, translated from Hindi):
+    BUY    RSI 14 crosses ABOVE its smoothed line while RSI is below 30
+    SELL   RSI 14 crosses BELOW its smoothed line while RSI is above 70
+The smoothed line is the RMA 14 of the RSI, as on the RSI Reversal board (srsi.py); RSI is read on the candle that
+crosses, once it is finished. No timeframe was named, so 5 and 15 minutes are both kept.
+
+Tested on 2020-01-01 – 2026-12-04, entry at the next candle's open, out at 15:15, before charges (TEST): rare, and no
+average is reliably away from zero, so nothing here is an order or a paper trade.
+"""
+from __future__ import annotations
+
+from datetime import datetime
+
+import numpy as np
+import pandas as pd
+
+from .srsi import _f, _lines
+
+NAMES = {"NIFTY 50": "NIFTY 50", "NIFTY BANK": "BANK NIFTY"}       # index_intraday.py's name → shown
+LOW, HIGH = 30.0, 70.0
+FRAMES = (5, 15)
+CHART_BARS, SIGNALS = 100, 10
+# (index, minutes, side) → signals, average % to 15:15, ± 95 %
+TEST = {"NIFTY 50": {"5": {"buy": [75, 0.02, 0.15], "sell": [179, -0.07, 0.07]}, "15": {"buy": [36, -0.01, 0.27], "sell": [82, -0.04, 0.10]}},
+        "NIFTY BANK": {"5": {"buy": [74, -0.11, 0.21], "sell": [131, 0.01, 0.14]}, "15": {"buy": [34, 0.24, 0.35], "sell": [64, 0.06, 0.20]}}}
+
+
+def crosses(close: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """RSI, its smoothed line, and the candles that give a buy / a sell."""
+    r, m, up, dn = _lines(close)
+    with np.errstate(invalid="ignore"):
+        return r, m, up & (r < LOW), dn & (r > HIGH)
+
+
+def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
+    """One index on one timeframe, from its finished candles only."""
+    b = df5
+    if minutes > 5:
+        b = df5.resample(f"{minutes}min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+    step = pd.Timedelta(minutes=minutes)
+    b = b[b.index + step <= pd.Timestamp(now)]
+    if len(b) < 60:
+        return None
+    c = b["close"].to_numpy(float)
+    r, m, buy, sell = crosses(c)
+    if np.isnan(r[-1]) or np.isnan(m[-1]):
+        return None
+    end = b.index + step
+    today = b.index[-1].date()
+    hits = [i for i in np.flatnonzero(buy | sell)][-SIGNALS:]
+    first = max(0, len(b) - CHART_BARS)
+    w = b.iloc[first:]
+    return {"at": end[-1].strftime("%H:%M"), "rsi": _f(r[-1]), "ma": _f(m[-1]),
+            "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
+                         "price": round(c[i], 2), "rsi": _f(r[i]), "today": end[i].date() == today} for i in reversed(hits)],
+            "chart": {"t": [t.strftime("%d %b %H:%M") for t in w.index],
+                      **{k[0]: [round(float(x), 2) for x in w[k]] for k in ("open", "high", "low", "close")},
+                      "rsi": [_f(x) for x in r[first:]], "ma": [_f(x) for x in m[first:]],
+                      "marks": [[int(i - first), "buy" if buy[i] else "sell"] for i in hits if i >= first]}}
+
+
+def board(data: dict[str, pd.DataFrame], now: datetime) -> dict:
+    """The tab's answer from ``IndexIntraday.get()``'s 5-minute candles (IST, no time zone)."""
+    now = now.replace(tzinfo=None)
+    rows = []
+    for name, shown in NAMES.items():
+        d = data.get(name)
+        if d is None or d.empty:
+            continue
+        d = d[~d.index.duplicated()].sort_index().between_time("09:15", "15:29")
+        d = d[d.index + pd.Timedelta(minutes=5) <= pd.Timestamp(now)]
+        tf = {str(n): f for n in FRAMES if (f := frame(d, n, now))}
+        if not tf:
+            continue
+        last, day = float(d["close"].iloc[-1]), d.index[-1].normalize()
+        prev = d["close"][d.index < day]
+        rows.append({"name": shown, "day": day.date().isoformat(), "price": round(last, 2),
+                     "chg": round(100 * (last / float(prev.iloc[-1]) - 1), 2) if len(prev) else None, "tf": tf, "test": TEST[name]})
+    if not rows:
+        return {"ok": False, "error": "no index candles yet"}
+    return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "low": LOW, "high": HIGH, "rows": rows}

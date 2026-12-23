@@ -400,6 +400,14 @@ def make_handler(market: Market, board: Board | None = None):
                 if not out.get("ok"):
                     return self._send(200, json.dumps({k: out[k] for k in ("ok", "loading", "error") if k in out}).encode())
                 return self._send(200, json.dumps(movers(out), default=str).encode())
+            if path == "/api/rsi60/index":             # NIFTY 50 / BANK NIFTY: RSI crossing its smoothed line (index_rsi.py)
+                from .index_rsi import board as index_rsi
+                try:
+                    out = index_rsi(market.indices.get(), datetime.now(IST))
+                except Exception as exc:
+                    log.exception("index rsi failed")
+                    out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+                return self._send(200, json.dumps(out).encode())
             if path == "/api/rsi60/charts":            # that board's 15-minute candles, for the chart with R1 / R2 / S1 / S2
                 return self._send(200, json.dumps(market.rsi60.charts).encode())
             if path == "/api/srsi/charts":             # every stock's chart for that board: candles, 5m and 15m RSI + MA

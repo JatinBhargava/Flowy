@@ -23,6 +23,7 @@ import { dataOf, usePoll } from "@/lib/api";
 import { type Bucket, useBucket } from "@/lib/bucket";
 import { LEVERAGE, sizeFor, useGrowwFunds } from "@/lib/funds";
 import { ManualTrades, PlaceButtons } from "@/components/place-order";
+import { IndexRsi } from "@/components/rsi60-index";
 import { LevelsDot, LevelsPanel, type Pivots, type Weekly } from "@/components/rsi60-levels";
 import { type DaySignal, TodayHits } from "@/components/rsi60-today";
 import type { Pulse } from "@/lib/scanner";
@@ -177,6 +178,7 @@ interface Rsi60Response {
 }
 
 type View = "all" | "near" | "list";
+type Board = "stocks" | "indexes";
 type Tab = "signals" | "picks" | "bucket";
 /** "rsi": the server's order (passing first, then 5-minute RSI); the rest: a column (tap its header) or a delta */
 type Sort =
@@ -664,6 +666,12 @@ export function Rsi60() {
   const [openSym, setOpenSym] = useState<string | null>(null);
   // below 1360 px the signals, the picks and the bucket take turns (tabs); from there they stand side by side
   const [tab, setTab] = useState<Tab>("signals");
+  // the page's own two tabs: the stocks, and NIFTY 50 / BANK NIFTY (user, 23 Dec 2026: "in rsi60 new tab for indexes")
+  const [board, setBoardState] = useState<Board>(() => (localStorage.getItem("rsi60:board") === "indexes" ? "indexes" : "stocks"));
+  const setBoard = (v: Board) => {
+    setBoardState(v);
+    localStorage.setItem("rsi60:board", v);
+  };
   // a phone keeps the filters behind a button, so the list starts near the top
   const [tools, setTools] = useState(false);
   const [sort, setSortState] = useState<Sort>(() => {
@@ -750,6 +758,19 @@ export function Rsi60() {
               : "")
           : tt("Watch only")}
       </Hero>
+
+      <div className="mb-5">
+        <Segmented<Board>
+          value={board}
+          onChange={setBoard}
+          options={[
+            ["stocks", tt("Stocks")],
+            ["indexes", tt("Index")],
+          ]}
+        />
+      </div>
+      {board === "indexes" && <IndexRsi />}
+      <div className={cn(board === "indexes" && "hidden")}>
 
       {/* the owner's real orders placed from this board today (Place / Instant on a passing row) */}
       {funds && <div className="mb-5 empty:hidden"><ManualTrades /></div>}
@@ -938,6 +959,7 @@ export function Rsi60() {
       </div>
 
       {data?.ok && <RecordBook book={data.book} />}
+      </div>
 
       {/* Mr. Green's window is in the layout now (every page): components/mr-green.tsx MrGreenEverywhere */}
       <div aria-hidden className="h-28" />{/* room under the table, so his window never sits on the last row */}
