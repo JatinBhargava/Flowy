@@ -1,5 +1,8 @@
+import { useState } from "react";
+
 import { Fact, useWide } from "@/components/board";
 import { Ohlc } from "@/components/charts/ohlc";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { dataOf, usePoll } from "@/lib/api";
 import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -56,38 +59,55 @@ function nearest(v: Pivots, now: number) {
 
 const num = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** One short line for a row (two where the owner's Order column leaves less room): the nearest level above and below. */
-export function NearLevels({ v, now }: { v?: Pivots | null; now: number }) {
-  if (!v) return null;
-  const { up, down } = nearest(v, now);
-  const part = (x: { name: string; v: number } | undefined, none: string) =>
-    x ? (
-      <span className="whitespace-nowrap">
-        {x.name} <span className="text-foreground">{num(x.v)}</span> {away(x.v, now)}
-      </span>
-    ) : (
-      none
-    );
-  return (
-    <span className="block text-[0.7rem] whitespace-normal text-muted-foreground" title={tt("The nearest daily pivot above and below the price")}>
-      {part(up, tt("above R2"))} · {part(down, tt("below S2"))}
-    </span>
-  );
-}
-
 const dm = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
-/** Without the paise from ₹1,000 up: the row has little room, the opened row gives the full price. */
-const short = (v: number) => (v >= 1000 ? Math.round(v).toLocaleString("en-IN") : num(v));
-
-/** The weekly chart's line for a row: the old high (resistance) and last week's low (support). */
-export function WeekLevels({ w, now }: { w?: Weekly | null; now: number }) {
-  if (!w) return null;
+/**
+ * The dot beside a stock's name (user, 23 Dec 2026: "show those below name when hover or a dot show there"): the nearest
+ * pivot above and below the price, the old high and last week's low. Hover or keyboard focus shows them; a tap on a phone.
+ */
+export function LevelsDot({ sym, v, w, now }: { sym: string; v?: Pivots | null; w?: Weekly | null; now: number }) {
+  const [open, setOpen] = useState(false);
+  if (!v && !w) return null;
+  const { up, down } = v ? nearest(v, now) : {};
+  const rows: [string, number, string][] = [];
+  if (up) rows.push([up.name, up.v, away(up.v, now)]);
+  if (down) rows.push([down.name, down.v, away(down.v, now)]);
+  if (w) {
+    rows.push([tt("Old high"), w.hi, w.up ? tt("crossed {0}", { 0: dm(w.up) }) : away(w.hi, now)]);
+    rows.push([tt("Last week's low"), w.pl, w.dn ? tt("broken {0}", { 0: dm(w.dn) }) : away(w.pl, now)]);
+  }
   return (
-    <span className="block text-[0.7rem] whitespace-normal text-muted-foreground" title={tt("The highest price of the 52 weeks before this week, and last week's low")}>
-      {tt("Old high")} <span className="text-foreground">{short(w.hi)}</span> {w.up ? tt("crossed {0}", { 0: dm(w.up) }) : away(w.hi, now)} · {tt("Week low")}{" "}
-      <span className="text-foreground">{short(w.pl)}</span> {w.dn ? tt("broken {0}", { 0: dm(w.dn) }) : away(w.pl, now)}
-    </span>
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger asChild>
+        <button
+          type="button"
+          aria-label={tt("Levels of {0}", { 0: sym })}
+          // the row opens on a click: the dot only shows its box, and a tap keeps it open
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(true);
+          }}
+          className="-my-2 inline-grid size-8 shrink-0 cursor-help place-items-center rounded-full"
+        >
+          <span aria-hidden className="size-2 rounded-full bg-[var(--line-blue)]" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start" collisionPadding={12} onClick={(e) => e.stopPropagation()}>
+        <table className="tabular-nums">
+          <tbody>
+            {rows.map(([name, value, note]) => (
+              <tr key={name}>
+                <th scope="row" className="pr-3 text-left font-normal opacity-75">{name}</th>
+                <td className="pr-3 text-right font-semibold">{num(value)}</td>
+                <td className="text-right whitespace-nowrap opacity-75">{note}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TooltipContent>
+    </Tooltip>
   );
 }
 
