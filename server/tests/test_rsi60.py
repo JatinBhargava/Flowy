@@ -258,3 +258,20 @@ def test_the_board_keeps_its_charts_apart(monkeypatch):
     monkeypatch.setattr(R, "build", lambda now: {"session": "2026-12-23", "rows": [], "charts": {"A": {"c": [1]}}})
     b = R.Board()
     assert "charts" not in b.refresh() and b.charts["charts"] == {"A": {"c": [1]}}
+
+
+def test_weekly_levels_leave_this_week_out_and_keep_the_day_of_the_cross():
+    from datetime import date
+    days = ["2025-12-01", "2026-02-18", "2026-12-14", "2026-12-18", "2026-12-21", "2026-12-22", "2026-12-23"]
+    d = pd.DataFrame({"high": [900.0, 264.5, 262.0, 255.0, 261.0, 267.0, 999.0], "low": [1.0, 250.0, 247.0, 249.0, 251.0, 254.0, 2.0],
+                      "close": 255.0}, index=pd.to_datetime(days))
+    w = R.weekly(d, date(2026, 12, 23))                                # Wednesday: its own candle is not used
+    assert (w["hi"], w["hi_day"], w["pl"], w["pl_day"]) == (264.5, "2026-02-18", 247.0, "2026-12-14")   # 900: over 52 weeks ago
+    assert (w["wh"], w["wl"], w["up"], w["dn"]) == (267.0, 251.0, "2026-12-22", None)
+    t = R.week_day(w, "2026-12-23", 271.0, 246.0)
+    assert (t["wh"], t["wl"], t["up"], t["dn"], t["hi"], t["pl"]) == (271.0, 246.0, "2026-12-22", "2026-12-23", 264.5, 247.0)
+    half = d.assign(**{k: d[k] / 2 for k in ("high", "low", "close")}, close_raw=d["close"])            # lowered for a dividend
+    assert R.weekly(half, date(2026, 12, 23)) == w
+    m = R.weekly(d, date(2026, 12, 21))                                # Monday: nothing of this week yet
+    assert m["wh"] is None and m["up"] is None and R.week_day(m, "2026-12-21", 261.0, 251.0)["wh"] == 261.0
+    assert R.weekly(d, date(2025, 12, 1)) is None

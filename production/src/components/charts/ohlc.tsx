@@ -49,6 +49,14 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
   const path = (vs: (number | null)[], f: (v: number) => number) =>
     vs.reduce((acc, v, i) => (v == null ? acc : acc + `${acc && vs[i - 1] != null ? "L" : "M"}${x(i).toFixed(1)},${f(v).toFixed(1)}`), "")
 
+  // two levels close together: their labels are moved apart, the lines stay where they are
+  const labelY = new Map<string, number>()
+  let floor = -Infinity
+  for (const lv of [...levels].sort((a, b) => b.value - a.value)) {
+    floor = Math.max(y(lv.value), floor + 10.5)
+    labelY.set(lv.label, floor)
+  }
+
   return (
     <div className="relative">
       {lines.length > 0 && (
@@ -78,7 +86,7 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
         {levels.map((lv) => (
           <g key={lv.label}>
             <line x1={PAD.l} x2={W - PAD.r} y1={y(lv.value)} y2={y(lv.value)} stroke={lv.stroke} strokeWidth={1.25} strokeDasharray={lv.dash} />
-            <text x={W - PAD.r + 5} y={y(lv.value)} dy="0.35em" fontSize={9.5} fill="var(--foreground)">
+            <text x={W - PAD.r + 5} y={labelY.get(lv.label)} dy="0.35em" fontSize={9.5} fill="var(--foreground)">
               {lv.label} {lv.value.toFixed(lv.value < 100 ? 2 : 1)}
             </text>
           </g>

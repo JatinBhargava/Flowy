@@ -33,6 +33,10 @@ yet, never traded.
             finished day's high, low and close: P = (H + L + C) / 3, R1 = 2P − L, R2 = P + H − L, S1 = 2P − H,
             S2 = P − (H − L); fixed for the session. With 15-minute candles of the last two days for the page's chart,
             served on their own (/api/rsi60/charts). Shown only: no rule, order or book reads them.
+    WEEKLY  (user, 23 Dec 2026: "i just check on weekly chart the max it went … before it hit today", "same for supports
+            also") the highest price of the 52 weeks before this week and last week's low, both fixed Monday to Friday;
+            this week's own high and low, which move; the day each was first crossed; the 52-week low (typically 44 %
+            under these stocks, so not the row's support). Shown only, like PIVOTS.
     GREEN   (user, 21 Dec 2026: "a live helper called mr.green") the top 5 followed until their trade ends, with a
             hold / tighten / exit call, notes and the latest headlines: aitrader/rsi60_green.py, under "green".
 
@@ -164,6 +168,14 @@ def shortlist(session: date, now: datetime | None = None) -> list[dict]:
                 except Exception:                                      # noqa: BLE001
                     r["piv"] = None
             f.write_text(json.dumps(out))
+        if any("wk" not in r for r in out):                           # saved before the weekly levels (23 Dec 2026)
+            for r in out:
+                try:
+                    d = load(r["sym"])
+                    r["wk"] = weekly(d, session) if d is not None else None
+                except Exception:                                      # noqa: BLE001
+                    r["wk"] = None
+            f.write_text(json.dumps(out))
         if any("atr" not in r for r in out):                          # saved before the ORB2 levels (21 Dec 2026)
             for r in out:
                 if "atr" not in r:
@@ -185,7 +197,8 @@ def shortlist(session: date, now: datetime | None = None) -> list[dict]:
             st = None
         if st and all(st["prev"][k] >= PRE for k, _ in FREQS):
             out.append({"sym": sym, "name": str(uni.loc[sym, "name"]) if "name" in uni.columns else sym, **st,
-                        "atr": _atr(d, session), "piv": pivots(d, session), "asof": asof.isoformat() if asof else None})
+                        "atr": _atr(d, session), "piv": pivots(d, session), "wk": weekly(d, session),
+                        "asof": asof.isoformat() if asof else None})
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(out))
     tmp.replace(f)                                                     # whole or not at all: the live feed reads it too
@@ -246,6 +259,38 @@ def pivots(daily: pd.DataFrame, session: date) -> dict | None:
     p = (h + lo + c) / 3
     return {"day": pd.Timestamp(d.index[-1]).date().isoformat(),
             **{n: round(v, 2) for n, v in (("p", p), ("r1", 2 * p - lo), ("r2", p + h - lo), ("s1", 2 * p - h), ("s2", p - h + lo))}}
+
+
+def weekly(daily: pd.DataFrame, session: date) -> dict | None:
+    """What a weekly chart shows before ``session``, at traded prices: "hi" / "lo" the 52 weeks before this week,
+    "pl" last week's low, "wh" / "wl" this week's high and low so far, "up" / "dn" the day this week first went above
+    "hi" / below "pl" (None: not yet)."""
+    day = pd.to_datetime(daily.index).normalize()
+    d = daily[day < pd.Timestamp(session)]
+    k = d["close_raw"].fillna(d["close"]) / d["close"] if "close_raw" in d.columns else 1.0
+    b = pd.DataFrame({"h": d["high"] * k, "l": d["low"] * k}).replace([np.inf, -np.inf], np.nan)
+    b.index = pd.to_datetime(d.index).normalize()
+    b = b.dropna()
+    monday = pd.Timestamp(session) - pd.Timedelta(days=session.weekday())
+    past, wk = b[(b.index < monday) & (b.index >= monday - pd.Timedelta(weeks=52))], b[b.index >= monday]
+    if past.empty:
+        return None
+    end = past.index[-1]
+    last = past[past.index >= end - pd.Timedelta(days=end.weekday())]
+    iso = lambda t: t.date().isoformat()                               # noqa: E731
+    out = {"hi": round(float(past["h"].max()), 2), "hi_day": iso(past["h"].idxmax()),
+           "lo": round(float(past["l"].min()), 2), "lo_day": iso(past["l"].idxmin()),
+           "pl": round(float(last["l"].min()), 2), "pl_day": iso(last["l"].idxmin()),
+           "wh": None, "wl": None, "up": None, "dn": None}
+    for t, h, lo in zip(wk.index, wk["h"], wk["l"]):
+        out = week_day(out, iso(t), float(h), float(lo))
+    return out
+
+
+def week_day(w: dict, day: str, high: float, low: float) -> dict:
+    """``w`` with one more day of this week added."""
+    return {**w, "wh": round(max(high, w["wh"] or high), 2), "wl": round(min(low, w["wl"] or low), 2),
+            "up": w["up"] or (day if high > w["hi"] else None), "dn": w["dn"] or (day if low < w["pl"] else None)}
 
 
 def chart(d: pd.DataFrame, days: int = 2) -> dict:
@@ -453,10 +498,14 @@ def build(now: datetime) -> dict:
         piv = r.get("piv")
         if piv and not 0.75 < s["open"] / piv["p"] < 1.35:              # a split or bonus today: yesterday's prices don't fit
             piv = None
-        rows.append({"sym": r["sym"], "name": r["name"], **s, "piv": piv})
+        rows.append({"sym": r["sym"], "name": r["name"], **s, "piv": piv, "wk": None})
         try:
             d = _clean(df)
-            charts[r["sym"]] = chart(d[d.index + M5 <= pd.Timestamp(now)])
+            d = d[d.index + M5 <= pd.Timestamp(now)]
+            charts[r["sym"]] = chart(d)
+            today = d[d.index.normalize() == pd.Timestamp(session)]
+            if piv and r.get("wk"):
+                rows[-1]["wk"] = week_day(r["wk"], session.isoformat(), float(today["high"].max()), float(today["low"].min()))
         except Exception:                                              # noqa: BLE001
             log.warning("rsi60: no chart for %s", r["sym"], exc_info=True)
     rows.sort(key=lambda x: (not x["all"], -(x["rsi_5"] or 0)))
