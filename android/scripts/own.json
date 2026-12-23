@@ -23,10 +23,6 @@
     "अपडेट नहीं हुआ। पिछला सेव किया बोर्ड दिख रहा है।",
     "Update nahi hua. Pichhla saved board dikh raha hai."
   ],
-  "Keep {0} in my bucket": [
-    "{0} को मेरी बकेट में रखें",
-    "{0} ko my bucket mein rakhein"
-  ],
   "Language": [
     "भाषा",
     "Language"
@@ -42,14 +38,6 @@
   "Not on today's list": [
     "आज की सूची में नहीं",
     "Aaj ki list mein nahi"
-  ],
-  "RSI 60 stocks and NIFTY / BANK NIFTY signals. Sign in with the Google account you use on the website.": [
-    "RSI 60 शेयर और NIFTY / BANK NIFTY के सिग्नल। वेबसाइट वाले Google अकाउंट से साइन इन करें।",
-    "RSI 60 stocks aur NIFTY / BANK NIFTY ke signals. Website wale Google account se sign in karein."
-  ],
-  "Research only, not advice. The app places no orders.": [
-    "सिर्फ़ रिसर्च, सलाह नहीं। ऐप कोई ऑर्डर नहीं लगाता।",
-    "Sirf research, salah nahi. App koi order nahi lagata."
   ],
   "Sign-in failed: {0}": [
     "साइन इन नहीं हुआ: {0}",
@@ -74,5 +62,657 @@
   "Volume at least": [
     "वॉल्यूम कम से कम",
     "Volume kam se kam"
+  ],
+  "Every stock that broke its range, earliest first. Not the tested rule.": [
+    "रेंज तोड़ने वाला हर शेयर, सबसे पहले वाला ऊपर। यह जाँचा हुआ नियम नहीं है।",
+    "Range todne wala har stock, sabse pehle wala upar. Yeh tested rule nahi hai."
+  ],
+  "Volume {0}× usual and a usual daily move of {1}–{2}%": [
+    "वॉल्यूम आम से {0}× और रोज़ की आम चाल {1}–{2}%",
+    "Volume usual se {0}× aur roz ki usual chaal {1}–{2}%"
+  ],
+  "Any volume": [
+    "कोई भी वॉल्यूम",
+    "Koi bhi volume"
+  ],
+  "At target": [
+    "टारगेट पर",
+    "Target par"
+  ],
+  "Filters {0}": [
+    "फ़िल्टर {0}",
+    "Filters {0}"
+  ],
+  "High to low": [
+    "ज़्यादा से कम",
+    "Zyada se kam"
+  ],
+  "Low to high": [
+    "कम से ज़्यादा",
+    "Kam se zyada"
+  ],
+  "Price and gap": [
+    "भाव और गैप",
+    "Price aur gap"
+  ],
+  "Reset": [
+    "रीसेट",
+    "Reset"
+  ],
+  "Shares": [
+    "शेयर",
+    "Shares"
+  ],
+  "Shares to buy": [
+    "कितने शेयर",
+    "Kitne shares"
+  ],
+  "Show {0} stocks": [
+    "{0} स्टॉक दिखाएँ",
+    "{0} stocks dikhayein"
+  ],
+  "Volume": [
+    "वॉल्यूम",
+    "Volume"
+  ],
+  "Volume 2×": [
+    "वॉल्यूम 2×",
+    "Volume 2×"
+  ],
+  "Volume 5× and a daily move of 2.5–6%: the rule tested on 2020–26.": [
+    "वॉल्यूम 5× और रोज़ की चाल 2.5–6%: 2020–26 पर जाँचा नियम।",
+    "Volume 5× aur daily move 2.5–6%: 2020–26 par tested rule."
+  ],
+  "Live price": [
+    "लाइव भाव",
+    "Live price"
+  ],
+  "The breakout": [
+    "ब्रेकआउट",
+    "Breakout"
+  ],
+  "Worth": [
+    "कुल क़ीमत",
+    "Kul keemat"
+  ],
+  "Usual daily move": [
+    "रोज़ की आम चाल",
+    "Roz ki aam chaal"
+  ],
+  "Why": [
+    "क्यों",
+    "Kyun"
+  ],
+  "Range": [
+    "रेंज",
+    "Range"
+  ],
+  "No stock passes these filters.": [
+    "इन फ़िल्टर से कोई स्टॉक पास नहीं।",
+    "In filters se koi stock pass nahi."
+  ],
+  "Clear filters": [
+    "फ़िल्टर हटाएँ",
+    "Filters hatayein"
+  ],
+  "Appearance": [
+    "रंग",
+    "Rang"
+  ],
+  "Dark": [
+    "डार्क",
+    "Dark"
+  ],
+  "Same as phone": [
+    "फ़ोन जैसा",
+    "Phone jaisa"
+  ],
+  "Rest like a panda and let Panda handle your spikes": [
+    "पांडा की तरह आराम करें, आपके स्पाइक्स Panda संभालेगा",
+    "Panda ki tarah aaram karein, aapke spikes Panda sambhalega"
+  ],
+  "Light": [
+    "लाइट",
+    "Light"
+  ],
+  "Home": [
+    "होम",
+    "Home"
+  ],
+  "Good morning": [
+    "सुप्रभात",
+    "Good morning"
+  ],
+  "Good afternoon": [
+    "नमस्ते",
+    "Good afternoon"
+  ],
+  "Good evening": [
+    "शुभ संध्या",
+    "Good evening"
+  ],
+  "{0} stocks": [
+    "{0} शेयर",
+    "{0} stocks"
+  ],
+  "Buy signal candle": [
+    "बाय सिग्नल कैंडल",
+    "Buy signal candle"
+  ],
+  "Sell signal candle": [
+    "सेल सिग्नल कैंडल",
+    "Sell signal candle"
+  ],
+  "Candle": [
+    "कैंडल",
+    "Candle"
+  ],
+  "High": [
+    "हाई",
+    "High"
+  ],
+  "Low": [
+    "लो",
+    "Low"
+  ],
+  "Turn the chart": [
+    "चार्ट घुमाएँ",
+    "Chart ghumayein"
+  ],
+  "Full screen": [
+    "पूरी स्क्रीन",
+    "Full screen"
+  ],
+  "{0} found · filters are not used here": [
+    "{0} मिले · यहाँ फ़िल्टर लागू नहीं",
+    "{0} mile · yahan filter lagu nahi"
+  ],
+  "No stock named {0} today.": [
+    "आज {0} नाम का कोई स्टॉक नहीं।",
+    "Aaj {0} naam ka koi stock nahi."
+  ],
+  "Passes": [
+    "पास",
+    "Pass"
+  ],
+  "Type a name: all {0} stocks of today are searched, whatever the filters.": [
+    "नाम लिखें: फ़िल्टर कुछ भी हों, आज के सभी {0} स्टॉक में खोजा जाएगा।",
+    "Naam likhein: filter kuch bhi ho, aaj ke sabhi {0} stock mein search hoga."
+  ],
+  "Skipped: in F&O ban": [
+    "छोड़ा: F&O बैन में",
+    "Chhoda: F&O ban mein"
+  ],
+  "Skipped: price below ₹100": [
+    "छोड़ा: कीमत ₹100 से कम",
+    "Chhoda: price ₹100 se kam"
+  ],
+  "Skipped: no plan today": [
+    "छोड़ा: आज प्लान नहीं",
+    "Chhoda: aaj plan nahi"
+  ],
+  "Your filters": [
+    "आपके फ़िल्टर",
+    "Aapke filter"
+  ],
+  "In trades": [
+    "ट्रेड में",
+    "Trades mein"
+  ],
+  "Hidden": [
+    "छिपा",
+    "Chhupa"
+  ],
+  "Picked by Claude: {0}": [
+    "Claude ने चुना: {0}",
+    "Claude ne chuna: {0}"
+  ],
+  "{0} removed": [
+    "{0} हटाया",
+    "{0} hataya"
+  ],
+  "Undo": [
+    "वापस लाएँ",
+    "Undo"
+  ],
+  "Research only, not advice.": [
+    "सिर्फ़ रिसर्च, सलाह नहीं।",
+    "Sirf research, salah nahi."
+  ],
+  "Only for the share count shown.": [
+    "सिर्फ़ दिखाए गए शेयरों की गिनती के लिए।",
+    "Sirf dikhaye gaye shares ki ginti ke liye."
+  ],
+  "No internet: nothing was sent.": [
+    "इंटरनेट नहीं: कुछ नहीं भेजा गया।",
+    "Internet nahi: kuch nahi bheja gaya."
+  ],
+  "The order service did not answer.": [
+    "ऑर्डर सर्विस से जवाब नहीं आया।",
+    "Order service se jawab nahi aaya."
+  ],
+  "No answer came. Check Groww before you try again.": [
+    "जवाब नहीं आया। दोबारा कोशिश से पहले Groww देखें।",
+    "Jawab nahi aaya. Dobara try karne se pehle Groww dekhein."
+  ],
+  "Asked to sell now": [
+    "अभी बेचने को कहा गया",
+    "Abhi sell karne ko kaha gaya"
+  ],
+  "Asked to cancel": [
+    "रद्द करने को कहा गया",
+    "Cancel karne ko kaha gaya"
+  ],
+  "Real order on your Groww account": [
+    "आपके Groww खाते पर असली ऑर्डर",
+    "Aapke Groww account par asli order"
+  ],
+  "Intraday · balance {0} · buying power {1}": [
+    "इंट्राडे · बैलेंस {0} · ख़रीद की ताक़त {1}",
+    "Intraday · balance {0} · buying power {1}"
+  ],
+  "Sending…": [
+    "भेजा जा रहा है…",
+    "Bheja ja raha hai…"
+  ],
+  "Expired: check again": [
+    "समय ख़त्म: फिर जाँचें",
+    "Time khatam: phir check karein"
+  ],
+  "Check again": [
+    "फिर जाँचें",
+    "Phir check karein"
+  ],
+  "Sell {0} {1} at the market price now?": [
+    "{0} {1} अभी बाज़ार भाव पर बेचें?",
+    "{0} {1} abhi market price par sell karein?"
+  ],
+  "Cancel the waiting order for {0}?": [
+    "{0} का रुका हुआ ऑर्डर रद्द करें?",
+    "{0} ka waiting order cancel karein?"
+  ],
+  "Could not update: this may be old. Check Groww.": [
+    "अपडेट नहीं हुआ: यह पुराना हो सकता है। Groww देखें।",
+    "Update nahi hua: yeh purana ho sakta hai. Groww dekhein."
+  ],
+  "Done": [
+    "हो गया",
+    "Ho gaya"
+  ],
+  "Cancelled": [
+    "रद्द",
+    "Cancelled"
+  ],
+  "Failed": [
+    "असफल",
+    "Failed"
+  ],
+  "Sign in first": [
+    "पहले साइन इन करें",
+    "Pehle sign in karein"
+  ],
+  "by you": [
+    "आपके द्वारा",
+    "aapne kiya"
+  ],
+  "No clear answer came. The order MAY have been sent: look at your orders today and in Groww before you try again.": [
+    "साफ़ जवाब नहीं आया। ऑर्डर शायद चला गया हो: दोबारा कोशिश से पहले आज के ऑर्डर और Groww देखें।",
+    "Saaf jawab nahi aaya. Order SHAYAD chala gaya ho: dobara try karne se pehle aaj ke orders aur Groww dekhein."
+  ],
+  "All details": [
+    "पूरी जानकारी",
+    "Poori details"
+  ],
+  "Another number": [
+    "कोई और संख्या",
+    "Koi aur number"
+  ],
+  "Edit": [
+    "बदलें",
+    "Edit karein"
+  ],
+  "What happens next": [
+    "आगे क्या होगा",
+    "Aage kya hoga"
+  ],
+  "More filters": [
+    "और फ़िल्टर",
+    "Aur filters"
+  ],
+  "Exit": [
+    "बेचें",
+    "Exit"
+  ],
+  "Open {0}": [
+    "{0} खोलें",
+    "{0} kholein"
+  ],
+  "No signal now": [
+    "अभी कोई सिग्नल नहीं",
+    "Abhi koi signal nahi"
+  ],
+  "Buy": [
+    "ख़रीदें",
+    "Buy"
+  ],
+  "Signals {0}": [
+    "सिग्नल {0}",
+    "Signals {0}"
+  ],
+  "Almost {0}": [
+    "लगभग {0}",
+    "Almost {0}"
+  ],
+  "needs {0}": [
+    "बाकी: {0}",
+    "baaki: {0}"
+  ],
+  "Needs {0}": [
+    "बाकी: {0}",
+    "Baaki: {0}"
+  ],
+  "{0} rules left": [
+    "{0} नियम बाकी",
+    "{0} rules baaki"
+  ],
+  "Signal on": [
+    "सिग्नल चालू",
+    "Signal on"
+  ],
+  "Signal {0}": [
+    "सिग्नल {0}",
+    "Signal {0}"
+  ],
+  "Target under ₹{0}": [
+    "टारगेट ₹{0} से कम",
+    "Target ₹{0} se kam"
+  ],
+  "stop loss hit {0}": [
+    "स्टॉप लॉस हिट {0}",
+    "stop loss hit {0}"
+  ],
+  "Stop loss hit": [
+    "स्टॉप लॉस हिट",
+    "Stop loss hit"
+  ],
+  "Stopped {0}": [
+    "स्टॉप {0}",
+    "Stopped {0}"
+  ],
+  "Stop loss": [
+    "स्टॉप लॉस",
+    "Stop loss"
+  ],
+  "Any potential": [
+    "कोई भी",
+    "Koi bhi"
+  ],
+  "Potential at least": [
+    "संभावित लाभ कम से कम",
+    "Potential kam se kam"
+  ],
+  "Potential": [
+    "संभावित लाभ",
+    "Potential"
+  ],
+  "Potential %": [
+    "संभावित लाभ %",
+    "Potential %"
+  ],
+  "Potential ₹": [
+    "संभावित लाभ ₹",
+    "Potential ₹"
+  ],
+  "No stock with a potential of at least {0}{1}.": [
+    "कम से कम {0}{1} संभावित लाभ वाला कोई शेयर नहीं।",
+    "{0}{1} ya zyada potential wala koi stock nahi."
+  ],
+  "Watchlist": [
+    "वॉचलिस्ट",
+    "Watchlist"
+  ],
+  "Remove from watchlist": [
+    "वॉचलिस्ट से हटाएँ",
+    "Watchlist se hatayein"
+  ],
+  "Add to watchlist": [
+    "वॉचलिस्ट में जोड़ें",
+    "Watchlist mein jodein"
+  ],
+  "Keep {0} in the watchlist": [
+    "{0} को वॉचलिस्ट में रखें",
+    "{0} ko watchlist mein rakhein"
+  ],
+  "Open a stock and tap Add to watchlist to keep it here.": [
+    "शेयर खोलें और “वॉचलिस्ट में जोड़ें” दबाएँ, वह यहाँ रहेगा।",
+    "Stock kholein aur “Watchlist mein jodein” dabayein, woh yahan rahega."
+  ],
+  "See Momentum stocks": [
+    "मोमेंटम शेयर देखें",
+    "Momentum stocks dekhein"
+  ],
+  "Trailing stop loss": [
+    "ट्रेलिंग स्टॉप लॉस",
+    "Trailing stop loss"
+  ],
+  "Once the gain equals your risk, the stop loss moves up to your entry. After that it follows the price up, one step behind. It never moves down.": [
+    "जब लाभ आपके जोखिम के बराबर हो, स्टॉप लॉस आपकी एंट्री पर आ जाता है। फिर वह भाव के साथ एक कदम पीछे ऊपर चलता है। नीचे कभी नहीं आता।",
+    "Jab gain aapke risk ke barabar ho, stop loss aapki entry par aa jata hai. Phir woh price ke saath ek step peeche upar chalta hai. Neeche kabhi nahi aata."
+  ],
+  "When your order fills, the stop loss and the target are placed at Groww; when one is hit, the other is cancelled. If Groww refuses that, the stop loss goes to the exchange and our server watches the target. An order not filled by 15:00 is cancelled. Anything still open is sold at 15:14.": [
+    "ऑर्डर भरते ही स्टॉप लॉस और टारगेट Groww पर लग जाते हैं; एक लगने पर दूसरा रद्द हो जाता है। अगर Groww मना करे, तो स्टॉप लॉस एक्सचेंज पर लगता है और हमारा सर्वर टारगेट देखता है। 15:00 तक न भरा ऑर्डर रद्द होता है। जो खुला बचे वह 15:14 पर बिक जाता है।",
+    "Order fill hote hi stop loss aur target Groww par lag jate hain; ek lagne par doosra cancel ho jata hai. Agar Groww mana kare, toh stop loss exchange par lagta hai aur hamara server target dekhta hai. 15:00 tak fill na hua order cancel hota hai. Jo khula bache woh 15:14 par bik jata hai."
+  ],
+  "{0} shares ≈ {1} · loss at stop loss {2} · gain at target {3}": [
+    "{0} शेयर ≈ {1} · स्टॉप लॉस पर नुकसान {2} · टारगेट पर लाभ {3}",
+    "{0} shares ≈ {1} · stop loss par nuksan {2} · target par gain {3}"
+  ],
+  "This signal has ended, so no order can be sent.": [
+    "यह सिग्नल ख़त्म हो गया, इसलिए ऑर्डर नहीं भेजा जा सकता।",
+    "Yeh signal khatam ho gaya, isliye order nahi bheja ja sakta."
+  ],
+  "No stop loss at Groww yet. Trying again. Check Groww now.": [
+    "Groww पर अभी स्टॉप लॉस नहीं है। फिर कोशिश हो रही है। अभी Groww देखें।",
+    "Groww par abhi stop loss nahi hai. Phir try ho raha hai. Abhi Groww dekhein."
+  ],
+  "Stop loss and target at Groww": [
+    "स्टॉप लॉस और टारगेट Groww पर",
+    "Stop loss aur target Groww par"
+  ],
+  "Stop loss at the exchange, target watched": [
+    "स्टॉप लॉस एक्सचेंज पर, टारगेट पर नज़र",
+    "Stop loss exchange par, target par nazar"
+  ],
+  "Order sent to Groww ({0}). The stop loss goes in as soon as it fills.": [
+    "ऑर्डर Groww को भेजा गया ({0})। भरते ही स्टॉप लॉस लग जाएगा।",
+    "Order Groww ko bheja gaya ({0}). Fill hote hi stop loss lag jayega."
+  ],
+  "Keep it": [
+    "रहने दें",
+    "Rehne dein"
+  ],
+  "Sell now": [
+    "अभी बेचें",
+    "Abhi sell karein"
+  ],
+  "Cancel order": [
+    "ऑर्डर रद्द करें",
+    "Order cancel karein"
+  ],
+  "At stop loss": [
+    "स्टॉप लॉस पर",
+    "Stop loss par"
+  ],
+  "Signals for information only": [
+    "सिग्नल सिर्फ़ जानकारी के लिए",
+    "Signals sirf jaankari ke liye"
+  ],
+  "Clear stock signals with an entry, a stop loss and a target.": [
+    "साफ़ शेयर सिग्नल: एंट्री, स्टॉप लॉस और टारगेट के साथ।",
+    "Saaf stock signals: entry, stop loss aur target ke saath."
+  ],
+  "Momentum": [
+    "मोमेंटम",
+    "Momentum"
+  ],
+  "Breakouts": [
+    "ब्रेकआउट",
+    "Breakouts"
+  ],
+  "In watchlist": [
+    "वॉचलिस्ट में है",
+    "Watchlist mein hai"
+  ],
+  "signals now": [
+    "अभी सिग्नल",
+    "abhi signals"
+  ],
+  "Market open until 15:30": [
+    "बाज़ार 15:30 तक खुला है",
+    "Market 15:30 tak open hai"
+  ],
+  "How to read a signal": [
+    "सिग्नल कैसे पढ़ें",
+    "Signal kaise padhein"
+  ],
+  "One minute": [
+    "एक मिनट",
+    "Ek minute"
+  ],
+  "Got it": [
+    "समझ गया",
+    "Samajh gaya"
+  ],
+  "An example, not a real stock": [
+    "उदाहरण, असली शेयर नहीं",
+    "Example, asli stock nahi"
+  ],
+  "The price the plan starts at.": [
+    "जिस भाव पर योजना शुरू होती है।",
+    "Jis price par plan shuru hota hai."
+  ],
+  "If the price comes here, the plan was wrong. You get out with a small loss.": [
+    "भाव यहाँ आए तो योजना ग़लत थी। छोटे नुकसान में बाहर निकलें।",
+    "Price yahan aaye toh plan galat tha. Chhote loss mein bahar niklein."
+  ],
+  "If the price comes here, you take the profit.": [
+    "भाव यहाँ आए तो मुनाफ़ा लें।",
+    "Price yahan aaye toh profit lein."
+  ],
+  "The dot": [
+    "बिंदु",
+    "Dot"
+  ],
+  "The price now. It moves between the stop loss and the target.": [
+    "अभी का भाव। यह स्टॉप लॉस और टारगेट के बीच चलता है।",
+    "Abhi ka price. Yeh stop loss aur target ke beech chalta hai."
+  ],
+  "Where the signals come from": [
+    "सिग्नल कहाँ से आते हैं",
+    "Signals kahan se aate hain"
+  ],
+  "Stocks that are strong on the monthly, weekly, daily and 5-minute RSI together. Traders call it RSI 60.": [
+    "जो शेयर मासिक, साप्ताहिक, डेली और 5 मिनट के RSI पर एक साथ मज़बूत हैं। ट्रेडर इसे RSI 60 कहते हैं।",
+    "Jo stocks monthly, weekly, daily aur 5-minute RSI par ek saath strong hain. Traders ise RSI 60 kehte hain."
+  ],
+  "Stocks that leave the range of their first 15 or 30 minutes on high volume. Traders call it ORB.": [
+    "जो शेयर पहले 15 या 30 मिनट की रेंज ज़्यादा वॉल्यूम के साथ तोड़ते हैं। ट्रेडर इसे ORB कहते हैं।",
+    "Jo stocks pehle 15 ya 30 minute ki range high volume ke saath todte hain. Traders ise ORB kehte hain."
+  ],
+  "Turns of NIFTY 50 and BANK NIFTY. Information only.": [
+    "NIFTY 50 और BANK NIFTY के मोड़। सिर्फ़ जानकारी।",
+    "NIFTY 50 aur BANK NIFTY ke turns. Sirf jaankari."
+  ],
+  "Words you will see": [
+    "शब्द जो आप देखेंगे",
+    "Words jo aap dekhenge"
+  ],
+  "How far the target is from the entry.": [
+    "एंट्री से टारगेट कितनी दूर है।",
+    "Entry se target kitna door hai."
+  ],
+  "How strong the buying has been, from 0 to 100.": [
+    "ख़रीदारी कितनी मज़बूत रही, 0 से 100 तक।",
+    "Buying kitni strong rahi, 0 se 100 tak."
+  ],
+  "Your risk: the gap from entry to stop loss. +2R is a gain of twice the risk.": [
+    "आपका जोखिम: एंट्री से स्टॉप लॉस का अंतर। +2R मतलब जोखिम का दोगुना लाभ।",
+    "Aapka risk: entry se stop loss ka gap. +2R matlab risk ka double gain."
+  ],
+  "How often past signals like this one hit the target or the stop loss.": [
+    "पहले ऐसे सिग्नल कितनी बार टारगेट या स्टॉप लॉस तक पहुँचे।",
+    "Pehle aise signals kitni baar target ya stop loss tak pahunche."
+  ],
+  "Most signals do not reach their target. On past years the Momentum signals made no reliable profit. This is research, not advice.": [
+    "ज़्यादातर सिग्नल टारगेट तक नहीं पहुँचते। पिछले सालों में मोमेंटम सिग्नल से भरोसेमंद मुनाफ़ा नहीं हुआ। यह रिसर्च है, सलाह नहीं।",
+    "Zyadatar signals target tak nahi pahunchte. Pichhle saalon mein Momentum signals se reliable profit nahi hua. Yeh research hai, salah nahi."
+  ],
+  "New here?": [
+    "नए हैं?",
+    "Naye hain?"
+  ],
+  "The plan buys at {0}. If it falls to {1}, get out. If it climbs to {2}, take the profit.": [
+    "योजना {0} पर ख़रीदती है। {1} तक गिरे तो निकल जाएँ। {2} तक चढ़े तो मुनाफ़ा लें।",
+    "Plan {0} par buy karta hai. {1} tak gire toh nikal jayein. {2} tak chadhe toh profit lein."
+  ],
+  "Gain against risk": [
+    "जोखिम के मुकाबले लाभ",
+    "Risk ke mukable gain"
+  ],
+  "View orders": [
+    "ऑर्डर देखें",
+    "Orders dekhein"
+  ],
+  "uses {0} of your balance": [
+    "आपके बैलेंस से {0}",
+    "aapke balance se {0}"
+  ],
+  "Use the same Google account as on the Flowy website.": [
+    "वही Google खाता लें जो Flowy वेबसाइट पर है।",
+    "Wahi Google account use karein jo Flowy website par hai."
+  ],
+  "Total": [
+    "कुल",
+    "Total"
+  ],
+  "Market closed": [
+    "बाज़ार बंद है",
+    "Market band hai"
+  ],
+  "Your orders today": [
+    "आज के आपके ऑर्डर",
+    "Aaj ke aapke orders"
+  ],
+  "Please check Groww now": [
+    "अभी Groww देखें",
+    "Abhi Groww dekhein"
+  ],
+  "Waiting for your price": [
+    "आपके भाव का इंतज़ार है",
+    "Aapke price ka wait hai"
+  ],
+  "All done. Time to rest.": [
+    "सब हो गया। अब आराम।",
+    "Sab ho gaya. Ab aaram."
+  ],
+  "Finished": [
+    "पूरे हुए",
+    "Finished"
+  ],
+  "Real orders on your Groww account": [
+    "आपके Groww खाते पर असली ऑर्डर",
+    "Aapke Groww account par asli orders"
+  ],
+  "Watching {0} for you": [
+    "{0} पर नज़र है",
+    "{0} par nazar hai"
+  ],
+  "{0} shares": [
+    "{0} शेयर",
+    "{0} shares"
+  ],
+  "Opens the story": [
+    "ख़बर खोलता है",
+    "Story kholta hai"
   ]
 }

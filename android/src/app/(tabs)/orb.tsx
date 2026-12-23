@@ -1,124 +1,151 @@
-import Ionicons from "@expo/vector-icons/Ionicons";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useEffect, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
+import { memo, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react";
+import { View } from "react-native";
 
-import { Card, Dot, Fact, Line, Note, Screen, Seg, T } from "@/components/ui";
+import { atR, Lead, LevelLine, type Mood, Pairs, Prices, Row } from "@/components/trade";
+import { Block, Cells, Chip, Chips, Choice, EDGE, Empty, Fold, Group, Head, IconButton, Note, NumberBox, Pick, Rows, Rule, Scroll, Search, Sheet, SIDE, SideTag, Slides, T, Toggle, Wrap } from "@/components/ui";
 import { type Pulse, useBoards } from "@/lib/boards";
 import { usePoll } from "@/lib/data";
 import { dm, ist, pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { type ClaudeBook, claudeRows, deltaPct, passing, type Plan, type Range, rOf, SCAN_KEY, type ScanResult, TOP, type Trade } from "@/lib/orb";
+import { useKept, useKeptObject } from "@/lib/kept";
+import { changed, choose, type ClaudeBook, claudeRows, deltaOf, everyPlan, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, planMoney, type PlanState, type Range, rOf, RULES, SCAN_KEY, type ScanResult, sortPlans, START, STATES, type Trade } from "@/lib/orb";
 import { rescan } from "@/lib/orb-second";
+import { search } from "@/lib/search";
 import { type Theme, useTheme } from "@/lib/theme";
 
 type Tab = "signals" | "claude";
-type Vol = "2" | "5";
-type Side = "all" | "LONG" | "SHORT";
 const rs = (v: number) => `${v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 const money = (v: number) => `${v > 0 ? "+" : ""}${rs(v)}`;
-const signedR = (v: number, d = 1) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(d)}R`;
+const signedR = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)}R`;
 const tone = (th: Theme, v: number) => (v > 0 ? th.gain : v < 0 ? th.loss : th.soft);
 
-function stateOf(p: Plan, th: Theme): [string, string] {
-  if (p.live?.breaking) return [p.live.breaking === "up" ? tt("Breaking above now") : tt("Breaking below now"), th.blue];
-  switch (p.state) {
-    case "forming": return [tt("Range forming"), th.soft];
-    case "wait": return [tt("Waiting"), th.amber];
-    case "active": return [tt("In trade"), th.blue];
-    case "target": return [tt("Target hit"), th.gain];
-    case "stopped": return [tt("Stopped out"), th.loss];
-    case "closed": return [tt("Squared off 15:14"), th.soft];
-    case "late": return [tt("Too late"), th.soft];
-    default: return [tt("Skip"), th.soft];
-  }
-}
-
-const SideWord = ({ long, s = 12 }: { long: boolean; s?: number }) => {
-  const th = useTheme();
-  return <T s={s} b c={long ? th.gain : th.loss}>{long ? `↑ ${tt("Buy")}` : `↓ ${tt("Sell")}`}</T>;
-};
-
-function PlanRow({ p }: { p: Plan }) {
-  const th = useTheme();
-  const [open, setOpen] = useState(false);
-  const long = p.side !== "SHORT";
-  const [state, dot] = stateOf(p, th);
+/** What the row and its details both say about a plan. */
+function readPlan(p: Plan, th: Theme) {
+  const moods: Partial<Record<PlanState, Mood>> = { wait: "wait", active: "live", target: "won", stopped: "lost" };
+  const breaking = p.live?.breaking;
+  const pill = breaking ? (breaking === "up" ? tt("Breaking above now") : tt("Breaking below now")) : p.state === "closed" ? tt("Squared off") : tt(STATES.find(([k]) => k === p.state)?.[1] ?? "Skip");
+  const levels = Number.isNaN(p.entry) ? undefined : { stop: p.stop, entry: p.entry, target: p.target };
   const r = rOf(p);
-  const delta = deltaPct(p);
-  const ready = !Number.isNaN(p.entry);
-  const colour = p.or_color === "red" || p.or_color === "green" ? p.or_color : null;
+  const delta = deltaOf(p, "pct");
+  return {
+    pill, mood: breaking ? ("live" as const) : (moods[p.state] ?? "off"), levels, running: r != null,
+    r: r ?? (levels && (p.state === "wait" || p.state === "forming") ? atR(levels, p.price) : null), // waiting: how near the price is
+    result: r != null && levels ? pct((100 * r * Math.abs(levels.entry - levels.stop)) / levels.entry) : undefined, resultC: tone(th, r ?? 0), change: pct(p.chg_pct, 1), changeC: tone(th, p.chg_pct), delta: delta != null ? `${delta.toFixed(1)}%` : undefined,
+    words: { stop: tt("Stop loss"), entry: p.side !== "SHORT" ? tt("Buy above") : tt("Sell below") },
+  };
+}
+function PlanRow({ p, onOpen, children }: { p: Plan; onOpen: (p: Plan) => void; children?: ReactNode }) {
+  const v = readPlan(p, useTheme());
   return (
-    <View>
-      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} android_ripple={{ color: th.muted }} style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 8 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <T s={14} b numberOfLines={1} style={{ flexShrink: 1 }}>{p.symbol}</T>
-              <SideWord long={long} />
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Dot c={dot} size={6} />
-              <T s={11} soft numberOfLines={1} style={{ flexShrink: 1 }}>{state} · {p.rvol?.toFixed(1) ?? "—"}×{p.break_at ? ` · ${p.break_at}` : ""}</T>
-            </View>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <T s={14} b>{price(p.price)}</T>
-            <T s={11} c={tone(th, p.chg_pct)}>{pct(p.chg_pct, 1)}{r != null && <T s={11} b c={tone(th, r)}> · {signedR(r)}</T>}</T>
-          </View>
-          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={th.soft} />
-        </View>
-        {ready && (
-          <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-            <Fact label={long ? tt("Buy above") : tt("Sell below")}>{price(p.entry)}</Fact>
-            <Fact label={tt("Stop")} c={th.loss}>{price(p.stop)}</Fact>
-            <Fact label={delta != null ? `${tt("Target")} ${delta.toFixed(1)}%` : tt("Target")} c={th.gain}>{price(p.target)}</Fact>
-          </View>
-        )}
-      </Pressable>
-      {open && (
-        <View style={{ backgroundColor: th.muted, padding: 14, gap: 12 }}>
-          <T s={12}>{p.status}</T>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18 }}>
-            {p.or_done && <Fact label={p.rng && p.rng !== "OR" ? p.rng : tt("Opening range")}>{price(p.or_low)} – {price(p.or_high)}</Fact>}
-            <Fact label={tt("Gap")}>{pct(p.gap_pct, 1)}</Fact>
-            <Fact label="ATR">{p.atr_pct.toFixed(1)}%</Fact>
-            {p.listed_at ? <Fact label={tt("Joined the list")}>{p.listed_at}</Fact> : null}
-            {p.break_at ? <Fact label={tt("Broke out")}>{p.break_at}{p.break_rvol != null ? ` · ${p.break_rvol.toFixed(1)}×` : ""}</Fact> : null}
-            <Fact label={tt("Trend (EMA)")}>{p.ema_state === "bull" ? tt("▲ Bull") : p.ema_state === "bear" ? tt("▼ Bear") : p.ema_state === "mixed" ? tt("◆ Mixed") : "—"}</Fact>
-            {colour && <Fact label={tt("Range colour")}>{tt(colour)} · {colour === (long ? "green" : "red") ? tt("fits the trade") : tt("against the trade")}</Fact>}
-          </View>
-        </View>
-      )}
-      <Line />
-    </View>
+    <Row name={p.symbol} tag={<SideTag long={p.side !== "SHORT"} />} pill={v.pill} mood={v.mood} result={v.result} resultC={v.resultC} meta={`${p.rvol?.toFixed(1) ?? "—"}×`}
+      value={price(p.price)} change={v.change} changeC={v.changeC} line={v.levels && { levels: v.levels, r: v.r, running: v.running }}
+      fold={() => (
+        <>
+          {v.levels && <Prices levels={v.levels} words={v.words} delta={v.delta} />}
+          <Cells quiet cells={[[tt("Volume"), `${p.rvol?.toFixed(1) ?? "—"}×`], [tt("Broke out"), p.break_at || "—"], [tt("Trend (EMA)"), p.ema_state === "bull" ? tt("▲ Bull") : p.ema_state === "bear" ? tt("▼ Bear") : p.ema_state === "mixed" ? tt("◆ Mixed") : "—"]]} />
+          <Wrap><Chip tall icon="reader-outline" text={tt("All details")} onPress={() => onOpen(p)} /></Wrap>
+        </>
+      )}>
+      {children}
+    </Row>
   );
 }
-
-function Signals({ scan, failed, range, vol, side, pulse }: { scan?: ScanResult; failed: boolean; range: Range; vol: Vol; side: Side; pulse?: Pulse }) {
-  const planned = useMemo(() => (range === "09:30" ? scan : rescan(scan, range)), [scan, range]);
-  const all = useMemo(() => (planned ? passing(planned, Number(vol), pulse) : []), [planned, vol, pulse]);
-  if (!scan) return <Note>{failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note>;
-  const rows = side === "all" ? all : all.filter((p) => p.side === side);
-  const trades = rows.slice(0, TOP);
-  const others = rows.slice(TOP);
-  if (!rows.length) return <Note>{tt("No stock here right now.")}</Note>;
+function PlanAbout({ p }: { p: Plan }) {
+  const th = useTheme();
+  const v = readPlan(p, th);
+  const m = v.levels && p.qty > 0 ? planMoney(p) : undefined;
+  const long = p.side !== "SHORT";
+  const colour = p.or_color === "red" || p.or_color === "green" ? p.or_color : null;
   return (
     <>
-      <T s={13} b>{tt("Trades by the rules")} {trades.length}</T>
-      <Card>{trades.map((p) => <PlanRow key={p.symbol} p={p} />)}</Card>
-      {others.length > 0 && (
-        <>
-          <View>
-            <T s={13} b>{tt("Also pass the rules · not traded")} {others.length}</T>
-            <T s={11} soft>{tt("the plan takes only the {0} loudest a day", { 0: TOP })}</T>
-          </View>
-          <Card>{others.map((p) => <PlanRow key={p.symbol} p={p} />)}</Card>
-        </>
-      )}
+      <Lead value={price(p.price)} change={v.change} changeC={v.changeC} pill={v.pill} mood={v.mood} result={v.result} resultC={v.resultC} />
+      {v.levels && <LevelLine big levels={v.levels} r={v.r} running={v.running} delta={v.delta} words={v.words} />}
+      <T soft>{p.status}</T>
+      {m && <Pairs title={tt("Shares to buy")} pairs={[[tt("Shares"), p.qty.toLocaleString("en-IN")], [tt("Worth"), rs(m.value)], [tt("At target"), money(m.win), th.gain], [tt("At stop loss"), money(m.loss), th.loss]]} />}
+      <Pairs title={tt("The breakout")} pairs={[
+        p.or_done && [tt("Range"), `${price(p.or_low)} – ${price(p.or_high)}`], colour && [tt("Range colour"), `${tt(colour)} · ${colour === (long ? "green" : "red") ? tt("fits the trade") : tt("against the trade")}`],
+        [tt("Volume"), `${p.rvol?.toFixed(1) ?? "—"}×`], !!p.listed_at && [tt("Joined the list"), p.listed_at], !!p.break_at && [tt("Broke out"), `${p.break_at}${p.break_rvol != null ? ` · ${p.break_rvol.toFixed(1)}×` : ""}`],
+        [tt("Trend (EMA)"), p.ema_state === "bull" ? tt("▲ Bull") : p.ema_state === "bear" ? tt("▼ Bear") : p.ema_state === "mixed" ? tt("◆ Mixed") : "—"], [tt("Gap"), pct(p.gap_pct, 1)], [tt("Usual daily move"), `${p.atr_pct.toFixed(1)}%`],
+      ]} />
     </>
   );
 }
+
+// ---- the filters
+
+function Filters({ f, set, sort, setSort, desc, setDesc, counts, open, close, found }: {
+  f: OrbFilters; set: (part: Partial<OrbFilters>) => void; sort: OrbSort; setSort: (s: OrbSort) => void; desc: boolean; setDesc: (d: boolean) => void;
+  counts: Partial<Record<PlanState, number>>; open: boolean; close: () => void; found: number;
+}) {
+  const same = (k: keyof typeof RULES) => !f.breakouts && f.min_rvol === RULES[k].min_rvol && f.atr_min === RULES[k].atr_min && f.atr_max === RULES[k].atr_max && f.top === RULES[k].top;
+  const rule = f.breakouts ? "all" : same("two") ? "two" : same("tested") ? "tested" : "own";
+  return (
+    <Sheet open={open} title={tt("Filters and sort")} onClose={close} onReset={() => { set({ ...START, plan_from: f.plan_from }); setSort("rvol"); setDesc(true); }} done={tt("Show {0} stocks", { 0: found })}>
+      <Group label={tt("The rules")} note={rule === "tested" ? tt("Volume 5× and a daily move of 2.5–6%: the rule tested on 2020–26.") : rule === "all" ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : undefined}>
+        <Choice<string> value={rule} onChange={(v) => (v === "all" ? set({ breakouts: true }) : set({ breakouts: false, ...RULES[v as "two" | "tested"] }))}
+          options={[["two", tt("Volume 2×")], ["tested", tt("Tested rules")], ["all", tt("All breakouts")]]} />
+        {!f.breakouts && (
+          <>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <NumberBox label={tt("Volume at least")} value={f.min_rvol} unit="×" onChange={(v) => set({ min_rvol: v })} />
+              <NumberBox label={tt("Trades a day")} value={f.top} empty={tt("no limit")} onChange={(v) => set({ top: Math.round(v) })} />
+            </View>
+            <View style={{ flexDirection: "row", gap: 12 }}>
+              <NumberBox label={tt("Daily range from")} value={f.atr_min} unit="%" onChange={(v) => set({ atr_min: v })} />
+              <NumberBox label={tt("Daily range to")} value={f.atr_max} unit="%" onChange={(v) => set({ atr_max: v })} />
+            </View>
+          </>
+        )}
+      </Group>
+      <Group label={tt("Side")}>
+        <Choice<OrbFilters["sides"]> value={f.sides === "split" ? "mixed" : f.sides} onChange={(v) => set({ sides: v })} options={[["mixed", tt("Buy & sell")], ["long", tt("Buy only")], ["short", tt("Sell only")]]} />
+        <Toggle label={tt("Best buys and best sells separately")} value={f.sides === "split"} onChange={(on) => set({ sides: on ? "split" : "mixed" })} />
+      </Group>
+      <Group label={tt("Potential at least")} note={tt("Gap from entry to target")}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <NumberBox bare label={tt("Potential at least")} value={f.min_delta} empty={tt("any")} unit={f.delta_unit === "pct" ? "%" : "₹"} onChange={(v) => set({ min_delta: v })} />
+          <Choice<"pct" | "rs"> value={f.delta_unit} onChange={(v) => set({ delta_unit: v })} options={[["pct", "%"], ["rs", "₹"]]} />
+        </View>
+      </Group>
+      <Fold label={tt("More filters")}><View style={{ gap: 20, paddingTop: 8 }}>
+      <Group label={tt("Trend (EMA 9/21 + RSI)")}>
+        <Choice<OrbFilters["trend"]> value={f.trend} onChange={(v) => set({ trend: v })}
+          options={[["off", tt("Any trend")], ["bull", tt("▲ Bull")], ["bear", tt("▼ Bear")], ["mixed", tt("◆ Mixed")], ["match", tt("Trend agrees with the trade")], ["nobuy_bear", tt("No buy in a down-trend (tested)")]]} />
+      </Group>
+      <Group label={tt("Range colour")}>
+        <Choice<OrbFilters["colour"]> value={f.colour} onChange={(v) => set({ colour: v })} options={[["off", tt("Any colour")], ["match", tt("Must match (sell red, buy green)")]]} />
+      </Group>
+      <Group label={tt("Show only trades that are…")}>
+        <Wrap>
+          {STATES.map(([k, label]) => {
+            const on = f.states.includes(k);
+            return <Chip key={k} tall role="checkbox" on={on} text={`${tt(label)} ${counts[k] ?? 0}`} onPress={() => set({ states: on ? f.states.filter((x) => x !== k) : [...f.states, k] })} />;
+          })}
+        </Wrap>
+      </Group>
+      <Group label={tt("Price and gap")}>
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <NumberBox label={tt("Price at least")} value={f.min_price} unit="₹" onChange={(v) => set({ min_price: v })} />
+          <NumberBox label={tt("Gap at least")} value={f.min_gap} empty={tt("any")} unit="%" onChange={(v) => set({ min_gap: v })} />
+        </View>
+      </Group>
+      <Group label={tt("Shares to buy")} note={tt("Only for the share count shown.")}>
+        <View style={{ flexDirection: "row", gap: 12 }}>
+          <NumberBox label={tt("Capital")} value={f.capital} unit="₹" onChange={(v) => set({ capital: v })} />
+          <NumberBox label={tt("Risk a trade")} value={f.risk_pct} unit="%" onChange={(v) => set({ risk_pct: v })} />
+        </View>
+      </Group>
+      </View></Fold>
+      <Group label={tt("Sort")}>
+        <Choice<OrbSort> value={sort} onChange={(k) => { setSort(k); setDesc(k !== "symbol" && k !== "break"); }} options={ORB_SORTS.map(([k, label]) => [k, tt(label)] as const)} />
+        <Choice<"d" | "a"> value={desc ? "d" : "a"} onChange={(v) => setDesc(v === "d")} options={[["d", tt("High to low")], ["a", tt("Low to high")]]} />
+      </Group>
+    </Sheet>
+  );
+}
+
+// ---- Claude's picks
 
 function outcome(t: Trade | undefined): string {
   if (t?.breaking) return tt("Breaking out now");
@@ -128,10 +155,27 @@ function outcome(t: Trade | undefined): string {
   return t.why === "target" ? tt("Target hit") : t.why === "stop" ? tt("Stopped out") : tt("Squared off");
 }
 
-function Claude({ v, failed, range, pulse }: { v?: ClaudeBook; failed: boolean; range: Range; pulse?: Pulse }) {
+function PickRow({ p, t, lines }: ReturnType<typeof claudeRows>[number]) {
   const th = useTheme();
-  const [open, setOpen] = useState<string>();
-  if (!v) return <Note>{failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note>;
+  const one = lines.length === 1 ? lines[0] : undefined;
+  const mood: Mood = t?.breaking || t?.state === "open" ? "live" : t?.state === "done" ? ((t.net ?? 0) > 0 ? "won" : "lost") : t?.state === "none" ? "off" : "wait";
+  const said = { pill: outcome(t), mood, value: t?.net != null ? money(t.net) : "—", valueC: t?.net != null ? tone(th, t.net) : th.soft, change: one && t?.exit != null ? pct((100 * (one.side === "LONG" ? 1 : -1) * (t.exit - one.entry)) / one.entry) : undefined, changeC: t?.r != null ? tone(th, t.r) : undefined };
+  const at = one && t?.exit != null ? atR(one, t.exit) : null;
+  return (
+    <Row name={p.sym} tag={one && <SideTag long={one.side === "LONG"} />} {...said} line={one && at != null ? { levels: one, r: at, running: true } : undefined}
+      fold={() => (
+        <>
+          {lines.map((l) => <View key={l.side} style={{ gap: 6 }}>{!one && <SideTag long={l.side === "LONG"} />}<Prices levels={l} words={{ stop: tt("Stop loss"), entry: tt("Entry") }} /></View>)}
+          <View style={{ gap: 2 }}><T s={12} soft>{tt("Why")}</T><T>{p.reason}</T></View>
+          <View style={{ gap: 2 }}><T s={12} soft>{tt("Risk")}</T><T>{p.risk}</T></View>
+        </>
+      )} />
+  );
+}
+
+const Claude = memo(function Claude({ v, failed, range, pulse, refresh }: { v?: ClaudeBook; failed: boolean; range: Range; pulse?: Pulse; refresh: () => Promise<unknown> }) {
+  const th = useTheme();
+  if (!v) return <Scroll refresh={refresh}><Note>{failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note></Scroll>;
   const today = ist().slice(0, 10);
   const x = v.ranges[range];
   const rows = claudeRows(v, range, pulse);
@@ -142,112 +186,194 @@ function Claude({ v, failed, range, pulse }: { v?: ClaudeBook; failed: boolean; 
   const moved = x?.status === "ok" ? net - (book?.days.find((d) => d.day === v.day)?.net ?? 0) : 0;
   const balance = (book?.balance ?? 0) + moved;
   return (
-    <>
-      <Card>
-        {book && (
-          <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 14 }}>
-            <Fact label={v.day === today ? tt("Today") : v.day ? dm(v.day) : tt("Day")} c={tone(th, net)}>{money(net)}</Fact>
-            <Fact label={tt("Balance")}>{rs(balance)}</Fact>
-            <Fact label={tt("Since the start")} c={tone(th, balance - book.start)}>{money(balance - book.start)}</Fact>
-          </View>
-        )}
-        {(v.day !== today || !x) && <T s={12} soft style={{ paddingHorizontal: 14, paddingBottom: 12, paddingTop: book ? 0 : 12 }}>{tt("Picks come at about {0} on a market day.", { 0: range === "09:30" ? "09:34" : "09:48" })}</T>}
-        <Line />
-        {rows.map(({ p, t, lines }) => (
-          <View key={p.sym}>
-            <Pressable accessibilityRole="button" aria-expanded={open === p.sym} onPress={() => setOpen(open === p.sym ? undefined : p.sym)} android_ripple={{ color: th.muted }} style={{ paddingHorizontal: 14, paddingVertical: 10, gap: 4 }}>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-                <View style={{ flex: 1, minWidth: 0 }}><T s={14} b>{p.sym}</T><T s={11} soft>{outcome(t)}</T></View>
-                <View style={{ alignItems: "flex-end" }}>
-                  <T s={14} b c={t?.net != null ? tone(th, t.net) : th.soft}>{t?.net != null ? money(t.net) : "—"}</T>
-                  {t?.r != null && <T s={11} c={tone(th, t.r)}>{signedR(t.r, 2)}</T>}
-                </View>
-                <Ionicons name={open === p.sym ? "chevron-up" : "chevron-down"} size={16} color={th.soft} />
-              </View>
-              {lines.map((l) => (
-                <T key={l.side} s={12} soft><SideWord long={l.side === "LONG"} /> {price(l.entry)} · {tt("Stop")} {price(l.stop)} · {tt("Target")} {price(l.target)}</T>
-              ))}
-            </Pressable>
-            {open === p.sym && (
-              <View style={{ backgroundColor: th.muted, padding: 14, gap: 6 }}>
-                <T s={12}>{p.reason}</T>
-                <T s={12} soft><T s={12} b>{tt("Risk")}:</T> {p.risk}</T>
-              </View>
-            )}
-            <Line />
-          </View>
-        ))}
-        {rows.length > 0 ? (
-          <View style={{ flexDirection: "row", justifyContent: "space-between", padding: 14 }}>
-            <T b>{running ? tt("Making so far, after charges") : tt("Made, after charges")}</T><T b c={tone(th, net)}>{money(net)}</T>
-          </View>
-        ) : x ? (
-          <T soft style={{ padding: 14 }}>
-            {x.status === "empty" ? tt("Nothing to pick from: no stock passed the rule when it looked.") : x.status === "failed" ? tt("No picks: Claude did not answer.") : tt("It picked none of the {0} stocks that passed.", { 0: x.cands.length })}
-          </T>
-        ) : null}
-      </Card>
-      {!!book?.days.length && (
-        <Card style={{ padding: 14, gap: 10 }}>
-          <T s={12} b>{tt("Day by day ({0})", { 0: book.days.length })}</T>
-          {book.days.slice(0, 20).map((d) => {
-            const plus = d.day === v.day ? moved : 0;
-            return (
-              <View key={d.day} style={{ flexDirection: "row" }}>
-                <T s={12} style={{ flex: 1 }}>{d.day === today ? tt("today") : dm(d.day)}</T>
-                <T s={12} soft style={{ flex: 1 }}>{d.trades ? tt("{0} of {1}", { 0: d.won, 1: d.trades }) : tt("no trade")}</T>
-                <T s={12} b c={tone(th, d.net + plus)} style={{ flex: 1, textAlign: "right" }}>{money(d.net + plus)}</T>
-                <T s={12} style={{ flex: 1.2, textAlign: "right" }}>{rs(d.balance + plus)}</T>
-              </View>
-            );
-          })}
-        </Card>
+    <Scroll refresh={refresh}>
+      {book && (
+        <View style={{ paddingTop: SIDE }}><Block>
+          <Cells cells={[[v.day === today ? tt("Today") : v.day ? dm(v.day) : tt("Day"), money(net), tone(th, net)], [tt("Balance"), rs(balance)], [tt("Since the start"), money(balance - book.start), tone(th, balance - book.start)]]} />
+        </Block></View>
       )}
-      <T s={12} soft>{tt("₹2,00,000 for each range, ₹40,000 a stock, all sold by 15:15. After slippage and charges.")}</T>
-    </>
+      {(v.day !== today || !x) && <Note>{tt("Picks come at about {0} on a market day.", { 0: range === "09:30" ? "09:34" : "09:48" })}</Note>}
+      {rows.length > 0 ? (
+        <>
+          <Head title={`${tt("Claude's picks")} ${rows.length}`} note={`${running ? tt("Making so far, after charges") : tt("Made, after charges")}: ${money(net)}`} />
+          {rows.map((r) => <PickRow key={r.p.sym} {...r} />)}
+        </>
+      ) : x ? (
+        <Note>{x.status === "empty" ? tt("Nothing to pick from: no stock passed the rule when it looked.") : x.status === "failed" ? tt("No picks: Claude did not answer.") : tt("It picked none of the {0} stocks that passed.", { 0: x.cands.length })}</Note>
+      ) : null}
+      {!!book?.days.length && (
+        <>
+          <View style={{ height: 8 }} />
+          <Block pad={false} gap={0}>
+            <View style={{ paddingHorizontal: EDGE }}><Fold label={tt("Day by day ({0})", { 0: book.days.length })}><View style={{ marginHorizontal: -EDGE, paddingBottom: 8 }}>
+            {book.days.slice(0, 20).map((d, i) => {
+              const plus = d.day === v.day ? moved : 0;
+              return (
+                <View key={d.day}>
+                  {i > 0 && <Rule inset={EDGE} />}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: EDGE, paddingVertical: 8 }}>
+                    <View style={{ flex: 1 }}><T b>{d.day === today ? tt("today") : dm(d.day)}</T><T s={12} soft>{d.trades ? tt("{0} of {1}", { 0: d.won, 1: d.trades }) : tt("no trade")}</T></View>
+                    <View style={{ alignItems: "flex-end" }}><T b c={tone(th, d.net + plus)}>{money(d.net + plus)}</T><T s={12} soft>{rs(d.balance + plus)}</T></View>
+                  </View>
+                </View>
+              );
+            })}
+            </View></Fold></View>
+          </Block>
+        </>
+      )}
+      <Note>{tt("₹2,00,000 for each range, ₹40,000 a stock, all sold by 15:15. After slippage and charges.")}</Note>
+    </Scroll>
+  );
+});
+
+// ---- the page
+
+const RANGES = ["09:30", "09:45"] as const;
+
+/** One stock of the search: its plan on the chosen range, and how it stands on both and in the user's own list. */
+interface Hit { sym: string; price?: number; chg?: number; why?: string; place?: "trade" | "passes"; picked: Range[]; p?: Plan; on: (readonly [Range, Plan | undefined])[] }
+function Found({ x, onOpen }: { x: Hit; onOpen: (p: Plan) => void }) {
+  const th = useTheme();
+  if (!x.p) { // the scan makes no plan for it: say why
+    const why = x.why?.includes("ban") ? tt("Skipped: in F&O ban") : x.why?.includes("below") ? tt("Skipped: price below ₹100") : tt("Skipped: no plan today");
+    return <Row name={x.sym} pill={why} mood="off" value={x.price != null ? price(x.price) : "—"} change={x.chg != null ? pct(x.chg, 1) : undefined} changeC={tone(th, x.chg ?? 0)} />;
+  }
+  return (
+    <PlanRow p={x.p} onOpen={onOpen}>
+      <Cells quiet cells={[...x.on.map(([v, p]) => [v, p ? readPlan(p, th).pill : "—"] as const), [tt("Your filters"), x.place === "trade" ? tt("In trades") : x.place ? tt("Passes") : tt("Hidden"), x.place ? th.gain : undefined] as const]} />
+      {x.picked.length > 0 && <T s={12} soft>{tt("Picked by Claude: {0}", { 0: x.picked.join(", ") })}</T>}
+    </PlanRow>
   );
 }
 
-export default function OrbTab() {
-  const { pulse } = useBoards();
-  const scan = usePoll<ScanResult>(SCAN_KEY, 60_000, "big");
-  const claude = usePoll<ClaudeBook>("/api/orb/claude", 60_000);
-  const [tab, setTab] = useState<Tab>("signals");
-  const [range, setRange] = useState<Range>("09:30");
-  const [vol, setVol] = useState<Vol>("2");
-  const [side, setSide] = useState<Side>("all");
-  useEffect(() => {
-    void AsyncStorage.multiGet(["orb:range", "orb:vol"]).then(([[, r], [, v]]) => {
-      if (r === "09:45") setRange(r);
-      if (v === "5") setVol(v);
-    }).catch(() => {});
-  }, []);
-  const keep = (k: string, v: string) => void AsyncStorage.setItem(k, v).catch(() => {});
-  const info = scan.data?.info;
-  const px = pulse.data;
+type Item = { key: string; title?: string; note?: string; total?: number; p?: Plan };
+
+/** The list of signals. Drawn again only when its own rows change, not at every tap on the page. */
+const Signals = memo(function Signals({ items, filtered, loading, stale, missing, onOpen, onClear, refresh }: {
+  items: Item[]; filtered: boolean; loading: boolean; stale: boolean; missing: boolean; onOpen: (p: Plan) => void; onClear: () => void; refresh: () => Promise<unknown>;
+}) {
+  const th = useTheme();
   return (
-    <Screen title="ORB" sub={info ? `${dm(info.day)} · ${tt("checked {0}", { 0: info.as_of })}${px?.day === info.day ? ` · ${tt("prices live {0}", { 0: px.at })}` : ""}` : undefined}
-      refresh={() => Promise.all([scan.refresh(), claude.refresh(), pulse.refresh()])}>
-      <Seg<Tab> label={tt("Show")} value={tab} onChange={setTab} options={[["signals", tt("Signals")], ["claude", tt("Claude's picks")]]} />
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 12 }}>
-        <View style={{ gap: 4 }}>
-          <T s={11} soft>{tt("Range ends")}</T>
-          <Seg<Range> label={tt("Range ends")} value={range} onChange={(v) => { setRange(v); keep("orb:range", v); }} options={[["09:30", "09:30"], ["09:45", "09:45"]]} />
+    <Rows<Item> data={items} id={(i) => i.key} refresh={refresh} loading={loading}
+      row={(i) => (i.p ? <PlanRow p={i.p} onOpen={onOpen} /> : <Head title={i.title!} note={i.note} end={i.total != null && <T b c={tone(th, i.total)}>{tt("Total")} {signedR(i.total)}</T>} />)}
+      before={stale ? <Note>{tt("Could not update. Showing the last saved board.")}</Note> : undefined}
+      empty={missing ? <Empty icon="cloud-offline-outline" text={tt("Could not load. Pull down to try again.")} />
+        : filtered ? <Empty icon="options-outline" text={tt("No stock passes these filters.")} action={tt("Clear filters")} onAction={onClear} />
+        : <Empty text={tt("No stock here right now.")} />} />
+  );
+});
+
+export default function OrbTab() {
+  const { pulse, claude } = useBoards();
+  // drawn in advance beside RSI 60 and Index, but its 2 MB scan is read only once it is opened
+  const here = useIsFocused();
+  const [opened, setOpened] = useState(here);
+  if (here && !opened) setOpened(true);
+  const scan = usePoll<ScanResult>(SCAN_KEY, 60_000, "big", opened);
+  // Home shows Claude's picks, so its way in opens them
+  const { at } = useLocalSearchParams<{ at?: string }>();
+  const [from, setFrom] = useState<string>();
+  const [tab, setTab] = useState<Tab>("signals");
+  if (at !== from) {
+    setFrom(at);
+    if (at) setTab("claude");
+  }
+  const [f, set] = useKeptObject<OrbFilters>("orb:filters", START);
+  const [by, setBy] = useKept<OrbSort>("orb:sort", "rvol", ORB_SORTS.map(([k]) => k));
+  const [dir, setDir] = useKept<"d" | "a">("orb:sortdir", "d", ["d", "a"]);
+  const [open, setOpen] = useState(false);
+  const [looking, setLooking] = useState(false);
+  const range = f.plan_from;
+  const [sel, setSel] = useState<Plan>();
+  const [about, setAbout] = useState(false);
+  const px = pulse.data;
+  const info = scan.data?.info;
+
+  // the buttons show a choice at once; the list takes it over right after (`want`), and a further tap interrupts it
+  const want = useDeferredValue(useMemo(() => ({ f, by, dir }), [f, by, dir]));
+  const listRange = want.f.plan_from;
+  const planned = useMemo(() => (listRange === "09:30" ? scan.data : rescan(scan.data, listRange)), [scan.data, listRange]);
+  const listed = useMemo(() => (planned ? passing(planned, want.f, px) : []), [planned, want.f, px]);
+  const counts: Partial<Record<PlanState, number>> = {};
+  for (const p of listed) counts[p.state] = (counts[p.state] ?? 0) + 1;
+  const plan = listed.find((p) => p.symbol === sel?.symbol) ?? sel;
+  const { items, found, place } = useMemo(() => {
+    const w = want.f;
+    // the day's trades are chosen loudest first, whatever the sort
+    const pool = choose(listed, w, 0);
+    const top = choose(listed, w, w.breakouts ? 0 : w.top);
+    const taken = new Set(top.map((p) => p.symbol));
+    // "All breakouts" comes earliest first until another sort is chosen
+    const order = (x: Plan[]) => (w.breakouts && want.by === "rvol" ? x : sortPlans(x, want.by, want.dir === "d"));
+    const trades = order(top);
+    const others = order(pool.filter((p) => !taken.has(p.symbol)));
+    const done = trades.map(rOf).filter((r) => r != null);
+    const total = done.length ? done.reduce((a, r) => a + r, 0) : undefined;
+    const rows: Item[] = [
+      ...(trades.length ? [{ key: "#trades", total, title: `${w.breakouts ? tt("All breakouts") : tt("Trades by the rules")} ${trades.length}`, note: w.breakouts ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: w.min_rvol, 1: w.atr_min, 2: w.atr_max }) }] : []),
+      ...trades.map((p) => ({ key: p.symbol, p })),
+      ...(others.length ? [{ key: "#others", title: `${tt("Also pass the rules · not traded")} ${others.length}`, note: tt("the plan takes only the {0} loudest a day", { 0: w.top }) }] : []),
+      ...others.map((p) => ({ key: p.symbol, p })),
+    ];
+    return { items: rows, found: trades.length + others.length, place: new Map(pool.map((p) => [p.symbol, taken.has(p.symbol) ? ("trade" as const) : ("passes" as const)])) };
+  }, [listed, want]);
+  // the search: every stock of the scan, whatever the filters, with how it stands on both ranges
+  const every = useMemo(() => {
+    const r = scan.data;
+    if (!looking || !r) return [];
+    const ranges = RANGES.map((v) => [v, everyPlan(v === "09:30" ? r : rescan(r, v), want.f, px)] as const);
+    const picked = (sym: string) => RANGES.filter((v) => claude.data?.day === r.info.day && claudeRows(claude.data, v, px).some((c) => c.p.sym === sym));
+    const extra = r.picks.filter((p) => !r.all.some((x) => x.symbol === p.symbol)).map((p) => ({ symbol: p.symbol, price: p.price, chg_pct: p.chg_pct, why: "" }));
+    return [...r.all, ...extra].map((x) => ({
+      sym: x.symbol, price: x.price, chg: x.chg_pct, why: x.why, place: place.get(x.symbol), picked: picked(x.symbol),
+      p: ranges.find(([v]) => v === listRange)![1].get(x.symbol), on: ranges.map(([v, m]) => [v, m.get(x.symbol)] as const),
+    }));
+  }, [looking, scan.data, want, px, claude.data, place, listRange]);
+  const find = useCallback((typed: string) => search(every, typed, (x) => x.sym), [every]);
+  const stop = useCallback(() => setLooking(false), []);
+  const n = changed(f);
+  const [again, picks, tick] = [scan.refresh, claude.refresh, pulse.refresh];
+  const refresh = useCallback(() => Promise.all([again(), picks(), tick()]), [again, picks, tick]);
+  const onOpen = useCallback((p: Plan) => {
+    setSel(p);
+    setAbout(true);
+  }, []);
+  const onClear = useCallback(() => set({ ...START, plan_from: range }), [set, range]);
+  const parts = [["signals", tt("Signals")], ["claude", tt("Claude's picks")]] as const;
+  const sortName = tt(f.breakouts && by === "rvol" ? "Broke out" : ORB_SORTS.find(([k]) => k === by)![1]);
+  return (
+    <>
+    <Slides<Tab> value={tab} onChange={setTab} options={parts} title={tt("Breakouts")} sub={info ? `ORB · ${dm(info.day)} · ${px?.day === info.day ? tt("prices live {0}", { 0: px.at }) : tt("checked {0}", { 0: info.as_of })}` : undefined}
+      action={
+        <View style={{ flexDirection: "row" }}>
+          <IconButton icon="search" label={tt("Search a stock")} onPress={() => setLooking(true)} />
+          {tab === "signals" && <IconButton icon="options-outline" label={tt("Filters and sort")} onPress={() => setOpen(true)} dot={n > 0} />}
         </View>
-        {tab === "signals" && (
-          <>
-            <View style={{ gap: 4 }}>
-              <T s={11} soft>{tt("Volume at least")}</T>
-              <Seg<Vol> label={tt("Volume at least")} value={vol} onChange={(v) => { setVol(v); keep("orb:vol", v); }} options={[["2", "2×"], ["5", "5×"]]} />
-            </View>
-            <View style={{ gap: 4 }}>
-              <T s={11} soft>{tt("Side")}</T>
-              <Seg<Side> label={tt("Side")} value={side} onChange={setSide} options={[["all", tt("All")], ["LONG", tt("Buy")], ["SHORT", tt("Sell")]]} />
-            </View>
-          </>
-        )}
-      </View>
-      {tab === "signals" ? <Signals scan={scan.data} failed={scan.failed} range={range} vol={vol} side={side} pulse={px} /> : <Claude v={claude.data} failed={claude.failed} range={range} pulse={px} />}
-    </Screen>
+      }
+      head={
+        <>
+          <Chips>
+            {RANGES.map((v) => <Chip key={v} role="radio" text={v} label={`${tt("Range ends")} ${v}`} on={v === range} onPress={() => set({ plan_from: v })} />)}
+            {tab === "signals" && (
+              <>
+                {n > 0 && <Chip on icon="options-outline" text={tt("Filters {0}", { 0: n })} onPress={() => setOpen(true)} />}
+                <Pick title={tt("Volume at least")} text={f.breakouts ? tt("Any volume") : `${tt("Volume")} ≥ ${f.min_rvol}×`} value={f.breakouts ? "all" : String(f.min_rvol)} options={[["2", "≥ 2×"], ["3", "≥ 3×"], ["5", "≥ 5×"], ["all", tt("All breakouts")]]}
+                  onChange={(v) => set(v === "all" ? { breakouts: true } : { breakouts: false, min_rvol: Number(v) })} more={tt("Another number")} onMore={() => setOpen(true)} />
+                <Pick<OrbFilters["sides"]> title={tt("Side")} text={f.sides === "long" ? tt("Buy only") : f.sides === "short" ? tt("Sell only") : tt("Buy & sell")} on={f.sides === "long" || f.sides === "short"} value={f.sides === "split" ? "mixed" : f.sides} options={[["mixed", tt("Buy & sell")], ["long", tt("Buy only")], ["short", tt("Sell only")]]} onChange={(v) => set({ sides: v })} />
+                <Pick<OrbSort> title={tt("Sort")} text={sortName} icon={dir === "d" && !(f.breakouts && by === "rvol") ? "arrow-down" : "arrow-up"} value={by} options={ORB_SORTS.map(([k, label]) => [k, tt(label)] as const)} onChange={(k) => { setBy(k); setDir(k !== "symbol" && k !== "break" ? "d" : "a"); }}
+                  more={dir === "d" ? tt("Low to high") : tt("High to low")} onMore={() => setDir(dir === "d" ? "a" : "d")} />
+              </>
+            )}
+          </Chips>
+        </>
+      }>
+      {(v) => (v === "claude" ? <Claude v={claude.data} failed={claude.failed} range={listRange} pulse={px} refresh={refresh} />
+        : <Signals items={items} filtered={changed(want.f) > 0} loading={!scan.data && !scan.failed} stale={scan.failed && !!scan.data} missing={!scan.data} onOpen={onOpen} onClear={onClear} refresh={refresh} />)}
+    </Slides>
+      {looking && <Search label={tt("Search a stock")} hint={scan.data ? tt("Type a name: all {0} stocks of today are searched, whatever the filters.", { 0: every.length }) : tt("Loading…")} find={find} id={(x) => x.sym} row={(x) => <Found x={x} onOpen={onOpen} />} onClose={stop} />}
+      <Sheet open={about && !!plan} title={plan?.symbol ?? ""} sub={plan && `${plan.side !== "SHORT" ? tt("Buy") : tt("Sell")} · ${tt("Range ends")} ${range}`} onClose={() => setAbout(false)}>{plan && <PlanAbout p={plan} />}</Sheet>
+      <Filters f={f} set={set} sort={by} setSort={setBy} desc={dir === "d"} setDesc={(d) => setDir(d ? "d" : "a")} counts={counts} open={open} close={() => setOpen(false)} found={found} />
+    </>
   );
 }

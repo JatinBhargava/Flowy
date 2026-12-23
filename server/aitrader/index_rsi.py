@@ -115,6 +115,7 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
             "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1], r[-MA + 1:].sum())],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
                          "price": round(c[i], 2), "rsi": _f(lv[i]), "today": end[i].date() == today,
+                         "ohl": [round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")],  # its candle; the close is the price
                          **plan(b, i, "buy" if buy[i] else "sell", end[i], done, pd.Timestamp(now))} for i in reversed(hits)],
             "chart": {"t": [t.strftime("%d %b %H:%M") for t in w.index],
                       **{k[0]: [round(float(x), 2) for x in w[k]] for k in ("open", "high", "low", "close")},

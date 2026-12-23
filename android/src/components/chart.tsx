@@ -1,5 +1,5 @@
-import { memo, useState } from "react";
-import { View } from "react-native";
+import { type ComponentRef, memo, useRef, useState } from "react";
+import { Pressable, ScrollView, View } from "react-native";
 import Svg, { G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
 import type { Frame, Sig } from "@/lib/boards";
@@ -7,17 +7,47 @@ import { pts } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
-const PRICE = 170;
 const GAP = 12;
-const RSI = 92;
-const RIGHT = 54;
+const FOOT = 16;
+/** the room at the right for the prices */
+export const RIGHT = 44;
 
-/** Candles with the Buy / Sell marks and today's target and SL, and below them RSI 14 (blue) with its smoothed line. */
-export const IndexChart = memo(function IndexChart({ chart, plan, low, high }: { chart: Frame["chart"]; plan?: Sig; low: number; high: number }) {
+type Chart = Frame["chart"];
+/** "13:45" and 5 minutes: "13:50"; minus 5: "13:40". */
+export const later = (hm: string, minutes: number) => {
+  const m = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)) + minutes;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+/** The latest signal on the chart. */
+export const lastMark = (c: Chart) => c.marks.reduce<Chart["marks"][number] | undefined>((a, m) => (!a || m[0] > a[0] ? m : a), undefined);
+/** The candle of the `i`th latest signal: sent with it, or found on the chart (its marks are the same signals, oldest first). */
+export function signalCandle(f: Frame, i: number) {
+  const s = f.signals[i];
+  const m = f.chart.marks[f.chart.marks.length - 1 - i];
+  const [o, h, l] = s?.ohl ?? (m ? [f.chart.o[m[0]], f.chart.h[m[0]], f.chart.l[m[0]]] : []);
+  return s && o != null ? { o, h: h!, l: l!, c: s.price } : undefined;
+}
+/** One candle, with its start and end ("22 Dec 12:45–13:00"): a signal comes at the end. */
+export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: `${c.t[i]}–${later(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i] });
+
+/**
+ * Candles with the Buy / Sell marks and today's target and SL, and below them RSI 14 (blue) with its smoothed line.
+ * `slide` (user, 23 Dec 2026: "make chart slidable in app"): that many candles fill the width and a finger slides back to the
+ * older ones; it opens on the newest, and stays there as new candles come while it is there. The prices at the right stay put.
+ * `onPick`: a tap on a candle reads it.
+ */
+export const IndexChart = memo(function IndexChart({ chart, plan, low, high, height = 290, sel, slide, onPick }: { chart: Chart; plan?: Sig; low: number; high: number; height?: number; /** the candle being read */ sel?: number; /** candles on the screen at once */ slide?: number; onPick?: (i: number) => void }) {
   const th = useTheme();
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  const atEnd = useRef(true);
+  const RSI = Math.round((height - GAP - FOOT) * 0.35);
+  const PRICE = height - GAP - FOOT - RSI;
   const [w, setW] = useState(0);
   const n = chart.c.length;
-  const step = (w - RIGHT) / Math.max(n, 1);
+  const plotW = Math.max(w - RIGHT, 0);
+  const sliding = !!slide && n > slide;
+  const step = plotW / Math.max(sliding ? slide : n, 1);
+  const full = step * n;
   const x = (i: number) => (i + 0.5) * step;
   const lv = plan?.sl != null && plan.target != null ? [plan.sl, plan.target] : [];
   const lo = Math.min(...chart.l, ...lv);
@@ -34,41 +64,62 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high }: {
       const e = Math.max(y(Math.min(c, chart.o[i])), t + 0.8);
       return `M${x(i)},${y(chart.h[i])}V${y(chart.l[i])}M${x(i) - b},${t}h${2 * b}V${e}h${-2 * b}Z`;
     }).join("");
-  const text = { fontSize: 9, fill: th.soft };
+  const text = { fontSize: 10, fill: th.soft };
+  // times under the candles, about one every 64 points; the day where it changes ("23 Dec")
+  const every = Math.max(1, Math.ceil(64 / Math.max(step, 0.1)));
+  const ticks: [number, string][] = [];
+  for (let i = 0; i < n; i += every) {
+    const day = chart.t[i].slice(0, 6);
+    const prev = ticks.length ? chart.t[ticks[ticks.length - 1][0]].slice(0, 6) : "";
+    if (x(i) + 16 < full) ticks.push([i, day !== prev ? day : chart.t[i].slice(-5)]);
+  }
+  const plot = (
+    <Svg width={full} height={height}>
+      {sel != null && <Rect x={x(sel) - Math.max(step, 6) / 2} y={0} width={Math.max(step, 6)} height={y0 + RSI} fill={th.brand} opacity={0.18} rx={3} />}
+      {(["gain", "loss"] as const).map((k) => <Path key={k} d={candles(k === "gain")} fill={th[k]} stroke={th[k]} strokeWidth={0.8} />)}
+      {lv.map((v, k) => <Line key={k} x1={0} x2={full} y1={y(v)} y2={y(v)} stroke={k ? th.gain : th.loss} strokeWidth={1} />)}
+      {chart.marks.map(([i, side]) => {
+        const buy = side === "buy";
+        const at = buy ? y(chart.l[i]) + 3 : y(chart.h[i]) - 3;
+        return (
+          <G key={`${i}${side}`}>
+            <Path d={`M${x(i)},${at}l-4,${buy ? 6 : -6}h8z`} fill={th.ink} />
+            <SvgText x={x(i)} y={buy ? at + 15 : at - 8} fontSize={9} fontWeight="600" fill={th.ink} textAnchor="middle">{buy ? tt("Buy") : tt("Sell")}</SvgText>
+          </G>
+        );
+      })}
+      <Rect x={0} y={y0} width={full} height={RSI} fill={th.muted} opacity={0.6} rx={3} />
+      {[low, high].map((g) => <Line key={g} x1={0} x2={full} y1={yr(g)} y2={yr(g)} stroke={th.soft} strokeWidth={0.7} strokeDasharray="2 3" />)}
+      <Path d={path(chart.ma)} fill="none" stroke={th.red} strokeWidth={1.2} strokeDasharray="3 2" />
+      <Path d={path(chart.rsi)} fill="none" stroke={th.blue} strokeWidth={1.6} />
+      {ticks.map(([i, label]) => <SvgText key={i} {...text} x={i === 0 ? 0 : x(i)} y={y0 + RSI + 12} textAnchor={i === 0 ? "start" : "middle"}>{label}</SvgText>)}
+    </Svg>
+  );
+  const picked = onPick ? <Pressable onPress={(e) => onPick(Math.max(0, Math.min(n - 1, Math.floor(e.nativeEvent.locationX / step))))}>{plot}</Pressable> : plot;
   return (
     <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={tt("Candles with RSI 14 and its smoothed line")}>
       {w > 0 && (
-        <Svg width={w} height={y0 + RSI + 16}>
-          {(["gain", "loss"] as const).map((k) => <Path key={k} d={candles(k === "gain")} fill={th[k]} stroke={th[k]} strokeWidth={0.8} />)}
-          {lv.map((v, k) => (
-            <G key={k}>
-              <Line x1={0} x2={w - RIGHT} y1={y(v)} y2={y(v)} stroke={k ? th.gain : th.loss} strokeWidth={1} />
-              <SvgText {...text} x={w - RIGHT + 4} y={y(v) - 1} fill={k ? th.gain : th.loss}>{k ? tt("Target") : tt("SL")}</SvgText>
-              <SvgText {...text} x={w - RIGHT + 4} y={y(v) + 9}>{pts(v).slice(0, -3)}</SvgText>
-            </G>
-          ))}
-          {chart.marks.map(([i, side]) => {
-            const buy = side === "buy";
-            const at = buy ? y(chart.l[i]) + 3 : y(chart.h[i]) - 3;
-            return (
-              <G key={`${i}${side}`}>
-                <Path d={`M${x(i)},${at}l-4,${buy ? 6 : -6}h8z`} fill={th.ink} />
-                <SvgText x={x(i)} y={buy ? at + 15 : at - 8} fontSize={9} fontWeight="600" fill={th.ink} textAnchor="middle">{buy ? tt("Buy") : tt("Sell")}</SvgText>
+        <View style={{ flexDirection: "row" }}>
+          {sliding ? (
+            <ScrollView ref={list} horizontal style={{ width: plotW }} showsHorizontalScrollIndicator={false} scrollEventThrottle={64}
+              onContentSizeChange={() => atEnd.current && list.current?.scrollToEnd({ animated: false })}
+              onScroll={(e) => {
+                const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
+                atEnd.current = contentOffset.x + layoutMeasurement.width >= contentSize.width - step;
+              }}>
+              {picked}
+            </ScrollView>
+          ) : <View style={{ width: plotW, overflow: "hidden" }}>{picked}</View>}
+          <Svg width={RIGHT} height={height}>
+            {lv.map((v, k) => (
+              <G key={k}>
+                <SvgText {...text} x={4} y={y(v) - 1} fill={k ? th.gain : th.loss}>{k ? tt("Target") : tt("SL")}</SvgText>
+                <SvgText {...text} x={4} y={y(v) + 9}>{pts(v).slice(0, -3)}</SvgText>
               </G>
-            );
-          })}
-          <Rect x={0} y={y0} width={w - RIGHT} height={RSI} fill={th.muted} opacity={0.6} rx={3} />
-          {[low, high].map((g) => (
-            <G key={g}>
-              <Line x1={0} x2={w - RIGHT} y1={yr(g)} y2={yr(g)} stroke={th.soft} strokeWidth={0.7} strokeDasharray="2 3" />
-              <SvgText {...text} x={w - RIGHT + 4} y={yr(g) + 3}>{g}</SvgText>
-            </G>
-          ))}
-          <Path d={path(chart.ma)} fill="none" stroke={th.red} strokeWidth={1.2} strokeDasharray="3 2" />
-          <Path d={path(chart.rsi)} fill="none" stroke={th.blue} strokeWidth={1.6} />
-          <SvgText {...text} x={0} y={y0 + RSI + 12}>{chart.t[0]}</SvgText>
-          <SvgText {...text} x={w - RIGHT} y={y0 + RSI + 12} textAnchor="end">{chart.t[n - 1]}</SvgText>
-        </Svg>
+            ))}
+            {[low, high].map((g) => <SvgText key={g} {...text} x={4} y={yr(g) + 3}>{g}</SvgText>)}
+          </Svg>
+        </View>
       )}
     </View>
   );

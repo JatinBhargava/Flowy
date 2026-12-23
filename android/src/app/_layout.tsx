@@ -1,39 +1,57 @@
+import { isRunningInExpoGo } from "expo";
+import { Baloo2_700Bold } from "@expo-google-fonts/baloo-2/700Bold";
+import Constants from "expo-constants";
+import { useFonts } from "expo-font";
 import { Stack } from "expo-router";
+import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
+import * as SystemUI from "expo-system-ui";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Image, View } from "react-native";
-import { SafeAreaProvider } from "react-native-safe-area-context";
+import { View } from "react-native";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Button, T } from "@/components/ui";
+import { Mark, Wordmark } from "@/components/logo";
+import { BuyProvider } from "@/components/order";
+import { Button, Chip, T } from "@/components/ui";
 import { REDIRECT, signIn, start, useAuth } from "@/lib/auth";
 import { BoardsProvider } from "@/lib/boards";
 import { BucketProvider } from "@/lib/bucket";
-import { getLang, loadLang, onLang, tt } from "@/lib/i18n";
-import { useTheme } from "@/lib/theme";
+import { getLang, LANGS, loadLang, onLang, setLang, tt } from "@/lib/i18n";
+import { OrdersProvider } from "@/lib/orders";
+import { loadMode, useDark, useTheme } from "@/lib/theme";
 
 export default function Root() {
   const th = useTheme();
+  const isDark = useDark();
   const { gate } = useAuth();
   const [ready, setReady] = useState(false);
-  const [lang, setLang] = useState(getLang());
+  const [font, noFont] = useFonts({ Baloo2_700Bold });
+  const [lang, heard] = useState(getLang());
   useEffect(() => {
-    void loadLang().then(() => {
-      setLang(getLang());
+    void Promise.all([loadLang(), loadMode()]).then(() => {
+      heard(getLang());
       setReady(true);
       void start();
     });
-    return onLang(() => setLang(getLang()));
+    return onLang(() => heard(getLang()));
   }, []);
+  useEffect(() => void SystemUI.setBackgroundColorAsync(th.card).catch(() => {}), [th.card]); // behind the page
   return (
     <SafeAreaProvider style={{ backgroundColor: th.paper }}>
-      <StatusBar style="auto" />
-      {!ready || gate === "checking" ? (
-        <View style={{ flex: 1, justifyContent: "center" }}><ActivityIndicator color={th.gain} /></View>
+      {/* "light" is light icons, for a dark page. Without it Android puts a white strip behind its bottom buttons */}
+      <StatusBar style={isDark ? "light" : "dark"} />
+      <NavigationBar style={isDark ? "light" : "dark"} />
+      {!ready || !(font || noFont) || gate === "checking" ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><Mark size={72} /></View>
       ) : gate === "ok" || gate === "open" ? (
         <BoardsProvider>
           <BucketProvider>
+            <OrdersProvider>
+            <BuyProvider>
             {/* the language is part of the key: every text is read again when it changes */}
             <Stack key={lang} screenOptions={{ headerShown: false, contentStyle: { backgroundColor: th.paper } }} />
+            </BuyProvider>
+            </OrdersProvider>
           </BucketProvider>
         </BoardsProvider>
       ) : (
@@ -46,6 +64,7 @@ export default function Root() {
 function SignIn({ offline }: { offline: boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const { top, bottom } = useSafeAreaInsets();
   const th = useTheme();
   const go = async () => {
     setBusy(true);
@@ -59,15 +78,23 @@ function SignIn({ offline }: { offline: boolean }) {
     setBusy(false);
   };
   return (
-    <View style={{ flex: 1, justifyContent: "center", padding: 28, gap: 14 }}>
-      <Image source={require("../../assets/icon.png")} style={{ width: 64, height: 64, borderRadius: 16 }} accessibilityIgnoresInvertColors />
-      <T s={30} b>Flowy</T>
-      <T s={15} soft>{offline ? tt("No connection. Check the internet and try again.") : tt("RSI 60 stocks and NIFTY / BANK NIFTY signals. Sign in with the Google account you use on the website.")}</T>
-      <Button busy={busy} onPress={go} text={offline ? tt("Try again") : tt("Continue with Google")} />
-      {error ? <T c={th.loss}>{tt("Sign-in failed: {0}", { 0: error })}</T> : null}
-      <T s={12} soft>{tt("Research only, not advice. The app places no orders.")}</T>
-      {/* in Expo Go only: Supabase must have exactly this among its Redirect URLs, or it opens the website instead */}
-      {__DEV__ && <T s={11} soft>{REDIRECT}</T>}
+    // what it is in the middle, the one button within the thumb's reach
+    <View style={{ flex: 1, padding: 24, paddingTop: top + 24, paddingBottom: bottom + 24, backgroundColor: th.paper }}>
+      {/* the language first: everything after it must be readable */}
+      <View accessibilityRole="radiogroup" accessibilityLabel={tt("Language")} style={{ flexDirection: "row", justifyContent: "flex-end", gap: 8 }}>{LANGS.map(([v, name]) => <Chip key={v} role="radio" text={name} on={v === getLang()} onPress={() => setLang(v)} />)}</View>
+      <View style={{ flex: 1, justifyContent: "center", gap: 12 }}>
+        <Mark size={104} breathe />
+        <View style={{ marginTop: 12 }}><Wordmark height={52} /></View>
+        <T s={22} round accessibilityRole="header" style={{ marginTop: 4 }}>{tt("Rest like a panda and let Panda handle your spikes")}</T>
+        <T s={16} soft>{offline ? tt("No connection. Check the internet and try again.") : tt("Clear stock signals with an entry, a stop loss and a target.")}</T>
+      </View>
+      <View style={{ gap: 12 }}>
+        {error ? <T c={th.loss}>{tt("Sign-in failed: {0}", { 0: error })}</T> : null}
+        <Button busy={busy} onPress={go} text={offline ? tt("Try again") : tt("Continue with Google")} />
+        <T s={12} soft style={{ textAlign: "center" }}>{offline ? "" : `${tt("Use the same Google account as on the Flowy website.")} `}{tt("Research only, not advice.")}</T>
+        {/* in Expo Go only: Supabase must have exactly this among its Redirect URLs, or it opens the website instead */}
+        {__DEV__ && <T s={12} soft style={{ textAlign: "center" }}>{REDIRECT} · {Constants.expoConfig?.version} · {isRunningInExpoGo() ? "Expo Go" : "app"}</T>}
+      </View>
     </View>
   );
 }

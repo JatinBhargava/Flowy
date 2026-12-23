@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppState } from "react-native";
 
 import { ANON, BASE, accessToken } from "./auth";
@@ -58,9 +58,10 @@ export interface Polled<T> {
 
 /**
  * Reads `key` now and every `every` ms while the app is on screen. The last answer is kept, so the app opens with it.
+ * `on` false: nothing is read yet.
  * "big": too large for the phone's small store (the ORB scan, 2 MB); kept in memory and downloaded only when it is new.
  */
-export function usePoll<T>(key: string, every: number, keep: boolean | "big" = true): Polled<T> {
+export function usePoll<T>(key: string, every: number, keep: boolean | "big" = true, on = true): Polled<T> {
   const [data, setData] = useState<T | undefined>(() => held.get(key)?.data as T | undefined);
   const [failed, setFailed] = useState(false);
   const alive = useRef(true);
@@ -71,8 +72,10 @@ export function usePoll<T>(key: string, every: number, keep: boolean | "big" = t
       const v = await (keep === "big" ? bigSnapshot<T>(key) : snapshot<T>(key));
       fresh.current = true;
       if (!alive.current) return;
-      setData(v);
-      setFailed(false);
+      startTransition(() => {
+        setData(v); // drawn when there is time: a tap goes first
+        setFailed(false);
+      });
       if (keep === true) void AsyncStorage.setItem(`poll:${key}`, JSON.stringify(v)).catch(() => {});
     } catch {
       if (alive.current) setFailed(true);
@@ -81,6 +84,7 @@ export function usePoll<T>(key: string, every: number, keep: boolean | "big" = t
 
   useEffect(() => {
     alive.current = true;
+    if (!on) return;
     if (keep === true)
       void AsyncStorage.getItem(`poll:${key}`)
         .then((v) => v && !fresh.current && alive.current && setData(JSON.parse(v) as T))
@@ -98,6 +102,6 @@ export function usePoll<T>(key: string, every: number, keep: boolean | "big" = t
       clearInterval(id);
       sub.remove();
     };
-  }, [key, every, keep, refresh]);
-  return { data, failed, refresh };
+  }, [key, every, keep, on, refresh]);
+  return useMemo(() => ({ data, failed, refresh }), [data, failed, refresh]);
 }

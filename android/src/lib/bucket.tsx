@@ -1,9 +1,9 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import { useAuth } from "./auth";
 import { rest } from "./data";
 
-/** "My bucket": the stocks the user ticked, the same list as on the website (supabase/users.sql rsi60_bucket). */
+/** "Watchlist": the stocks the user ticked, the same list as on the website (supabase/users.sql rsi60_bucket). */
 export interface Item {
   sym: string;
   name: string | null;
@@ -18,6 +18,10 @@ interface Bucket {
   has: (sym: string) => boolean;
   toggle: (sym: string, name: string | null, price: number | null) => void;
   refresh: () => Promise<void>;
+  /** taken out since the app opened, the latest last: `undo` puts that one back as it was, with its first day and price */
+  removed: Item[];
+  undo: () => void;
+  forget: () => void;
 }
 const Ctx = createContext<Bucket | null>(null);
 
@@ -38,21 +42,39 @@ export function BucketProvider({ children }: { children: ReactNode }) {
   }, [gate, refresh]);
 
   const has = (sym: string) => items.some((x) => x.sym === sym);
-  const toggle = (sym: string, name: string | null, price: number | null) => {
-    const old = items.find((x) => x.sym === sym);
-    const item: Item = { sym, name, added_at: new Date().toISOString(), added_price: price, note: null };
-    setItems(old ? items.filter((x) => x.sym !== sym) : [...items, item]); // shown at once, then saved
-    const saved = old
-      ? rest(`rsi60_bucket?sym=eq.${encodeURIComponent(sym)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } })
-      : rest("rsi60_bucket?on_conflict=user_id,sym", { method: "POST", body: JSON.stringify(item), headers: { Prefer: "resolution=merge-duplicates,return=minimal" } });
-    saved.then(
+  const [removed, setRemoved] = useState<Item[]>([]);
+  // one change after the other: an undo must not reach the account before the removal it undoes
+  const line = useRef<Promise<unknown>>(Promise.resolve());
+  const save = (send: () => Promise<unknown>, putBack: () => void) => {
+    line.current = line.current.then(send).then(
       () => setFailed(false),
       () => {
-        setItems((v) => (old ? [...v.filter((x) => x.sym !== sym), old] : v.filter((x) => x.sym !== sym))); // not saved: put back
+        putBack();
         setFailed(true);
       },
     );
   };
-  return <Ctx.Provider value={{ items, failed, has, toggle, refresh }}>{children}</Ctx.Provider>;
+  const without = (sym: string) => (v: Item[]) => v.filter((x) => x.sym !== sym);
+  const within = (item: Item) => (v: Item[]) => [...without(item.sym)(v), item].sort((a, b) => a.added_at.localeCompare(b.added_at));
+  const add = (item: Item) => {
+    setItems(within(item)); // shown at once, then saved
+    setRemoved(without(item.sym));
+    save(() => rest("rsi60_bucket?on_conflict=user_id,sym", { method: "POST", body: JSON.stringify(item), headers: { Prefer: "resolution=merge-duplicates,return=minimal" } }), () => setItems(without(item.sym)));
+  };
+  const toggle = (sym: string, name: string | null, price: number | null) => {
+    const old = items.find((x) => x.sym === sym);
+    if (!old) return add({ sym, name, added_at: new Date().toISOString(), added_price: price, note: null });
+    setItems(without(sym));
+    setRemoved((v) => [...without(sym)(v), old]);
+    save(() => rest(`rsi60_bucket?sym=eq.${encodeURIComponent(sym)}`, { method: "DELETE", headers: { Prefer: "return=minimal" } }), () => {
+      setItems(within(old));
+      setRemoved(without(sym));
+    });
+  };
+  const undo = () => {
+    const last = removed[removed.length - 1];
+    if (last) add(last);
+  };
+  return <Ctx.Provider value={{ items, failed, has, toggle, refresh, removed, undo, forget: () => setRemoved([]) }}>{children}</Ctx.Provider>;
 }
 export const useBucket = () => useContext(Ctx)!;

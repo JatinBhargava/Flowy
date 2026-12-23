@@ -1,0 +1,65 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import Constants from "expo-constants";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { Pressable, View } from "react-native";
+
+import { Guide } from "@/components/guide";
+import { Mark, Wordmark } from "@/components/logo";
+import { Block, Button, EDGE, Head, type Icon, IconButton, Note, Page, Rule, Scroll, T } from "@/components/ui";
+import { signOut, useAuth } from "@/lib/auth";
+import { getLang, LANGS, setLang, tt } from "@/lib/i18n";
+import { type Mode, setMode, useMode, useTheme } from "@/lib/theme";
+
+/** One of several: a full-width line each, a tick on the chosen one. */
+function Pick<V extends string>({ value, options, onChange }: { value: V; options: readonly (readonly [V, string, Icon?])[]; onChange: (v: V) => void }) {
+  const th = useTheme();
+  return (
+    <Block pad={false} gap={0}>
+      {options.map(([v, name, icon], i) => (
+        <View key={v}>
+          {i > 0 && <Rule inset={EDGE} />}
+          <Pressable accessibilityRole="radio" aria-checked={value === v} onPress={() => onChange(v)} android_ripple={{ color: th.muted }} style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: EDGE }}>
+            {icon && <Ionicons name={icon} size={20} color={value === v ? th.brand : th.soft} />}
+            <T b={value === v} c={value === v ? th.brand : undefined} style={{ flex: 1 }}>{name}</T>
+            {value === v && <Ionicons name="checkmark" size={20} color={th.brand} />}
+          </Pressable>
+        </View>
+      ))}
+    </Block>
+  );
+}
+
+export default function Account() {
+  const th = useTheme();
+  const [guide, setGuide] = useState(false);
+  const mode = useMode();
+  const router = useRouter();
+  const { gate, email } = useAuth();
+  return (
+    <Page title={tt("Account")} action={<IconButton icon="close" label={tt("Close")} onPress={() => (router.canGoBack() ? router.back() : router.replace("/"))} />}>
+      <Scroll>
+        <Head title={tt("Signed in as")} />
+        <Block>
+          <T>{email ?? "—"}</T>
+          {gate === "ok" && <Button quiet text={tt("Sign out")} onPress={() => void signOut()} />}
+        </Block>
+        <View style={{ height: 8 }} />
+        <Block pad={false}>
+          <Pressable accessibilityRole="button" onPress={() => setGuide(true)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingHorizontal: EDGE, opacity: pressed ? 0.6 : 1 })}><Ionicons name="school-outline" size={20} color={th.brand} /><T b style={{ flex: 1 }}>{tt("How to read a signal")}</T><Ionicons name="chevron-forward" size={18} color={th.soft} /></Pressable>
+        </Block>
+        <Head title={tt("Appearance")} />
+        <Pick<Mode> value={mode} onChange={setMode} options={[["light", tt("Light"), "sunny-outline"], ["dark", tt("Dark"), "moon-outline"], ["phone", tt("Same as phone"), "phone-portrait-outline"]]} />
+        <Head title={tt("Language")} />
+        <Pick value={getLang()} onChange={setLang} options={LANGS} />
+        <Note>{tt("Research only, not advice.")}</Note>
+        <View style={{ alignItems: "center", gap: 8, paddingTop: 40 }}>
+          <Mark size={48} />
+          <Wordmark height={28} />
+          <T s={12} soft>{Constants.expoConfig?.version}</T>
+        </View>
+      </Scroll>
+      <Guide open={guide} onClose={() => setGuide(false)} />
+    </Page>
+  );
+}

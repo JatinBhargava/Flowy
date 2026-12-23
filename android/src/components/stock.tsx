@@ -1,94 +1,122 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { memo } from "react";
+import { View } from "react-native";
 
-import { Dot, Fact, Line, T } from "@/components/ui";
+import { signalOf, useBuy } from "@/components/order";
+import { Act, LevelLine, Lead, atR, type Mood, OddsBar, Pairs, Prices, Row as TradeRow } from "@/components/trade";
+import { Button, Cells, Chip, Rule, Sheet, T, Wrap } from "@/components/ui";
 import type { Row } from "@/lib/boards";
 import { useBucket } from "@/lib/bucket";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
+import { delta } from "@/lib/sort";
 import { useTheme } from "@/lib/theme";
 
-const signed = (v: number, d = 2) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(d)}`;
+const signed = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}R`;
 
-/** One stock of the RSI 60 board: tick, name and state, price; its levels when it passes; a tap opens the rest. */
-export function Stock({ x, level }: { x: Row; level: number }) {
+/** What the row and its details both say about a stock. `far`: My bucket's rule, a target nearer than this many ₹ is marked. */
+export function useRead(x: Row, far = 0) {
+  const th = useTheme();
+  const near = far > 0 && x.all && !x.hit && Math.round((delta(x, "rs") ?? 0) * 100) / 100 < far;
+  const [pill, mood]: [string, Mood] = !x.all
+    ? [tt("needs {0}", { 0: x.miss.map((m) => tt(m)).join(", ") }), "off"]
+    : x.hit === "target" ? [tt("target hit {0}", { 0: x.hit_at ?? "" }), "won"]
+    : x.hit === "sl" ? [tt("stop loss hit {0}", { 0: x.hit_at ?? "" }), "lost"]
+    : near ? [tt("Target under ₹{0}", { 0: far }), "wait"]
+    : [tt("Signal {0}", { 0: x.since ?? "—" }), "live"];
+  const levels = x.all && x.entry != null && x.sl != null && x.target != null ? { stop: x.sl, entry: x.entry, target: x.target } : undefined;
+  const r = !levels ? null : x.hit === "target" ? Math.abs(levels.target - levels.entry) / Math.abs(levels.entry - levels.stop) : x.hit === "sl" ? -1 : (x.r_now ?? atR(levels, x.now));
+  const gap = delta(x, "pct");
+  const made = levels && r != null ? (100 * r * (levels.entry - levels.stop)) / levels.entry : undefined;
+  return { pill, mood, levels, r, inR: r != null ? signed(r) : undefined, result: made != null ? pct(made) : undefined, resultC: Math.abs(made ?? 0) < 0.005 ? th.soft : (r ?? 0) > 0 ? th.gain : th.loss, change: pct(x.chg), changeC: x.chg >= 0 ? th.gain : th.loss, delta: gap != null ? pct(gap, 1) : undefined };
+}
+
+/** The four RSIs; the ones the board says fail are in the loss colour (a 59.96 reads "60", so the figure can't tell). */
+function Rsis({ x, quiet }: { x: Row; quiet?: boolean }) {
+  const th = useTheme();
+  const c = (rule: string) => (x.miss.includes(rule) ? th.loss : undefined);
+  return <Cells quiet={quiet} cols={4} cells={[[tt("Monthly"), x.rsi_m.toFixed(1), c("monthly")], [tt("Weekly"), x.rsi_w.toFixed(1), c("weekly")], [tt("Daily"), x.rsi_d.toFixed(1), c("daily")], [tt("5-min"), x.rsi_5.toFixed(1), c("5-min")]]} />;
+}
+
+/** A stock in one word, at one level of the 5-minute RSI. */
+function word(x: Row) {
+  if (!x.all) return x.miss.length === 1 ? tt("Needs {0}", { 0: tt(x.miss[0]) }) : tt("{0} rules left", { 0: x.miss.length });
+  return x.hit === "target" ? tt("Target hit") : x.hit === "sl" ? tt("Stop loss hit") : tt("Signal on");
+}
+
+/** One stock of the RSI 60 board. `modes`: the same stock at each 5-minute level, for the search. */
+export const Stock = memo(function Stock({ x, far = 0, modes, onOpen }: { x: Row; far?: number; modes?: [string, Row][]; onOpen: (x: Row) => void }) {
   const th = useTheme();
   const bucket = useBucket();
-  const [open, setOpen] = useState(false);
+  const buy = useBuy();
   const mine = bucket.has(x.sym);
-  const [state, dot, tone] = !x.all
-    ? [tt("not: {0}", { 0: x.miss.map((m) => tt(m)).join(", ") }), th.soft, undefined]
-    : x.hit === "target"
-      ? [tt("target hit {0}", { 0: x.hit_at ?? "" }), th.gain, th.gain]
-      : x.hit === "sl"
-        ? [tt("SL hit {0}", { 0: x.hit_at ?? "" }), th.loss, th.loss]
-        : [tt("Since {0}", { 0: x.since ?? "—" }) + (x.r_now != null ? ` · ${signed(x.r_now)}R` : ""), th.gain, undefined];
-  const won = x.today?.filter((d) => d[2] === "target").length ?? 0;
-  const lost = x.today?.filter((d) => d[2] === "sl").length ?? 0;
-  const ok = (v: number) => (v > level ? th.gain : th.ink);
+  const v = useRead(x, far);
   return (
-    <View>
-      <View style={{ flexDirection: "row", alignItems: "center" }}>
-        <Pressable accessibilityRole="checkbox" aria-checked={mine} accessibilityLabel={tt("Keep {0} in my bucket", { 0: x.sym })}
-          onPress={() => bucket.toggle(x.sym, x.name, x.now)} style={{ width: 46, height: 56, alignItems: "center", justifyContent: "center" }}>
-          <Ionicons name={mine ? "checkbox" : "square-outline"} size={21} color={mine ? th.ink : th.soft} />
-        </Pressable>
-        <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} android_ripple={{ color: th.muted }}
-          style={{ flex: 1, flexDirection: "row", alignItems: "center", paddingVertical: 10, paddingRight: 14, gap: 10 }}>
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <T s={14} b numberOfLines={1} style={{ flexShrink: 1 }}>{x.sym}</T>
-              {won + lost > 0 && <T s={11} soft><T s={11} c={won ? th.gain : th.soft}>✓{won}</T>  <T s={11} c={lost ? th.loss : th.soft}>✕{lost}</T></T>}
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Dot c={dot} size={6} />
-              <T s={11} c={tone} soft={!tone} numberOfLines={1} style={{ flexShrink: 1 }}>{state}</T>
-            </View>
-          </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <T s={14} b>{price(x.now)}</T>
-            <T s={11} c={x.chg >= 0 ? th.gain : th.loss}>{pct(x.chg)}</T>
-          </View>
-          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={16} color={th.soft} />
-        </Pressable>
-      </View>
-      {x.all && x.entry != null && (
-        <View style={{ flexDirection: "row", justifyContent: "space-between", paddingLeft: 46, paddingRight: 14, paddingBottom: 10 }}>
-          <Fact label={tt("Entry")}>{price(x.entry)}</Fact>
-          <Fact label={tt("SL")} c={th.loss}>{price(x.sl)}</Fact>
-          <Fact label={tt("Target")} c={th.gain}>{price(x.target)}</Fact>
-        </View>
-      )}
-      {open && (
-        <View style={{ backgroundColor: th.muted, padding: 14, gap: 12 }}>
-          <T s={12} soft>{x.name}</T>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 18 }}>
-            {([["M", x.rsi_m], ["W", x.rsi_w], ["D", x.rsi_d]] as const).map(([k, v]) => <Fact key={k} label={`RSI ${k}`} c={ok(v)}>{v.toFixed(0)}</Fact>)}
-            <Fact label={tt("5-min RSI")} c={ok(x.rsi_5)}>{x.rsi_5.toFixed(1)}</Fact>
-            <Fact label={tt("Open")}>{price(x.open)}</Fact>
-            {x.entry != null && x.sl != null && <Fact label={tt("Risk")} c={th.loss}>{price(x.entry - x.sl)}</Fact>}
-          </View>
-          {x.p_target != null && x.p_sl != null && (
-            <T s={12}>
-              {tt("Odds")}: <T s={12} b c={th.gain}>{tt("target {0}%", { 0: Math.round(x.p_target * 100) })}</T> · <T s={12} b c={th.loss}>{tt("SL {0}%", { 0: Math.round(x.p_sl * 100) })}</T>
-            </T>
-          )}
-          {[...(x.today ?? [])].reverse().slice(0, 6).map((d, i) => {
-            const end = d[2] ? d[4] : x.now;
-            const made = 100 * (end / d[1] - 1);
+    <TradeRow name={x.sym} pill={v.pill} mood={v.mood} result={v.result} resultC={v.resultC} value={price(x.now)} change={v.change} changeC={v.changeC}
+      goal meta={v.mood === "live" ? v.delta : undefined} line={v.levels && { levels: v.levels, r: v.r, running: true }}
+      tag={mine && <Ionicons name="bookmark" size={13} color={th.brand} accessibilityLabel={tt("Watchlist")} />}
+      act={!buy || !x.all ? undefined : !signalOf(x, far) ? null : <Act text={tt("Buy")} label={tt("Buy {0}", { 0: x.sym })} c={th.gain} bg={th.gainBg} onPress={() => buy(x, far)} />}
+      fold={() => (
+        <>
+          {v.levels && <Prices levels={v.levels} delta={v.delta} />}
+          <Rsis quiet x={x} />
+          <Wrap>
+            <Chip tall role="checkbox" on={mine} icon={mine ? "bookmark" : "bookmark-outline"} text={mine ? tt("In watchlist") : tt("Add to watchlist")} label={tt("Keep {0} in the watchlist", { 0: x.sym })} onPress={() => bucket.toggle(x.sym, x.name, x.now)} />
+            <Chip tall icon="reader-outline" text={tt("All details")} onPress={() => onOpen(x)} />
+          </Wrap>
+        </>
+      )}>
+      {modes && <Cells quiet cells={modes.map(([level, m]) => [`${tt("5-min")} > ${level}`, word(m), m.all ? th.gain : undefined] as const)} />}
+    </TradeRow>
+  );
+});
+
+/** Everything known about one stock, in a sheet over the list. What can be done with it stays at the foot. */
+export function StockSheet({ x, far = 0, open, onClose }: { x?: Row; far?: number; open: boolean; onClose: () => void }) {
+  const bucket = useBucket();
+  const buy = useBuy();
+  const mine = !!x && bucket.has(x.sym);
+  const can = buy && x && signalOf(x, far);
+  return (
+    <Sheet open={open && !!x} title={x?.sym ?? ""} sub={x?.name} onClose={onClose}
+      foot={x && <>
+        <View style={{ flex: 1 }}><Button quiet={mine || !!can} text={mine ? tt("Remove from watchlist") : tt("Add to watchlist")} onPress={() => bucket.toggle(x.sym, x.name, x.now)} /></View>
+        {can && <View style={{ flex: 1 }}><Button buy text={tt("Buy")} onPress={() => { onClose(); buy(x, far); }} /></View>}
+      </>}>
+      {x && <About x={x} far={far} />}
+    </Sheet>
+  );
+}
+function About({ x, far }: { x: Row; far?: number }) {
+  const th = useTheme();
+  const v = useRead(x, far);
+  return (
+    <>
+      <Lead value={price(x.now)} change={v.change} changeC={v.changeC} pill={v.pill} mood={v.mood} result={v.result} resultC={v.resultC} />
+      {v.levels && <LevelLine big levels={v.levels} r={v.r} running delta={v.delta} />}
+      {v.levels && !x.hit && <T soft>{tt("The plan buys at {0}. If it falls to {1}, get out. If it climbs to {2}, take the profit.", { 0: price(v.levels.entry), 1: price(v.levels.stop), 2: price(v.levels.target) })}</T>}
+      <View style={{ gap: 6 }}><T b>{tt("RSI")}</T><Rsis x={x} /></View>
+      {x.p_target != null && x.p_sl != null && <OddsBar target={100 * x.p_target} sl={100 * x.p_sl} />}
+      <Pairs pairs={[!!v.inR && [tt("Gain against risk"), v.inR, v.resultC], [tt("Open"), price(x.open)], v.levels && [tt("Risk"), price(v.levels.entry - v.levels.stop)], v.levels && [tt("Gap from entry to target"), price(v.levels.target - v.levels.entry)]]} />
+      {!!x.today?.length && (
+        <View>
+          <T b style={{ paddingBottom: 4 }}>{tt("Signals today")}</T>
+          {[...x.today].reverse().map((d, i) => {
+            const made = 100 * ((d[2] ? d[4] : x.now) / d[1] - 1);
+            const c = d[2] === "target" ? th.gain : d[2] === "sl" ? th.loss : th.blue;
             return (
-              <View key={i} style={{ flexDirection: "row", justifyContent: "space-between" }}>
-                <T s={12}>{d[0]} · {price(d[1])}</T>
-                <T s={12} c={d[2] === "target" ? th.gain : d[2] === "sl" ? th.loss : th.soft}>
-                  {d[2] === "target" ? tt("Target {0}", { 0: d[3] ?? "" }) : d[2] === "sl" ? tt("SL {0}", { 0: d[3] ?? "" }) : tt("open")} · {pct(made)}
-                </T>
+              <View key={i}>
+                {i > 0 && <Rule />}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40, paddingVertical: 8 }}>
+                  <T b style={{ width: 48 }}>{d[0]}</T><T soft style={{ flex: 1 }}>{price(d[1])}</T>
+                  <T c={c}>{d[2] === "target" ? tt("Target {0}", { 0: d[3] ?? "" }) : d[2] === "sl" ? tt("Stopped {0}", { 0: d[3] ?? "" }) : tt("open")}</T>
+                  <T b c={made >= 0 ? th.gain : th.loss} style={{ width: 64, textAlign: "right" }}>{pct(made)}</T>
+                </View>
               </View>
             );
           })}
         </View>
       )}
-      <Line />
-    </View>
+    </>
   );
 }

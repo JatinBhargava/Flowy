@@ -1,20 +1,21 @@
 {
   "expo": {
-    "name": "Flowy",
+    "name": "Panda",
     "slug": "flowy",
-    "version": "1.1.0",
+    "version": "3.2.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#0b0b0c",
+        "backgroundColor": "#d98f7c",
         "foregroundImage": "./assets/icon-foreground.png",
-        "monochromeImage": "./assets/icon-foreground.png"
+        "monochromeImage": "./assets/icon-mono.png",
+        "backgroundImage": "./assets/icon-background.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.flowy.mobile",
-      "versionCode": 2
+      "versionCode": 28
     },
     "plugins": [
       "expo-router",
@@ -22,7 +23,13 @@
       "expo-web-browser",
       "expo-system-ui",
       "expo-status-bar",
-      "expo-font"
+      "expo-font",
+      [
+        "expo-navigation-bar",
+        {
+          "enforceContrast": false
+        }
+      ]
     ],
     "scheme": "flowy",
     "platforms": [

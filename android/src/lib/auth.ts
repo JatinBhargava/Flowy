@@ -1,3 +1,5 @@
+import { isRunningInExpoGo } from "expo";
+import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import * as Linking from "expo-linking";
 import * as SecureStore from "expo-secure-store";
@@ -12,9 +14,15 @@ import { Platform } from "react-native";
  */
 export const BASE = (process.env.EXPO_PUBLIC_SUPABASE_URL ?? "").replace(/\/$/, "");
 export const ANON = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? "";
-/** flowy://auth in the installed app; exp://<this computer>:8081/--/auth in Expo Go (scripts/phone.mjs) */
-export const REDIRECT = Linking.createURL("auth");
+/**
+ * flowy://auth in the installed app; exp://<this computer>:8081/--/auth in Expo Go, where flowy:// would open the installed
+ * app instead. Worked out here because Linking.createURL gave flowy:// in Expo Go on a phone (23 Dec 2026). Supabase
+ * never returns to a bare number address, so the computer's is given its nip.io name (scripts/phone.mjs).
+ */
+const server = Constants.expoConfig?.hostUri?.split("/")[0].replace(/^(\d+\.\d+\.\d+\.\d+)(?=:|$)/, "$1.nip.io");
+export const REDIRECT = isRunningInExpoGo() && server ? `exp://${server}/--/auth` : "flowy://auth";
 const KEY = "flowy.refresh";
+const SECRET = "flowy.verifier";
 
 /** "open": the data store asks for no sign-in */
 export type Gate = "checking" | "signin" | "ok" | "open" | "offline";
@@ -39,9 +47,12 @@ const set = (gate: Gate) => {
 export const useAuth = () =>
   useSyncExternalStore((f) => (heard.add(f), () => void heard.delete(f)), () => state, () => state);
 
-const vault = Platform.OS === "web"
-  ? { get: async () => null as string | null, put: async (_: string) => {}, drop: async () => {} } // the web build is only a preview
-  : { get: () => SecureStore.getItemAsync(KEY), put: (v: string) => SecureStore.setItemAsync(KEY, v), drop: () => SecureStore.deleteItemAsync(KEY) };
+const phone = Platform.OS !== "web"; // the web build is only a preview: it keeps nothing
+const vault = {
+  get: async (k = KEY) => (phone ? SecureStore.getItemAsync(k) : null),
+  put: async (v: string, k = KEY) => void (phone && (await SecureStore.setItemAsync(k, v))),
+  drop: async (k = KEY) => void (phone && (await SecureStore.deleteItemAsync(k))),
+};
 
 class Refused extends Error {}
 
@@ -51,7 +62,10 @@ async function token(grant: "refresh_token" | "pkce", body: object): Promise<Ses
     headers: { apikey: ANON, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (r.status >= 400 && r.status < 500 && r.status !== 429) throw new Refused(String(r.status));
+  if (r.status >= 400 && r.status < 500 && r.status !== 429) {
+    const why = (await r.json().catch(() => null)) as { msg?: string } | null;
+    throw new Refused(`${why?.msg ?? "refused"} (${r.status})`);
+  }
   if (!r.ok) throw new Error(String(r.status));
   const j = await r.json();
   const s: Session = { access: j.access_token, refresh: j.refresh_token, until: Date.now() + 1000 * Number(j.expires_in || 3600), email: j.user?.email ?? null };
@@ -83,6 +97,9 @@ export async function accessToken(): Promise<string | null> {
 /** On opening the app, and on "Try again". */
 export async function start() {
   try {
+    // Android may have closed the app while Google's page was open: the link that opened it again carries the code
+    const link = await Linking.getInitialURL().catch(() => null);
+    if (link && codeOf(link) && (await finish(link).catch(() => false))) return;
     if (await accessToken()) return set("ok");
     const r = await fetch(`${BASE}/rest/v1/rpc/auth_required`, {
       method: "POST",
@@ -97,18 +114,63 @@ export async function start() {
 
 const url64 = (b64: string) => b64.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
+const codeOf = (url: string) => /[?&]code=([^&#]+)/.exec(url)?.[1];
+// kept outside this module: a live reload in Expo Go runs the module again, and a code works only once
+const shared = globalThis as unknown as { flowyFinishing?: Map<string, Promise<boolean>>; flowyLinks?: { remove: () => void } };
+const finishing = (shared.flowyFinishing ??= new Map());
+
+/** The code was used already: if another copy of the app did it (Expo Go can hold two), its login is in the store. */
+async function signedInElsewhere(before: string | null): Promise<boolean> {
+  for (let i = 0; i < 6; i++) {
+    const now = await vault.get();
+    if (now && now !== before) return !!(await accessToken());
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return false;
+}
+
+/** Turns the link Google's page returned with into a session, once a code, whichever listener hears it first. */
+function finish(url: string): Promise<boolean> {
+  const code = codeOf(url);
+  if (!code) return Promise.reject(new Error(decodeURIComponent(/error_description=([^&#]+)/.exec(url)?.[1] ?? "").replace(/\+/g, " ") || "No sign-in code came back"));
+  let run = finishing.get(code);
+  if (!run) {
+    run = (async () => {
+      const verifier = await vault.get(SECRET);
+      if (!verifier) { // used by another copy of the app, or a sign-in this app didn't start
+        if (!(await vault.get()) || !(await accessToken())) return false;
+        set("ok");
+        return true;
+      }
+      const before = await vault.get();
+      try {
+        await token("pkce", { auth_code: decodeURIComponent(code), code_verifier: verifier });
+      } catch (e) {
+        if (!(e instanceof Refused) || !(await signedInElsewhere(before))) throw e;
+      }
+      await vault.drop(SECRET);
+      set("ok");
+      return true;
+    })();
+    finishing.set(code, run);
+  }
+  return run;
+}
+if (phone) {
+  shared.flowyLinks?.remove();
+  shared.flowyLinks = Linking.addEventListener("url", ({ url }) => void (codeOf(url) && finish(url).catch(() => {})));
+}
+
 /** Opens Google; true when signed in, false when the user closed it. */
 export async function signIn(): Promise<boolean> {
   const verifier = Array.from(Crypto.getRandomBytes(48), (b) => b.toString(16).padStart(2, "0")).join("");
+  await vault.put(verifier, SECRET);
   const challenge = url64(await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier, { encoding: Crypto.CryptoEncoding.BASE64 }));
   const q = `provider=google&redirect_to=${encodeURIComponent(REDIRECT)}&code_challenge=${challenge}&code_challenge_method=s256`;
+  if (__DEV__) console.log("Sign-in returns to", REDIRECT);
   const back = await WebBrowser.openAuthSessionAsync(`${BASE}/auth/v1/authorize?${q}`, REDIRECT);
-  if (back.type !== "success") return false;
-  const code = /[?&]code=([^&#]+)/.exec(back.url)?.[1];
-  if (!code) throw new Error(decodeURIComponent(/error_description=([^&#]+)/.exec(back.url)?.[1] ?? "").replace(/\+/g, " ") || "No sign-in code came back");
-  await token("pkce", { auth_code: decodeURIComponent(code), code_verifier: verifier });
-  set("ok");
-  return true;
+  if (back.type === "success") return finish(back.url);
+  return state.gate === "ok"; // the browser was closed, but the link may have been heard above
 }
 
 export async function signOut() {

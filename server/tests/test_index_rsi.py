@@ -105,3 +105,14 @@ def test_a_signals_sl_target_and_what_came_first():
     sell = X.plan(up, 12, "sell", end, up, late)
     assert (sell["sl"], sell["target"], sell["hit"]) == (100.5, 99.0, "sl")
     assert X.plan(d, 64, "buy", pd.Timestamp("2026-12-22 15:15"), d, late) == {}          # too late in the day
+
+
+def test_each_signal_carries_its_candle():
+    df = _walk(days=40)
+    for minutes in (5, 15):
+        f = X.frame(df, minutes, df.index[-1] + pd.Timedelta(minutes=5))
+        b = df.resample(f"{minutes}min").agg({"open": "first", "high": "max", "low": "min", "close": "last"}).dropna()
+        assert f["signals"]
+        for s in f["signals"]:
+            k = b.loc[pd.Timestamp(f"{s['day']} {s['at']}") - pd.Timedelta(minutes=minutes)]  # the candle that ends at the signal
+            assert [*s["ohl"], s["price"]] == [round(float(k[c]), 2) for c in ("open", "high", "low", "close")]

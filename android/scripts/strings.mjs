@@ -7,6 +7,7 @@ const root = path.join(import.meta.dirname, "..");
 const files = fs.globSync("src/**/*.{ts,tsx}", { cwd: root }).filter((f) => !f.endsWith("strings.ts"));
 const keys = new Set(["red", "green", "monthly", "weekly", "daily", "5-min", "open ≤ ₹200"]); // what a stock is missing: sent by the server
 for (const f of files) for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/\btt\(\s*("(?:[^"\\]|\\.)*")/g)) keys.add(JSON.parse(m[1]));
+for (const f of ["sort", "orb"]) for (const m of fs.readFileSync(path.join(root, `src/lib/${f}.ts`), "utf8").matchAll(/\["\w+", ("[^"]+")\]/g)) keys.add(JSON.parse(m[1])); // the sort menus and ORB states
 const own = JSON.parse(fs.readFileSync(path.join(root, "scripts/own.json"), "utf8"));
 const site = await Promise.all(["i18n-hi", "i18n-hinglish"].map(async (n) => Object.values(await import(path.join(root, `../production/src/lib/${n}.ts`)))[0]));
 const missing = [];

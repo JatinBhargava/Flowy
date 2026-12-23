@@ -1,6 +1,8 @@
-import { createContext, type ReactNode, useContext } from "react";
+import { createContext, type ReactNode, useContext, useDeferredValue, useMemo } from "react";
 
 import { type Polled, usePoll } from "./data";
+import { useKept } from "./kept";
+import type { ClaudeBook } from "./orb";
 
 /** Live prices, every 20 seconds: [last, day high, day low] */
 export interface Pulse {
@@ -35,7 +37,12 @@ export interface Row {
   p_target?: number;
   p_sl?: number;
   today?: DaySignal[];
+  /** the same with the 5-minute RSI above 55 / 50: passing, since, levels and odds */
+  r5_55?: Partial<Row>;
+  r5_50?: Partial<Row>;
 }
+/** the level the 5-minute RSI must be above */
+export type R5 = "60" | "55" | "50";
 export interface Stocks {
   ok: boolean;
   session?: string;
@@ -45,8 +52,19 @@ export interface Stocks {
   rows?: Row[];
 }
 
-/** The row with the live price in it. */
-export function livePx(x: Row, q: Pulse | undefined, day: string | undefined): Row {
+/** What depends on the 5-minute level, swapped for that level's own version. */
+const LEVEL_FIELDS = ["all", "since", "first", "miss", "entry", "sl", "target", "risk_pct", "hit", "hit_at", "r_now", "today", "p_target", "p_sl"] as const;
+function atLevel(x: Row, r5: R5): Row {
+  const alt = r5 === "55" ? x.r5_55 : r5 === "50" ? x.r5_50 : undefined;
+  if (!alt) return x;
+  const out: Partial<Row> = { ...x };
+  for (const k of LEVEL_FIELDS) delete out[k];
+  return { ...out, ...alt } as Row;
+}
+
+/** The row at the chosen 5-minute level, with the live price in it. */
+export function rowAt(row: Row, r5: R5, q: Pulse | undefined, day: string | undefined): Row {
+  const x = atLevel(row, r5);
   const p = q && q.day === day ? q.px[x.sym]?.[0] : undefined;
   if (!p) return x;
   const run = x.entry != null && x.sl != null && x.entry > x.sl && !x.hit;
@@ -63,6 +81,8 @@ export interface Sig {
   price: number;
   /** the level the two lines crossed at */
   rsi: number;
+  /** its candle's open, high and low; the close is `price` */
+  ohl?: [number, number, number];
   today: boolean;
   sl?: number;
   target?: number;
@@ -125,12 +145,23 @@ interface Boards {
   stocks: Polled<Stocks>;
   index: Polled<Indexes>;
   pulse: Polled<Pulse>;
+  claude: Polled<ClaudeBook>;
+  /** the 5-minute RSI level of the lists, the same in RSI 60 and in My bucket; it follows the button (useR5) a moment later */
+  r5: R5;
 }
 const Ctx = createContext<Boards | null>(null);
+const R5Ctx = createContext<readonly [R5, (v: R5) => void]>(["60", () => {}]);
 export function BoardsProvider({ children }: { children: ReactNode }) {
   const stocks = usePoll<Stocks>("/api/rsi60/live", 60_000);
   const index = usePoll<Indexes>("/api/rsi60/index", 60_000);
   const pulse = usePoll<Pulse>("/api/orb/pulse", 20_000, false);
-  return <Ctx.Provider value={{ stocks, index, pulse }}>{children}</Ctx.Provider>;
+  const claude = usePoll<ClaudeBook>("/api/orb/claude", 60_000);
+  const [level, setR5] = useKept<R5>("rsi60:r5", "60", ["60", "55", "50"]);
+  const r5 = useDeferredValue(level); // the button answers at once, the lists are drawn after it
+  const button = useMemo(() => [level, setR5] as const, [level, setR5]);
+  const boards = useMemo(() => ({ stocks, index, pulse, claude, r5 }), [stocks, index, pulse, claude, r5]);
+  return <R5Ctx.Provider value={button}><Ctx.Provider value={boards}>{children}</Ctx.Provider></R5Ctx.Provider>;
 }
 export const useBoards = () => useContext(Ctx)!;
+/** The 5-minute RSI level as its buttons show it, and the way to change it. */
+export const useR5 = () => useContext(R5Ctx);
