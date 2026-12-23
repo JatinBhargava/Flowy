@@ -41,12 +41,15 @@ export interface BucketRow {
   p_sl?: number;
 }
 
-/** the user's rule for a trade worth taking (22 Dec 2026): the target at least 1.5 % above the entry */
-const MIN_DELTA = 1.5;
+/** the user's rule for a trade worth taking (23 Dec 2026, "target under 50 not 1.5%"): the target at least ₹50 above the
+ *  entry; under it the row says so and has no order buttons (the signals list keeps its own) */
+const MIN_RS = 50;
 const SHUT = "rsi60:bucket-shut";
 
 const deltaOf = (x?: BucketRow) =>
   x?.all && x.entry != null && x.target != null ? (100 * (x.target - x.entry)) / x.entry : null;
+const far = (x?: BucketRow) =>
+  !!x?.all && x.entry != null && x.target != null && Math.round((x.target - x.entry) * 100) / 100 >= MIN_RS;
 const tone = (v: number) => (v >= 0 ? "text-gain" : "text-loss");
 
 /** The stock's state in a few words, its dot's colour, and its place in the list (lower first). */
@@ -55,9 +58,9 @@ function status(x: BucketRow | undefined, ready: boolean): [string, string, numb
   if (x.all && x.hit === "target") return [tt("target hit {0}", { 0: x.hit_at ?? "" }), "bg-gain", 2];
   if (x.all && x.hit === "sl") return [tt("SL hit {0}", { 0: x.hit_at ?? "" }), "bg-loss", 2];
   if (x.all)
-    return (deltaOf(x) ?? 0) >= MIN_DELTA
+    return far(x)
       ? [tt("Passes since {0}", { 0: x.since ?? "—" }), "bg-gain", 0]
-      : [tt("Passes, target under {0}%", { 0: MIN_DELTA }), "bg-gain/50", 1];
+      : [tt("Passes, target under ₹{0}", { 0: MIN_RS }), "bg-gain/50", 1];
   return [tt("not: {0}", { 0: x.miss.map((m) => tt(m)).join(", ") }), "bg-muted-foreground/30", x.miss.length === 1 ? 3 : 4];
 }
 
@@ -153,7 +156,7 @@ function Details({
         >
           <X className="size-3.5" /> {tt("Remove")}
         </button>
-        {funds && live?.entry != null && live.sl != null && live.target != null && !live.hit && (
+        {funds && live?.entry != null && live.sl != null && live.target != null && !live.hit && far(live) && (
           <PlaceButtons s={{ sym: live.sym, entry: live.entry, sl: live.sl, target: live.target, now: live.now }} funds={funds} />
         )}
       </div>

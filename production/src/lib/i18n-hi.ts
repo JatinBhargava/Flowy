@@ -2032,7 +2032,7 @@ export const HI: Record<string, string> = {
   "My bucket": "मेरी बकेट",
   "Not on today's shortlist": "आज की शॉर्टलिस्ट में नहीं",
   "Passes since {0}": "{0} से पास",
-  "Passes, target under {0}%": "पास, पर टारगेट {0}% से कम",
+  "Passes, target under ₹{0}": "पास, पर टारगेट ₹{0} से कम",
   "Add a note": "नोट लिखें",
   "Note for {0}": "{0} के लिए नोट",
   "saved in this browser only": "सिर्फ़ इस ब्राउज़र में सेव",
