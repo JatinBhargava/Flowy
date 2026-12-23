@@ -7,14 +7,18 @@ import { Mark } from "@/components/logo";
 import { BAR, Block, Button, EDGE, IconButton, Reveal, SIDE, T, Toggle } from "@/components/ui";
 import { tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
-import { getSmall, getUpdate, lookForUpdate, notNow, notSmall, openPage, setAuto, startUpdates, useUpdate, VERSION } from "@/lib/update";
+import { getSmall, getUpdate, LOOK_EVERY, lookForUpdate, notNow, notSmall, openPage, setAuto, startUpdates, useUpdate, VERSION } from "@/lib/update";
 
-/** Looks for a new version when the app opens and when the user comes back to it. */
+/** Looks for a new version when the app opens, when the user comes back to it, and every few minutes while it is open. */
 export function useUpdates() {
   useEffect(() => {
     void startUpdates();
     const sub = AppState.addEventListener("change", (s) => s === "active" && void lookForUpdate());
-    return () => sub.remove();
+    const id = setInterval(() => AppState.currentState === "active" && void lookForUpdate(), LOOK_EVERY);
+    return () => {
+      sub.remove();
+      clearInterval(id);
+    };
   }, []);
 }
 

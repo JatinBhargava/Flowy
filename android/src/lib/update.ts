@@ -20,7 +20,9 @@ import { VERSION } from "@/lib/version";
  */
 const REPO = "JatinBhargava/Flowy";
 const FILES = `https://github.com/${REPO}/releases/download/`;
-const EVERY = 60 * 60_000; // GitHub answers 60 questions an hour for one address
+const EVERY = 15 * 60_000; // GitHub answers 60 questions an hour for one address
+/** How often an open app looks for a small update (user, 24 Dec 2026: "that should come even if app is on right? we can update then and there"). */
+export const LOOK_EVERY = 3 * 60_000;
 const SAVED = "update:found";
 
 export interface Release { version: string; url: string; page: string; size: number; /** what is new, a line each, in English */ notes: string[] }
@@ -72,12 +74,12 @@ export function newest(list: Answer[]): Release | undefined {
 }
 
 let asked = 0;
-/** Looks for a new version, at most once an hour; `now`: the user asks. Quiet when it fails, unless the user asked. */
+/** Looks for a new version, at most every 15 minutes, and every 3 for a small one; `now`: the user asks. Quiet when it fails, unless the user asked. */
 export async function lookForUpdate(now?: boolean) {
+  void lookSmall(now);
   if (state.look === "looking" || state.get === "loading" || (!now && Date.now() - asked < EVERY)) return;
   asked = Date.now();
   set({ look: "looking" });
-  void lookSmall();
   const stop = new AbortController();
   const id = setTimeout(() => stop.abort(), 15_000);
   try {
@@ -133,11 +135,14 @@ function here(r: Release) {
 }
 // ---- small updates: screens and texts only
 const SMALL = CAN && !__DEV__ && Updates.isEnabled;
-async function lookSmall() {
-  if (!SMALL || state.small || state.smallGet === "loading") return;
+let askedSmall = 0;
+async function lookSmall(now?: boolean) {
+  if (!SMALL || state.smallGet === "loading" || (!now && Date.now() - askedSmall < LOOK_EVERY - 5_000)) return;
+  askedSmall = Date.now();
   try {
     const r = await Updates.checkForUpdateAsync();
-    if (!r.isAvailable) return;
+    // the same one as before: nothing new to say. A newer one shows again, also after "Later"
+    if (!r.isAvailable || r.manifest.id === state.small || (state as State).smallGet === "loading") return;
     set({ small: r.manifest.id, smallGet: "idle" });
     void smallByItself();
   } catch {} // the next look
