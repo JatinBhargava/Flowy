@@ -1,7 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { type ComponentRef, type RefObject, useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { IndexChart, later, signalCandle } from "@/components/chart";
 import { FullChart } from "@/components/full-chart";
@@ -11,7 +10,7 @@ import { atR, LevelLine, Pill } from "@/components/trade";
 import { Block, Dot, EDGE, Fold, Note, Rule, Scroll, SIDE, SideTag, Slides, T } from "@/components/ui";
 import { type IndexRow, type Indexes, type Pulse, type Sig, type Tf, readIndex, useBoards } from "@/lib/boards";
 import { dm, pct, pts } from "@/lib/format";
-import { getLang, tt } from "@/lib/i18n";
+import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
 import { useTheme } from "@/lib/theme";
 
@@ -45,12 +44,11 @@ function Light({ x, d, pulse, onPress }: { x: IndexRow; d: Indexes; pulse?: Puls
   );
 }
 
-function IndexCard({ x, tf, d, pulse }: { x: IndexRow; tf: Tf; d: Indexes; pulse?: Pulse }) {
+function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes; pulse?: Pulse; /** the height for the card */ room: number }) {
   const th = useTheme();
   const outcome = useOutcome();
   const [full, setFull] = useState(false);
-  const { height } = useWindowDimensions();
-  const { top, bottom } = useSafeAreaInsets();
+  const [above, setAbove] = useState(0); // where the chart starts in the card
   const r = readIndex(x, tf, d.low, d.high, pulse);
   if (!r) return null;
   const { f, last, rsi, ma, forming, now } = r;
@@ -64,9 +62,10 @@ function IndexCard({ x, tf, d, pulse }: { x: IndexRow; tf: Tf; d: Indexes; pulse
   const res = plan && outcome(plan, last);
   const latest = f.signals[0];
   const k = signalCandle(f, 0);
-  // the chart takes what the rest of the page leaves, so the card fills the screen down to the bar; never under 240, which may
-  // need a little scroll (user, 23 Dec 2026: "use full page size but no so scroll down, little bit is okay")
-  const chartH = Math.max(240, Math.min(460, height - top - bottom - (getLang() === "hi" ? 12 : 0) - 480 - (plan ? 82 : 0) - (odds ? 26 : 0) - (forming ? 18 : 0)));
+  // the chart takes all that the rest of the card leaves of `room`, so the card fills the screen down to the bar; never under
+  // 240, which may need a little scroll (user, 23 Dec 2026: "use full page size but no so scroll down, little bit is okay").
+  // Under it: the odds, the line and the closed "Last signals", with their gaps
+  const chartH = Math.max(240, Math.floor(room - above - (odds ? 28 : 0) - 63));
   return (
     <View style={{ marginTop: 10 }}>
       <Block gap={10}>
@@ -93,14 +92,14 @@ function IndexCard({ x, tf, d, pulse }: { x: IndexRow; tf: Tf; d: Indexes; pulse
           </View>
         )}
         {/* only the button opens the full screen; the chart itself slides (user, 23 Dec 2026: "when i click on chart do not make it open") */}
-        <View>
+        <View onLayout={(e) => setAbove(e.nativeEvent.layout.y + 28)}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 28 }}>
             <T s={12} soft numberOfLines={1} style={{ flex: 1 }}>RSI <T s={12} b c={rsi < d.low ? th.gain : rsi > d.high ? th.loss : undefined}>{rsi.toFixed(1)}</T> · {tt("Smoothed")} <T s={12} b>{ma.toFixed(1)}</T></T>
             <Pressable accessibilityRole="button" accessibilityLabel={`${tt("Full screen")}: ${x.name}`} onPress={() => setFull(true)} hitSlop={8}
             style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 28, opacity: pressed ? 0.6 : 1 })}><Ionicons name="expand" size={15} color={th.brand} /><T s={12} b c={th.brand}>{tt("Full screen")}</T></Pressable>
           </View>
           {/* inside the card's padding, so it sits in the middle (user, 23 Dec 2026: "it looks like going in left too much") */}
-          <IndexChart chart={f.chart} plan={plan} low={d.low} high={d.high} height={chartH} />
+          {above > 0 && room > 0 ? <IndexChart chart={f.chart} plan={plan} low={d.low} high={d.high} height={chartH} /> : <View style={{ height: 240 }} />}
         </View>
         <FullChart name={x.name} tf={tf} chart={f.chart} plan={plan} low={d.low} high={d.high} open={full} onClose={() => setFull(false)} />
         {odds && <T s={12} soft numberOfLines={1} accessibilityLabel={`${tt("Odds")}: ${tt("Target")} ${odds[1]}%, ${tt("Stop loss")} ${odds[2]}%, ${tt("{0} past signals", { 0: odds[0] })}`}>{tt("Odds")} ({odds[0].toLocaleString("en-IN")}): {tt("Target")} <T s={12} b c={th.gain}>{odds[1]}%</T> · {tt("Stop loss")} <T s={12} b c={th.loss}>{odds[2]}%</T></T>}
@@ -137,7 +136,7 @@ const CARD_GAP = 6; // between a card and the page's edge (the cards' usual 12, 
  * the next card; each card sits in the middle, the edges of those beside it showing; the dots under them say which is open. The 5 / 15 minute parts and the tabs
  * don't swipe (user: "stop slide to next screen"): they took this swipe. Their switch and the bar are tapped.
  */
-function Cards({ rows, tf, d, pulse, at, setAt, list }: { rows: IndexRow[]; tf: Tf; d: Indexes; pulse?: Pulse; at: number; setAt: (i: number) => void; list: RefObject<ComponentRef<typeof ScrollView> | null> }) {
+function Cards({ rows, tf, d, pulse, room, at, setAt, list }: { room: number; rows: IndexRow[]; tf: Tf; d: Indexes; pulse?: Pulse; at: number; setAt: (i: number) => void; list: RefObject<ComponentRef<typeof ScrollView> | null> }) {
   const th = useTheme();
   const page = useWindowDimensions().width - 2 * GUTTER;
   return (
@@ -145,7 +144,7 @@ function Cards({ rows, tf, d, pulse, at, setAt, list }: { rows: IndexRow[]; tf: 
       <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} snapToInterval={page} decelerationRate="fast" disableIntervalMomentum
         contentContainerStyle={{ paddingHorizontal: GUTTER, alignItems: "flex-start" }}
         onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / page))}>
-        {rows.map((x) => <View key={x.name} style={{ width: page }}><View style={{ marginHorizontal: CARD_GAP - SIDE }}><IndexCard x={x} tf={tf} d={d} pulse={pulse} /></View></View>)}
+        {rows.map((x) => <View key={x.name} style={{ width: page }}><View style={{ marginHorizontal: CARD_GAP - SIDE }}><IndexCard x={x} tf={tf} d={d} pulse={pulse} room={room} /></View></View>)}
       </ScrollView>
       {rows.length > 1 && (
         <View accessibilityRole="tablist" style={{ flexDirection: "row", justifyContent: "center", gap: 6, paddingTop: 8 }}>
@@ -157,36 +156,40 @@ function Cards({ rows, tf, d, pulse, at, setAt, list }: { rows: IndexRow[]; tf: 
 }
 
 /** One part (5 or 15 minutes): the lights, which jump to their card, and the cards. Each part keeps its own place. */
-function Lights({ d, tf, pulse, failed }: { d: Indexes; tf: Tf; pulse?: Pulse; failed: boolean }) {
+function Lights({ d, tf, pulse, failed, page }: { /** the height between the head and the bar */ page: number; d: Indexes; tf: Tf; pulse?: Pulse; failed: boolean }) {
   const { width } = useWindowDimensions();
   const cards = useRef<ComponentRef<typeof ScrollView>>(null);
   const [at, setAt] = useState(0);
+  const [lights, setLights] = useState(0);
   const rows = d.rows ?? [];
   return (
     <>
-      <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: SIDE, paddingTop: SIDE }}>{rows.map((x, i) => <Light key={x.name} x={x} d={d} pulse={pulse} onPress={() => cards.current?.scrollTo({ x: i * (width - 2 * GUTTER), animated: true })} />)}</View>
+      <View onLayout={(e) => setLights(e.nativeEvent.layout.height)} style={{ flexDirection: "row", gap: 8, paddingHorizontal: SIDE, paddingTop: SIDE }}>{rows.map((x, i) => <Light key={x.name} x={x} d={d} pulse={pulse} onPress={() => cards.current?.scrollTo({ x: i * (width - 2 * GUTTER), animated: true })} />)}</View>
       {failed && <Note>{tt("Could not update. Showing the last saved board.")}</Note>}
-      <Cards rows={rows} tf={tf} d={d} pulse={pulse} at={at} setAt={setAt} list={cards} />
+      <Cards room={page && lights ? page - lights - 10 - 27 : 0} rows={rows} tf={tf} d={d} pulse={pulse} at={at} setAt={setAt} list={cards} />
     </>
   );
 }
 
 export default function IndexTab() {
   const { index, limits, pulse } = useBoards();
+  const [page, setPage] = useState(0);
   const [tf, setTf] = useKept<Tf>("index:tf", "5", ["5", "15"]);
   const d = index.data;
   const parts = [["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]] as const;
   return (
     <Slides<Tf> swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<Limits />}>
       {(v) => (
+      <View style={{ flex: 1 }} onLayout={(e) => setPage(e.nativeEvent.layout.height)}>
       <Scroll refresh={() => Promise.all([index.refresh(), pulse.refresh()])}>
         {d?.rows?.length ? (
           <>
-            <Lights d={d} tf={v} pulse={pulse.data} failed={index.failed} />
+            <Lights page={page} d={d} tf={v} pulse={pulse.data} failed={index.failed} />
             {!limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}
           </>
         ) : <Note>{index.failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note>}
       </Scroll>
+      </View>
       )}
     </Slides>
   );

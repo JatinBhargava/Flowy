@@ -43,15 +43,20 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
   const RSI = Math.round((height - GAP - FOOT) * 0.35);
   const PRICE = height - GAP - FOOT - RSI;
   const [w, setW] = useState(0);
+  const [from, setFrom] = useState<number>(); // the first candle in sight; none: the newest are
   const n = chart.c.length;
-  const plotW = Math.max(w - RIGHT, 0);
+  const right = plan?.sl != null ? RIGHT : 20; // without a plan only the two RSI limits stand there
+  const plotW = Math.max(w - right, 0);
   const sliding = !!slide && n > slide;
   const step = plotW / Math.max(sliding ? slide : n, 1);
   const full = step * n;
   const x = (i: number) => (i + 0.5) * step;
   const lv = plan?.sl != null && plan.target != null ? [plan.sl, plan.target] : [];
-  const lo = Math.min(...chart.l, ...lv);
-  const hi = Math.max(...chart.h, ...lv);
+  // the prices fill the height with the candles in sight, not with older ones off the screen (user: "15 min chart not using full screen")
+  const first = sliding ? Math.min(from ?? n, n - slide) : 0;
+  const seen = (a: number[]) => (sliding ? a.slice(first, first + slide + 1) : a);
+  const lo = Math.min(...seen(chart.l), ...lv);
+  const hi = Math.max(...seen(chart.h), ...lv);
   const y = (v: number) => 14 + (1 - (v - lo) / (hi - lo || 1)) * (PRICE - 30);
   const y0 = PRICE + GAP;
   // the SL and target names at the right, each two lines high: moved apart where the levels are close
@@ -114,11 +119,12 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
               onScroll={(e) => {
                 const { contentOffset, layoutMeasurement, contentSize } = e.nativeEvent;
                 atEnd.current = contentOffset.x + layoutMeasurement.width >= contentSize.width - step;
+                setFrom(atEnd.current ? undefined : Math.max(0, Math.floor(contentOffset.x / step)));
               }}>
               {picked}
             </ScrollView>
           ) : <View style={{ width: plotW, overflow: "hidden" }}>{picked}</View>}
-          <Svg width={RIGHT} height={height}>
+          <Svg width={right} height={height}>
             {lv.map((v, k) => (
               <G key={k}>
                 <SvgText {...text} x={4} y={yl[k] - 1} fill={k ? th.gain : th.loss}>{k ? tt("Target") : tt("SL")}</SvgText>
