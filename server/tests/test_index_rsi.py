@@ -14,16 +14,16 @@ def _walk(seed=3, days=20):
     return pd.DataFrame({"open": c, "high": c + 5, "low": c - 5, "close": c}, index=pd.DatetimeIndex(t))
 
 
-def test_a_buy_is_a_cross_up_meeting_under_30_and_a_sell_a_cross_down_over_70():
+def test_a_buy_is_a_cross_up_meeting_under_30_and_a_sell_a_cross_down_over_60():
     c = np.concatenate([_walk(s)["close"].to_numpy() for s in range(6)])
     r, m, buy, sell, at = X.crosses(c)
     assert buy.any() and sell.any()
     for i in np.flatnonzero(buy):
         assert at[i] < 30 and r[i] > m[i] and r[i - 1] <= m[i - 1]
     for i in np.flatnonzero(sell):
-        assert at[i] > 70 and r[i] < m[i] and r[i - 1] >= m[i - 1]
+        assert at[i] > 60 and r[i] < m[i] and r[i - 1] >= m[i - 1]
     _, _, up, dn = _lines(c)
-    assert up.sum() > buy.sum() and dn.sum() > sell.sum()              # a cross between 30 and 70 gives nothing
+    assert up.sum() > buy.sum() and dn.sum() > sell.sum()              # a cross between 30 and 60 gives nothing
 
 
 def test_only_finished_candles_count():
@@ -86,7 +86,7 @@ def test_a_fast_cross_counts_by_where_the_lines_meet():
     assert 24.1 < at < 24.2
     c = np.concatenate([_walk(s)["close"].to_numpy() for s in range(6)])
     r, _, buy, sell, _ = X.crosses(c)
-    assert (r[buy] >= 30).any() and (r[sell] <= 70).any()
+    assert (r[buy] >= 30).any() and (r[sell] <= 60).any()
 
 
 def test_a_signals_sl_target_and_what_came_first():

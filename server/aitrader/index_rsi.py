@@ -2,7 +2,8 @@
 
 The user's rule (23 Dec 2026, translated from Hindi):
     BUY    RSI 14 crosses ABOVE its smoothed line with the crossing point below 30
-    SELL   RSI 14 crosses BELOW its smoothed line with the crossing point above 70
+    SELL   RSI 14 crosses BELOW its smoothed line with the crossing point above 60
+           (70 until the user asked for 60 on 23 Dec 2026: 3 to 4 times as many sells, still no reliable profit)
 The smoothed line is the simple average (SMA 14) of the RSI, the usual chart setting: it was the RMA 14 of the RSI
 Reversal board (srsi.py) until the user's chart crossed two 15-minute candles earlier on 22 Dec 2026. The crossing point is
 where the two lines meet on the chart, not RSI at the end of that candle: BANK NIFTY on 22 Dec 2026 crossed at 24 but
@@ -32,19 +33,19 @@ log = logging.getLogger(__name__)
 CLOSES = Path("runs/index_close.json")                             # {"day", "close": {name: yesterday's official close}}
 GROWW = {"NIFTY 50": "NSE_NIFTY", "NIFTY BANK": "NSE_BANKNIFTY"}
 NAMES = {"NIFTY 50": "NIFTY 50", "NIFTY BANK": "BANK NIFTY"}       # index_intraday.py's name → shown
-LOW, HIGH = 30.0, 70.0
+LOW, HIGH = 30.0, 60.0
 MA = 14
 FRAMES = (5, 15)
 CHART_BARS, SIGNALS = 100, 10
 # (index, minutes, side) → signals, average % to 15:15, ± 95 %
-TEST = {"NIFTY 50": {"5": {"buy": [489, -0.10, 0.07], "sell": [761, -0.07, 0.04]}, "15": {"buy": [223, 0.01, 0.12], "sell": [317, -0.02, 0.05]}},
-        "NIFTY BANK": {"5": {"buy": [452, -0.12, 0.10], "sell": [600, -0.06, 0.07]}, "15": {"buy": [202, 0.17, 0.16], "sell": [267, 0.12, 0.10]}}}
+TEST = {"NIFTY 50": {"5": {"buy": [489, -0.10, 0.07], "sell": [2872, -0.01, 0.02]}, "15": {"buy": [223, 0.01, 0.12], "sell": [1067, 0.02, 0.03]}},
+        "NIFTY BANK": {"5": {"buy": [452, -0.12, 0.10], "sell": [2557, -0.03, 0.03]}, "15": {"buy": [202, 0.17, 0.16], "sell": [977, 0.03, 0.05]}}}
 
 
 # with plan()'s levels, the same history: signals, % that reached the target first, % the SL first (the rest neither by
-# 15:15). On average −0.04 to −0.14R at 5 minutes and −0.06 to +0.04R at 15, before charges: no reliable edge
-ODDS = {"NIFTY 50": {"5": {"buy": [482, 23, 62], "sell": [756, 27, 65]}, "15": {"buy": [221, 17, 46], "sell": [313, 21, 55]}},
-        "NIFTY BANK": {"5": {"buy": [449, 24, 64], "sell": [599, 27, 61]}, "15": {"buy": [197, 15, 46], "sell": [265, 22, 49]}}}
+# 15:15). On average −0.15 to +0.06R at 5 minutes and −0.03 to +0.01R at 15, before charges: no reliable edge
+ODDS = {"NIFTY 50": {"5": {"buy": [482, 23, 62], "sell": [2864, 27, 61]}, "15": {"buy": [221, 17, 46], "sell": [1066, 21, 50]}},
+        "NIFTY BANK": {"5": {"buy": [449, 24, 64], "sell": [2556, 29, 56]}, "15": {"buy": [197, 15, 46], "sell": [977, 19, 45]}}}
 STOP_BARS, TARGET_R, OUT = 10, 2.0, time(15, 15)
 
 

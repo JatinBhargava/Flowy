@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 
 /*
  * The RSI 60 page's index tab (user, 23 Dec 2026): NIFTY 50 and BANK NIFTY, a buy when RSI 14 crosses above its smoothed
- * line and the two meet under 30, a sell when it crosses below and they meet over 70 (server: aitrader/index_rsi.py). Watch only.
+ * line and the two meet under 30, a sell when it crosses below and they meet over 60 (server: aitrader/index_rsi.py). Watch only.
  */
 type Side = "buy" | "sell";
 type Tf = "5" | "15";
@@ -168,13 +168,13 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
   const { f, px, live, rsi, ma, forming, now } = got;
   const x = px ? { ...saved, price: px, chg: saved.prev ? 100 * (px / saved.prev - 1) : saved.chg } : saved;
   const [state, dot] = forming
-    ? [forming === "buy" ? tt("Crossing up below 30 now: a buy if this candle ends so") : tt("Crossing down above 70 now: a sell if this candle ends so"), "bg-mustard"]
+    ? [forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: high }), "bg-mustard"]
     : now
     ? [now.side === "buy" ? tt("Buy signal at {0}", { 0: now.at }) : tt("Sell signal at {0}", { 0: now.at }), now.side === "buy" ? "bg-gain" : "bg-loss"]
     : ma < low && rsi <= ma
-      ? [tt("RSI below 30: a buy comes if it crosses above its line now"), "bg-mustard"]
+      ? [tt("RSI below {0}: a buy comes if it crosses above its line now", { 0: low }), "bg-mustard"]
       : ma > high && rsi >= ma
-        ? [tt("RSI above 70: a sell comes if it crosses below its line now"), "bg-mustard"]
+        ? [tt("RSI above {0}: a sell comes if it crosses below its line now", { 0: high }), "bg-mustard"]
         : [tt("No signal today"), "bg-muted-foreground/40"];
   const c = f.chart;
   const t = x.test[tf];
@@ -301,7 +301,7 @@ export function IndexRsi({ board: { got, v, tf, setTf }, pulse }: { board: Retur
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <Segmented<Tf> value={tf} onChange={setTf} label={tt("Candles")} options={[["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]]} />
         <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
-          {tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.")}
+          {tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below {0}. Sell: it crosses below it and they meet above {1}. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.", { 0: v?.low ?? 30, 1: v?.high ?? 60 })}
         </p>
       </div>
       {v?.rows?.length ? (
