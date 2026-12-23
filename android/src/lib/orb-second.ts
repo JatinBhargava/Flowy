@@ -140,6 +140,18 @@ export function planOnRange(p: Plan, from: string, to: string): Plan {
   }
 }
 
+/** The ORB page's "Show" filter (user, 24 Dec 2026: "make some sensible filters but limited"). */
+export type Show = "all" | "enter" | "trade" | "done"
+/** "enter": still to be taken: before the break, or broken out, outside the range and short of T1. Else running, or over. */
+export function shown(p: Plan, show: Show): boolean {
+  if (show === "enter") {
+    if (p.state === "wait" || p.state === "forming") return true
+    const inside = p.price >= p.or_low && p.price <= p.or_high
+    return p.state === "active" && !p.top && !p.live?.stop_touched && !inside
+  }
+  return show === "all" || (show === "trade" ? p.state === "active" : ["target", "stopped", "closed"].includes(p.state))
+}
+
 /** The saved scan with every stock re-planned on the ``minutes`` that end at ``to`` ("09:30" → 09:15–09:30, "09:45" → 09:30–09:45). A stock
  *  that got no plan (F&O ban, low price) has no candles here, so its range is left out rather than shown from 09:15. */
 export function rescan(r: ScanResult | undefined, to: string, minutes = 15): ScanResult | undefined {

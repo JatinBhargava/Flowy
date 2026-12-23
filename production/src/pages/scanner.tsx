@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowUp } from "lucide-react"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 
 import { ListSkeleton, Notes, useWide } from "@/components/board"
 import { Hero } from "@/components/layout"
@@ -11,11 +11,11 @@ import { OrbPortfolio } from "@/components/scanner/orb-portfolio"
 import { IndexPlans } from "@/components/scanner/indices"
 import { ORB_SORTS, PlanList, PlanTable, sortPlans, type Group, type OrbSort } from "@/components/scanner/signals"
 import { Watchlist } from "@/components/scanner/watchlist"
-import { rescan } from "@/lib/orb-second"
+import { rescan, shown, type Show } from "@/lib/orb-second"
 import { dataOf, fetchJson, usePoll } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { ALL_STOCKS, CANDIDATE, NO_FILTERS, forSettings, msUntilIst, nextScanAt, withPulse, type Pulse, type ScanResult, activeFilters, isPlanTime, matches, serverFilters, useScan, choosePicks, settled, type Filters, type Settings } from "@/lib/scanner"
+import { EVERY_STOCK, NO_FILTERS, onSide, readFilters, settingsFor, forSettings, msUntilIst, nextScanAt, withPulse, type Pulse, type ScanResult, activeFilters, matches, useScan, settled, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 import { CLOUD } from "@/lib/cloud"
 
@@ -47,18 +47,11 @@ type Tab = "signals" | "breakouts" | "indices"
 
 /** The ORB intraday scanner: today's in-play stocks and a full trade plan for each. Paper only. */
 export function Scanner() {
-  const [settings, setSettings] = useState<Settings>(() => load(KEY, CANDIDATE))
-  const [filters, setFilters] = useState<Filters>(() => {
-    const f = load(KEY + ":filters", NO_FILTERS)
-    return isPlanTime(f.plan_from) ? f : { ...f, plan_from: NO_FILTERS.plan_from } // older saves: "scan" / "open"
-  })
+  const [filters, setFilters] = useState<Filters>(() => readFilters(load(KEY + ":filters", {}), load(KEY, {})))
+  const settings = useMemo(() => settingsFor(filters.volume), [filters.volume])
   const [auto, setAuto] = useState(() => localStorage.getItem(KEY + ":auto") !== "off")
-  // the search is applied in the page; every other filter goes to the server with the rules
-  // one request for every passing plan (no side, state or top N cut): those are chosen in the page, instantly
-  // always every stock: the RVOL / ATR settings are applied in the page (forSettings), so any setting works
-  const request = useMemo(() => ({ ...settings, ...ALL_STOCKS, top: 0, ...serverFilters(filters), sides: "mixed", states: "" }), [settings, filters])
-  const requestKey = JSON.stringify(request)
-  const { result: live, busy, error, ranAt, run, restore } = useScan(request)
+  // one request for every stock's plan: all filters are applied in the page, instantly
+  const { result: live, busy, error, ranAt, run, restore } = useScan(EVERY_STOCK)
   // a past day: its final scan, saved after that day's close (the last 60 trading days)
   const [todayIso] = useState(() => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }))
   const [day, setDay] = useState("")
@@ -80,28 +73,18 @@ export function Scanner() {
   const livePulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false)) // the portfolio shows today beside a past day
   const pulse = day ? undefined : livePulse
   const result = useMemo(() => withPulse(forSettings(raw, settings, filters), pulse), [raw, settings, filters, pulse])
-  const first = useRef(true)
-
   useEffect(() => localStorage.setItem(KEY + ":filters", JSON.stringify(filters)), [filters])
 
-  // on open and on every rule or filter change: show the scan saved in the browser for these settings at once, and ask
-  // the server again only when that is older than 15 minutes (it re-filters the candles it holds: seconds)
-  useEffect(() => localStorage.setItem(KEY, JSON.stringify(settings)), [settings])
+  // on open: show the scan saved in the browser at once, and ask the server only when that is older than 15 minutes
   useEffect(() => {
     let gone = false
-    const t = window.setTimeout(
-      async () => {
-        const old = await restore()
-        if (!gone && old >= FRESH_MS) run("filter")
-      },
-      first.current ? 0 : 700,
-    )
-    first.current = false
+    void restore().then((old) => {
+      if (!gone && old >= FRESH_MS) run("filter")
+    })
     return () => {
       gone = true
-      window.clearTimeout(t)
     }
-  }, [requestKey, run, restore])
+  }, [run, restore])
 
   // in the background, only while the market is open. The website: re-read the saved scan about when the droplet saves
   // the next one (half a minute after it should be there; two minutes later if it was late), not 15 minutes after the
@@ -125,20 +108,23 @@ export function Scanner() {
   const ixR = useIndexIntraday(ixOpen)
   const ixData = dataOf(ixR)
   const ixPlans = (ixData?.orb ?? []).filter((p) => indexMatches(filters.q, p.symbol))
-  // every plan that passes, in the chosen states and side (no top N cut), then the day's trades: its top N
+  // every plan that passes on the chosen side, then the day's trades: its 3 loudest
   const listed = useMemo(() => result?.picks ?? [], [result])
-  const pool = useMemo(() => choosePicks(listed, filters, 0), [listed, filters])
-  const allPicks = useMemo(() => choosePicks(listed, filters, filters.breakouts ? 0 : settings.top), [listed, filters, settings.top])
-  const picks = allPicks.filter((p) => matches(filters.q, p.symbol))
+  const pool = useMemo(() => onSide(listed, filters), [listed, filters])
+  const taken = useMemo(() => new Set((filters.volume ? pool.slice(0, settings.top) : pool).map((p) => p.symbol)), [pool, filters.volume, settings.top])
+  // "Show" hides rows but never changes which stocks are the day's trades
+  const seen = pool.filter((p) => shown(p, filters.show) && matches(filters.q, p.symbol))
+  const picks = seen.filter((p) => taken.has(p.symbol))
   const nFilters = activeFilters(filters)
-  const extra = pool.filter((p) => !allPicks.some((x) => x.symbol === p.symbol) && matches(filters.q, p.symbol))
+  const extra = seen.filter((p) => !taken.has(p.symbol))
+  const counts = useMemo(() => Object.fromEntries((["all", "enter", "trade", "done"] as const).map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>, [pool])
 
   const wide = useWide()
   const [tab, setTab] = useState<Tab>("signals")
   const [sort, setSort] = useState<{ k: OrbSort; desc: boolean }>({ k: "rvol", desc: true })
   const tapSort = (k: OrbSort) => setSort((s) => (s.k === k ? { k, desc: !s.desc } : { k, desc: k !== "symbol" && k !== "break" }))
-  // "All breakouts" comes earliest first (the scan's order) until another sort is chosen
-  useEffect(() => setSort(filters.breakouts ? { k: "break", desc: false } : { k: "rvol", desc: true }), [filters.breakouts])
+  // any volume comes earliest first (the scan's order) until another sort is chosen
+  useEffect(() => setSort(filters.volume === 0 ? { k: "break", desc: false } : { k: "rvol", desc: true }), [filters.volume])
   // the trades, then the others that pass, 25 rows a page (the tested rules give a handful; the loose ones dozens)
   const ROWS = 25
   const trades = sortPlans(picks, sort.k, sort.desc)
@@ -187,11 +173,9 @@ export function Scanner() {
       <div className="flex flex-col gap-5">
         <OrbPortfolio today={todayIso} pulse={livePulse} />
         <Controls
-          value={settings}
-          onChange={setSettings}
           filters={filters}
           onFilters={setFilters}
-          counts={info?.states ?? {}}
+          counts={counts}
           onRun={() => run("refresh")}
           busy={!!busy}
           auto={auto}
@@ -261,11 +245,11 @@ export function Scanner() {
             <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3 px-4 py-4">
               <div className="min-w-0">
                 <h2 id="orb-signals" className="font-heading text-base leading-tight font-semibold">
-                  {filters.breakouts ? tt("All breakouts") : tt("Trades by the rules")}{" "}
+                  {filters.volume === 0 ? tt("All breakouts") : tt("Trades by the rules")}{" "}
                   <span className="font-normal text-muted-foreground">{trades.length}</span>
                 </h2>
                 {nFilters > 0 && (
-                  <button onClick={() => setFilters(NO_FILTERS)} className="mt-1 text-xs font-medium underline underline-offset-2">
+                  <button onClick={() => setFilters({ ...NO_FILTERS, volume: filters.volume, plan_from: filters.plan_from })} className="mt-1 text-xs font-medium underline underline-offset-2">
                     {tt("Clear filters")} ({nFilters})
                   </button>
                 )}
@@ -320,8 +304,8 @@ export function Scanner() {
               <>
                 {trades.length === 0 && (
                   <p className="border-t px-4 py-6 text-sm leading-relaxed text-muted-foreground">
-                    {nFilters > 0 && info!.passed > 0
-                      ? tt("{0} stock{1} the rules, but none matches the filters.", { 0: info!.passed, 1: info!.passed > 1 ? "s pass" : " passes" })
+                    {nFilters > 0
+                      ? tt("No stock passes these filters.")
                       : tt("No trade idea right now: no stock has volume {0}× its usual with a daily range of {1}–{2}%. Most days only a few do; a quiet list is the rule working, not a fault.", { 0: settings.min_rvol, 1: settings.atr_min, 2: settings.atr_max })}
                   </p>
                 )}

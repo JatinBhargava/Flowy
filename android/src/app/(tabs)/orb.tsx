@@ -3,14 +3,14 @@ import { memo, type ReactNode, useCallback, useDeferredValue, useMemo, useState 
 import { View } from "react-native";
 
 import { atR, Lead, type Mood, type Pair, Pairs, Prices, Row, Track } from "@/components/trade";
-import { Block, Cells, Chip, Chips, Choice, EDGE, Empty, Fold, Group, Head, IconButton, Note, NumberBox, Pick, Rows, Rule, Scroll, Search, Sheet, SIDE, SideTag, Slides, T, Toggle, Wrap } from "@/components/ui";
+import { Block, Cells, Chip, Chips, Choice, EDGE, Empty, Fold, Group, Head, IconButton, Note, Pick, Rows, Rule, Scroll, Search, Sheet, SIDE, SideTag, Slides, T, Toggle, Wrap } from "@/components/ui";
 import { type Pulse, useBoards } from "@/lib/boards";
 import { usePoll } from "@/lib/data";
 import { dm, ist, pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept, useKeptObject } from "@/lib/kept";
-import { changed, choose, type ClaudeBook, claudeRows, everyPlan, madeOf, moneyAt, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, type PlanState, type Range, riskOf, RULES, SCAN_KEY, type ScanResult, sortPlans, START, STATES, stepWords, type Trade } from "@/lib/orb";
-import { rescan, stepsShown } from "@/lib/orb-second";
+import { changed, type ClaudeBook, claudeRows, everyPlan, madeOf, moneyAt, onSide, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, type PlanState, type Range, riskOf, ruleOf, SCAN_KEY, type ScanResult, sortPlans, START, STATES, stepWords, TOP, type Trade, type Volume } from "@/lib/orb";
+import { rescan, type Show, shown, stepsShown } from "@/lib/orb-second";
 import { search } from "@/lib/search";
 import { type Theme, useTheme } from "@/lib/theme";
 
@@ -90,63 +90,28 @@ function PlanAbout({ p }: { p: Plan }) {
 
 // ---- the filters
 
+const VOLUMES = [["2", "≥ 2×"], ["3", "≥ 3×"], ["5", "≥ 5×"], ["0", "Any"]] as const;
+const volumes = () => VOLUMES.map(([k, l]) => [k, k === "0" ? tt("Any") : l] as const);
+const SIDES = () => [["mixed", tt("Buy & sell")], ["long", tt("Buy only")], ["short", tt("Sell only")]] as const;
+const shows = (n: Record<Show, number>) => ([["all", tt("All")], ["enter", tt("Can enter")], ["trade", tt("In trade")], ["done", tt("Finished")]] as const).map(([k, l]) => [k, `${l} ${n[k]}`] as const);
+
 function Filters({ f, set, sort, setSort, desc, setDesc, counts, open, close, found }: {
   f: OrbFilters; set: (part: Partial<OrbFilters>) => void; sort: OrbSort; setSort: (s: OrbSort) => void; desc: boolean; setDesc: (d: boolean) => void;
-  counts: Partial<Record<PlanState, number>>; open: boolean; close: () => void; found: number;
+  counts: Record<Show, number>; open: boolean; close: () => void; found: number;
 }) {
-  const same = (k: keyof typeof RULES) => !f.breakouts && f.min_rvol === RULES[k].min_rvol && f.atr_min === RULES[k].atr_min && f.atr_max === RULES[k].atr_max && f.top === RULES[k].top;
-  const rule = f.breakouts ? "all" : same("two") ? "two" : same("tested") ? "tested" : "own";
   return (
     <Sheet open={open} title={tt("Filters and sort")} onClose={close} onReset={() => { set({ ...START, plan_from: f.plan_from }); setSort("rvol"); setDesc(true); }} done={tt("Show {0} stocks", { 0: found })}>
-      <Group label={tt("The rules")} note={rule === "tested" ? tt("Volume 5× and a daily move of 2.5–6%: the rule tested on 2020–26.") : rule === "all" ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : undefined}>
-        <Choice<string> value={rule} onChange={(v) => (v === "all" ? set({ breakouts: true }) : set({ breakouts: false, ...RULES[v as "two" | "tested"] }))}
-          options={[["two", tt("Volume 2×")], ["tested", tt("Tested rules")], ["all", tt("All breakouts")]]} />
-        {!f.breakouts && (
-          <>
-            <View style={{ flexDirection: "row", gap: 12 }}>
-              <NumberBox label={tt("Volume at least")} value={f.min_rvol} unit="×" onChange={(v) => set({ min_rvol: v })} />
-              <NumberBox label={tt("Trades a day")} value={f.top} empty={tt("no limit")} onChange={(v) => set({ top: Math.round(v) })} />
-            </View>
-            <View style={{ flexDirection: "row", gap: 12 }}>
-              <NumberBox label={tt("Daily range from")} value={f.atr_min} unit="%" onChange={(v) => set({ atr_min: v })} />
-              <NumberBox label={tt("Daily range to")} value={f.atr_max} unit="%" onChange={(v) => set({ atr_max: v })} />
-            </View>
-          </>
-        )}
+      <Group label={tt("Volume at least")} note={f.volume === 5 ? tt("Volume 5× and a daily move of 2.5–6%: the rule tested on 2020–26.") : !f.volume ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : undefined}>
+        <Choice<string> value={String(f.volume)} onChange={(v) => set({ volume: Number(v) as Volume })} options={volumes()} />
       </Group>
-      <Group label={tt("Side")}>
-        <Choice<OrbFilters["sides"]> value={f.sides === "split" ? "mixed" : f.sides} onChange={(v) => set({ sides: v })} options={[["mixed", tt("Buy & sell")], ["long", tt("Buy only")], ["short", tt("Sell only")]]} />
-        <Toggle label={tt("Best buys and best sells separately")} value={f.sides === "split"} onChange={(on) => set({ sides: on ? "split" : "mixed" })} />
+      <Group label={tt("Side")}><Choice<OrbFilters["sides"]> value={f.sides} onChange={(v) => set({ sides: v })} options={SIDES()} /></Group>
+      <Group label={tt("Show")} note={tt("Can enter: waiting for the break, or broken out but not yet at T1")}>
+        <Choice<Show> value={f.show} onChange={(v) => set({ show: v })} options={shows(counts)} />
       </Group>
-      <Fold label={tt("More filters")}><View style={{ gap: 20, paddingTop: 8 }}>
-      <Group label={tt("Trend (EMA 9/21 + RSI)")}>
-        <Choice<OrbFilters["trend"]> value={f.trend} onChange={(v) => set({ trend: v })}
-          options={[["off", tt("Any trend")], ["bull", tt("▲ Bull")], ["bear", tt("▼ Bear")], ["mixed", tt("◆ Mixed")], ["match", tt("Trend agrees with the trade")], ["nobuy_bear", tt("No buy in a down-trend (tested)")]]} />
+      <Group label={tt("Stop within")} note={tt("How far the first stop is from the entry: a nearer stop loses less when it is hit")}>
+        <Choice<string> value={String(f.max_stop)} onChange={(v) => set({ max_stop: Number(v) })} options={[["0", tt("Any")], ["1", "1%"], ["2", "2%"], ["3", "3%"]]} />
       </Group>
-      <Group label={tt("Range colour")}>
-        <Choice<OrbFilters["colour"]> value={f.colour} onChange={(v) => set({ colour: v })} options={[["off", tt("Any colour")], ["match", tt("Must match (sell red, buy green)")]]} />
-      </Group>
-      <Group label={tt("Show only trades that are…")}>
-        <Wrap>
-          {STATES.map(([k, label]) => {
-            const on = f.states.includes(k);
-            return <Chip key={k} tall role="checkbox" on={on} text={`${tt(label)} ${counts[k] ?? 0}`} onPress={() => set({ states: on ? f.states.filter((x) => x !== k) : [...f.states, k] })} />;
-          })}
-        </Wrap>
-      </Group>
-      <Group label={tt("Price and gap")}>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <NumberBox label={tt("Price at least")} value={f.min_price} unit="₹" onChange={(v) => set({ min_price: v })} />
-          <NumberBox label={tt("Gap at least")} value={f.min_gap} empty={tt("any")} unit="%" onChange={(v) => set({ min_gap: v })} />
-        </View>
-      </Group>
-      <Group label={tt("Shares to buy")} note={tt("Only for the share count shown.")}>
-        <View style={{ flexDirection: "row", gap: 12 }}>
-          <NumberBox label={tt("Capital")} value={f.capital} unit="₹" onChange={(v) => set({ capital: v })} />
-          <NumberBox label={tt("Risk a trade")} value={f.risk_pct} unit="%" onChange={(v) => set({ risk_pct: v })} />
-        </View>
-      </Group>
-      </View></Fold>
+      <Toggle label={tt("With the trend")} note={tt("Buys only in an up-trend, sells only in a down-trend (15-minute EMA 9/21 and RSI)")} value={f.trend} onChange={(on) => set({ trend: on })} />
       <Group label={tt("Sort")}>
         <Choice<OrbSort> value={sort} onChange={(k) => { setSort(k); setDesc(k !== "symbol" && k !== "break"); }} options={ORB_SORTS.map(([k, label]) => [k, tt(label)] as const)} />
         <Choice<"d" | "a"> value={desc ? "d" : "a"} onChange={(v) => setDesc(v === "d")} options={[["d", tt("High to low")], ["a", tt("Low to high")]]} />
@@ -295,7 +260,7 @@ export default function OrbTab() {
     setFrom(at);
     if (at) setTab("claude");
   }
-  const [f, set] = useKeptObject<OrbFilters>("orb:filters", START);
+  const [f, set] = useKeptObject<OrbFilters>("orb:six", START);
   const [by, setBy] = useKept<OrbSort>("orb:sort", "rvol", ORB_SORTS.map(([k]) => k));
   const [dir, setDir] = useKept<"d" | "a">("orb:sortdir", "d", ["d", "a"]);
   const [open, setOpen] = useState(false);
@@ -311,28 +276,29 @@ export default function OrbTab() {
   const listRange = want.f.plan_from;
   const planned = useMemo(() => rescan(scan.data, listRange), [scan.data, listRange]);
   const listed = useMemo(() => (planned ? passing(planned, want.f, px) : []), [planned, want.f, px]);
-  const counts: Partial<Record<PlanState, number>> = {};
-  for (const p of listed) counts[p.state] = (counts[p.state] ?? 0) + 1;
   const plan = listed.find((p) => p.symbol === sel?.symbol) ?? sel;
-  const { items, found, place } = useMemo(() => {
+  const { items, found, place, counts } = useMemo(() => {
     const w = want.f;
     // the day's trades are chosen loudest first, whatever the sort
-    const pool = choose(listed, w, 0);
-    const top = choose(listed, w, w.breakouts ? 0 : w.top);
-    const taken = new Set(top.map((p) => p.symbol));
-    // "All breakouts" comes earliest first until another sort is chosen
-    const order = (x: Plan[]) => (w.breakouts && want.by === "rvol" ? x : sortPlans(x, want.by, want.dir === "d"));
-    const trades = order(top);
-    const others = order(pool.filter((p) => !taken.has(p.symbol)));
+    const pool = onSide(listed, w.sides);
+    const taken = new Set((w.volume ? pool.slice(0, TOP) : pool).map((p) => p.symbol));
+    // "Show" hides rows but never changes which stocks are the day's trades
+    const seen = pool.filter((p) => shown(p, w.show));
+    const counts = Object.fromEntries((["all", "enter", "trade", "done"] as const).map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>;
+    const rule = ruleOf(w.volume);
+    // any volume comes earliest first until another sort is chosen
+    const order = (x: Plan[]) => (!w.volume && want.by === "rvol" ? x : sortPlans(x, want.by, want.dir === "d"));
+    const trades = order(seen.filter((p) => taken.has(p.symbol)));
+    const others = order(seen.filter((p) => !taken.has(p.symbol)));
     const done = trades.map(madeOf).filter((r) => r != null);
     const total = done.length ? done.reduce((a, r) => a + r, 0) / done.length : undefined;
     const rows: Item[] = [
-      ...(trades.length ? [{ key: "#trades", total, title: `${w.breakouts ? tt("All breakouts") : tt("Trades by the rules")} ${trades.length}`, note: w.breakouts ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: w.min_rvol, 1: w.atr_min, 2: w.atr_max }) }] : []),
+      ...(trades.length ? [{ key: "#trades", total, title: `${w.volume ? tt("Trades by the rules") : tt("All breakouts")} ${trades.length}`, note: !w.volume ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: rule.min_rvol, 1: rule.atr_min, 2: rule.atr_max }) }] : []),
       ...trades.map((p) => ({ key: p.symbol, p })),
-      ...(others.length ? [{ key: "#others", title: `${tt("Also pass the rules · not traded")} ${others.length}`, note: tt("the plan takes only the {0} loudest a day", { 0: w.top }) }] : []),
+      ...(others.length ? [{ key: "#others", title: `${tt("Also pass the rules · not traded")} ${others.length}`, note: tt("the plan takes only the {0} loudest a day", { 0: TOP }) }] : []),
       ...others.map((p) => ({ key: p.symbol, p })),
     ];
-    return { items: rows, found: trades.length + others.length, place: new Map(pool.map((p) => [p.symbol, taken.has(p.symbol) ? ("trade" as const) : ("passes" as const)])) };
+    return { counts, items: rows, found: trades.length + others.length, place: new Map(pool.map((p) => [p.symbol, taken.has(p.symbol) ? ("trade" as const) : ("passes" as const)])) };
   }, [listed, want]);
   // the search: every stock of the scan, whatever the filters, with how it stands on both ranges
   const every = useMemo(() => {
@@ -355,10 +321,10 @@ export default function OrbTab() {
     setSel(p);
     setAbout(true);
   }, []);
-  const onClear = useCallback(() => set({ ...START, plan_from: range }), [set, range]);
+  const onClear = useCallback(() => set({ ...START, plan_from: range, volume: f.volume }), [set, range, f.volume]);
   // as many as the list shows, after the filters
   const parts = [["signals", scan.data ? tt("Signals {0}", { 0: found }) : tt("Signals")], ["claude", tt("Claude's picks")]] as const;
-  const sortName = tt(f.breakouts && by === "rvol" ? "Broke out" : ORB_SORTS.find(([k]) => k === by)![1]);
+  const sortName = tt(!f.volume && by === "rvol" ? "Broke out" : ORB_SORTS.find(([k]) => k === by)![1]);
   return (
     <>
     <Slides<Tab> value={tab} onChange={setTab} options={parts} title={tt("Breakouts")} sub={info ? `ORB · ${dm(info.day)} · ${px?.day === info.day ? tt("prices live {0}", { 0: px.at }) : tt("checked {0}", { 0: info.as_of })}` : undefined}
@@ -375,10 +341,10 @@ export default function OrbTab() {
             {tab === "signals" && (
               <>
                 {n > 0 && <Chip on icon="options-outline" text={tt("Filters {0}", { 0: n })} onPress={() => setOpen(true)} />}
-                <Pick title={tt("Volume at least")} text={f.breakouts ? tt("Any volume") : `${tt("Volume")} ≥ ${f.min_rvol}×`} value={f.breakouts ? "all" : String(f.min_rvol)} options={[["2", "≥ 2×"], ["3", "≥ 3×"], ["5", "≥ 5×"], ["all", tt("All breakouts")]]}
-                  onChange={(v) => set(v === "all" ? { breakouts: true } : { breakouts: false, min_rvol: Number(v) })} more={tt("Another number")} onMore={() => setOpen(true)} />
-                <Pick<OrbFilters["sides"]> title={tt("Side")} text={f.sides === "long" ? tt("Buy only") : f.sides === "short" ? tt("Sell only") : tt("Buy & sell")} on={f.sides === "long" || f.sides === "short"} value={f.sides === "split" ? "mixed" : f.sides} options={[["mixed", tt("Buy & sell")], ["long", tt("Buy only")], ["short", tt("Sell only")]]} onChange={(v) => set({ sides: v })} />
-                <Pick<OrbSort> title={tt("Sort")} text={sortName} icon={dir === "d" && !(f.breakouts && by === "rvol") ? "arrow-down" : "arrow-up"} value={by} options={ORB_SORTS.map(([k, label]) => [k, tt(label)] as const)} onChange={(k) => { setBy(k); setDir(k !== "symbol" && k !== "break" ? "d" : "a"); }}
+                <Pick title={tt("Volume at least")} text={f.volume ? `${tt("Volume")} ≥ ${f.volume}×` : tt("Any volume")} value={String(f.volume)} options={volumes()} onChange={(v) => set({ volume: Number(v) as Volume })} />
+                <Pick<Show> title={tt("Show")} text={shows(counts).find(([k]) => k === f.show)![1]} on={f.show !== "all"} value={f.show} options={shows(counts)} onChange={(v) => set({ show: v })} />
+                <Pick<OrbFilters["sides"]> title={tt("Side")} text={SIDES().find(([k]) => k === f.sides)![1]} on={f.sides !== "mixed"} value={f.sides} options={SIDES()} onChange={(v) => set({ sides: v })} />
+                <Pick<OrbSort> title={tt("Sort")} text={sortName} icon={dir === "d" && !(!f.volume && by === "rvol") ? "arrow-down" : "arrow-up"} value={by} options={ORB_SORTS.map(([k, label]) => [k, tt(label)] as const)} onChange={(k) => { setBy(k); setDir(k !== "symbol" && k !== "break" ? "d" : "a"); }}
                   more={dir === "d" ? tt("Low to high") : tt("High to low")} onMore={() => setDir(dir === "d" ? "a" : "d")} />
               </>
             )}

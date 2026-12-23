@@ -4,7 +4,7 @@
  */
 import type { Pulse } from "./boards";
 import { tt } from "./i18n";
-import { outStep, raisedStop, stepAt, stepsTo } from "./orb-second";
+import { outStep, raisedStop, type Show, stepAt, stepsTo } from "./orb-second";
 
 export type PlanState = "active" | "wait" | "forming" | "target" | "closed" | "late" | "stopped" | "skip";
 export interface Candle { t: string; o: number; h: number; l: number; c: number; v: number }
@@ -53,31 +53,25 @@ export interface ScanResult {
 }
 /** The one scan the website saves: every stock (server/aitrader/cloud.py ORB_ANY). */
 export const SCAN_KEY = "POST /api/scan?min_rvol=0&atr_min=0&atr_max=100";
-/** The page's settings and filters, the website's (lib/scanner.ts Settings + Filters). */
+/** Volume at least this many times the usual; 0 = any: every stock that broke its range, earliest first. */
+export type Volume = 0 | 2 | 3 | 5;
+/** The page's six filters, the website's (user, 24 Dec 2026: "remove the unnecessery ones and make some sensible filters but limited"). */
 export interface OrbFilters {
   plan_from: Range;
-  min_rvol: number;
-  atr_min: number;
-  atr_max: number;
-  /** the loudest N a day are the trades; 0 = no limit */
-  top: number;
-  capital: number;
-  risk_pct: number;
-  sides: "mixed" | "long" | "short" | "split";
-  states: PlanState[];
-  trend: "off" | "match" | "bull" | "bear" | "mixed" | "nobuy_bear";
-  colour: "off" | "match";
-  min_gap: number;
-  min_price: number;
-  breakouts: boolean;
+  volume: Volume;
+  sides: "mixed" | "long" | "short";
+  show: Show;
+  /** the first stop at most this % from the entry; 0 = any */
+  max_stop: number;
+  /** buys only in an up-trend, sells only in a down-trend */
+  trend: boolean;
 }
-const BASE: OrbFilters = { plan_from: "09:30", min_rvol: 2, atr_min: 1.5, atr_max: 6, top: 3, capital: 200_000, risk_pct: 1, sides: "mixed", states: [], trend: "off", colour: "off", min_gap: 0, min_price: 100, breakouts: false };
-/** volume 2×, the user's own; "tested": the rule with an edge in the 2020–26 backtest */
-export const START = BASE;
-export const RULES = { two: { min_rvol: 2, atr_min: 1.5, atr_max: 6, top: 3 }, tested: { min_rvol: 5, atr_min: 2.5, atr_max: 6, top: 3 } };
-/** How many of the sheet's filters differ from the start (volume and range have chips of their own). */
-export const changed = (f: OrbFilters) =>
-  (["top", "sides", "trend", "colour", "min_gap", "min_price", "breakouts"] as const).filter((k) => f[k] !== BASE[k]).length + (f.states.length ? 1 : 0);
+export const START: OrbFilters = { plan_from: "09:30", volume: 2, sides: "mixed", show: "all", max_stop: 0, trend: false };
+/** The rule behind each volume: 5× is the tested one, with its daily range of 2.5–6 %; the others use the paper portfolio's. The TOP loudest a day are the trades. */
+export const ruleOf = (v: Volume) => ({ min_rvol: v || 2, atr_min: v === 5 ? 2.5 : 1.5, atr_max: 6 });
+export const TOP = 3;
+/** How many filters hide something (the range and the volume are always a choice). */
+export const changed = (f: OrbFilters) => (["sides", "show", "max_stop", "trend"] as const).filter((k) => f[k] !== START[k]).length;
 
 export const ORB_SORTS = [["rvol", "RVOL"], ["atr", "ATR"], ["risk", "Stop distance"], ["r", "Result"], ["break", "Broke out"], ["symbol", "Stock"]] as const;
 export type OrbSort = (typeof ORB_SORTS)[number][0];
@@ -117,47 +111,34 @@ export function riskOf(p: Pick<Plan, "entry" | "stop" | "stop0">): number | null
   return !(p.entry > 0) || Number.isNaN(d) ? null : (100 * d) / p.entry;
 }
 function filterOk(p: Plan, f: OrbFilters): boolean {
-  if (p.price < f.min_price || Math.abs(p.gap_pct) < f.min_gap) return false;
-  const t = p.ema_state;
-  if (f.trend === "match" && t !== (p.side === "LONG" ? "bull" : "bear")) return false;
-  if ((f.trend === "bull" || f.trend === "bear" || f.trend === "mixed") && t !== f.trend) return false;
-  if (f.trend === "nobuy_bear" && p.side === "LONG" && t === "bear") return false;
-  if (f.colour === "match" && p.or_done) {
-    const side = p.or_color === "red" ? "SHORT" : p.or_color === "green" ? "LONG" : null;
-    if (!side || (p.break_at && p.side !== side)) return false;
-  }
-  return true;
+  if (f.trend && p.ema_state !== (p.side === "LONG" ? "bull" : "bear")) return false;
+  return p.price >= 100 && !(f.max_stop > 0 && (riskOf(p) ?? 0) > f.max_stop); // no levels yet: stays
 }
-/** Shares = capital × risk % ÷ (entry − stop), never worth more than the capital. */
-function sized(p: Plan, f: OrbFilters): Plan {
+/** Shares for ₹2,00,000 at 1 % risk, never worth more than that. */
+function sized(p: Plan): Plan {
   const risk = Math.abs(p.entry - (p.stop0 ?? p.stop));
   if (p.is_index || !(risk > 0) || !(p.entry > 0)) return p;
-  const qty = Math.max(0, Math.min(Math.floor((f.capital * f.risk_pct) / 100 / risk), Math.floor(f.capital / p.entry)));
+  const qty = Math.max(0, Math.min(Math.floor(2_000 / risk), Math.floor(200_000 / p.entry)));
   return { ...p, qty, max_loss: qty ? Math.round(qty * risk) : 0 };
 }
 
-/** Every stock that passes, loudest first; with "All breakouts" every stock that broke its range, earliest first. */
+/** Every stock that passes, loudest first; with any volume every stock that broke its range, earliest first. */
 export function passing(r: ScanResult, f: OrbFilters, pulse?: Pulse): Plan[] {
-  const kept = r.picks.filter((p) => filterOk(p, f)).map((p) => sized(p, f));
-  const rows = f.breakouts
+  const kept = r.picks.filter((p) => filterOk(p, f)).map(sized);
+  const x = ruleOf(f.volume);
+  const rows = !f.volume
     ? kept.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
-    : kept.filter((p) => (p.rvol ?? -1) >= f.min_rvol && p.atr_pct >= f.atr_min && p.atr_pct <= f.atr_max).map((p) => listedFor(p, f.min_rvol));
+    : kept.filter((p) => (p.rvol ?? -1) >= x.min_rvol && p.atr_pct >= x.atr_min && p.atr_pct <= x.atr_max).map((p) => listedFor(p, x.min_rvol));
   return rows.map((p) => (pulse && pulse.day === r.info.day ? live(p, pulse) : p));
 }
 /** Every stock of the scan on one range, for the search: as in the list where it passes the filters, else as if there were none. */
 export function everyPlan(r: ScanResult | undefined, f: OrbFilters, pulse?: Pulse): Map<string, Plan> {
   if (!r) return new Map();
-  const free: OrbFilters = { ...f, min_rvol: -1, atr_min: 0, atr_max: Infinity, min_price: 0, min_gap: 0, trend: "off", colour: "off", breakouts: false };
-  return new Map([...passing(r, free, pulse), ...passing(r, f, pulse)].map((p) => [p.symbol, p]));
+  const free = r.picks.map((p) => sized(p)).map((p) => (pulse && pulse.day === r.info.day ? live(p, pulse) : p));
+  return new Map([...free, ...passing(r, f, pulse)].map((p) => [p.symbol, p]));
 }
-/** The chosen states, then the side, then the top N ("split": N buys and N sells). */
-export function choose(plans: Plan[], f: Pick<OrbFilters, "sides" | "states">, top: number): Plan[] {
-  const kept = f.states.length ? plans.filter((p) => f.states.includes(p.state)) : plans;
-  const cut = (x: Plan[]) => (top > 0 ? x.slice(0, top) : x);
-  if (f.sides === "split") return [...cut(kept.filter((p) => p.side === "LONG")), ...cut(kept.filter((p) => p.side === "SHORT"))];
-  if (f.sides === "long" || f.sides === "short") return cut(kept.filter((p) => p.side === f.sides.toUpperCase()));
-  return cut(kept);
-}
+/** The chosen side, loudest first. */
+export const onSide = (plans: Plan[], sides: OrbFilters["sides"]) => (sides === "mixed" ? plans : plans.filter((p) => p.side === sides.toUpperCase()));
 export function sortPlans(plans: Plan[], by: OrbSort, desc: boolean): Plan[] {
   const val = (p: Plan) => (by === "rvol" ? p.rvol : by === "atr" ? p.atr_pct : by === "r" ? madeOf(p) : by === "risk" ? riskOf(p) : by === "break" ? p.break_at : p.symbol);
   return [...plans].sort((a, b) => {

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react"
 
 import { fetchJson } from "./api"
-import { raisedStop, stepAt, stepsTo } from "./orb-second"
+import { raisedStop, stepAt, stepsTo, type Show } from "./orb-second"
 import { age, load, save } from "./store"
 
 /*
@@ -142,18 +142,18 @@ export interface ScanResult {
 /** The settings a person changes on this page. Everything else keeps the server's default. */
 export type Settings = Pick<ScanConfig, "universe" | "min_rvol" | "atr_min" | "atr_max" | "top" | "capital" | "risk_pct" | "target_r">
 
-/** Narrowing the list without changing the rule set (search runs in the page; the rest on the server). */
+/** Volume at least this many times the usual; 0 = any: every stock that broke its range, earliest first. */
+export type Volume = 0 | 2 | 3 | 5
+/** The page's six filters (user, 24 Dec 2026: "remove the unnecessery ones and make some sensible filters but limited") and
+ *  the search. All applied in the page. */
 export interface Filters {
-  q: string // symbol search, page-side
-  sides: "mixed" | "long" | "short" | "split" // split = top N longs and top N shorts
-  states: PlanState[] // keep only plans in these states (empty = all); applied before Max picks
-  ema_filter: "off" | "match" | "bull" | "bear" | "mixed" | "nobuy_bear" // EMA 9/21 + RSI 50 trend; nobuy_bear: no buy in a down-trend (tested)
-  ema_tf: "5m" | "15m" | "1d"
-  min_gap: number // |gap| ≥ this %
-  min_price: number // ₹
-  range_color: "off" | "match" // match = shorts only after a red range, longs only after a green one
+  q: string
   plan_from: PlanTime // the 15-minute candle that sets the range, by its end: 09:30 = 09:15–09:30, 09:45 = 09:30–09:45
-  breakouts: boolean // every stock that broke its range, any volume and any daily range, by breakout time
+  volume: Volume
+  sides: "mixed" | "long" | "short"
+  show: Show
+  max_stop: number // the first stop at most this % from the entry; 0 = any
+  trend: boolean // buys only in an up-trend, sells only in a down-trend (the scan's 15-minute EMA 9/21 + RSI)
 }
 
 /** The droplet saves the ORB scan once a quarter hour (aitrader/publisher.py): its run starts a minute after each
@@ -175,9 +175,6 @@ export function msUntilIst(hhmm: string | null): number | null {
   const [nh, nm, ns] = now.split(":").map(Number)
   return ((h * 60 + m) * 60 - (nh * 3600 + nm * 60 + ns)) * 1000
 }
-
-/** The page always asks for every stock (the one ORB scan the website saves) and applies its RVOL / ATR settings itself. */
-export const ALL_STOCKS = { min_rvol: 0, atr_min: 0, atr_max: 100 } as const
 
 /** A card's listing for the page's own RVOL bar: the first 5-minute close at that RVOL, and "too late" if the stock had
  *  already broken out by then (aitrader/scanner.py plan() does the same for the server's bar). */
@@ -202,22 +199,9 @@ export function riskOf(p: Pick<Plan, "entry" | "stop" | "stop0">): number | null
   return !(p.entry > 0) || Number.isNaN(d) ? null : (100 * d) / p.entry
 }
 
-type ListFilters = Pick<Filters, "ema_filter" | "range_color" | "min_gap" | "min_price">
-
-/** The extra filters, applied in the page to the scan of every stock (aitrader/scanner.py ema_ok / color_ok on the
- *  server). The trend is the scan's 15-minute EMA 9/21 + RSI state. "nobuy_bear": no buy while that trend is down
- *  (runs/orb2_trend_followup.py, RVOL ≥ 2 book 2020–26: +0.115R vs +0.105R a trade, both halves better). */
-function filterOk(p: Plan, f: ListFilters): boolean {
-  if (p.price < f.min_price || Math.abs(p.gap_pct) < f.min_gap) return false
-  const t = p.ema_state
-  if (f.ema_filter === "match" && t !== (p.side === "LONG" ? "bull" : "bear")) return false
-  if ((f.ema_filter === "bull" || f.ema_filter === "bear" || f.ema_filter === "mixed") && t !== f.ema_filter) return false
-  if (f.ema_filter === "nobuy_bear" && p.side === "LONG" && t === "bear") return false
-  if (f.range_color === "match" && p.or_done) {
-    const side = p.or_color === "red" ? "SHORT" : p.or_color === "green" ? "LONG" : null
-    if (!side || (p.break_at && p.side !== side)) return false
-  }
-  return true
+function filterOk(p: Plan, f: Pick<Filters, "max_stop" | "trend">): boolean {
+  if (f.trend && p.ema_state !== (p.side === "LONG" ? "bull" : "bear")) return false
+  return !(f.max_stop > 0 && (riskOf(p) ?? 0) > f.max_stop) // no levels yet: stays
 }
 
 /** The 20-second price pulse (publisher.py, "/api/orb/pulse": [last, day high, day low] a stock) on today's cards. */
@@ -282,18 +266,18 @@ export function madeOf(p: Plan): number | null {
 export function forSettings(
   r: ScanResult | undefined,
   s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max" | "capital" | "risk_pct">,
-  f: ListFilters & Pick<Filters, "breakouts">,
+  f: Pick<Filters, "max_stop" | "trend" | "volume">,
 ) {
   if (!r) return r
   const kept = r.picks.filter((p) => filterOk(p, f)).map((p) => sized(settled(p), s))
-  const picks = f.breakouts
+  const picks = f.volume === 0
     ? kept.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
     : kept.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => listedFor(p, s.min_rvol))
   const states: Partial<Record<PlanState, number>> = {}
   for (const p of picks) states[p.state] = (states[p.state] ?? 0) + 1
   const passed_long = picks.filter((p) => p.side === "LONG").length
   // "Who is close" by the page's own volume and range settings: the saved scan asks for every stock, so it "passes" all
-  const all = f.breakouts
+  const all = f.volume === 0
     ? r.all
     : r.all.map((x) => {
         const why = [
@@ -307,29 +291,29 @@ export function forSettings(
   return { ...r, picks, all, info: { ...r.info, passed: picks.length, passed_long, passed_short: picks.length - passed_long, states } }
 }
 
-export const NO_FILTERS: Filters = { q: "", sides: "mixed", states: [], ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", plan_from: "09:30", breakouts: false }
+export const NO_FILTERS: Filters = { q: "", plan_from: "09:30", volume: 5, sides: "mixed", show: "all", max_stop: 0, trend: false }
 
-/** How many filters differ from none (the search counts as one). */
+/** How many filters hide something (the search counts as one). The range and the volume are always a choice. */
 export function activeFilters(f: Filters) {
-  return (
-    (f.q.trim() ? 1 : 0) +
-    (f.sides !== NO_FILTERS.sides ? 1 : 0) +
-    (f.states.length ? 1 : 0) +
-    (f.ema_filter !== "off" ? 1 : 0) +
-    (f.range_color !== "off" ? 1 : 0) +
-    (f.breakouts ? 1 : 0) +
-    (f.min_gap !== NO_FILTERS.min_gap ? 1 : 0) +
-    (f.min_price !== NO_FILTERS.min_price ? 1 : 0)
-  )
+  return (f.q.trim() ? 1 : 0) + (f.sides !== "mixed" ? 1 : 0) + (f.show !== "all" ? 1 : 0) + (f.max_stop > 0 ? 1 : 0) + (f.trend ? 1 : 0)
 }
 
-/** The 09:45 plan is worked out in the page from the scan's candles (lib/orb-second.ts), so the server is always asked for
- *  the 09:30 scan, and never to drop a stock by the colour of the first 15 minutes when another range is chosen. */
-/** The server's part of the filters, in ScanConfig's own field names. */
-/** The filters that change which stocks pass: these go to the server. Side, state and top N are chosen in the page. */
-export function serverFilters(f: Filters) {
-  return { ema_filter: f.ema_filter === "nobuy_bear" || f.ema_filter === "mixed" ? "off" : f.ema_filter, ema_tf: f.ema_tf, min_gap: f.min_gap, min_price: f.min_price, range_color: f.plan_from === "09:30" ? f.range_color : "off", range_to: "" }
+/** The saved filters, also those of before 24 Dec 2026 (their volume was among the settings). */
+export function readFilters(saved: Record<string, unknown>, old: Record<string, unknown>): Filters {
+  const v = saved.volume ?? (saved.breakouts ? 0 : typeof old.min_rvol === "number" ? (old.min_rvol >= 5 ? 5 : old.min_rvol >= 3 ? 3 : 2) : NO_FILTERS.volume)
+  return {
+    ...NO_FILTERS,
+    plan_from: isPlanTime(saved.plan_from) ? saved.plan_from : "09:30",
+    volume: ([0, 2, 3, 5] as const).find((x) => x === v) ?? NO_FILTERS.volume,
+    sides: saved.sides === "long" || saved.sides === "short" ? saved.sides : "mixed",
+    show: (["enter", "trade", "done"] as const).find((x) => x === saved.show) ?? "all",
+    max_stop: [1, 2, 3].find((x) => x === saved.max_stop) ?? 0,
+    trend: saved.trend === true,
+  }
 }
+
+/** What the page asks the server for, whatever the filters: the one scan of every stock it saves (server/aitrader/cloud.py). */
+export const EVERY_STOCK = { universe: "fno", min_rvol: 0, atr_min: 0, atr_max: 100, top: 0, capital: 200_000, risk_pct: 1, target_r: 2, ema_filter: "off", ema_tf: "15m", min_gap: 0, min_price: 100, range_color: "off", range_to: "", sides: "mixed", states: "" } as const
 
 /**
  * The 15-minute candle that sets the range, by the time it ends: 09:30 = 09:15–09:30 (the opening range), 09:45 =
@@ -344,25 +328,14 @@ export const PLAN_TIMES = [
 export type PlanTime = (typeof PLAN_TIMES)[number]["t"]
 export const isPlanTime = (v: unknown): v is PlanTime => PLAN_TIMES.some((x) => x.t === v)
 
-/**
- * The day's trades from every passing plan (the server sends them loudest volume first), exactly as the server would
- * pick them: keep the chosen states, then the side, then the top N (with "split": the top N buys and the top N sells).
- * Done in the page, so switching Buy / Sell / states / trades a day is instant and downloads nothing.
- */
-export function choosePicks(plans: Plan[], f: Pick<Filters, "sides" | "states">, top: number): Plan[] {
-  const kept = f.states.length ? plans.filter((p) => f.states.includes(p.state)) : plans
-  const cut = (x: Plan[]) => (top > 0 ? x.slice(0, top) : x)
-  if (f.sides === "split") return [...cut(kept.filter((p) => p.side === "LONG")), ...cut(kept.filter((p) => p.side === "SHORT"))]
-  if (f.sides === "long" || f.sides === "short") return cut(kept.filter((p) => p.side === f.sides.toUpperCase()))
-  return cut(kept)
-}
+/** The chosen side of every passing plan, loudest first. */
+export const onSide = (plans: Plan[], f: Pick<Filters, "sides">) => (f.sides === "mixed" ? plans : plans.filter((p) => p.side === f.sides.toUpperCase()))
 
 export const matches = (q: string, symbol: string) => !q.trim() || symbol.toLowerCase().includes(q.trim().toLowerCase())
 
-// ROADMAP.md, phase 1: the only setting that kept an edge on 7 years of real data.
-export const CANDIDATE: Settings = { universe: "fno", min_rvol: 5, atr_min: 2.5, atr_max: 6, top: 3, capital: 200_000, risk_pct: 1, target_r: 2 }
-// The scanner's current defaults (aitrader/scanner.py ScanConfig): +0.005R, no edge.
-export const OLD_DEFAULTS: Settings = { universe: "fno", min_rvol: 2, atr_min: 1.5, atr_max: 4, top: 0, capital: 200_000, risk_pct: 1, target_r: 2 }
+/** The rule behind each volume: 5× is the tested one, with its daily range of 2.5–6 % (ROADMAP.md, phase 1); the others use the
+ *  paper portfolio's 1.5–6 %. The 3 loudest a day are the trades; shares are for ₹2,00,000 at 1 % risk. */
+export const settingsFor = (v: Volume): Settings => ({ universe: "fno", min_rvol: v || 2, atr_min: v === 5 ? 2.5 : 1.5, atr_max: 6, top: 3, capital: 200_000, risk_pct: 1, target_r: 2 })
 
 /**
  * Intraday equity charges for one round trip, discount-broker pricing.
@@ -399,7 +372,7 @@ export function planMoney(p: Plan) {
 }
 
 /** Run scans on demand; keeps the last good result while a new one is running. */
-export function useScan(settings: Settings & ReturnType<typeof serverFilters>) {
+export function useScan(settings: typeof EVERY_STOCK) {
   const [result, setResult] = useState<ScanResult>()
   const [busy, setBusy] = useState<false | "refresh" | "filter">(false)
   const [error, setError] = useState<string>()
