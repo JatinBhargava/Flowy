@@ -2241,4 +2241,8 @@ export const HI: Record<string, string> = {
   "in one place.": "एक जगह।",
   "small site": "छोटी साइट",
   "{0} of {1} · read at {2}": "{1} में से {0} · {2} पर पढ़ी गईं",
+  "Pages": "पेज",
+  "Newer": "नई",
+  "Older": "पुरानी",
+  "page {0} of {1}": "{1} में से पेज {0}",
 }

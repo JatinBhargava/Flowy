@@ -1,5 +1,5 @@
-import { ExternalLink, Search } from "lucide-react"
-import { useMemo, useState } from "react"
+import { ChevronLeft, ChevronRight, ExternalLink, Search } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
 
 import { Stillness } from "@/components/dash/panel"
 import { Hero } from "@/components/layout"
@@ -81,6 +81,61 @@ const FILTERS: readonly (readonly [Filter, string])[] = [
   ["rules", TOPIC.rules],
   ["other", TOPIC.other],
 ]
+
+// headlines a page (user, 23 Dec 2026: "every headline 15 in one page do pagination", then "make it 9 in mobile")
+const PER_PAGE = 15
+const PER_PAGE_PHONE = 9
+const PHONE = "(max-width: 639px)"
+
+/** 9 on a phone-wide screen, 15 wider; follows the window as it is resized or turned. */
+function usePerPage(): number {
+  const [phone, setPhone] = useState(() => window.matchMedia(PHONE).matches)
+  useEffect(() => {
+    const m = window.matchMedia(PHONE)
+    const on = () => setPhone(m.matches)
+    m.addEventListener("change", on)
+    return () => m.removeEventListener("change", on)
+  }, [])
+  return phone ? PER_PAGE_PHONE : PER_PAGE
+}
+
+/** Page numbers with gaps: 1 … 4 5 6 … 20. */
+function pageList(at: number, last: number): (number | null)[] {
+  const keep = new Set([0, last, at - 1, at, at + 1].filter((p) => p >= 0 && p <= last))
+  const out: (number | null)[] = []
+  for (const p of [...keep].sort((a, b) => a - b)) {
+    if (out.length && p - (out[out.length - 1] ?? -2) > 1) out.push(null)
+    out.push(p)
+  }
+  return out
+}
+
+function Pager({ page, pages, go }: { page: number; pages: number; go: (p: number) => void }) {
+  if (pages <= 1) return null
+  const btn = "inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-full px-2.5 text-sm tabular-nums transition-colors disabled:pointer-events-none disabled:opacity-40"
+  return (
+    <nav aria-label={tt("Pages")} className="mt-4 flex flex-wrap items-center justify-center gap-1">
+      <button type="button" onClick={() => go(page - 1)} disabled={page === 0} className={cn(btn, "hover:bg-muted")}>
+        <ChevronLeft className="size-4" aria-hidden />
+        {tt("Newer")}
+      </button>
+      {pageList(page, pages - 1).map((p, k) =>
+        p == null ? (
+          <span key={`gap${k}`} className="px-1 text-muted-foreground">…</span>
+        ) : (
+          <button key={p} type="button" onClick={() => go(p)} aria-current={p === page ? "page" : undefined}
+            className={cn(btn, p === page ? "bg-foreground font-semibold text-background" : "hover:bg-muted")}>
+            {p + 1}
+          </button>
+        ),
+      )}
+      <button type="button" onClick={() => go(page + 1)} disabled={page === pages - 1} className={cn(btn, "hover:bg-muted")}>
+        {tt("Older")}
+        <ChevronRight className="size-4" aria-hidden />
+      </button>
+    </nav>
+  )
+}
 
 const IMPACT: Record<Impact, string> = {
   positive: "bg-gain",
@@ -245,6 +300,9 @@ export function News() {
   const data = dataOf(r)
   const [filter, setFilter] = useState<Filter>(() => (localStorage.getItem("news:filter") as Filter) || "all")
   const [q, setQ] = useState("")
+  const [page, setPage] = useState(0)
+  const per = usePerPage()
+  const listTop = useRef<HTMLElement>(null)
   const items = useMemo(() => new Map((data?.items ?? []).map((it) => [it.id, it])), [data])
   const shown = useMemo(() => {
     const words = q.trim().toLowerCase()
@@ -257,7 +315,14 @@ export function News() {
   }, [data, filter, q])
   const pick = (f: Filter) => {
     setFilter(f)
+    setPage(0)
     localStorage.setItem("news:filter", f)
+  }
+  const pages = Math.max(1, Math.ceil(shown.length / per))
+  const at = Math.min(page, pages - 1)
+  const go = (p: number) => {
+    setPage(p)
+    listTop.current?.scrollIntoView({ behavior: "smooth", block: "start" })
   }
 
   return (
@@ -286,19 +351,23 @@ export function News() {
             </section>
           )}
 
-          <section>
+          <section ref={listTop} className="scroll-mt-20">
             <div className="mb-2 flex flex-wrap items-end justify-between gap-3">
               <div className="flex items-baseline gap-2">
                 <h2 className="font-heading text-lg font-semibold">{tt("Every headline")}</h2>
                 <span className="text-sm text-muted-foreground">
                   {tt("{0} of {1} · read at {2}", { 0: shown.length, 1: data.items.length, 2: data.at })}
+                  {pages > 1 && ` · ${tt("page {0} of {1}", { 0: at + 1, 1: pages })}`}
                 </span>
               </div>
               <label className="relative">
                 <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
                 <input
                   value={q}
-                  onChange={(e) => setQ(e.target.value)}
+                  onChange={(e) => {
+                    setQ(e.target.value)
+                    setPage(0)
+                  }}
                   placeholder={tt("Search a word or stock")}
                   aria-label={tt("Search a word or stock")}
                   className="h-8 w-56 rounded-full border border-border bg-card pr-3 pl-8 text-sm outline-none focus-visible:ring-2 focus-visible:ring-mustard"
@@ -308,7 +377,7 @@ export function News() {
             <Segmented value={filter} options={FILTERS} onChange={pick} />
             {shown.length ? (
               <ul className="mt-2 divide-y divide-border">
-                {shown.map((it) => (
+                {shown.slice(at * per, (at + 1) * per).map((it) => (
                   <Headline key={it.id} it={it} today={data.day} />
                 ))}
               </ul>
@@ -317,6 +386,7 @@ export function News() {
                 <Stillness>{tt("No headline matches.")}</Stillness>
               </div>
             )}
+            <Pager page={at} pages={pages} go={go} />
             <p className="mt-4 text-xs text-muted-foreground">
               {tt("Sites:")} {data.sites.length > 12 ? `${data.sites.slice(0, 12).join(", ")} ${tt("and {0} more", { 0: data.sites.length - 12 })}` : data.sites.join(", ")}.{" "}
               {tt("The green and red dots are word-based (rise, falls, order win, probe), not a reading of the story.")}

@@ -2241,4 +2241,8 @@ export const HINGLISH: Record<string, string> = {
   "in one place.": "ek jagah.",
   "small site": "chhoti site",
   "{0} of {1} · read at {2}": "{1} mein se {0} · {2} par padhi",
+  "Pages": "Pages",
+  "Newer": "Nayi",
+  "Older": "Purani",
+  "page {0} of {1}": "page {0} / {1}",
 }
