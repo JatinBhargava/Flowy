@@ -8,6 +8,7 @@ import { Overview } from "@/pages/overview";
 import { Srsi } from "@/pages/srsi";
 import { Rsi60 } from "@/pages/rsi60";
 import { Lab } from "@/pages/lab";
+import { News } from "@/pages/news";
 import { Me } from "@/pages/me";
 import { Picks } from "@/pages/picks";
 import { Scanner } from "@/pages/scanner";
@@ -28,6 +29,7 @@ export default function App() {
             <Route path="srsi" element={<Srsi />} />
             <Route path="rsi60" element={<Rsi60 />} />
             <Route path="lab" element={<Lab />} />
+            <Route path="news" element={<News />} />
             <Route path="me" element={<Me />} />
             {/* the RSI board was removed (5 Dec 2026): old links go to the overview */}
             <Route path="rsi" element={<Navigate to="/" replace />} />

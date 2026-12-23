@@ -16,6 +16,8 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
             the RSI 60 board (Yahoo only), saved as "/api/rsi60/live"
     telegram  (with TELEGRAM_BOT_TOKEN) Mr. Green's bot, on its own thread: links users' Telegram chats
             (aitrader/telegram_bot.py); his top-5 alerts go out from the RSI 60 board (aitrader/notify.py)
+    news    (aitrader/news.py) on its own thread: the News page's headlines every 10 minutes, 06:00–23:30 every day,
+            and Claude's briefs on weekdays at 08:40 and 16:05, saved as "/api/news"
     daily   16:30 (the daily board), as the cloud job
     closed  a weekday with no candles by 09:45 (a holiday): nothing more that day, as the cloud job
 
@@ -303,6 +305,8 @@ def main() -> None:
     telegram_bot.start(Supabase())
     from . import rsi60_live                                           # the RSI 60 board's live candles (shadow)
     rsi60_live.start()
+    from . import news                                                 # the News page: feeds every 10 minutes,
+    news.start(Supabase())                                             # Claude's morning and evening briefs
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()

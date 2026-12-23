@@ -13,6 +13,7 @@ GET  /api/analyze/rules?sym=   one stock under the ORB candidate rules, with its
 POST /api/holdings            {holdings: [{sym, qty, avg, buy_date?}]} → a verdict per holding + portfolio checks (aitrader/holdings.py)
 GET  /api/picks[?day=YYYY-MM-DD]   the daily picks (aitrader/picks.py) and their track record; POST /api/picks/run rebuilds
 GET  /api/orb/claude  the ORB page's "Claude's picks": the latest day's picks for the 09:30 and 09:45 ranges, and their paper record
+GET  /api/news        the News page: finance and economy headlines from about a dozen sites, Claude's briefs
 GET  /api/rsi60/live  RSI 60 board: NIFTY 500 stocks with monthly, weekly, daily and 5-minute RSI 14 > 60 and open > ₹200, watch only
 GET  /api/srsi/live, /api/srsi/charts  Smoothed RSI board (and every stock's chart); /api/movers: top gainers / losers: 5m then 15m RSI 14 crossing its RMA 14 in 30–40 (buy) / 60–70 (sell), watch only
 GET  /rsimtf        RSI MTF 15m: 4h + 1h RSI > 60, 15m RSI 35–45 crossing its smoothed MA, SL 5% trailing, exit 15m RSI > 60
@@ -389,6 +390,9 @@ def make_handler(market: Market, board: Board | None = None):
                 out = market.srsi.get(force=qs.get("force") == ["1"])
                 out.pop("charts", None)                 # served on their own (/api/srsi/charts), only when a chart opens
                 return self._send(200, json.dumps(out, default=str).encode())
+            if path == "/api/news":                    # the News page: headlines from finance sites, Claude's briefs (aitrader/news.py)
+                from . import news
+                return self._send(200, json.dumps(news.local_view(), default=str).encode())
             if path == "/api/orb/claude":              # Claude's picks on the ORB page (aitrader/orb_claude.py), as last saved
                 from . import orb_claude
                 return self._send(200, json.dumps(orb_claude.view(day=(parse_qs(urlparse(self.path).query).get("d") or [None])[0]), default=str).encode())
