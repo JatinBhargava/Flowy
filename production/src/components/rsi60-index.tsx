@@ -233,27 +233,33 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
         {f.signals.length ? (
-          <table className="w-full text-xs max-sm:[&_:is(td,th):not(:first-child,:last-child)]:px-1 max-sm:[&_:is(td,th):last-child]:pl-1">
+          <table className="w-full text-xs max-sm:[&_:is(td,th)]:px-[3px] max-sm:[&_:is(td,th):first-child]:pl-3 max-sm:[&_:is(td,th):last-child]:pr-3">
             <thead>
               <tr className="border-b">
                 <th className={cn(TH, "pl-4 text-left")}>{tt("When")}</th>
                 <th className={cn(TH, "text-left")}>{tt("Signal")}</th>
                 <th className={cn(TH, "text-right")}>{tt("Entry")}</th>
                 <th className={cn(TH, "text-right")}>{tt("Target / SL")}</th>
+                <th className={cn(TH, "text-right max-sm:hidden")}>{tt("Move since")}</th>
                 <th className={cn(TH, "pr-4 text-right")}>{tt("Result")}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
               {f.signals.map((s) => {
                 const o = outcome(s, x.price);
+                const since = pct(100 * (x.price / s.price - 1)); // the index itself, to now (user: "bring back since then %")
                 return (
                 <tr key={`${s.day}${s.at}`}>
                   <td className="py-1.5 pr-2 pl-4 whitespace-nowrap">{s.today ? tt("today") : dm(s.day)}<span className={SUB}>{s.at}</span></td>
                   <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal whitespace-nowrap")}>{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span></td>
-                  <td className={CELL}>{pts(s.price)}</td>
+                  <td className={CELL}>
+                    {pts(s.price)}
+                    <span className={cn(SUB, "sm:hidden")}>{tt("{0} since", { 0: since })}</span>
+                  </td>
                   <td className={CELL}>
                     {s.sl == null ? "—" : <><span className="text-gain">{pts(s.target!)}</span><span className={cn(SUB, "text-loss")}>{pts(s.sl)}</span></>}
                   </td>
+                  <td className={cn(CELL, "max-sm:hidden")}>{since}</td>
                   <td className={cn(CELL, "pr-4")}>
                     <span className={cn("font-medium", o.cls)}>{o.word}</span>
                     {o.gain != null && <span className={cn(SUB, tone(o.gain))}>{pct(o.gain)}</span>}

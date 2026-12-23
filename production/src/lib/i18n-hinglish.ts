@@ -2201,4 +2201,6 @@ export const HINGLISH: Record<string, string> = {
   "neither by 15:15 {0}%": "15:15 tak dono nahi {0}%",
   "{0} past signals": "{0} purane signals",
   "SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.": "SL: pichhli 10 candles ka low (sell mein high). Target: us risk ka dugna. 15:15 par bahar.",
+  "Move since": "Tab se move",
+  "{0} since": "tab se {0}",
 }

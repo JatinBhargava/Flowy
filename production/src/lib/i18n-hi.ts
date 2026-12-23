@@ -2201,4 +2201,6 @@ export const HI: Record<string, string> = {
   "neither by 15:15 {0}%": "15:15 तक दोनों नहीं {0}%",
   "{0} past signals": "{0} पुराने सिग्नल",
   "SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.": "SL: पिछली 10 कैंडल का लो (बिक्री में हाई)। टारगेट: उस रिस्क का दोगुना। 15:15 पर बाहर।",
+  "Move since": "तब से चाल",
+  "{0} since": "तब से {0}",
 }
