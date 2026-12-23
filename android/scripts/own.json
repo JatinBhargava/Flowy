@@ -807,10 +807,6 @@
     "अपडेट अपने आप डाउनलोड करें",
     "Update apne aap download karein"
   ],
-  "On Wi-Fi only, about 35 MB each. You then only tap Install.": [
-    "सिर्फ़ Wi-Fi पर, हर बार लगभग 35 MB। फिर आपको बस इंस्टॉल दबाना है।",
-    "Sirf Wi-Fi par, har baar lagbhag 35 MB. Phir aapko bas Install dabana hai."
-  ],
   "See what is new": [
     "नया क्या है देखें",
     "Naya kya hai dekhein"
@@ -902,5 +898,21 @@
   "T1 is 1% from the breakout price, T2 2% and so on. At T2 the stop moves to the breakout price, at T3 to T1, always two steps behind.": [
     "T1 ब्रेकआउट प्राइस से 1% दूर है, T2 2%, और ऐसे ही आगे। T2 पर स्टॉप ब्रेकआउट प्राइस पर आता है, T3 पर T1 पर, हमेशा दो क़दम पीछे।",
     "T1 breakout price se 1% door hai, T2 2%, aur aise hi aage. T2 par stop breakout price par aata hai, T3 par T1 par, hamesha do kadam peeche."
+  ],
+  "A small update is ready": [
+    "एक छोटा अपडेट तैयार है",
+    "Ek chhota update taiyaar hai"
+  ],
+  "Panda restarts for a moment": [
+    "Panda एक पल के लिए दोबारा खुलेगा",
+    "Panda ek pal ke liye dobara khulega"
+  ],
+  "Updating…": [
+    "अपडेट हो रहा है…",
+    "Update ho raha hai…"
+  ],
+  "On Wi-Fi only. A new version is about 35 MB and you only tap Install; a small update is there the next time Panda starts.": [
+    "सिर्फ़ Wi-Fi पर। नया वर्ज़न लगभग 35 MB का है और आपको बस Install दबाना है; छोटा अपडेट अगली बार Panda खुलने पर मिल जाता है।",
+    "Sirf Wi-Fi par. Naya version lagbhag 35 MB ka hai aur aapko bas Install dabana hai; chhota update agli baar Panda khulne par mil jaata hai."
   ]
 }

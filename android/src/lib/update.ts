@@ -4,6 +4,7 @@ import { isRunningInExpoGo } from "expo";
 import { File, Paths } from "expo-file-system";
 import { startActivityAsync } from "expo-intent-launcher";
 import { getNetworkStateAsync, NetworkStateType } from "expo-network";
+import * as Updates from "expo-updates";
 import { useSyncExternalStore } from "react";
 import { Linking, Platform } from "react-native";
 
@@ -11,6 +12,10 @@ import { Linking, Platform } from "react-native";
  * New versions of the app itself (user, 23 Dec 2026: "give option in app to auto update when new release happend"). They are the
  * releases `android-vX.Y.Z` of the project on GitHub, each with its app file. The app looks when it opens, downloads the file at a
  * tap and hands it to Android's installer, which asks the user and refuses a file that is not signed with this app's own key.
+ *
+ * Small updates (user, 24 Dec 2026, to skip the long build): when only screens and texts changed, no app file is needed. They come
+ * through Expo's update service (scripts/push-update.sh) and are in place after a restart of a second or two. The same offer and
+ * the same switch as for the big ones; the library's own look at every start is off (app.json, updates.checkAutomatically).
  */
 const REPO = "JatinBhargava/Flowy";
 const FILES = `https://github.com/${REPO}/releases/download/`;
@@ -26,9 +31,12 @@ interface State {
   /** "Later" was tapped for this version */ later?: string;
   /** download new versions without a tap; off until the user turns it on (user: "give auto-update opt in toggle also") */ auto: boolean;
   /** the file is here: only Install is left */ ready: boolean;
+  /** a small update, by its id, and how far it is */ small?: string;
+  smallGet: "idle" | "loading" | "failed";
+  smallLater?: string;
 }
 export const VERSION = Constants.expoConfig?.version ?? "0.0.0";
-let state: State = { look: "idle", get: "idle", part: 0, auto: false, ready: false };
+let state: State = { look: "idle", get: "idle", part: 0, auto: false, ready: false, smallGet: "idle" };
 const heard = new Set<() => void>();
 const set = (v: Partial<State>) => {
   state = { ...state, ...v };
@@ -68,6 +76,7 @@ export async function lookForUpdate(now?: boolean) {
   if (state.look === "looking" || state.get === "loading" || (!now && Date.now() - asked < EVERY)) return;
   asked = Date.now();
   set({ look: "looking" });
+  void lookSmall();
   const stop = new AbortController();
   const id = setTimeout(() => stop.abort(), 15_000);
   try {
@@ -93,8 +102,8 @@ export async function lookForUpdate(now?: boolean) {
 }
 /** What was found the last time, so that the card is there also without internet; then a new look. */
 export async function startUpdates() {
-  const [found, later, auto] = await Promise.all([AsyncStorage.getItem(SAVED), AsyncStorage.getItem("update:later"), AsyncStorage.getItem("update:auto")]).catch(() => [null, null, null]);
-  set({ later: later ?? undefined, auto: auto === "1" });
+  const [found, later, auto, smallLater] = await Promise.all([AsyncStorage.getItem(SAVED), AsyncStorage.getItem("update:later"), AsyncStorage.getItem("update:auto"), AsyncStorage.getItem("update:latersmall")]).catch(() => [null, null, null, null]);
+  set({ later: later ?? undefined, auto: auto === "1", smallLater: smallLater ?? undefined });
   try {
     const r = found ? (JSON.parse(found) as Release) : undefined;
     if (r && newer(r.version, VERSION) && r.url.startsWith(FILES)) set({ found: r, ready: here(r) });
@@ -121,6 +130,42 @@ function here(r: Release) {
     return false;
   }
 }
+// ---- small updates: screens and texts only
+const SMALL = CAN && !__DEV__ && Updates.isEnabled;
+async function lookSmall() {
+  if (!SMALL || state.small || state.smallGet === "loading") return;
+  try {
+    const r = await Updates.checkForUpdateAsync();
+    if (!r.isAvailable) return;
+    set({ small: r.manifest.id, smallGet: "idle" });
+    void smallByItself();
+  } catch {} // the next look
+}
+/** With the switch on: fetched without a tap, on Wi-Fi only. It is in place the next time the app starts: nothing restarts by itself. */
+async function smallByItself() {
+  if (!state.auto || !state.small || state.smallGet === "loading" || state.smallLater === state.small) return;
+  try {
+    if ((await getNetworkStateAsync()).type !== NetworkStateType.WIFI) return;
+    await Updates.fetchUpdateAsync();
+  } catch {} // the tap is still there
+}
+/** Fetches the small update and starts the app again on it. */
+export async function getSmall() {
+  if (!SMALL || !state.small || state.smallGet === "loading") return;
+  set({ smallGet: "loading" });
+  try {
+    await Updates.fetchUpdateAsync();
+    await Updates.reloadAsync();
+  } catch {
+    set({ smallGet: "failed" });
+  }
+}
+export function notSmall() {
+  if (!state.small) return;
+  set({ smallLater: state.small });
+  void AsyncStorage.setItem("update:latersmall", state.small).catch(() => {});
+}
+
 /** The app files of earlier updates, 35 MB each. */
 function clean(but?: string) {
   if (!CAN) return;
@@ -157,7 +202,7 @@ async function byItself() {
 export function setAuto(auto: boolean) {
   set({ auto });
   void AsyncStorage.setItem("update:auto", auto ? "1" : "0").catch(() => {});
-  if (auto) void (state.found ? byItself() : lookForUpdate());
+  if (auto) void (state.found ? byItself() : state.small ? smallByItself() : lookForUpdate());
 }
 
 /** Downloads the new version, unless it is here already, and opens Android's installer. */

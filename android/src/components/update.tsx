@@ -7,7 +7,7 @@ import { Mark } from "@/components/logo";
 import { BAR, Block, Button, EDGE, IconButton, Reveal, SIDE, T, Toggle } from "@/components/ui";
 import { tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
-import { getUpdate, lookForUpdate, notNow, openPage, setAuto, startUpdates, useUpdate, VERSION } from "@/lib/update";
+import { getSmall, getUpdate, lookForUpdate, notNow, notSmall, openPage, setAuto, startUpdates, useUpdate, VERSION } from "@/lib/update";
 
 /** Looks for a new version when the app opens and when the user comes back to it. */
 export function useUpdates() {
@@ -52,48 +52,68 @@ function Offer() {
 export function UpdatePop() {
   const th = useTheme();
   const { bottom } = useSafeAreaInsets();
-  const { found: r, later, get, part, ready } = useUpdate();
-  const busy = get === "loading" || get === "opening";
-  if (!r || (r.version === later && !busy)) return null;
-  const line = get === "loading" ? tt("Downloading {0}%", { 0: Math.round(part * 100) }) : get === "failed" ? tt("It did not work") : ready ? tt("Downloaded") : `${tt("See what is new")} · ${Math.round(r.size / 1e6)} MB`;
+  const { found, later, get, part, ready, small, smallGet, smallLater } = useUpdate();
+  const busy = get === "loading" || get === "opening" || smallGet === "loading";
+  const r = found && (found.version !== later || get !== "idle") ? found : undefined; // a new app file comes before a small update
+  if (!r && (!small || (small === smallLater && smallGet === "idle"))) return null;
+  const failed = r ? get === "failed" : smallGet === "failed";
+  const title = r ? tt("Panda {0} is ready", { 0: r.version }) : tt("A small update is ready");
+  const line = !r ? (smallGet === "loading" ? tt("Updating…") : failed ? tt("It did not work") : tt("Panda restarts for a moment")) : get === "loading" ? tt("Downloading {0}%", { 0: Math.round(part * 100) }) : get === "failed" ? tt("It did not work") : ready ? tt("Downloaded") : `${tt("See what is new")} · ${Math.round(r.size / 1e6)} MB`;
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", left: SIDE, right: SIDE, bottom: BAR + bottom + 10 }}>
       <Reveal>
         <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingLeft: 12, paddingRight: 4, paddingVertical: 6, borderRadius: 18, borderWidth: 1, borderColor: th.border, backgroundColor: th.card, boxShadow: "0 6px 20px #00000033", overflow: "hidden" }}>
           <Link href="/account" asChild>
-            <Pressable accessibilityRole="button" accessibilityLabel={`${tt("Panda {0} is ready", { 0: r.version })}. ${line}`} style={{ flex: 1, minWidth: 0, minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel={`${title}. ${line}`} style={{ flex: 1, minWidth: 0, minHeight: 48, flexDirection: "row", alignItems: "center", gap: 10 }}>
               <Mark size={32} />
               <View style={{ flex: 1, minWidth: 0 }}>
-                <T s={14} b numberOfLines={1}>{tt("Panda {0} is ready", { 0: r.version })}</T>
-                <T s={12} soft={get !== "failed"} c={get === "failed" ? th.loss : undefined} numberOfLines={1}>{line}</T>
+                <T s={14} b numberOfLines={1}>{title}</T>
+                <T s={12} soft={!failed} c={failed ? th.loss : undefined} numberOfLines={1}>{line}</T>
               </View>
             </Pressable>
           </Link>
           {!busy && (
-            <Pressable accessibilityRole="button" onPress={() => void getUpdate()} android_ripple={{ color: th.brandBg }} style={{ minHeight: 48, paddingHorizontal: 12, justifyContent: "center", borderRadius: 12, overflow: "hidden" }}>
-              <T b c={th.brand} numberOfLines={1}>{get === "failed" ? tt("Try again") : ready ? tt("Install") : tt("Update")}</T>
+            <Pressable accessibilityRole="button" onPress={() => void (r ? getUpdate() : getSmall())} android_ripple={{ color: th.brandBg }} style={{ minHeight: 48, paddingHorizontal: 12, justifyContent: "center", borderRadius: 12, overflow: "hidden" }}>
+              <T b c={th.brand} numberOfLines={1}>{failed ? tt("Try again") : r && ready ? tt("Install") : tt("Update")}</T>
             </Pressable>
           )}
-          {!busy && <IconButton icon="close" label={tt("Later")} onPress={notNow} />}
+          {!busy && <IconButton icon="close" label={tt("Later")} onPress={r ? notNow : notSmall} />}
           {get === "loading" && <View style={{ position: "absolute", left: 0, bottom: 0, height: 3, width: `${part * 100}%`, backgroundColor: th.brand }} />}
         </View>
       </Reveal>
     </View>
   );
 }
+/** On Account: a small update, screens and texts only. */
+function Small() {
+  const th = useTheme();
+  const { small, smallGet } = useUpdate();
+  if (!small) return null;
+  return (
+    <>
+      <Block>
+        <T s={16} round accessibilityRole="header">{tt("A small update is ready")}</T>
+        <T s={12} soft={smallGet !== "failed"} c={smallGet === "failed" ? th.loss : undefined}>{smallGet === "failed" ? tt("It did not work") : tt("Panda restarts for a moment")}</T>
+        <Button busy={smallGet === "loading"} text={smallGet === "failed" ? tt("Try again") : tt("Update")} onPress={() => void getSmall()} />
+      </Block>
+      <View style={{ height: 8 }} />
+    </>
+  );
+}
 /** On Account: this version, and a look for a new one. */
 export function UpdatePart() {
-  const { found, look, auto } = useUpdate();
+  const { found, look, auto, small } = useUpdate();
   const itself = (
     <Block pad={false}><View style={{ paddingHorizontal: EDGE, paddingVertical: 8 }}>
-      <Toggle label={tt("Download updates by itself")} note={tt("On Wi-Fi only, about 35 MB each. You then only tap Install.")} value={auto} onChange={setAuto} />
+      <Toggle label={tt("Download updates by itself")} note={tt("On Wi-Fi only. A new version is about 35 MB and you only tap Install; a small update is there the next time Panda starts.")} value={auto} onChange={setAuto} />
     </View></Block>
   );
   if (found) return <><Offer /><View style={{ height: 8 }} />{itself}</>;
   return (
     <>
+    <Small />
     <Block>
-      <T accessibilityLiveRegion="polite">Panda {VERSION}{look === "latest" ? ` · ${tt("the newest version")}` : ""}</T>
+      <T accessibilityLiveRegion="polite">Panda {VERSION}{look === "latest" && !small ? ` · ${tt("the newest version")}` : ""}</T>
       {look === "failed" && <T s={12} soft>{tt("Could not check. Is the phone online?")}</T>}
       <Button quiet busy={look === "looking"} text={look === "looking" ? tt("Checking…") : tt("Check for updates")} onPress={() => void lookForUpdate(true)} />
     </Block>
