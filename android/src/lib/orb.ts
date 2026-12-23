@@ -96,6 +96,12 @@ function live(p: Plan, q: Pulse): Plan {
   const now: Plan["live"] = { at: q.at };
   let steps: Partial<Plan> = {};
   if (p.or_done && p.state === "wait") now.breaking = high >= p.or_high + 0.05 ? "up" : low <= p.or_low - 0.05 ? "down" : null;
+  if (now.breaking) {
+    // until now the side was only a guess from the gap: the break says which one it is, and with it the entry and the stop
+    const long = now.breaking === "up";
+    const [entry, stop] = long ? [p.or_high + 0.05, p.or_low] : [p.or_low - 0.05, p.or_high];
+    steps = { side: long ? "LONG" : "SHORT", entry: Math.round(entry * 100) / 100, stop, stop0: stop, target: stepAt(entry, long, 1), status: `broke ${long ? "above" : "below"} its range in the live prices (${q.at.slice(0, 5)}); the next scan confirms it` };
+  }
   if (p.state === "active" && p.entry > 0) {
     const long = p.side === "LONG";
     now.stop_touched = long ? last <= p.stop : last >= p.stop;
@@ -127,10 +133,13 @@ function sized(p: Plan): Plan {
 export function passing(r: ScanResult, f: OrbFilters, pulse?: Pulse): Plan[] {
   const kept = r.picks.filter((p) => filterOk(p, f)).map(sized);
   const x = ruleOf(f.volume);
-  const rows = !f.volume
-    ? kept.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
-    : kept.filter((p) => (p.rvol ?? -1) >= x.min_rvol && p.atr_pct >= x.atr_min && p.atr_pct <= x.atr_max).map((p) => listedFor(p, x.min_rvol));
-  return rows.map((p) => (pulse && pulse.day === r.info.day ? live(p, pulse) : p));
+  const now = (p: Plan) => (pulse && pulse.day === r.info.day ? live(p, pulse) : p);
+  if (!f.volume) {
+    // one that the live prices show breaking out now has no time yet: it is the latest
+    const at = (p: Plan) => p.break_at ?? "99";
+    return kept.map(now).filter((p) => p.break_at || p.live?.breaking).sort((a, b) => at(a).localeCompare(at(b)) || a.symbol.localeCompare(b.symbol));
+  }
+  return kept.filter((p) => (p.rvol ?? -1) >= x.min_rvol && p.atr_pct >= x.atr_min && p.atr_pct <= x.atr_max).map((p) => now(listedFor(p, x.min_rvol)));
 }
 /** Every stock of the scan on one range, for the search: as in the list where it passes the filters, else as if there were none. */
 export function everyPlan(r: ScanResult | undefined, f: OrbFilters, pulse?: Pulse): Map<string, Plan> {

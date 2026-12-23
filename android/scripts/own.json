@@ -922,5 +922,25 @@
   "When a stock breaks out of its range, usually within a minute, once a day for each stock. Not when it is already at T1: that is too late to enter.": [
     "जब कोई स्टॉक अपनी रेंज से बाहर निकले, आम तौर पर एक मिनट के अंदर, हर स्टॉक के लिए दिन में एक बार। T1 पर पहुँच चुका हो तो नहीं: तब एंट्री के लिए देर हो चुकी है।",
     "Jab koi stock apni range se bahar nikle, aam taur par ek minute ke andar, har stock ke liye din mein ek baar. T1 par pahunch chuka ho to nahi: tab entry ke liye der ho chuki hai."
+  ],
+  "By time": [
+    "समय से",
+    "Time se"
+  ],
+  "By time {0}": [
+    "समय से {0}",
+    "Time se {0}"
+  ],
+  "The time is the start of the 5-minute candle that broke out. Newest first.": [
+    "समय उस 5-मिनट कैंडल की शुरुआत है जिसमें ब्रेकआउट हुआ। सबसे नया पहले।",
+    "Time us 5-minute candle ki shuruaat hai jisme breakout hua. Sabse naya pehle."
+  ],
+  "No breakout with these filters yet.": [
+    "इन फ़िल्टर पर अभी कोई ब्रेकआउट नहीं।",
+    "In filters par abhi koi breakout nahi."
+  ],
+  "1 stock": [
+    "1 शेयर",
+    "1 stock"
   ]
 }

@@ -1,6 +1,7 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useIsFocused, useLocalSearchParams } from "expo-router";
 import { memo, type ReactNode, useCallback, useDeferredValue, useMemo, useState } from "react";
-import { View } from "react-native";
+import { Pressable, View } from "react-native";
 
 import { BreakoutsBell } from "@/components/alerts";
 import { atR, Lead, type Mood, type Pair, Pairs, Prices, Row, Track } from "@/components/trade";
@@ -15,7 +16,7 @@ import { rescan, type Show, shown, stepsShown } from "@/lib/orb-second";
 import { search } from "@/lib/search";
 import { type Theme, useTheme } from "@/lib/theme";
 
-type Tab = "signals" | "claude";
+type Tab = "signals" | "claude" | "times";
 const rs = (v: number) => `${v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 const money = (v: number) => `${v > 0 ? "+" : ""}${rs(v)}`;
 /** What a trade's row and its details draw: the first stop, the breakout price and the last of the three Ts shown on one line, and the prices under it. */
@@ -207,6 +208,58 @@ const Claude = memo(function Claude({ v, failed, range, pulse, refresh }: { v?: 
   );
 });
 
+// ---- by time
+
+/** One stock at the time it broke out: the side in its arrow and colour. A tap opens its details. */
+function Broke({ p, up, onOpen }: { p: Plan; up: boolean; onOpen: (p: Plan) => void }) {
+  const th = useTheme();
+  const c = up ? th.gain : th.loss;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${p.symbol}, ${up ? tt("broke above its range") : tt("broke below its range")}`} onPress={() => onOpen(p)} hitSlop={{ top: 4, bottom: 4, left: 3, right: 3 }}
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, height: 34, paddingHorizontal: 11, borderRadius: 999, backgroundColor: up ? th.gainBg : th.lossBg, opacity: pressed ? 0.6 : 1 })}>
+      <Ionicons name={up ? "arrow-up" : "arrow-down"} size={12} color={c} /><T b c={c}>{p.symbol}</T>
+    </Pressable>
+  );
+}
+/** Which stocks broke out when, newest first, as "Breakouts by time" on the website (user, 24 Dec 2026). "Now": the live
+ *  prices show it, before the next scan has the candle. Within the page's filters. */
+const Times = memo(function Times({ plans, at, filtered, loading, missing, onOpen, onClear, refresh }: {
+  plans: Plan[]; /** when the live prices are from */ at?: string; filtered: boolean; loading: boolean; missing: boolean; onOpen: (p: Plan) => void; onClear: () => void; refresh: () => Promise<unknown>;
+}) {
+  const th = useTheme();
+  const now = plans.filter((p) => !p.break_at && p.live?.breaking);
+  const times = [...new Set(plans.flatMap((p) => p.break_at || []))].sort().reverse();
+  const groups = [...(now.length ? [{ t: "", of: now }] : []), ...times.map((t) => ({ t, of: plans.filter((p) => p.break_at === t) }))];
+  if (!groups.length) {
+    return (
+      <Scroll refresh={refresh}>
+        {loading ? <Note>{tt("Loading…")}</Note> : missing ? <Empty icon="cloud-offline-outline" text={tt("Could not load. Pull down to try again.")} />
+          : <Empty icon="time-outline" text={tt("No breakout with these filters yet.")} action={filtered ? tt("Clear filters") : undefined} onAction={filtered ? onClear : undefined} />}
+      </Scroll>
+    );
+  }
+  return (
+    <Scroll refresh={refresh}>
+      <View style={{ height: 8 }} />
+      <Block pad={false} gap={0}>
+        {groups.map(({ t, of }, i) => (
+          <View key={t}>
+            {i > 0 && <Rule inset={EDGE} />}
+            <View style={{ flexDirection: "row", gap: 12, paddingHorizontal: EDGE, paddingVertical: 12 }}>
+              <View style={{ width: 52, paddingTop: 1 }}>
+                <T s={16} b c={t ? undefined : th.blue} accessibilityRole="header">{t || tt("Now")}</T>
+                <T s={12} soft>{t ? (of.length === 1 ? tt("1 stock") : tt("{0} stocks", { 0: of.length })) : at?.slice(0, 5)}</T>
+              </View>
+              <View style={{ flex: 1, flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{of.map((p) => <Broke key={p.symbol} p={p} up={t ? p.side === "LONG" : p.live?.breaking === "up"} onOpen={onOpen} />)}</View>
+            </View>
+          </View>
+        ))}
+      </Block>
+      <Note>{tt("The time is the start of the 5-minute candle that broke out. Newest first.")}</Note>
+    </Scroll>
+  );
+});
+
 // ---- the page
 
 const RANGES = ["09:30", "09:45"] as const;
@@ -317,7 +370,7 @@ export default function OrbTab() {
   }, []);
   const onClear = useCallback(() => set({ ...START, plan_from: range, volume: f.volume }), [set, range, f.volume]);
   // as many as the list shows, after the filters
-  const parts = [["signals", scan.data ? tt("Signals {0}", { 0: found }) : tt("Signals")], ["claude", tt("Claude's picks")]] as const;
+  const parts = [["signals", scan.data ? tt("Signals {0}", { 0: found }) : tt("Signals")], ["claude", tt("Claude's picks")], ["times", scan.data ? tt("By time {0}", { 0: items.plans.filter((p) => p.break_at || p.live?.breaking).length }) : tt("By time")]] as const;
   const sortName = tt(!f.volume && by === "rvol" ? "Broke out" : ORB_SORTS.find(([k]) => k === by)![1]);
   return (
     <>
@@ -325,28 +378,29 @@ export default function OrbTab() {
       action={
         <View style={{ flexDirection: "row" }}>
           <IconButton icon="search" label={tt("Search a stock")} onPress={() => setLooking(true)} />
-          {tab === "signals" && <BreakoutsBell now={wishOf(f)} />}
-          {tab === "signals" && <IconButton icon="options-outline" label={tt("Filters")} onPress={() => setOpen(true)} dot={n > 0} />}
+          {tab !== "claude" && <BreakoutsBell now={wishOf(f)} />}
+          {tab !== "claude" && <IconButton icon="options-outline" label={tt("Filters")} onPress={() => setOpen(true)} dot={n > 0} />}
         </View>
       }
       head={
         <>
           <Chips>
             {RANGES.map((v) => <Chip key={v} role="radio" text={v} label={`${tt("Range ends")} ${v}`} on={v === range} onPress={() => set({ plan_from: v })} />)}
-            {tab === "signals" && (
+            {tab !== "claude" && (
               <>
                 {n > 0 && <Chip on icon="options-outline" text={tt("Filters {0}", { 0: n })} onPress={() => setOpen(true)} />}
                 <Pick title={tt("Volume at least")} text={f.volume ? `${tt("Volume")} ≥ ${f.volume}×` : tt("Any volume")} value={String(f.volume)} options={volumes()} onChange={(v) => set({ volume: Number(v) as Volume })} />
                 <Pick<Show> title={tt("Show")} text={shows(counts).find(([k]) => k === f.show)![1]} on={f.show !== "all"} value={f.show} options={shows(counts)} onChange={(v) => set({ show: v })} />
                 <Pick<OrbFilters["sides"]> title={tt("Side")} text={SIDES().find(([k]) => k === f.sides)![1]} on={f.sides !== "mixed"} value={f.sides} options={SIDES()} onChange={(v) => set({ sides: v })} />
-                <Pick<OrbSort> title={tt("Sort")} text={sortName} icon={dir === "d" && !(!f.volume && by === "rvol") ? "arrow-down" : "arrow-up"} value={by} options={ORB_SORTS.map(([k, label]) => [k, tt(label)] as const)} onChange={(k) => { setBy(k); setDir(k !== "symbol" && k !== "break" ? "d" : "a"); }}
-                  more={dir === "d" ? tt("Low to high") : tt("High to low")} onMore={() => setDir(dir === "d" ? "a" : "d")} />
+                {tab === "signals" && <Pick<OrbSort> title={tt("Sort")} text={sortName} icon={dir === "d" && !(!f.volume && by === "rvol") ? "arrow-down" : "arrow-up"} value={by} options={ORB_SORTS.map(([k, label]) => [k, tt(label)] as const)} onChange={(k) => { setBy(k); setDir(k !== "symbol" && k !== "break" ? "d" : "a"); }}
+                  more={dir === "d" ? tt("Low to high") : tt("High to low")} onMore={() => setDir(dir === "d" ? "a" : "d")} />}
               </>
             )}
           </Chips>
         </>
       }>
       {(v) => (v === "claude" ? <Claude v={claude.data} failed={claude.failed} range={listRange} pulse={px} refresh={refresh} />
+        : v === "times" ? <Times plans={items.plans} at={px?.at} filtered={changed(want.f) > 0} loading={!scan.data && !scan.failed} missing={!scan.data} onOpen={onOpen} onClear={onClear} refresh={refresh} />
         : <Signals items={items} paged={JSON.stringify(want)} filtered={changed(want.f) > 0} loading={!scan.data && !scan.failed} stale={scan.failed && !!scan.data} missing={!scan.data} onOpen={onOpen} onClear={onClear} refresh={refresh} />)}
     </Slides>
       {looking && <Search label={tt("Search a stock")} hint={scan.data ? tt("Type a name: all {0} stocks of today are searched, whatever the filters.", { 0: every.length }) : tt("Loading…")} find={find} id={(x) => x.sym} row={(x) => <Found x={x} onOpen={onOpen} />} onClose={stop} />}
