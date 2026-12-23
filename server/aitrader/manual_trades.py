@@ -37,6 +37,7 @@ import time as _time
 from datetime import datetime, time
 from pathlib import Path
 
+from . import push
 from .config import IST
 
 log = logging.getLogger("manual_trades")
@@ -434,6 +435,7 @@ def watch_once(broker=None, now: datetime | None = None) -> int:
         if not live:
             return 0
         broker = broker or _broker()
+        before = {t["id"]: push.order_state(t) for t in live}
         for t in live:
             try:
                 step(t, broker, now)
@@ -441,6 +443,7 @@ def watch_once(broker=None, now: datetime | None = None) -> int:
                 log.warning("manual %s: check failed: %s", t["id"], exc)
                 _event(t, now, f"check failed: {exc}")
         save(rec)
+        push.orders(before, live)                                      # the owner's phone; on its own thread, never raises
         return sum(t["status"] in ACTIVE for t in rec["trades"])
 
 

@@ -242,12 +242,14 @@ def rsi60_due(now: datetime, last: str | None, closed: bool = False) -> str | No
 
 
 def save_index_rsi(sb, indices) -> None:
+    from . import push
     from .index_rsi import board, official_close
     try:
         now = datetime.now(IST)
         out = board(indices.get(), now, official_close(now))
         if out["ok"]:
             sb.put(RSI60_INDEX, out)
+            push.quietly(push.index_board, out, now)
     except Exception as exc:                                             # noqa: BLE001
         log.info("index RSI skipped: %s", str(exc)[:120])
 
@@ -273,6 +275,8 @@ def rsi60_loop(sb, stop: threading.Event) -> None:
             if out and out.get("ok"):
                 sb.put(RSI60_KEY, out)
                 sb.put(RSI60_CHARTS, s.market.rsi60.charts)
+                from . import push                                       # the Panda app's notifications
+                threading.Thread(target=push.quietly, args=(push.stocks_board, out, now), daemon=True, name="push").start()
                 log.info("RSI 60 (%s): %s pass, saved in %ss", slot, out.get("passing"), round(_time.time() - t0))
         except Exception as exc:                                         # noqa: BLE001
             log.info("RSI 60 (%s) skipped: %s", slot, str(exc)[:120])
