@@ -164,12 +164,41 @@ export function Empty({ icon, text, action, onAction }: { icon?: Icon; text: str
     </View>
   );
 }
-/** A long list: only the rows on screen are drawn. */
-export function Rows<X>({ data, row, id, refresh, before, loading, empty }: { data: X[]; row: (x: X) => ReactElement; id: (x: X) => string; refresh?: () => Promise<unknown>; before?: ReactElement; loading?: boolean; empty: ReactElement }) {
+/** Stocks on one page of a list (user, 24 Dec 2026: "7 stocks per page pagination in app"). */
+export const PAGE = 7;
+/** "1–7 of 22" and the way to the pages before and after. */
+function Pages({ at, total, go }: { at: number; total: number; go: (page: number) => void }) {
+  const th = useTheme();
+  const last = Math.ceil(total / PAGE) - 1;
+  const step = (icon: Icon, label: string, to: number, off: boolean) => (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} aria-disabled={off} disabled={off} onPress={() => go(to)} android_ripple={{ color: th.brandBg, borderless: true, radius: 24 }}
+      style={{ width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: th.border, backgroundColor: th.card, alignItems: "center", justifyContent: "center", opacity: off ? 0.4 : 1 }}>
+      <Ionicons name={icon} size={20} color={th.ink} />
+    </Pressable>
+  );
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: EDGE, paddingTop: 8 }}>
+      <T soft style={{ flex: 1 }} accessibilityLiveRegion="polite">{tt("{0} of {1}", { 0: `${at * PAGE + 1}–${Math.min(total, (at + 1) * PAGE)}`, 1: total })}</T>
+      {step("chevron-back", tt("Previous page"), at - 1, at === 0)}
+      <T b style={{ minWidth: 64, textAlign: "center" }}>{`${at + 1} / ${last + 1}`}</T>
+      {step("chevron-forward", tt("Next page"), at + 1, at === last)}
+    </View>
+  );
+}
+/** A long list: only the rows on screen are drawn. With `paged` it comes PAGE at a time, and a new `paged` text (another filter or sort) starts at the first page again; new prices leave the page as it is. */
+export function Rows<X>({ data, row, id, refresh, before, loading, empty, paged }: { paged?: string; data: X[]; row: (x: X) => ReactElement; id: (x: X) => string; refresh?: () => Promise<unknown>; before?: ReactElement; loading?: boolean; empty: ReactElement }) {
   const list = useRef<FlatList<X>>(null);
   useScrollToTop(list); // a tap on the open tab goes back to the top
+  const [page, setPage] = useState({ of: paged, at: 0 });
+  if (page.of !== paged) setPage({ of: paged, at: 0 });
+  const at = Math.max(0, Math.min(page.at, Math.ceil(data.length / PAGE) - 1)); // fewer stocks than before
+  const go = (to: number) => {
+    setPage({ of: paged, at: to });
+    list.current?.scrollToOffset({ offset: 0, animated: false });
+  };
+  const many = paged != null && data.length > PAGE;
   return (
-    <FlatList ref={list} data={data} keyExtractor={id} renderItem={({ item }) => row(item)} refreshControl={useRefresh(refresh)} ListHeaderComponent={before}
+    <FlatList ref={list} data={many ? data.slice(at * PAGE, (at + 1) * PAGE) : data} ListFooterComponent={many ? <Pages at={at} total={data.length} go={go} /> : undefined} keyExtractor={id} renderItem={({ item }) => row(item)} refreshControl={useRefresh(refresh)} ListHeaderComponent={before}
       ListEmptyComponent={loading ? <Waiting /> : empty} contentContainerStyle={{ paddingTop: SIDE, paddingBottom: 32 }} initialNumToRender={6} maxToRenderPerBatch={6} windowSize={7} keyboardShouldPersistTaps="handled" />
   );
 }

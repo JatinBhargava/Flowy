@@ -228,17 +228,19 @@ function Found({ x, onOpen }: { x: Hit; onOpen: (p: Plan) => void }) {
   );
 }
 
-type Item = { key: string; title?: string; note?: string; total?: number; p?: Plan };
+/** The list and the line above it. */
+interface Listed { plans: Plan[]; head?: { title: string; note: string; total?: number } }
 
 /** The list of signals. Drawn again only when its own rows change, not at every tap on the page. */
-const Signals = memo(function Signals({ items, filtered, loading, stale, missing, onOpen, onClear, refresh }: {
-  items: Item[]; filtered: boolean; loading: boolean; stale: boolean; missing: boolean; onOpen: (p: Plan) => void; onClear: () => void; refresh: () => Promise<unknown>;
+const Signals = memo(function Signals({ items, paged, filtered, loading, stale, missing, onOpen, onClear, refresh }: {
+  items: Listed; /** the filters and the sort, as text */ paged: string; filtered: boolean; loading: boolean; stale: boolean; missing: boolean; onOpen: (p: Plan) => void; onClear: () => void; refresh: () => Promise<unknown>;
 }) {
   const th = useTheme();
+  const { plans, head } = items;
   return (
-    <Rows<Item> data={items} id={(i) => i.key} refresh={refresh} loading={loading}
-      row={(i) => (i.p ? <PlanRow p={i.p} onOpen={onOpen} /> : <Head title={i.title!} note={i.note} end={i.total != null && <T b c={tone(th, i.total)}>{tt("Average")} {pct(i.total, 1)}</T>} />)}
-      before={stale ? <Note>{tt("Could not update. Showing the last saved board.")}</Note> : undefined}
+    <Rows<Plan> paged={paged} data={plans} id={(p) => p.symbol} refresh={refresh} loading={loading}
+      row={(p) => <PlanRow p={p} onOpen={onOpen} />}
+      before={<>{stale && <Note>{tt("Could not update. Showing the last saved board.")}</Note>}{head && <Head title={head.title} note={head.note} end={head.total != null && <T b c={tone(th, head.total)}>{tt("Average")} {pct(head.total, 1)}</T>} />}</>}
       empty={missing ? <Empty icon="cloud-offline-outline" text={tt("Could not load. Pull down to try again.")} />
         : filtered ? <Empty icon="options-outline" text={tt("No stock passes these filters.")} action={tt("Clear filters")} onAction={onClear} />
         : <Empty text={tt("No stock here right now.")} />} />
@@ -288,10 +290,10 @@ export default function OrbTab() {
     const trades = order(seen);
     const done = trades.map(madeOf).filter((r) => r != null);
     const total = done.length ? done.reduce((a, r) => a + r, 0) / done.length : undefined;
-    const rows: Item[] = [
-      ...(trades.length ? [{ key: "#trades", total, title: `${w.volume ? tt("Trades by the rules") : tt("All breakouts")} ${trades.length}`, note: !w.volume ? tt("Every stock that broke its range, earliest first. Not the tested rule.") : tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: rule.min_rvol, 1: rule.atr_min, 2: rule.atr_max }) }] : []),
-      ...trades.map((p) => ({ key: p.symbol, p })),
-    ];
+    const rows: Listed = {
+      plans: trades,
+      head: trades.length ? { total, title: `${w.volume ? tt("Trades by the rules") : tt("All breakouts")} ${trades.length}`, note: w.volume ? tt("Volume {0}× usual and a usual daily move of {1}–{2}%", { 0: rule.min_rvol, 1: rule.atr_min, 2: rule.atr_max }) : tt("Every stock that broke its range, earliest first. Not the tested rule.") } : undefined,
+    };
     return { counts, items: rows, found: trades.length, place: new Set(seen.map((p) => p.symbol)) };
   }, [listed, want]);
   // the search: every stock of the scan, whatever the filters, with how it stands on both ranges
@@ -346,7 +348,7 @@ export default function OrbTab() {
         </>
       }>
       {(v) => (v === "claude" ? <Claude v={claude.data} failed={claude.failed} range={listRange} pulse={px} refresh={refresh} />
-        : <Signals items={items} filtered={changed(want.f) > 0} loading={!scan.data && !scan.failed} stale={scan.failed && !!scan.data} missing={!scan.data} onOpen={onOpen} onClear={onClear} refresh={refresh} />)}
+        : <Signals items={items} paged={JSON.stringify(want)} filtered={changed(want.f) > 0} loading={!scan.data && !scan.failed} stale={scan.failed && !!scan.data} missing={!scan.data} onOpen={onOpen} onClear={onClear} refresh={refresh} />)}
     </Slides>
       {looking && <Search label={tt("Search a stock")} hint={scan.data ? tt("Type a name: all {0} stocks of today are searched, whatever the filters.", { 0: every.length }) : tt("Loading…")} find={find} id={(x) => x.sym} row={(x) => <Found x={x} onOpen={onOpen} />} onClose={stop} />}
       <Sheet open={about && !!plan} title={plan?.symbol ?? ""} sub={plan && `${plan.side !== "SHORT" ? tt("Buy") : tt("Sell")} · ${tt("Range ends")} ${range}`} onClose={() => setAbout(false)}>{plan && <PlanAbout p={plan} />}</Sheet>

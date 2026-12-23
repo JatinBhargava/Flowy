@@ -17,11 +17,12 @@ type Show = "all" | "near" | "list";
 const LEVELS = [["60", "> 60"], ["55", "> 55"], ["50", "> 50"]] as const;
 
 /** One of the three lists. Drawn again only when its own stocks change, not at every tap on the page. */
-const Board = memo(function Board({ first, rows, loading, stale, missing, wanted, onAny, onOpen, refresh }: {
+const Board = memo(function Board({ first, rows, loading, stale, missing, wanted, paged, onAny, onOpen, refresh }: {
+  /** the filters and the sort, as text: another one starts at the first page */ paged: string;
   /** the list the page opens with: the owner's orders are above it */ first: boolean; rows: Row[]; loading: boolean; stale: boolean; missing: boolean; /** the delta asked for, as text */ wanted?: string; onAny: () => void; onOpen: (x: Row) => void; refresh: () => Promise<unknown>;
 }) {
   return (
-    <Rows data={rows} id={(x) => x.sym} loading={loading} row={(x) => <Stock x={x} onOpen={onOpen} />} refresh={refresh}
+    <Rows paged={paged} data={rows} id={(x) => x.sym} loading={loading} row={(x) => <Stock x={x} onOpen={onOpen} />} refresh={refresh}
       before={first || stale ? <>{first && <OrdersToday />}{stale && <Note>{tt("Could not update. Showing the last saved board.")}</Note>}</> : undefined}
       empty={missing ? <Empty icon="cloud-offline-outline" text={tt("Could not load. Pull down to try again.")} />
         : wanted ? <Empty icon="options-outline" text={wanted} action={tt("Any potential")} onAction={onAny} />
@@ -102,7 +103,7 @@ export default function Stocks() {
           </Chips>
         </>
       }>
-      {(v) => <Board first={v === "all"} rows={lists[v]} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} wanted={wanted} onAny={onAny} onOpen={onOpen} refresh={refresh} />}
+      {(v) => <Board first={v === "all"} rows={lists[v]} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} wanted={wanted} paged={[listR5, by.least, by.unit, by.sort, by.dir].join()} onAny={onAny} onOpen={onOpen} refresh={refresh} />}
     </Slides>
       {looking && <Search label={tt("Search a stock")} hint={tt("Type a name: all {0} stocks of today are searched, whatever the filters.", { 0: rows.length })} find={find} id={(i) => i.x.sym} row={(i) => <Stock x={i.x} modes={i.modes} onOpen={onOpen} />} onClose={stop} />}
       <StockSheet x={rows.find((x) => x.sym === sel?.sym) ?? sel} open={about} onClose={() => setAbout(false)} />
