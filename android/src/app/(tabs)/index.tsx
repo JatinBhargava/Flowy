@@ -12,6 +12,7 @@ import { Wordmark } from "@/components/logo";
 import { useRead } from "@/components/stock";
 import { type Mood, State } from "@/components/trade";
 import { cardOf, EDGE, type Icon, IconButton, Reveal, Rule, Scroll, SIDE, T, Turn } from "@/components/ui";
+import { UpdateCard } from "@/components/update";
 import { readIndex, type Row, rowAt, useBoards } from "@/lib/boards";
 import { useBucket } from "@/lib/bucket";
 import { dm, ist, pct } from "@/lib/format";
@@ -110,6 +111,7 @@ export default function Home() {
         </View>
         <Pressable accessibilityRole="search" accessibilityLabel={tt("Search a stock")} onPress={() => router.navigate({ pathname: "/rsi", params: { find: String(Date.now()) } })}
           style={({ pressed }) => ({ ...cardOf(th), marginBottom: SIDE, flexDirection: "row", alignItems: "center", gap: 10, height: 48, paddingHorizontal: EDGE, borderRadius: 16, opacity: pressed ? 0.6 : 1 })}><Ionicons name="search" size={18} color={th.soft} /><T soft>{tt("Search a stock")}</T></Pressable>
+        <UpdateCard />
         <GuideCard />
         <OrdersToday />
         <View style={{ ...cardOf(th), overflow: "hidden" }}>

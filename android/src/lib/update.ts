@@ -1,0 +1,141 @@
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
+import { isRunningInExpoGo } from "expo";
+import { File, Paths } from "expo-file-system";
+import { startActivityAsync } from "expo-intent-launcher";
+import { useSyncExternalStore } from "react";
+import { Linking, Platform } from "react-native";
+
+/**
+ * New versions of the app itself (user, 23 Dec 2026: "give option in app to auto update when new release happend"). They are the
+ * releases `android-vX.Y.Z` of the project on GitHub, each with its app file. The app looks when it opens, downloads the file at a
+ * tap and hands it to Android's installer, which asks the user and refuses a file that is not signed with this app's own key.
+ */
+const REPO = "JatinBhargava/Flowy";
+const FILES = `https://github.com/${REPO}/releases/download/`;
+const EVERY = 60 * 60_000; // GitHub answers 60 questions an hour for one address
+const SAVED = "update:found";
+
+export interface Release { version: string; url: string; page: string; size: number; /** what is new, a line each, in English */ notes: string[] }
+interface State {
+  /** newer than this app */ found?: Release;
+  look: "idle" | "looking" | "latest" | "failed";
+  get: "idle" | "loading" | "opening" | "failed";
+  /** 0 to 1, in whole hundredths */ part: number;
+  /** "Later" was tapped for this version */ later?: string;
+}
+export const VERSION = Constants.expoConfig?.version ?? "0.0.0";
+let state: State = { look: "idle", get: "idle", part: 0 };
+const heard = new Set<() => void>();
+const set = (v: Partial<State>) => {
+  state = { ...state, ...v };
+  heard.forEach((f) => f());
+};
+const hear = (f: () => void) => {
+  heard.add(f);
+  return () => void heard.delete(f);
+};
+export const useUpdate = () => useSyncExternalStore(hear, () => state, () => state);
+
+const parts = (v: string) => v.split(".").map(Number);
+/** Is version `a` newer than `b`? By number: 3.10.0 comes after 3.9.0. */
+export const newer = (a: string, b: string) => {
+  const [x, y] = [parts(a), parts(b)];
+  const i = x.findIndex((n, k) => n !== y[k]);
+  return i >= 0 && x[i] > y[i];
+};
+
+interface Answer { tag_name: string; draft: boolean; prerelease: boolean; html_url: string; body: string | null; assets: { name: string; size: number; state: string; browser_download_url: string }[] }
+/** The newest release that has a complete app file, from GitHub's list. */
+export function newest(list: Answer[]): Release | undefined {
+  let best: Release | undefined;
+  for (const r of list) {
+    const version = /^android-v(\d+\.\d+\.\d+)$/.exec(r.tag_name)?.[1];
+    const file = r.assets.find((a) => a.name.endsWith(".apk") && a.state === "uploaded" && a.browser_download_url.startsWith(FILES));
+    if (!version || !file || r.draft || r.prerelease || (best && !newer(version, best.version))) continue;
+    const notes = (r.body ?? "").split("\n").filter((l) => l.startsWith("- ")).map((l) => l.slice(2).replace(/\*\*/g, "").trim()).slice(0, 5);
+    best = { version, url: file.browser_download_url, page: r.html_url, size: file.size, notes };
+  }
+  return best;
+}
+
+let asked = 0;
+/** Looks for a new version, at most once an hour; `now`: the user asks. Quiet when it fails, unless the user asked. */
+export async function lookForUpdate(now?: boolean) {
+  if (state.look === "looking" || state.get === "loading" || (!now && Date.now() - asked < EVERY)) return;
+  asked = Date.now();
+  set({ look: "looking" });
+  const stop = new AbortController();
+  const id = setTimeout(() => stop.abort(), 15_000);
+  try {
+    const res = await fetch(`https://api.github.com/repos/${REPO}/releases?per_page=10`, { headers: { Accept: "application/vnd.github+json" }, signal: stop.signal });
+    if (!res.ok) throw new Error(String(res.status));
+    const r = newest((await res.json()) as Answer[]);
+    const found = r && newer(r.version, VERSION) ? r : undefined;
+    set({ found, look: "latest", ...(found?.version !== state.found?.version && { get: "idle" as const, part: 0 }) });
+    if (found) void AsyncStorage.setItem(SAVED, JSON.stringify(found)).catch(() => {});
+    else {
+      void AsyncStorage.removeItem(SAVED).catch(() => {});
+      clean();
+    }
+  } catch {
+    asked = 0; // try again the next time the app is opened
+    set({ look: now ? "failed" : "idle" });
+  } finally {
+    clearTimeout(id);
+  }
+}
+/** What was found the last time, so that the card is there also without internet; then a new look. */
+export async function startUpdates() {
+  const [found, later] = await Promise.all([AsyncStorage.getItem(SAVED), AsyncStorage.getItem("update:later")]).catch(() => [null, null]);
+  try {
+    const r = found ? (JSON.parse(found) as Release) : undefined;
+    set({ later: later ?? undefined, found: r && newer(r.version, VERSION) && r.url.startsWith(FILES) ? r : undefined });
+  } catch {} // an unreadable save
+  await lookForUpdate();
+}
+/** Not now: Home is quiet until the version after this one. Account still has it. */
+export function notNow() {
+  if (!state.found) return;
+  set({ later: state.found.version });
+  void AsyncStorage.setItem("update:later", state.found.version).catch(() => {});
+}
+
+/** Expo Go and the browser cannot install: there the release's page opens. */
+const CAN = Platform.OS === "android" && !isRunningInExpoGo();
+const fileOf = (r: Release) => new File(Paths.cache, `panda-${r.version}.apk`);
+/** The app files of earlier updates, 35 MB each. */
+function clean(but?: string) {
+  if (!CAN) return;
+  try {
+    for (const f of Paths.cache.list()) if (f instanceof File && /^panda-[\d.]+\.apk$/.test(f.name) && f.name !== but) f.delete();
+  } catch {} // next time
+}
+export const openPage = (r: Release) => void Linking.openURL(r.page).catch(() => {});
+
+/** Downloads the new version, unless it is here already, and opens Android's installer. */
+export async function getUpdate() {
+  const r = state.found;
+  if (!r || state.get === "loading" || state.get === "opening") return;
+  if (!CAN) return openPage(r);
+  try {
+    const file = fileOf(r);
+    if (!file.exists || file.size !== r.size) {
+      set({ get: "loading", part: 0 });
+      clean();
+      await File.createDownloadTask(r.url, file, {
+        onProgress: ({ bytesWritten }) => {
+          const part = Math.min(1, Math.floor((100 * bytesWritten) / r.size) / 100);
+          if (part !== state.part) set({ part });
+        },
+      }).downloadAsync();
+      if (fileOf(r).size !== r.size) throw new Error("incomplete");
+    }
+    set({ get: "opening", part: 1 });
+    // 1: the installer may read this one file. It comes back here when the user says no
+    await startActivityAsync("android.intent.action.VIEW", { data: fileOf(r).contentUri, type: "application/vnd.android.package-archive", flags: 1 });
+    set({ get: "idle" });
+  } catch {
+    set({ get: "failed" });
+  }
+}

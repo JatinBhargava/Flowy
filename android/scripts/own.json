@@ -742,5 +742,49 @@
   "Hide amounts and orders": [
     "रकम और ऑर्डर छिपाएँ",
     "Amount aur orders chhupayein"
+  ],
+  "Panda {0} is ready": [
+    "Panda {0} तैयार है",
+    "Panda {0} taiyaar hai"
+  ],
+  "Downloading {0}%": [
+    "डाउनलोड हो रहा है {0}%",
+    "Download ho raha hai {0}%"
+  ],
+  "The update did not work. Try again, or get it from the download page.": [
+    "अपडेट नहीं हो पाया। दोबारा कोशिश करें, या डाउनलोड पेज से लें।",
+    "Update nahi ho paaya. Dobara try karein, ya download page se lein."
+  ],
+  "Download page": [
+    "डाउनलोड पेज",
+    "Download page"
+  ],
+  "Later": [
+    "बाद में",
+    "Baad mein"
+  ],
+  "Update": [
+    "अपडेट",
+    "Update"
+  ],
+  "App update": [
+    "ऐप अपडेट",
+    "App update"
+  ],
+  "the newest version": [
+    "सबसे नया वर्शन",
+    "sabse naya version"
+  ],
+  "Could not check. Is the phone online?": [
+    "जाँच नहीं हो पाई। क्या फ़ोन ऑनलाइन है?",
+    "Check nahi ho paaya. Kya phone online hai?"
+  ],
+  "Checking…": [
+    "जाँच हो रही है…",
+    "Check ho raha hai…"
+  ],
+  "Check for updates": [
+    "अपडेट देखें",
+    "Update check karein"
   ]
 }
