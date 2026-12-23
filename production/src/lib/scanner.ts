@@ -80,7 +80,7 @@ export interface Plan {
   break_rvol?: number | null
   /** RVOL at each 5-minute close from 09:30 ([["09:30", 1.2], …]): the page lists the stock for its own RVOL setting. */
   rv?: [string, number][]
-  /** Set from the 20-second price pulse between scans (withPulse): the live price and what it means for the plan. */
+  /** Set from the 20-second price pulse between scans (livePlan): the live price and what it means for the plan. */
   live?: { at: string; breaking?: "up" | "down" | null; /** past the stop, before the candle that says so */ stop_touched?: boolean }
   entry: number
   /** the stop now: the ORB page's plans raise it as the Ts are reached (lib/orb-second.ts) */
@@ -211,36 +211,39 @@ export interface Pulse {
   px: Record<string, [number, number, number]>
 }
 
-export function withPulse<R extends ScanResult>(r: R | undefined, q: Pulse | undefined): R | undefined {
-  if (!r || !q || q.day !== r.info.day) return r
-  const picks = r.picks.map((p) => {
-    const x = q.px[p.symbol]
-    if (!x || p.is_index) return p
-    // the day's high and low say "it broke" only for a range that starts at the open; the 09:30–09:45 range can sit
-    // inside the first candle's, so there the last price alone decides
-    const [last, high, low] = p.rng && p.rng !== "OR" ? [x[0], x[0], x[0]] : x
-    const prev = p.price / (1 + p.chg_pct / 100)
-    const live: Plan["live"] = { at: q.at }
-    let steps: Partial<Plan> = {}
-    if (p.or_done && p.state === "wait") {
-      live.breaking = high >= p.or_high + 0.05 ? "up" : low <= p.or_low - 0.05 ? "down" : null
+function livePlan(p: Plan, q: Pulse): Plan {
+  const x = q.px[p.symbol]
+  if (!x || p.is_index) return p
+  // the day's high and low say "it broke" only for a range that starts at the open; the 09:30–09:45 range can sit
+  // inside the first candle's, so there the last price alone decides
+  const [last, high, low] = p.rng && p.rng !== "OR" ? [x[0], x[0], x[0]] : x
+  const prev = p.price / (1 + p.chg_pct / 100)
+  const live: Plan["live"] = { at: q.at }
+  let steps: Partial<Plan> = {}
+  if (p.or_done && p.state === "wait") {
+    live.breaking = high >= p.or_high + 0.05 ? "up" : low <= p.or_low - 0.05 ? "down" : null
+    if (live.breaking) {
+      // until now the side was only a guess from the gap: the break says which one it is, and with it the entry and the
+      // stop (the same in android/src/lib/orb.ts)
+      const long = live.breaking === "up"
+      const [entry, stop] = long ? [p.or_high + 0.05, p.or_low] : [p.or_low - 0.05, p.or_high]
+      steps = { side: long ? "LONG" : "SHORT", entry: Math.round(entry * 100) / 100, stop, stop0: stop, target: stepAt(entry, long, 1), status: `broke ${long ? "above" : "below"} its range in the live prices (${q.at.slice(0, 5)}); the next scan confirms it` }
     }
-    if (p.state === "active" && p.entry > 0) {
-      const long = p.side === "LONG"
-      live.stop_touched = long ? last <= p.stop : last >= p.stop
-      // the day's high is from after the break: before it no price was above the range (a sell: its low)
-      const top = Math.max(p.top ?? 0, stepsTo(p.entry, long, long ? high : low))
-      if (top > (p.top ?? 0)) steps = { top, stop: raisedStop(p.entry, p.stop, long, top), target: stepAt(p.entry, long, top + 1) }
-    }
-    return { ...p, ...steps, price: last, chg_pct: prev > 0 ? 100 * (last / prev - 1) : p.chg_pct, live }
-  })
-  return { ...r, picks }
+  }
+  if (p.state === "active" && p.entry > 0) {
+    const long = p.side === "LONG"
+    live.stop_touched = long ? last <= p.stop : last >= p.stop
+    // the day's high is from after the break: before it no price was above the range (a sell: its low)
+    const top = Math.max(p.top ?? 0, stepsTo(p.entry, long, long ? high : low))
+    if (top > (p.top ?? 0)) steps = { top, stop: raisedStop(p.entry, p.stop, long, top), target: stepAt(p.entry, long, top + 1) }
+  }
+  return { ...p, ...steps, price: last, chg_pct: prev > 0 ? 100 * (last / prev - 1) : p.chg_pct, live }
 }
 
 /**
  * The scan of every stock, as the page's settings see it: RVOL ≥ the setting and ATR inside the range (each card's
  * listing and "too late" recomputed for that RVOL), loudest first; or, with "All breakouts", every stock that broke its
- * range, earliest breakout first. The counts the page shows are recomputed to match.
+ * range or is breaking it now, earliest first. Then today's live prices, if any. The counts the page shows are recomputed to match.
  */
 /** A plan sized for the page's capital and risk a trade, as aitrader/scanner.py plan(): shares = capital × risk% ÷
  *  (entry − stop), capped so that shares × entry stays within the capital (no leverage). The saved scan is sized for
@@ -267,12 +270,15 @@ export function forSettings(
   r: ScanResult | undefined,
   s: Pick<Settings, "min_rvol" | "atr_min" | "atr_max" | "capital" | "risk_pct">,
   f: Pick<Filters, "max_stop" | "trend" | "volume">,
+  q?: Pulse,
 ) {
   if (!r) return r
-  const kept = r.picks.filter((p) => filterOk(p, f)).map((p) => sized(settled(p), s))
+  const now = (p: Plan) => (q && q.day === r.info.day ? livePlan(p, q) : p)
+  const at = (p: Plan) => p.break_at ?? "99" // breaking out now: no time yet, the latest
+  const kept = r.picks.filter((p) => filterOk(now(p), f)).map((p) => sized(settled(p), s))
   const picks = f.volume === 0
-    ? kept.filter((p) => p.break_at).sort((a, b) => (a.break_at ?? "").localeCompare(b.break_at ?? "") || a.symbol.localeCompare(b.symbol))
-    : kept.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => listedFor(p, s.min_rvol))
+    ? kept.map(now).filter((p) => p.break_at || p.live?.breaking).sort((a, b) => at(a).localeCompare(at(b)) || a.symbol.localeCompare(b.symbol))
+    : kept.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => now(listedFor(p, s.min_rvol)))
   const states: Partial<Record<PlanState, number>> = {}
   for (const p of picks) states[p.state] = (states[p.state] ?? 0) + 1
   const passed_long = picks.filter((p) => p.side === "LONG").length

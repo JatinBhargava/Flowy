@@ -131,9 +131,9 @@ function sized(p: Plan): Plan {
 
 /** Every stock that passes, loudest first; with any volume every stock that broke its range, earliest first. */
 export function passing(r: ScanResult, f: OrbFilters, pulse?: Pulse): Plan[] {
-  const kept = r.picks.filter((p) => filterOk(p, f)).map(sized);
-  const x = ruleOf(f.volume);
   const now = (p: Plan) => (pulse && pulse.day === r.info.day ? live(p, pulse) : p);
+  const kept = r.picks.filter((p) => filterOk(now(p), f)).map(sized); // by the side it breaks now, not the guessed one
+  const x = ruleOf(f.volume);
   if (!f.volume) {
     // one that the live prices show breaking out now has no time yet: it is the latest
     const at = (p: Plan) => p.break_at ?? "99";
