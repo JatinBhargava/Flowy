@@ -66,5 +66,13 @@
   "checked {0}": [
     "{0} पर जाँचा",
     "{0} par check kiya"
+  ],
+  "Range ends": [
+    "रेंज खत्म",
+    "Range khatam"
+  ],
+  "Volume at least": [
+    "वॉल्यूम कम से कम",
+    "Volume kam se kam"
   ]
 }

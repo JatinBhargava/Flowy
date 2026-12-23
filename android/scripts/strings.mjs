@@ -5,7 +5,7 @@ import path from "node:path";
 
 const root = path.join(import.meta.dirname, "..");
 const files = fs.globSync("src/**/*.{ts,tsx}", { cwd: root }).filter((f) => !f.endsWith("strings.ts"));
-const keys = new Set(["monthly", "weekly", "daily", "5-min", "open ≤ ₹200"]); // what a stock is missing: sent by the server
+const keys = new Set(["red", "green", "monthly", "weekly", "daily", "5-min", "open ≤ ₹200"]); // what a stock is missing: sent by the server
 for (const f of files) for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/\btt\(\s*("(?:[^"\\]|\\.)*")/g)) keys.add(JSON.parse(m[1]));
 const own = JSON.parse(fs.readFileSync(path.join(root, "scripts/own.json"), "utf8"));
 const site = await Promise.all(["i18n-hi", "i18n-hinglish"].map(async (n) => Object.values(await import(path.join(root, `../production/src/lib/${n}.ts`)))[0]));
@@ -19,6 +19,9 @@ const out = ["HI", "HINGLISH"].map((name, i) => {
   return `export const ${name}: Record<string, string> = {\n${rows.join("\n")}\n};\n`;
 });
 fs.writeFileSync(path.join(root, "src/lib/strings.ts"), `// made by scripts/strings.mjs (npm run strings): do not edit\n${out.join("\n")}`);
+// the 09:45 plan's rules are the website's own file, copied so that both give the same trades
+const orb = fs.readFileSync(path.join(root, "../production/src/lib/orb-second.ts"), "utf8").replace('"./scanner"', '"./orb"');
+fs.writeFileSync(path.join(root, "src/lib/orb-second.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${orb}`);
 console.log(`${keys.size} phrases`);
 if (missing.length) {
   console.log(`missing:\n${missing.join("\n")}`);

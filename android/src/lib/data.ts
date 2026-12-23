@@ -28,6 +28,19 @@ export async function snapshot<T>(key: string): Promise<T> {
   return (await f.json()) as T;
 }
 
+/** Big boards already read in this run, with when the server saved them: read again only when that changes. */
+const held = new Map<string, { at: string; data: unknown }>();
+async function bigSnapshot<T>(key: string): Promise<T> {
+  const r = await get(`${BASE}/rest/v1/snapshots?select=built_at&key=eq.${encodeURIComponent(key)}`);
+  if (!r.ok) throw new Error(`Data store: ${r.status}`);
+  const at = ((await r.json()) as { built_at: string }[])[0]?.built_at ?? "";
+  const old = held.get(key);
+  if (old && at && old.at === at) return old.data as T;
+  const data = await snapshot<T>(key);
+  held.set(key, { at, data });
+  return data;
+}
+
 /** The signed-in user's own rows (row level security keeps them private). */
 export async function rest<T>(path: string, init: RequestInit = {}): Promise<T> {
   const r = await get(`${BASE}/rest/v1/${path}`, { ...init, headers: { "Content-Type": "application/json", ...(init.headers as Record<string, string>) } });
@@ -43,21 +56,24 @@ export interface Polled<T> {
   refresh: () => Promise<void>;
 }
 
-/** Reads `key` now and every `every` ms while the app is on screen. The last answer is kept, so the app opens with it. */
-export function usePoll<T>(key: string, every: number, keep = true): Polled<T> {
-  const [data, setData] = useState<T>();
+/**
+ * Reads `key` now and every `every` ms while the app is on screen. The last answer is kept, so the app opens with it.
+ * "big": too large for the phone's small store (the ORB scan, 2 MB); kept in memory and downloaded only when it is new.
+ */
+export function usePoll<T>(key: string, every: number, keep: boolean | "big" = true): Polled<T> {
+  const [data, setData] = useState<T | undefined>(() => held.get(key)?.data as T | undefined);
   const [failed, setFailed] = useState(false);
   const alive = useRef(true);
   const fresh = useRef(false);
 
   const refresh = useCallback(async () => {
     try {
-      const v = await snapshot<T>(key);
+      const v = await (keep === "big" ? bigSnapshot<T>(key) : snapshot<T>(key));
       fresh.current = true;
       if (!alive.current) return;
       setData(v);
       setFailed(false);
-      if (keep) void AsyncStorage.setItem(`poll:${key}`, JSON.stringify(v)).catch(() => {});
+      if (keep === true) void AsyncStorage.setItem(`poll:${key}`, JSON.stringify(v)).catch(() => {});
     } catch {
       if (alive.current) setFailed(true);
     }
@@ -65,7 +81,7 @@ export function usePoll<T>(key: string, every: number, keep = true): Polled<T> {
 
   useEffect(() => {
     alive.current = true;
-    if (keep)
+    if (keep === true)
       void AsyncStorage.getItem(`poll:${key}`)
         .then((v) => v && !fresh.current && alive.current && setData(JSON.parse(v) as T))
         .catch(() => {});

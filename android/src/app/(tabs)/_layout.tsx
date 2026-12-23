@@ -15,7 +15,8 @@ export default function TabsLayout() {
   });
   return (
     <Tabs screenOptions={{ headerShown: false, tabBarActiveTintColor: th.ink, tabBarInactiveTintColor: th.soft, tabBarLabelStyle: { fontSize: 11, lineHeight: 17 }, tabBarStyle: { height: 58 + bottom, backgroundColor: th.card, borderTopColor: th.border }, sceneStyle: { backgroundColor: th.paper } }}>
-      <Tabs.Screen name="index" options={tab(tt("Stocks"), "list")} />
+      <Tabs.Screen name="index" options={tab("RSI 60", "list")} />
+      <Tabs.Screen name="orb" options={tab("ORB", "flash-outline")} />
       <Tabs.Screen name="indexes" options={tab(tt("Index"), "pulse")} />
       <Tabs.Screen name="bucket" options={tab(tt("My bucket"), "bookmark-outline")} />
       <Tabs.Screen name="account" options={tab(tt("Account"), "person-outline")} />
