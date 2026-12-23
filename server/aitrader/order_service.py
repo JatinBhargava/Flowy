@@ -100,8 +100,9 @@ def wallet(fetch=None, max_age: float = 15.0) -> dict:
             return _funds["v"]
         if fetch is None:
             from .scanner import _groww
-            g = _groww()
-            fetch = lambda: g.get_available_margin_details(timeout=15) or {}       # noqa: E731
+            from .autotrade import _retry                               # Groww's login ends each morning: this logs in again
+            g = _groww()                                                # (23 Dec 2026: with the order plan off nobody did,
+            fetch = lambda: _retry(g.get_available_margin_details, timeout=15) or {}   # noqa: E731   and Place / Instant hid)
         r = fetch()
         eq = r.get("equity_margin_details") or {}
         from datetime import datetime

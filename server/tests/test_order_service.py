@@ -38,3 +38,37 @@ def test_wallet_is_cached_briefly():
     a = S.wallet(fetch)
     b = S.wallet(fetch)
     assert a["cash"] == 5000.0 and a["mis_available"] == 25000.0 and b is a and calls == [1]
+
+
+def test_an_ended_groww_login_is_renewed_for_the_balance_and_positions(monkeypatch):
+    """23 Dec 2026: the morning's expired token hid the owner's buttons, as only the order plan logged in again."""
+    from aitrader import green_positions as G, scanner
+
+    class Client:
+        def __init__(self, ok):
+            self.ok = ok
+
+        def _ask(self, v):
+            if not self.ok:
+                raise RuntimeError("Authentication failed. Your API token has either expired or is invalid.")
+            return v
+
+        def get_available_margin_details(self, timeout=0):
+            return self._ask({"clear_cash": 5000, "equity_margin_details": {"mis_balance_available": 4000}})
+
+        def get_positions_for_user(self, timeout=0):
+            return self._ask({"positions": []})
+    for call in (lambda: S.wallet()["mis_available"] == 4000, lambda: G.view()["ok"]):
+        now, logins = {"g": Client(False)}, []
+
+        def groww(relogin=False, now=now, logins=logins):
+            if relogin:
+                logins.append(1)
+                now["g"] = Client(True)
+            return now["g"]
+        monkeypatch.setattr(scanner, "_groww", groww)
+        monkeypatch.setattr(S, "_funds", {"t": 0.0, "v": None})
+        monkeypatch.setitem(G._CACHE, "v", None)
+        monkeypatch.setattr(G, "board", lambda: {})
+        assert call() and logins == [1]
+    G._CACHE["v"] = None

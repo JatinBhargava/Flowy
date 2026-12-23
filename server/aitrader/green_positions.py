@@ -233,10 +233,14 @@ def view(g=None, now: datetime | None = None, fetch=None) -> dict:
             return _CACHE["v"]
         if fetch is None:
             if g is None:
+                from .autotrade import _retry
                 from .scanner import _groww
-                g = _groww()
-            fetch = lambda: g.get_positions_for_user(timeout=15) or {}  # noqa: E731
-        raw = fetch()
+                raw = _retry(_groww().get_positions_for_user, timeout=15) or {}   # an ended login: logs in again
+                g = _groww()                                           # the newest login, for the prices below
+            else:
+                raw = g.get_positions_for_user(timeout=15) or {}
+        else:
+            raw = fetch()
         pos = open_positions(raw)
         syms = sorted({p["sym"] for p in pos})
         px = {}
