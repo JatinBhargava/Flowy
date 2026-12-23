@@ -283,7 +283,7 @@ export function OrdersToday() {
   const th = useTheme();
   const { balance, trades, stale, notice, tell } = useOrders();
   const hidden = useHidden();
-  if (balance == null || (!trades.length && !notice)) return null;
+  if (balance == null) return null; // the owner only; for them the card stays, empty until the day's first order (user: "maybe not show the stock but the card?")
   const running = trades.filter((t) => t.status === "open");
   const waiting = trades.filter((t) => t.status === "waiting");
   const over = trades.filter((t) => t.status !== "open" && t.status !== "waiting");
@@ -291,7 +291,7 @@ export function OrdersToday() {
   const sum = sums.reduce((a, v) => a + v, 0);
   // a problem is said before anything sweet, and also while the amounts are hidden
   const alarm = running.some((t) => t.unprotected);
-  const says = alarm ? tt("Please check Groww now") : hidden ? tt("Amounts and orders are hidden") : running.length ? tt("Watching {0} for you", { 0: running.map((t) => t.sym).filter((v, i, a) => a.indexOf(v) === i).join(", ") }) : waiting.length ? tt("Waiting for your price") : tt("All done. Time to rest.");
+  const says = alarm ? tt("Please check Groww now") : hidden ? tt("Amounts and orders are hidden") : running.length ? tt("Watching {0} for you", { 0: running.map((t) => t.sym).filter((v, i, a) => a.indexOf(v) === i).join(", ") }) : waiting.length ? tt("Waiting for your price") : trades.length ? tt("All done. Time to rest.") : tt("No orders yet today");
   const list = (x: Trade[]) => x.map((t, i) => <View key={t.id}>{i > 0 && <Rule />}<One t={t} /></View>);
   const live = [...running, ...waiting];
   const flip = () => setHidden(!hidden);
