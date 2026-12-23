@@ -39,6 +39,36 @@ TEST = {"NIFTY 50": {"5": {"buy": [195, -0.05, 0.09], "sell": [384, -0.05, 0.06]
         "NIFTY BANK": {"5": {"buy": [198, -0.09, 0.13], "sell": [274, 0.0, 0.10]}, "15": {"buy": [74, 0.29, 0.37], "sell": [132, 0.07, 0.14]}}}
 
 
+# with plan()'s levels, the same history: signals, % that reached the target first, % the SL first (the rest neither by
+# 15:15). On average 0.0 to −0.1R at 5 minutes, about +0.05R ± 0.10 at 15, before charges: no reliable edge
+ODDS = {"NIFTY 50": {"5": {"buy": [193, 21, 64], "sell": [383, 25, 66]}, "15": {"buy": [100, 16, 35], "sell": [187, 16, 45]}},
+        "NIFTY BANK": {"5": {"buy": [194, 24, 63], "sell": [274, 28, 58]}, "15": {"buy": [73, 12, 29], "sell": [130, 20, 44]}}}
+STOP_BARS, TARGET_R, OUT = 10, 2.0, time(15, 15)
+
+
+def plan(b: pd.DataFrame, i: int, side: str, end: pd.Timestamp, df5: pd.DataFrame, now: pd.Timestamp) -> dict:
+    """SL and target of the signal on candle ``i`` of ``b`` (user, 23 Dec 2026: "when signal come can we add target and
+    sl with odds"): the low (a sell: high) of the last 10 candles, and twice that risk the other way. Then what came
+    first on the 5-minute candles until 15:15; both in one candle counts as the SL. {} too late in the day."""
+    out = end.normalize() + pd.Timedelta(hours=OUT.hour, minutes=OUT.minute)
+    s, entry = (1 if side == "buy" else -1), float(b["close"].iloc[i])
+    w = b.iloc[max(0, i - STOP_BARS + 1):i + 1]
+    sl = float(w["low"].min() if s > 0 else w["high"].max())
+    risk = s * (entry - sl)
+    if end >= out or risk <= 0.0002 * entry:
+        return {}
+    tgt = entry + s * TARGET_R * risk
+    after = df5[(df5.index >= end) & (df5.index < out)]
+    p = {"sl": round(sl, 2), "target": round(tgt, 2), "hit": None, "hit_at": None, "exit": None}
+    for t, lo, hi in zip(after.index, after["low"], after["high"]):
+        hit = "sl" if (lo <= sl if s > 0 else hi >= sl) else "target" if (hi >= tgt if s > 0 else lo <= tgt) else None
+        if hit:
+            return {**p, "hit": hit, "hit_at": t.strftime("%H:%M"), "exit": p[hit]}
+    if now >= out and len(after):
+        return {**p, "hit": "out", "hit_at": OUT.strftime("%H:%M"), "exit": round(float(after["close"].iloc[-1]), 2)}
+    return p
+
+
 def cross_level(r0, m0, r1, m1):
     """The RSI level where the RSI and its line, straight from one candle to the next, meet (rsi60-index.tsx has it too)."""
     with np.errstate(invalid="ignore", divide="ignore"):
@@ -73,10 +103,12 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     hits = [i for i in np.flatnonzero(buy | sell)][-SIGNALS:]
     first = max(0, len(b) - CHART_BARS)
     w = b.iloc[first:]
+    done = df5[df5.index + pd.Timedelta(minutes=5) <= pd.Timestamp(now)]
     return {"at": end[-1].strftime("%H:%M"), "rsi": _f(r[-1]), "ma": _f(m[-1]),
             "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1])],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
-                         "price": round(c[i], 2), "rsi": _f(lv[i]), "today": end[i].date() == today} for i in reversed(hits)],
+                         "price": round(c[i], 2), "rsi": _f(lv[i]), "today": end[i].date() == today,
+                         **plan(b, i, "buy" if buy[i] else "sell", end[i], done, pd.Timestamp(now))} for i in reversed(hits)],
             "chart": {"t": [t.strftime("%d %b %H:%M") for t in w.index],
                       **{k[0]: [round(float(x), 2) for x in w[k]] for k in ("open", "high", "low", "close")},
                       "rsi": [_f(x) for x in r[first:]], "ma": [_f(x) for x in m[first:]],
@@ -132,7 +164,7 @@ def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float]
             prev = off
         rows.append({"name": shown, "day": day.date().isoformat(), "price": round(last, 2),
                      "prev": round(prev, 2) if prev else None,
-                     "chg": round(100 * (last / prev - 1), 2) if prev else None, "tf": tf, "test": TEST[name]})
+                     "chg": round(100 * (last / prev - 1), 2) if prev else None, "tf": tf, "test": TEST[name], "odds": ODDS[name]})
     if not rows:
         return {"ok": False, "error": "no index candles yet"}
     return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "low": LOW, "high": HIGH, "rows": rows}

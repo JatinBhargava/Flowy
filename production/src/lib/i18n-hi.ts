@@ -2185,7 +2185,6 @@ export const HI: Record<string, string> = {
   "candles to {0}": "{0} तक की कैंडल",
   "Last signals": "पिछले सिग्नल",
   "No signal in the last month.": "पिछले एक महीने में कोई सिग्नल नहीं।",
-  "Move since": "तब से चाल",
   "Tested on 2020–26 at this setting: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.": "2020–26 पर इस सेटिंग की जाँच: 15:15 तक {0} खरीद का औसत {1} और {2} बिक्री का {3}, चार्ज से पहले। भरोसेमंद मुनाफ़ा नहीं, इसलिए सिर्फ़ जानकारी के लिए।",
   "The index board could not be loaded. Trying again every minute.": "इंडेक्स बोर्ड लोड नहीं हुआ। हर मिनट फिर कोशिश होगी।",
   "No index candles yet: they come with the next update in market hours.": "अभी इंडेक्स कैंडल नहीं: बाज़ार के समय अगले अपडेट के साथ आएँगी।",
@@ -2197,5 +2196,9 @@ export const HI: Record<string, string> = {
   "Sell forming": "बिक्री बन रही है",
   "No signal": "कोई सिग्नल नहीं",
   "Buy: RSI 14 crosses above its smoothed line and the two meet below 30. Sell: it crosses below it and they meet above 70. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.": "खरीद: RSI 14 अपनी स्मूद लाइन के ऊपर जाए और दोनों 30 से नीचे मिलें। बिक्री: नीचे जाए और दोनों 70 से ऊपर मिलें। भाव और RSI हर 20 सेकंड में बदलते हैं; सिग्नल कैंडल पूरी होने पर गिना जाता है, और चार्ट हर 5 मिनट में अपडेट होता है।",
-  "Crossed at": "क्रॉस स्तर",
+  "Neither": "दोनों नहीं",
+  "cross {0}": "क्रॉस {0}",
+  "neither by 15:15 {0}%": "15:15 तक दोनों नहीं {0}%",
+  "{0} past signals": "{0} पुराने सिग्नल",
+  "SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.": "SL: पिछली 10 कैंडल का लो (बिक्री में हाई)। टारगेट: उस रिस्क का दोगुना। 15:15 पर बाहर।",
 }

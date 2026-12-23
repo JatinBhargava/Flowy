@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { CELL, Fact, TH, useWide } from "@/components/board";
+import { CELL, Fact, SUB, TH, useWide } from "@/components/board";
 import { Ohlc } from "@/components/charts/ohlc";
 import { Segmented } from "@/components/mc";
 import { dataOf, usePoll } from "@/lib/api";
@@ -15,6 +15,20 @@ import { cn } from "@/lib/utils";
  */
 type Side = "buy" | "sell";
 type Tf = "5" | "15";
+interface Sig {
+  side: Side;
+  day: string;
+  at: string;
+  price: number;
+  rsi: number;
+  today: boolean;
+  /** none on a signal too late in the day; hit "out": neither by 15:15, left at `exit` */
+  sl?: number;
+  target?: number;
+  hit?: "target" | "sl" | "out" | null;
+  hit_at?: string | null;
+  exit?: number | null;
+}
 interface Frame {
   at: string;
   rsi: number;
@@ -22,7 +36,7 @@ interface Frame {
   /** after the last finished candle: close, average gain, average loss, RSI, smoothed line */
   st?: [number, number, number, number, number];
   /** newest first, from about the last month; `rsi` is the level the two lines crossed at */
-  signals: { side: Side; day: string; at: string; price: number; rsi: number; today: boolean }[];
+  signals: Sig[];
   chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
 }
 interface IndexRow {
@@ -35,6 +49,8 @@ interface IndexRow {
   tf: Partial<Record<Tf, Frame>>;
   /** the backtest: signals, average % to 15:15, ± 95 % */
   test: Record<Tf, Record<Side, [number, number, number]>>;
+  /** signals, % that reached the target first, % the SL first (2020–26) */
+  odds?: Record<Tf, Record<Side, [number, number, number]>>;
 }
 interface Answer {
   ok: boolean;
@@ -47,6 +63,15 @@ interface Answer {
 const pts = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const tone = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground");
 const dm = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+
+/** A signal's result in words, and its profit or loss in % (a sell gains when the index falls). */
+function outcome(s: Sig, last: number) {
+  const out = s.exit ?? last;
+  const gain = 100 * (s.side === "buy" ? 1 : -1) * (out / s.price - 1);
+  const word =
+    s.sl == null ? "—" : s.hit === "target" ? tt("Target {0}", { 0: s.hit_at! }) : s.hit === "sl" ? tt("SL {0}", { 0: s.hit_at! }) : s.hit === "out" ? tt("Neither") : tt("open");
+  return { word, gain: s.sl == null ? null : gain, cls: s.hit === "target" ? "text-gain" : s.hit === "sl" ? "text-loss" : "" };
+}
 
 /** the pulse's name for each index */
 const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY" };
@@ -153,6 +178,8 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
         : [tt("No signal today"), "bg-muted-foreground/40"];
   const c = f.chart;
   const t = x.test[tf];
+  const p = now?.sl != null ? now : undefined;
+  const odds = p && x.odds?.[tf][p.side];
   return (
     <section data-nav="" aria-label={x.name} className="mc-card min-w-0 overflow-hidden tabular-nums">
       <div className="flex items-start justify-between gap-3 px-4 pt-4">
@@ -173,6 +200,22 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
         <Fact label={tt("Smoothed")}>{ma.toFixed(1)}</Fact>
         <Fact label={dm(x.day)}>{live ? tt("live {0}", { 0: pulse!.at }) : tt("candles to {0}", { 0: f.at })}</Fact>
       </dl>
+      {p && (
+        <div className={cn("mx-4 mt-3 rounded-lg border px-3 py-2", p.side === "buy" ? "border-gain/40 bg-gain/5" : "border-loss/40 bg-loss/5")}>
+          <dl className="grid grid-cols-3 gap-3 text-xs sm:grid-cols-4">
+            <Fact label={tt("Entry")}>{pts(p.price)}</Fact>
+            <Fact label={tt("SL")} cls="text-loss">{pts(p.sl!)}</Fact>
+            <Fact label={tt("Target")} cls="text-gain">{pts(p.target!)}</Fact>
+            <Fact label={tt("Result")} cls={outcome(p, x.price).cls}>{outcome(p, x.price).word} {pct(outcome(p, x.price).gain!)}</Fact>
+          </dl>
+          {odds && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {tt("Odds")}: <span className="font-medium text-gain">{tt("target {0}%", { 0: odds[1] })}</span> · <span className="font-medium text-loss">{tt("SL {0}%", { 0: odds[2] })}</span> ·{" "}
+              {tt("neither by 15:15 {0}%", { 0: 100 - odds[1] - odds[2] })} · {tt("{0} past signals", { 0: odds[0] })}
+            </p>
+          )}
+        </div>
+      )}
       <div className="px-3 pt-3">
         <Ohlc
           t={c.t}
@@ -181,6 +224,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
           l={c.l}
           c={c.c}
           marks={c.marks.map(([i, side]) => ({ i, label: side === "buy" ? tt("Buy") : tt("Sell"), at: side === "buy" ? "low" : "high" }))}
+          levels={p ? [{ label: tt("Target"), value: p.target!, stroke: "var(--gain)" }, { label: tt("SL"), value: p.sl!, stroke: "var(--loss)" }] : undefined}
           rsi={{ values: c.rsi, ma: c.ma, guides: [low, high], share: 0.45 }}
           height={330}
           width={wide ? 640 : 400}
@@ -189,26 +233,34 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
         {f.signals.length ? (
-          <table className="w-full text-xs">
+          <table className="w-full text-xs max-sm:[&_:is(td,th):not(:first-child,:last-child)]:px-1 max-sm:[&_:is(td,th):last-child]:pl-1">
             <thead>
               <tr className="border-b">
                 <th className={cn(TH, "pl-4 text-left")}>{tt("When")}</th>
                 <th className={cn(TH, "text-left")}>{tt("Signal")}</th>
-                <th className={cn(TH, "text-right")}>{tt("Price")}</th>
-                <th className={cn(TH, "text-right")}>{tt("Crossed at")}</th>
-                <th className={cn(TH, "pr-4 text-right")}>{tt("Move since")}</th>
+                <th className={cn(TH, "text-right")}>{tt("Entry")}</th>
+                <th className={cn(TH, "text-right")}>{tt("Target / SL")}</th>
+                <th className={cn(TH, "pr-4 text-right")}>{tt("Result")}</th>
               </tr>
             </thead>
             <tbody className="divide-y">
-              {f.signals.map((s) => (
+              {f.signals.map((s) => {
+                const o = outcome(s, x.price);
+                return (
                 <tr key={`${s.day}${s.at}`}>
-                  <td className="py-1.5 pr-2 pl-4 whitespace-nowrap">{s.today ? tt("today") : dm(s.day)} {s.at}</td>
-                  <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}</td>
+                  <td className="py-1.5 pr-2 pl-4 whitespace-nowrap">{s.today ? tt("today") : dm(s.day)}<span className={SUB}>{s.at}</span></td>
+                  <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal whitespace-nowrap")}>{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span></td>
                   <td className={CELL}>{pts(s.price)}</td>
-                  <td className={CELL}>{s.rsi.toFixed(1)}</td>
-                  <td className={cn(CELL, "pr-4")}>{pct(100 * (x.price / s.price - 1))}</td>
+                  <td className={CELL}>
+                    {s.sl == null ? "—" : <><span className="text-gain">{pts(s.target!)}</span><span className={cn(SUB, "text-loss")}>{pts(s.sl)}</span></>}
+                  </td>
+                  <td className={cn(CELL, "pr-4")}>
+                    <span className={cn("font-medium", o.cls)}>{o.word}</span>
+                    {o.gain != null && <span className={cn(SUB, tone(o.gain))}>{pct(o.gain)}</span>}
+                  </td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         ) : (
@@ -216,6 +268,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
         )}
       </div>
       <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
+        {tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")}{" "}
         {tt("Tested on 2020–26 at this setting: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
           0: t.buy[0], 1: pct(t.buy[1]), 2: t.sell[0], 3: pct(t.sell[1]),
         })}

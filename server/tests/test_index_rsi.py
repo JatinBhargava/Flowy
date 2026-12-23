@@ -87,3 +87,21 @@ def test_a_fast_cross_counts_by_where_the_lines_meet():
     c = np.concatenate([_walk(s)["close"].to_numpy() for s in range(6)])
     r, _, buy, sell, _ = X.crosses(c)
     assert (r[buy] >= 30).any() and (r[sell] <= 70).any()
+
+
+def test_a_signals_sl_target_and_what_came_first():
+    t = pd.date_range("2026-12-22 10:00", periods=66, freq="5min")                     # to 15:30
+    d = pd.DataFrame({"open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0}, index=t)
+    d.loc[t[8], "low"] = 98.0                                                            # the last 10 candles' low
+    end, late = t[13], pd.Timestamp("2026-12-22 15:40")
+    p = X.plan(d, 12, "buy", end, d, late)
+    assert (p["sl"], p["target"]) == (98.0, 104.0) and (p["hit"], p["hit_at"], p["exit"]) == ("out", "15:15", 100.0)
+    assert X.plan(d, 12, "buy", end, d, pd.Timestamp("2026-12-22 12:00"))["hit"] is None    # still open
+    up = d.copy()
+    up.loc[t[20], "high"] = 104.0
+    assert X.plan(up, 12, "buy", end, up, late)["hit"] == "target"
+    up.loc[t[20], "low"] = 97.0
+    assert X.plan(up, 12, "buy", end, up, late)["hit"] == "sl"                            # both in one candle: the SL
+    sell = X.plan(up, 12, "sell", end, up, late)
+    assert (sell["sl"], sell["target"], sell["hit"]) == (100.5, 99.0, "sl")
+    assert X.plan(d, 64, "buy", pd.Timestamp("2026-12-22 15:15"), d, late) == {}          # too late in the day
