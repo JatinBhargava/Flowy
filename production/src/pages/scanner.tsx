@@ -11,7 +11,7 @@ import { OrbPortfolio } from "@/components/scanner/orb-portfolio"
 import { IndexPlans } from "@/components/scanner/indices"
 import { ORB_SORTS, PlanList, PlanTable, sortPlans, type Group, type OrbSort } from "@/components/scanner/signals"
 import { Watchlist } from "@/components/scanner/watchlist"
-import { rescan, shown, type Show } from "@/lib/orb-second"
+import { rescan, SHOWS, shown, type Show } from "@/lib/orb-second"
 import { dataOf, fetchJson, usePoll } from "@/lib/api"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
@@ -113,7 +113,7 @@ export function Scanner() {
   const pool = useMemo(() => onSide(listed, filters), [listed, filters])
   const picks = pool.filter((p) => shown(p, filters.show) && matches(filters.q, p.symbol))
   const nFilters = activeFilters(filters)
-  const counts = useMemo(() => Object.fromEntries((["all", "enter", "trade", "done"] as const).map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>, [pool])
+  const counts = useMemo(() => Object.fromEntries(SHOWS.map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>, [pool])
 
   const wide = useWide()
   const [tab, setTab] = useState<Tab>("signals")

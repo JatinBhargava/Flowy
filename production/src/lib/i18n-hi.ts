@@ -2289,7 +2289,10 @@ export const HI: Record<string, string> = {
   "Volume at least": "वॉल्यूम कम से कम",
   "Any": "कोई भी",
   "No stock passes these filters.": "इन फ़िल्टर पर कोई शेयर नहीं है।",
-  "Can enter: waiting for the break, or broken out but not yet at T1": "अभी ले सकते हैं: ब्रेक का इंतज़ार, या ब्रेक हो चुका पर अभी T1 तक नहीं पहुँचा",
+  "Can enter: waiting for the break, or out of its range now by at most 1%, either side, even after an earlier stop (then with the new break's levels). Past 1%: further out. No new entries from 15:00": "अभी ले सकते हैं: ब्रेक का इंतज़ार, या अभी रेंज से बाहर पर 1% से ज़्यादा नहीं, किसी भी तरफ़, पहले स्टॉप लगा हो तब भी (तब नए ब्रेक के लेवल के साथ)। 1% से आगे: उससे ज़्यादा बाहर। 15:00 के बाद नई एंट्री नहीं",
+  "Past 1%": "1% से आगे",
+  "Above its range again": "फिर से रेंज के ऊपर",
+  "Below its range again": "फिर से रेंज के नीचे",
   "How far the first stop is from the entry: a nearer stop loses less when it is hit": "पहला स्टॉप एंट्री से कितना दूर है: पास का स्टॉप लगने पर कम नुक़सान होता है",
   "Buys only in an up-trend, sells only in a down-trend (15-minute EMA 9/21 and RSI)": "ख़रीद सिर्फ़ अप-ट्रेंड में, बिक्री सिर्फ़ डाउन-ट्रेंड में (15-मिनट EMA 9/21 और RSI)",
 }

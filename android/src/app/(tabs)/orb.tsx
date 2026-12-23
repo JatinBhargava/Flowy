@@ -12,7 +12,7 @@ import { dm, ist, pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept, useKeptObject } from "@/lib/kept";
 import { changed, type ClaudeBook, claudeRows, everyPlan, madeOf, moneyAt, onSide, ORB_SORTS, type OrbFilters, type OrbSort, passing, type Plan, type PlanState, type Range, riskOf, ruleOf, SCAN_KEY, type ScanResult, sortPlans, START, STATES, stepWords, type Trade, type Volume, wishOf } from "@/lib/orb";
-import { rescan, type Show, shown, stepsShown } from "@/lib/orb-second";
+import { rescan, type Show, SHOWS, shown, stepsShown } from "@/lib/orb-second";
 import { search } from "@/lib/search";
 import { type Theme, useTheme } from "@/lib/theme";
 
@@ -37,16 +37,17 @@ const tone = (th: Theme, v: number) => (v > 0 ? th.gain : v < 0 ? th.loss : th.s
 /** What the row and its details both say about a plan. */
 function readPlan(p: Plan, th: Theme) {
   const moods: Partial<Record<PlanState, Mood>> = { wait: "wait", active: "live", target: "won", stopped: "lost" };
+  const again = p.again; // its first trade is over and it is out of its range again: a new break
   const breaking = p.live?.breaking;
   const words = p.state === "active" && !p.live?.stop_touched ? stepWords(p.top ?? 0, "open") : p.state === "target" ? stepWords(p.top ?? 0, "trail") : p.state === "closed" ? stepWords(p.top ?? 0, p.out_at === "15:14" ? "15:14" : "trail") : null;
-  const pill = breaking ? (breaking === "up" ? tt("Breaking above now") : tt("Breaking below now")) : words ? words : p.state === "active" && p.live?.stop_touched ? tt("At its stop now") : p.state === "closed" ? tt("Squared off") : tt(STATES.find(([k]) => k === p.state)?.[1] ?? "Skip");
+  const pill = breaking ? (breaking === "up" ? tt("Breaking above now") : tt("Breaking below now")) : again ? (again === "up" ? tt("Above its range again") : tt("Below its range again")) : words ? words : p.state === "active" && p.live?.stop_touched ? tt("At its stop now") : p.state === "closed" ? tt("Squared off") : tt(STATES.find(([k]) => k === p.state)?.[1] ?? "Skip");
   const long = p.side !== "SHORT";
   const way: Way | undefined = Number.isNaN(p.entry) ? undefined : { entry: p.entry, long, stop: p.stop, stop0: p.stop0, top: p.top };
   const levels = way && lineOf(way);
   const made = madeOf(p);
   return {
-    pill, mood: breaking ? ("live" as const) : (moods[p.state] ?? "off"), way, levels, running: made != null,
-    r: levels && (made != null || p.state === "wait") ? atR(levels, made != null && p.state !== "active" ? (p.out ?? p.price) : p.price) : null, // waiting: how near the price is
+    pill, mood: breaking || again ? ("live" as const) : (moods[p.state] ?? "off"), way, levels, running: made != null,
+    r: levels && (made != null || p.state === "wait" || !!again) ? atR(levels, made != null && p.state !== "active" ? (p.out ?? p.price) : p.price) : null, // waiting: how near the price is
     result: made != null ? pct(made) : undefined, resultC: tone(th, made ?? 0), change: pct(p.chg_pct, 1), changeC: tone(th, p.chg_pct),
     words: { entry: long ? tt("Buy above") : tt("Sell below") },
   };
@@ -95,7 +96,7 @@ function PlanAbout({ p }: { p: Plan }) {
 const VOLUMES = [["2", "≥ 2×"], ["3", "≥ 3×"], ["5", "≥ 5×"], ["0", "Any"]] as const;
 const volumes = () => VOLUMES.map(([k, l]) => [k, k === "0" ? tt("Any") : l] as const);
 const SIDES = () => [["mixed", tt("Buy & sell")], ["long", tt("Buy only")], ["short", tt("Sell only")]] as const;
-const shows = (n: Record<Show, number>) => ([["all", tt("All")], ["enter", tt("Can enter")], ["trade", tt("In trade")], ["done", tt("Finished")]] as const).map(([k, l]) => [k, `${l} ${n[k]}`] as const);
+const shows = (n: Record<Show, number>) => ([["all", tt("All")], ["enter", tt("Can enter")], ["past", tt("Past 1%")], ["trade", tt("In trade")], ["done", tt("Finished")]] as const).map(([k, l]) => [k, `${l} ${n[k]}`] as const);
 
 /** The sort is not here: it has its own button in the row above the list (user, 24 Dec 2026). */
 function Filters({ f, set, counts, open, close, found }: {
@@ -109,7 +110,7 @@ function Filters({ f, set, counts, open, close, found }: {
         <Choice<string> value={String(f.volume)} onChange={(v) => set({ volume: Number(v) as Volume })} options={volumes()} />
       </Group>
       <Group label={tt("Side")}><Choice<OrbFilters["sides"]> value={f.sides} onChange={(v) => set({ sides: v })} options={SIDES()} /></Group>
-      <Group label={tt("Show")} note={tt("Can enter: waiting for the break, or broken out but not yet at T1")}>
+      <Group label={tt("Show")} note={tt("Can enter: waiting for the break, or out of its range now by at most 1%, either side, even after an earlier stop (then with the new break's levels). Past 1%: further out. No new entries from 15:00")}>
         <Choice<Show> value={f.show} onChange={(v) => set({ show: v })} options={shows(counts)} />
       </Group>
       <Group label={tt("Stop within")} note={tt("How far the first stop is from the entry: a nearer stop loses less when it is hit")}>
@@ -335,7 +336,7 @@ export default function OrbTab() {
     const w = want.f;
     const pool = onSide(listed, w.sides);
     const seen = pool.filter((p) => shown(p, w.show));
-    const counts = Object.fromEntries((["all", "enter", "trade", "done"] as const).map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>;
+    const counts = Object.fromEntries(SHOWS.map((k) => [k, pool.filter((p) => shown(p, k)).length])) as Record<Show, number>;
     // any volume comes earliest first until another sort is chosen
     const order = (x: Plan[]) => (!w.volume && want.by === "rvol" ? x : sortPlans(x, want.by, want.dir === "d"));
     const trades = order(seen);

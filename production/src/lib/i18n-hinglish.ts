@@ -2289,7 +2289,10 @@ export const HINGLISH: Record<string, string> = {
   "Volume at least": "Volume kam se kam",
   "Any": "Koi bhi",
   "No stock passes these filters.": "In filters par koi stock nahi hai.",
-  "Can enter: waiting for the break, or broken out but not yet at T1": "Abhi le sakte hain: break ka intezaar, ya break ho chuka par abhi T1 tak nahi pahuncha",
+  "Can enter: waiting for the break, or out of its range now by at most 1%, either side, even after an earlier stop (then with the new break's levels). Past 1%: further out. No new entries from 15:00": "Abhi le sakte hain: break ka intezaar, ya abhi range ke bahar par 1% se zyada nahi, kisi bhi taraf, pehle stop laga ho tab bhi (tab naye break ke levels ke saath). 1% se aage: usse zyada bahar. 15:00 ke baad nayi entry nahi",
+  "Past 1%": "1% se aage",
+  "Above its range again": "Phir se range ke upar",
+  "Below its range again": "Phir se range ke neeche",
   "How far the first stop is from the entry: a nearer stop loses less when it is hit": "Pehla stop entry se kitna door hai: paas ka stop lagne par kam loss hota hai",
   "Buys only in an up-trend, sells only in a down-trend (15-minute EMA 9/21 and RSI)": "Buy sirf up-trend mein, sell sirf down-trend mein (15-minute EMA 9/21 aur RSI)",
 }

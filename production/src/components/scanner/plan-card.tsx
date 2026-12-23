@@ -32,6 +32,7 @@ export const STATE: Record<PlanState, { label: string; icon: LucideIcon; dot: st
 export function planLabel(p: Plan): string {
   const top = p.top ?? 0
   if (p.live?.breaking) return p.live.breaking === "up" ? tt("Breaking above now") : tt("Breaking below now")
+  if (p.again) return p.again === "up" ? tt("Above its range again") : tt("Below its range again") // the first trade is over: a new break
   if (p.state === "active") return p.live?.stop_touched ? tt("At its stop now") : top ? tt("In trade · T{0} hit", { 0: top }) : tt("In trade")
   if (p.state === "target") return tt("T{0} hit, out at T{1}", { 0: top, 1: outStep(top) })
   if (p.state === "closed" && p.out_at !== "15:14") return tt("T{0} hit, out at entry", { 0: top })

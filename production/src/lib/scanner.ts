@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react"
 
 import { fetchJson } from "./api"
-import { raisedStop, stepAt, stepsTo, type Show } from "./orb-second"
+import { current, raisedStop, SHOWS, stepAt, stepsTo, type Show } from "./orb-second"
 import { age, load, save } from "./store"
 
 /*
@@ -82,6 +82,8 @@ export interface Plan {
   rv?: [string, number][]
   /** Set from the 20-second price pulse between scans (livePlan): the live price and what it means for the plan. */
   live?: { at: string; breaking?: "up" | "down" | null; /** past the stop, before the candle that says so */ stop_touched?: boolean }
+  /** its first trade is over and it is out of its range again, this side: the levels are this break's (orb-second.ts current()) */
+  again?: "up" | "down"
   entry: number
   /** the stop now: the ORB page's plans raise it as the Ts are reached (lib/orb-second.ts) */
   stop: number
@@ -262,7 +264,7 @@ export const settled = (p: Plan): Plan => (p.state === "active" && p.status.incl
 /** What the trade made, or is making, in % of the entry: the exit's price, or the live one while it is in. No trade
  *  (waiting, forming, too late, skipped): null. */
 export function madeOf(p: Plan): number | null {
-  if (!(p.entry > 0) || !["target", "stopped", "active", "closed"].includes(p.state)) return null
+  if (p.again || !(p.entry > 0) || !["target", "stopped", "active", "closed"].includes(p.state)) return null // out again: no trade on this break
   return (100 * (p.side === "LONG" ? 1 : -1) * ((p.state === "active" ? p.price : (p.out ?? p.price)) - p.entry)) / p.entry
 }
 
@@ -273,12 +275,15 @@ export function forSettings(
   q?: Pulse,
 ) {
   if (!r) return r
-  const now = (p: Plan) => (q && q.day === r.info.day ? livePlan(p, q) : p)
+  // as it stands now: the live prices, then a finished trade's stock out of its range again as that new break; the filters
+  // (side, stop within, with the trend) and the shares go by that
+  const now = (p: Plan) => current(q && q.day === r.info.day ? livePlan(p, q) : p)
   const at = (p: Plan) => p.break_at ?? "99" // breaking out now: no time yet, the latest
-  const kept = r.picks.filter((p) => filterOk(now(p), f)).map((p) => sized(settled(p), s))
-  const picks = f.volume === 0
+  const kept = r.picks.map(settled).filter((p) => filterOk(now(p), f))
+  const picks = (f.volume === 0
     ? kept.map(now).filter((p) => p.break_at || p.live?.breaking).sort((a, b) => at(a).localeCompare(at(b)) || a.symbol.localeCompare(b.symbol))
     : kept.filter((p) => (p.rvol ?? -1) >= s.min_rvol && p.atr_pct >= s.atr_min && p.atr_pct <= s.atr_max).map((p) => now(listedFor(p, s.min_rvol)))
+  ).map((p) => sized(p, s))
   const states: Partial<Record<PlanState, number>> = {}
   for (const p of picks) states[p.state] = (states[p.state] ?? 0) + 1
   const passed_long = picks.filter((p) => p.side === "LONG").length
@@ -312,7 +317,7 @@ export function readFilters(saved: Record<string, unknown>, old: Record<string, 
     plan_from: isPlanTime(saved.plan_from) ? saved.plan_from : "09:30",
     volume: ([0, 2, 3, 5] as const).find((x) => x === v) ?? NO_FILTERS.volume,
     sides: saved.sides === "long" || saved.sides === "short" ? saved.sides : "mixed",
-    show: (["enter", "trade", "done"] as const).find((x) => x === saved.show) ?? "all",
+    show: SHOWS.find((x) => x === saved.show) ?? "all",
     max_stop: [1, 2, 3].find((x) => x === saved.max_stop) ?? 0,
     trend: saved.trend === true,
   }

@@ -118,12 +118,12 @@ export function Controls({
             options={[["2", "2×"], ["3", "3×"], ["5", "5×"], ["0", tt("Any")]] as const}
           />
         </Named>
-        <Named name={tt("Show")} tip={tt("Can enter: waiting for the break, or broken out but not yet at T1")}>
+        <Named name={tt("Show")} tip={tt("Can enter: waiting for the break, or out of its range now by at most 1%, either side, even after an earlier stop (then with the new break's levels). Past 1%: further out. No new entries from 15:00")}>
           <Segmented
             id="f-show"
             value={filters.show}
             onChange={(v) => setF("show", v)}
-            options={([["all", tt("All")], ["enter", tt("Can enter")], ["trade", tt("In trade")], ["done", tt("Finished")]] as const).map(([k, l]) => [k, `${l} ${counts[k]}`] as const)}
+            options={([["all", tt("All")], ["enter", tt("Can enter")], ["past", tt("Past 1%")], ["trade", tt("In trade")], ["done", tt("Finished")]] as const).map(([k, l]) => [k, `${l} ${counts[k]}`] as const)}
           />
         </Named>
         <Named name={tt("Stop within")} tip={tt("How far the first stop is from the entry: a nearer stop loses less when it is hit")}>

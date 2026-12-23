@@ -4,7 +4,7 @@
  */
 import type { Pulse } from "./boards";
 import { tt } from "./i18n";
-import { outStep, raisedStop, type Show, stepAt, stepsTo } from "./orb-second";
+import { current, outStep, raisedStop, type Show, stepAt, stepsTo } from "./orb-second";
 
 export type PlanState = "active" | "wait" | "forming" | "target" | "closed" | "late" | "stopped" | "skip";
 export interface Candle { t: string; o: number; h: number; l: number; c: number; v: number }
@@ -31,6 +31,8 @@ export interface Plan {
   break_rvol?: number | null;
   rv?: [string, number][];
   live?: { at: string; breaking?: "up" | "down" | null; stop_touched?: boolean };
+  /** its first trade is over and it is out of its range again, this side: the levels are this break's (orb-second.ts current()) */
+  again?: "up" | "down";
   entry: number;
   /** the stop now (it moves up as the Ts are reached), the first one, the highest T, and the exit (lib/orb-second.ts) */
   stop: number;
@@ -131,20 +133,22 @@ function sized(p: Plan): Plan {
 
 /** Every stock that passes, loudest first; with any volume every stock that broke its range, earliest first. */
 export function passing(r: ScanResult, f: OrbFilters, pulse?: Pulse): Plan[] {
-  const now = (p: Plan) => (pulse && pulse.day === r.info.day ? live(p, pulse) : p);
-  const kept = r.picks.filter((p) => filterOk(now(p), f)).map(sized); // by the side it breaks now, not the guessed one
+  // as it stands now: the live prices, then a finished trade's stock out of its range again as that new break; the filters
+  // and the shares go by that (the side it breaks now, not the guessed one)
+  const now = (p: Plan) => current(pulse && pulse.day === r.info.day ? live(p, pulse) : p);
+  const kept = r.picks.filter((p) => filterOk(now(p), f));
   const x = ruleOf(f.volume);
   if (!f.volume) {
     // one that the live prices show breaking out now has no time yet: it is the latest
     const at = (p: Plan) => p.break_at ?? "99";
-    return kept.map(now).filter((p) => p.break_at || p.live?.breaking).sort((a, b) => at(a).localeCompare(at(b)) || a.symbol.localeCompare(b.symbol));
+    return kept.map(now).filter((p) => p.break_at || p.live?.breaking).sort((a, b) => at(a).localeCompare(at(b)) || a.symbol.localeCompare(b.symbol)).map(sized);
   }
-  return kept.filter((p) => (p.rvol ?? -1) >= x.min_rvol && p.atr_pct >= x.atr_min && p.atr_pct <= x.atr_max).map((p) => now(listedFor(p, x.min_rvol)));
+  return kept.filter((p) => (p.rvol ?? -1) >= x.min_rvol && p.atr_pct >= x.atr_min && p.atr_pct <= x.atr_max).map((p) => sized(now(listedFor(p, x.min_rvol))));
 }
 /** Every stock of the scan on one range, for the search: as in the list where it passes the filters, else as if there were none. */
 export function everyPlan(r: ScanResult | undefined, f: OrbFilters, pulse?: Pulse): Map<string, Plan> {
   if (!r) return new Map();
-  const free = r.picks.map((p) => sized(p)).map((p) => (pulse && pulse.day === r.info.day ? live(p, pulse) : p));
+  const free = r.picks.map((p) => sized(current(pulse && pulse.day === r.info.day ? live(p, pulse) : p)));
   return new Map([...free, ...passing(r, f, pulse)].map((p) => [p.symbol, p]));
 }
 /** The chosen side, loudest first. */
@@ -175,7 +179,7 @@ export function moneyAt(p: Plan) {
 
 /** What the trade made, or is making, in % of the entry; null when there is no trade. */
 export function madeOf(p: Plan): number | null {
-  if (!(p.entry > 0) || !["target", "stopped", "active", "closed"].includes(p.state)) return null;
+  if (p.again || !(p.entry > 0) || !["target", "stopped", "active", "closed"].includes(p.state)) return null; // out again: no trade on this break
   return (100 * (p.side === "LONG" ? 1 : -1) * ((p.state === "active" ? p.price : (p.out ?? p.price)) - p.entry)) / p.entry;
 }
 /** Which T a trade reached and where it ended; null: its state says it all. */
