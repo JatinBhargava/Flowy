@@ -10,7 +10,7 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
     pulse   every 20 s in market hours (then every 2 minutes to 16:00, for the official close), on its own thread: every F&O stock's (and the RSI 60 board's) last price and day high / low in batches
             of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB),
             together with the newer prices of Groww's streaming feed (live_px.py)
-    live    every second in market hours, the prices that changed in the streaming feed on Supabase Realtime (live_px.py):
+    live    every 2 s in market hours, the prices that changed in the streaming feed on Supabase Realtime (live_px.py):
             the app and the website lay them over the pulse
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
             prices also go to live_prices. (The EMA page's presets were re-scanned here every 60 s until the page was
@@ -323,7 +323,7 @@ def main() -> None:
     telegram_bot.start(Supabase())
     from . import rsi60_live                                           # Groww's streaming feed: the RSI 60 board's newest
     rsi60_live.start()                                                 # candles and every page's live prices
-    from . import live_px                                              # those prices on Supabase Realtime, every second
+    from . import live_px                                              # those prices on Supabase Realtime, every 2 s
     live_px.start(Supabase(), lambda day: bool(load_state(day).get("closed")))
     from . import news                                                 # the News page: feeds every 10 minutes,
     news.start(Supabase())                                             # Claude's morning and evening briefs

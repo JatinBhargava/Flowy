@@ -7,7 +7,7 @@ board and momentum and index also use groww live feed? not 20sec pulse"; "check 
     PULSE   the 20-second requests (publisher.pulse_once) stay: they bring Groww's own day high and low (a spike between two
             feed prices is not seen) and stand in when the feed is down. Each one folds in too; a stock is sent out only
             once a pulse has given its day's high and low.
-    PUSH    every PUSH_S (1 s) in market hours what changed goes out on Supabase Realtime (channel CHANNEL, event "px":
+    PUSH    every PUSH_S (2 s) in market hours what changed goes out on Supabase Realtime (channel CHANNEL, event "px":
             {day, at, px: {sym: [last, high, low]}}), everything every FULL_S; the app and the website lay it over the
             20-second snapshot, which is saved from here too. Nothing here places or touches an order.
 """
@@ -23,7 +23,7 @@ from .config import IST
 log = logging.getLogger("aitrader.live_px")
 
 CHANNEL, EVENT = "live-prices", "px"
-PUSH_S, FULL_S = 1.0, 30.0           # every second (user: "will prices live also update live (every second)")
+PUSH_S, FULL_S = 2.0, 30.0           # every 2 s (user: "if 2 sec is okay i am fine"): half the Realtime messages of 1 s
 FRESH_MS = 15_000                       # a feed price newer than this beats the pulse's last price
 OPEN, CLOSE = time(9, 15), time(15, 30)
 

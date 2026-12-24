@@ -1,7 +1,7 @@
 // copied from the website by scripts/strings.mjs (npm run strings): do not edit
 /*
  * Live prices from Groww's streaming feed, pushed by the droplet (server/aitrader/live_px.py) on Supabase Realtime every
- * second in market hours (user, 24 Dec 2026: "breakout board and momentum and index also use groww live feed? not 20sec
+ * 2 s in market hours (user, 24 Dec 2026: "breakout board and momentum and index also use groww live feed? not 20sec
  * pulse"). Without supabase-js: Realtime's own protocol over a WebSocket, which browsers and phones have built in. One
  * socket for every listener on a page; it opens again by itself, waiting longer each time. The 20-second snapshot stays
  * underneath: each stock's live price is laid over it only when it is newer. The app copies this file

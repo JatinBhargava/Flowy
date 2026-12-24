@@ -12,7 +12,7 @@ export interface Pulse {
 }
 
 /**
- * The pulse with Groww's live prices laid over it (lib/live.ts: every second in market hours, while the page is in view); the
+ * The pulse with Groww's live prices laid over it (lib/live.ts: every 2 s in market hours, while the page is in view); the
  * 20-second snapshot underneath stays, and is all there is when the live channel is quiet or down.
  */
 export function useLivePulse(on = true): Pulse | undefined {

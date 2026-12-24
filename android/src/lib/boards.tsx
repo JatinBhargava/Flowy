@@ -9,7 +9,7 @@ import { type Levels, useLevels } from "./levels";
 import { fold, type Live, listen, overlay } from "./live";
 import type { ClaudeBook } from "./orb";
 
-/** Live prices: [last, day high, day low]. The 20-second snapshot with Groww's feed laid over it every second (lib/live.ts). */
+/** Live prices: [last, day high, day low]. The 20-second snapshot with Groww's feed laid over it every 2 s (lib/live.ts). */
 export interface Pulse {
   day: string;
   at: string;
@@ -218,7 +218,7 @@ export function BoardsProvider({ children }: { children: ReactNode }) {
   return <R5Ctx.Provider value={button}><Ctx.Provider value={boards}>{children}</Ctx.Provider></R5Ctx.Provider>;
 }
 export const useBoards = () => useContext(Ctx)!;
-/** Groww's live prices from the droplet (server/aitrader/live_px.py), every second in market hours, while the app is on the
+/** Groww's live prices from the droplet (server/aitrader/live_px.py), every 2 s in market hours, while the app is on the
  *  screen (user, 24 Dec 2026: "breakout board and momentum and index also use groww live feed? not 20sec pulse"). */
 function useLive(): Live | undefined {
   const [live, setLive] = useState<Live>();
