@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 
-import { CLOUD, cloudFetch } from "./cloud"
+import { ANON, BASE, CLOUD, cloudFetch, snapshotKey } from "./cloud"
+import { listenBoard } from "./live"
 import { age, load, save } from "./store"
 
 /*
@@ -156,7 +157,11 @@ export function usePoll<T>(url: string | null, everyMs: number, persist = true):
         id = window.setInterval(tick, everyMs)
       }, wait || everyMs)
     })()
+    // the server says this board was just saved (events.py board.updated, on the live channel): read it now
+    const k = snapshotKey(u)
+    const off = CLOUD && BASE && ANON ? listenBoard(BASE, ANON, (m) => m.key === k && void tick()) : undefined
     return () => {
+      off?.()
       alive = false
       ctrl.abort()
       window.clearTimeout(first)

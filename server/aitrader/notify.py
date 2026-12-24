@@ -37,6 +37,21 @@ def channel() -> str | None:
     return None
 
 
+def owner(subject: str, text: str) -> bool:
+    """To the owner alone (TELEGRAM_CHAT_ID, else Gmail): the system's own warnings, never to linked users."""
+    own = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    try:
+        if os.environ.get("TELEGRAM_BOT_TOKEN") and own.lstrip("-").isdigit():
+            from .telegram_bot import tg
+            return bool(tg("sendMessage", {"chat_id": int(own), "text": f"{subject}\n\n{text}",
+                                           "disable_web_page_preview": "true"}).get("ok"))
+        if channel() == "gmail":
+            return send(subject, text) > 0
+    except Exception as exc:                                           # noqa: BLE001
+        log.warning("notify: the owner's message not sent (%s)", type(exc).__name__)
+    return False
+
+
 def send(subject: str, text: str) -> int:
     """Send ``text`` (plain, a few lines) by the configured channel. Returns how many went."""
     ch = channel()

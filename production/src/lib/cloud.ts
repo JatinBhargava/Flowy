@@ -7,6 +7,7 @@
  */
 
 import { tt } from "./i18n";
+import { tableFor } from "./tables";
 
 export const BASE = (
   import.meta.env.VITE_SUPABASE_URL as string | undefined
@@ -69,17 +70,24 @@ export async function cloudFetch<T>(
   const { accessToken } = await import("@/lib/auth");
   const token = await accessToken();
   const headers = { apikey: ANON!, Authorization: `Bearer ${token ?? ANON}` };
-  const q = `${BASE}/rest/v1/snapshots?select=data,built_at&key=eq.${encodeURIComponent(key)}`;
-  let res: Response;
-  try {
-    res = await fetch(q, { headers, signal: AbortSignal.timeout(ms) });
-  } catch {
-    throw new Error(
-      "Cannot reach the data store (Supabase). Check your connection and try again.",
-    );
-  }
-  if (!res.ok) throw new Error(`Data store: ${res.status} ${res.statusText}`);
-  const rows = (await res.json()) as { data: unknown; built_at: string }[];
+  // its own table (lib/tables.ts); a row saved before the split, or a table not made yet: snapshots
+  const read = async (table: string) => {
+    const q = `${BASE}/rest/v1/${table}?select=data,built_at&key=eq.${encodeURIComponent(key)}`;
+    let res: Response;
+    try {
+      res = await fetch(q, { headers, signal: AbortSignal.timeout(ms) });
+    } catch {
+      throw new Error(
+        "Cannot reach the data store (Supabase). Check your connection and try again.",
+      );
+    }
+    if (res.status === 404 && table !== "snapshots") return [];
+    if (!res.ok) throw new Error(`Data store: ${res.status} ${res.statusText}`);
+    return (await res.json()) as { data: unknown; built_at: string }[];
+  };
+  const table = tableFor(key);
+  let rows = await read(table);
+  if (!rows.length && table !== "snapshots") rows = await read("snapshots");
   if (!rows.length)
     throw new Error(
       key.startsWith("POST /api/scan?")

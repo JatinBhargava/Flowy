@@ -10,6 +10,10 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
     pulse   every 20 s in market hours (then every 2 minutes to 16:00, for the official close), on its own thread: every F&O stock's (and the RSI 60 board's) last price and day high / low in batches
             of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB),
             together with the newer prices of Groww's streaming feed (live_px.py)
+    events  the event bus (events.py; start_events): a candle that closes on Groww's feed builds the RSI 60 and index
+            boards at once, a saved board is pushed to the app and the website, a breakout wakes its alerts, and the
+            important events go to table events. The timers below stay as the net when an event does not come.
+    clean   16:45 every day: the nightly clean-up (cleanup.py), each kind of data kept only as long as it is needed
     live    every 2 s in market hours, the prices that changed in the streaming feed on Supabase Realtime (live_px.py):
             the app and the website lay them over the pulse
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
@@ -64,6 +68,10 @@ RSI60_CHARTS = "/api/rsi60/charts"                  # its candles for the R1 / S
 RSI60_INDEX = "/api/rsi60/index"                    # the page's Indexes tab: NIFTY 50 / BANK NIFTY (index_rsi.py)
 RSI60_KEY, RSI60_EVERY, RSI60_LAG = "/api/rsi60/live", 5, 50
 RSI60_LIVE_LAG = 8                               # with the feed: seconds after a candle ends, for its last prices to come
+RSI60_WAKE = threading.Event()                    # events: candle.closed wakes the board loop (lag 0 for that slot)
+_WOKE: dict = {"slot": None}
+_PREV_RSI60: dict = {}                            # the last board's rows, for announce.rsi60
+CLEAN_AT = time(16, 45)                           # the nightly clean-up (cleanup.py), after the 16:30 daily board
 RSI60_FROM, RSI60_TO = time(9, 20), time(15, 30)
 RSI60_QUIET = (time(9, 29), time(9, 34))
 PULSE_FROM, PULSE_TO = time(9, 15), time(16, 0)
@@ -260,6 +268,9 @@ def save_index_rsi(sb, indices) -> None:
         out = board(indices.get(), now, official_close(now))
         if out["ok"]:
             sb.put(RSI60_INDEX, out)
+            from . import announce, events
+            for topic, eid, data in announce.index(out):
+                events.post(topic, eid, data)
             push.quietly(push.index_board, out, now)
     except Exception as exc:                                             # noqa: BLE001
         log.info("index RSI skipped: %s", str(exc)[:120])
@@ -270,10 +281,15 @@ def rsi60_loop(sb, stop: threading.Event) -> None:
     thread so it never waits for a 15-minute run. A missed slot is skipped, not queued."""
     last: str | None = None
     idx: threading.Thread | None = None
-    while not stop.wait(5.0):
+    while not stop.is_set():
+        RSI60_WAKE.wait(5.0)                                           # a candle.closed event, or the timer's 5 s
+        RSI60_WAKE.clear()
         now = datetime.now(IST)
         from . import rsi60_live
-        lag = RSI60_LIVE_LAG if rsi60_live.healthy() else RSI60_LAG
+        mark = now.replace(second=0, microsecond=0)
+        mark -= timedelta(minutes=mark.minute % RSI60_EVERY)
+        woke = _WOKE["slot"] == mark.strftime("%H:%M")                  # its candle has just closed on the feed
+        lag = 0 if woke else RSI60_LIVE_LAG if rsi60_live.healthy() else RSI60_LAG
         slot = rsi60_due(now, last, load_state(now.date().isoformat()).get("closed"), lag)
         s = _SESSION.get("s")
         if not slot or s is None:
@@ -288,6 +304,9 @@ def rsi60_loop(sb, stop: threading.Event) -> None:
             if out and out.get("ok"):
                 sb.put(RSI60_KEY, out)
                 sb.put(RSI60_CHARTS, s.market.rsi60.charts)
+                from . import announce, events                           # what changed, as events
+                for topic, eid, data in announce.rsi60(out, _PREV_RSI60):
+                    events.post(topic, eid, data)
                 from . import push                                       # the Panda app's notifications
                 threading.Thread(target=push.quietly, args=(push.stocks_board, out, now), daemon=True, name="push").start()
                 log.info("RSI 60 (%s): %s pass, saved in %ss", slot, out.get("passing"), round(_time.time() - t0))
@@ -296,10 +315,55 @@ def rsi60_loop(sb, stop: threading.Event) -> None:
 
 
 def beat(sb, job: str | None = None, failed: int | None = None) -> None:
+    from . import events, push
     try:
-        sb.put(HEARTBEAT_KEY, {"at": datetime.now(IST).isoformat(timespec="seconds"), "job": job, "failed": failed})
+        sb.put(HEARTBEAT_KEY, {"at": datetime.now(IST).isoformat(timespec="seconds"), "job": job, "failed": failed,
+                               **({"events": events.BUS.stats()} if events.BUS else {})})
+        sb.put_rows("alert_deliveries", push.take_delivered(), "event_id,user_id,channel", ignore=True)
     except Exception:                                                    # noqa: BLE001
         log.warning("heartbeat not saved", exc_info=True)
+
+
+def start_events() -> None:
+    """The bus (events.py) and the publisher's listeners. Events wake what exists sooner; the timers stay as the net:
+        candle.closed     board-now        the RSI 60 and index boards are built now (rsi60_loop), not at their timer
+        board.updated     realtime         "board" on Supabase Realtime: the app and the website reload it now
+        breakout.started  breakout-alerts  the breakout notifications look now (orb_alerts), not at the next 20 s
+        the important     cloud            into table events (supabase/split.sql), 90 days
+    A listener that gives up after 3 tries: the owner is told on Telegram, at most every 10 minutes a listener."""
+    from . import events, live_px, notify, orb_alerts, ranges
+    from .cloud import Supabase
+    sb = Supabase()
+    b = events.bus("publisher")
+    told: dict[str, float] = {}
+
+    def failed(name: str, ev: dict, why: str) -> None:
+        if _time.time() - told.get(name, 0.0) > 600:
+            told[name] = _time.time()
+            notify.owner("Flowy: a part of the server gave up",
+                         f"{name} could not handle {ev['id']} after 3 tries ({why}). It is in runs/events/failed-*.jsonl.")
+
+    def board_now(ev: dict) -> None:
+        _WOKE["slot"] = (ev.get("data") or {}).get("slot")
+        RSI60_WAKE.set()
+
+    def breakout(ev: dict) -> None:
+        px = live_px.PX.snapshot()
+        if px:
+            orb_alerts.after_pulse(px, datetime.now(IST))
+
+    def to_cloud(ev: dict) -> None:
+        d = ev.get("data") or {}
+        sb.put_rows("events", [{"id": ev["id"], "topic": ev["topic"], "day": ev["at"][:10], "at": ev["at"], "sym": d.get("sym"),
+                                "scope": ev.get("scope", "public"), "data": d}], "id", ignore=True)
+
+    b.on_failed = failed
+    b.listen("candle.closed", "board-now", board_now)
+    b.listen("board.updated", "realtime", lambda ev: sb.broadcast(live_px.CHANNEL, "board", ev["data"]))
+    b.listen("breakout.started", "breakout-alerts", breakout)
+    b.listen(["signal.on", "signal.off", "level.hit", "breakout.started", "range.formed"], "cloud", to_cloud)
+    if ranges.on_saved not in events.SAVED_HOOKS:
+        events.SAVED_HOOKS.append(ranges.on_saved)
 
 
 def main() -> None:
@@ -317,6 +381,7 @@ def main() -> None:
     pulled, waited = False, None
     from .cloud import Supabase
     sb0 = Supabase()
+    start_events()                                                     # the bus first: everything below may post
     threading.Thread(target=side_loop, args=(Supabase(), threading.Event()), daemon=True).start()
     threading.Thread(target=rsi60_loop, args=(Supabase(), threading.Event()), daemon=True, name="rsi60").start()
     from . import telegram_bot                                         # Mr. Green's Telegram bot: links users' chats
@@ -325,6 +390,9 @@ def main() -> None:
     rsi60_live.start()                                                 # candles and every page's live prices
     from . import live_px                                              # those prices on Supabase Realtime, every 2 s
     live_px.start(Supabase(), lambda day: bool(load_state(day).get("closed")))
+    from . import events                                               # after a restart: what was left unfinished
+    events.BUS.catch_up()
+    cleaned = None
     from . import news                                                 # the News page: feeds every 10 minutes,
     news.start(Supabase())                                             # Claude's morning and evening briefs
     while True:
@@ -343,6 +411,10 @@ def main() -> None:
             if kept != today and now.time() >= time(8, 30):
                 log.info("housekeeping: %s old files deleted", housekeep(now=now))
                 kept = today
+            if cleaned != today and now.time() >= CLEAN_AT:                # the nightly clean-up (cleanup.py)
+                from . import cleanup
+                threading.Thread(target=cleanup.run, args=(Supabase(), now), daemon=True, name="cleanup").start()
+                cleaned = today
             st = load_state(today)
             got = due(now, st, plan_on())
             if got and got[0] == "live" and plan_pending(now):

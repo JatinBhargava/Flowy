@@ -6,6 +6,8 @@
  * socket for every listener on a page; it opens again by itself, waiting longer each time. The 20-second snapshot stays
  * underneath: each stock's live price is laid over it only when it is newer. The app copies this file
  * (android/scripts/strings.mjs).
+ * The same channel carries "board": a board was saved (server/aitrader/events.py board.updated), so whoever shows it
+ * reloads it now instead of at its next look (listenBoard).
  */
 export type Px = Record<string, [number, number, number]>
 /** What the droplet sends: the prices that changed (everything when `full`), [last, day high, day low]. */
@@ -26,11 +28,17 @@ export interface Live {
 
 export const CHANNEL = "live-prices"
 export const EVENT = "px"
+/** A saved board: its key and when (events.py board.updated). */
+export interface BoardMsg {
+  key: string
+  at: string
+}
 
 type Fn = (m: LiveMsg) => void
+type Any = (payload: never) => void
 interface Conn {
   ws: WebSocket | null
-  subs: Set<Fn>
+  subs: Map<string, Set<Any>>
   ref: number
   beat?: ReturnType<typeof setInterval>
   retry?: ReturnType<typeof setTimeout>
@@ -38,21 +46,33 @@ interface Conn {
 }
 const conns = new Map<string, Conn>()
 
-/** Listens to the channel's messages until the returned function is called. */
+const size = (c: Conn) => [...c.subs.values()].reduce((n, s) => n + s.size, 0)
+
+/** Listens to the channel's price messages until the returned function is called. */
 export function listen(base: string, key: string, on: Fn): () => void {
+  return listenTo(base, key, EVENT, on as Any)
+}
+
+/** Listens to the channel's board messages until the returned function is called. */
+export function listenBoard(base: string, key: string, on: (m: BoardMsg) => void): () => void {
+  return listenTo(base, key, "board", on as Any)
+}
+
+function listenTo(base: string, key: string, event: string, on: Any): () => void {
   const id = `${base} ${key}`
   let c = conns.get(id)
   if (!c) {
-    c = { ws: null, subs: new Set(), ref: 0, wait: 1000 }
+    c = { ws: null, subs: new Map(), ref: 0, wait: 1000 }
     conns.set(id, c)
   }
   const conn = c
-  conn.subs.add(on)
+  if (!conn.subs.has(event)) conn.subs.set(event, new Set())
+  conn.subs.get(event)!.add(on)
   const send = (o: object) => {
     if (conn.ws?.readyState === 1) conn.ws.send(JSON.stringify({ ...o, ref: String(++conn.ref) }))
   }
   const open = () => {
-    if (!conn.subs.size || conn.ws) return
+    if (!size(conn) || conn.ws) return
     const ws = new WebSocket(`${base.replace(/^http/, "ws")}/realtime/v1/websocket?apikey=${encodeURIComponent(key)}&vsn=1.0.0`)
     conn.ws = ws
     ws.onopen = () => {
@@ -63,7 +83,9 @@ export function listen(base: string, key: string, on: Fn): () => void {
     ws.onmessage = (e) => {
       try {
         const j = JSON.parse(String(e.data))
-        if (j.event === "broadcast" && j.payload?.event === EVENT && j.payload.payload?.px) conn.subs.forEach((f) => f(j.payload.payload as LiveMsg))
+        const ev = j.event === "broadcast" ? j.payload?.event : undefined
+        const p = j.payload?.payload
+        if (ev && p && (ev !== EVENT || p.px)) conn.subs.get(ev)?.forEach((f) => f(p as never))
       } catch {
         /* not ours */
       }
@@ -71,7 +93,7 @@ export function listen(base: string, key: string, on: Fn): () => void {
     ws.onclose = () => {
       clearInterval(conn.beat)
       conn.ws = null
-      if (conn.subs.size) {
+      if (size(conn)) {
         conn.retry = setTimeout(open, conn.wait)
         conn.wait = Math.min(conn.wait * 2, 30_000)
       }
@@ -80,8 +102,8 @@ export function listen(base: string, key: string, on: Fn): () => void {
   }
   open()
   return () => {
-    conn.subs.delete(on)
-    if (!conn.subs.size) {
+    conn.subs.get(event)?.delete(on)
+    if (!size(conn)) {
       clearTimeout(conn.retry)
       clearInterval(conn.beat)
       const ws = conn.ws

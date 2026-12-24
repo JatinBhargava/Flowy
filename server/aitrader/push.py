@@ -33,6 +33,8 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
+from .config import IST
+
 log = logging.getLogger("aitrader.push")
 
 STATE = Path("runs/push_state.json")
@@ -184,9 +186,26 @@ def people(max_age: float = 60.0) -> list[dict]:
     return list(_people["v"])
 
 
+_DELIVERED: list[dict] = []          # what went to whom, for table alert_deliveries (the publisher sends them on)
+_dlock = threading.Lock()
+
+
 def _tell(who: dict, make, channel: str, path: str, tag: str) -> int:
-    """``make(lang)`` → (title, text), to each of the user's phones."""
-    return sum(post(d["t"], *make(d["lang"]), channel, path, tag) for d in who["devices"] if d["t"] not in _dead)
+    """``make(lang)`` → (title, text), to each of the user's phones. What went is noted for alert_deliveries."""
+    n = sum(post(d["t"], *make(d["lang"]), channel, path, tag) for d in who["devices"] if d["t"] not in _dead)
+    if n:
+        with _dlock:
+            _DELIVERED.append({"event_id": f"{channel}:{tag}", "user_id": who.get("id"), "channel": "push",
+                               "sent_at": datetime.now(IST).isoformat(timespec="seconds")})
+    return n
+
+
+def take_delivered() -> list[dict]:
+    """The deliveries noted since the last call (the publisher writes them to alert_deliveries)."""
+    with _dlock:
+        out = _DELIVERED[:]
+        _DELIVERED.clear()
+    return out
 
 
 def _load() -> dict:

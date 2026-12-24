@@ -37,6 +37,7 @@ from .config import IST
 log = logging.getLogger("aitrader.rsi60.live")
 
 MODE = "live"
+GRACE_S = 3                                                          # a candle is announced this long after it ends
 INDEXES = ("NIFTY", "BANKNIFTY")                                     # the feed's index tokens are their names
 SAMPLE_S, STALE_S = 1.0, 90.0
 OPEN, CLOSE = time(9, 15), time(15, 30)
@@ -131,6 +132,7 @@ class Live:
         self.error: str | None = None
         self.short: set[str] = set()                                   # the shortlist: its candles are built
         self.last_any = 0.0                                            # the last new price of any stock
+        self.closed_upto: datetime | None = None                       # the end of the last candle announced
 
     def _open(self, day: date) -> None:
         from growwapi import GrowwFeed
@@ -149,6 +151,7 @@ class Live:
         self.syms = {t: s for s, t in tok.items()}
         self.short = set(short)
         self.day, self.since, self.error = day, _time.time(), None
+        self.closed_upto = None
         self.candles.drop_before(day)
         self.candles.first_full = _bucket(_time.time() * 1000) + timedelta(seconds=M5)   # a candle begun before: partial
         log.info("live feed: %d stocks (%d of the %s shortlist) and %d indexes subscribed", len(self.syms), len(self.short),
@@ -175,6 +178,28 @@ class Live:
             self.last_any = _time.time()
         return new
 
+    def closes(self, now: datetime) -> list[str]:
+        """candle.closed (events.py) for each 5-minute candle that ended GRACE_S ago while the feed was healthy, one event
+        a slot for all stocks: the boards that listen are built now, not at their timer. A candle the feed saw only part of
+        (it opened during it) or a quiet feed: nothing; the timer and Yahoo do that one, as before. Returns the slots."""
+        from . import events
+        e = now.replace(tzinfo=None) - timedelta(seconds=GRACE_S)       # IST, as the loop gives it
+        end = e.replace(minute=e.minute - e.minute % 5, second=0, microsecond=0)
+        if self.closed_upto is None:
+            self.closed_upto = end                                     # the first look announces nothing old
+            return []
+        out = []
+        while self.closed_upto < end:
+            self.closed_upto += timedelta(seconds=M5)
+            slot, start = self.closed_upto, self.closed_upto - timedelta(seconds=M5)
+            full = self.candles.first_full is not None and start >= self.candles.first_full
+            if not (OPEN < slot.time() <= CLOSE) or not full or _time.time() - self.last_any > 30:
+                continue
+            n = sum(1 for s in self.short if start in (self.candles.bars.get(s) or {}))
+            events.post("candle.closed", f"candle:{slot:%Y%m%d:%H%M}", {"slot": f"{slot:%H:%M}", "start": f"{start:%H:%M}", "tf": 5, "stocks": n})
+            out.append(f"{slot:%H:%M}")
+        return out
+
     def loop(self, stop: threading.Event) -> None:
         from . import orb_live
         while not stop.wait(SAMPLE_S):
@@ -188,6 +213,10 @@ class Live:
                         log.warning("live feed: no new price for %ss: opening it again", int(STALE_S))
                     self._open(now.date())
                 self.sample()
+                self.closes(now)
+                from .live_px import PX
+                from .ranges import RANGES                             # breakouts on the tick (ranges.py)
+                RANGES.check(PX.snapshot(), now.date().isoformat())
                 orb_live.tick(datetime.now(IST))
             except Exception as exc:                                   # noqa: BLE001
                 if str(exc) != self.error:

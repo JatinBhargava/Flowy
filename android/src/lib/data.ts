@@ -3,6 +3,8 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { AppState } from "react-native";
 
 import { ANON, BASE, accessToken } from "./auth";
+import { listenBoard } from "./live";
+import { tableFor } from "./tables";
 
 async function get(url: string, init: RequestInit = {}) {
   const t = (await accessToken()) ?? ANON;
@@ -16,10 +18,21 @@ async function get(url: string, init: RequestInit = {}) {
 }
 
 /** One saved answer of the server's (table "snapshots"), as the website reads it: production/src/lib/cloud.ts. */
+/** A key's rows from its own table (lib/tables.ts); a row saved before the split, or a table not made yet: snapshots. */
+async function rowsOf<R>(key: string, select: string): Promise<R[]> {
+  const read = async (table: string) => {
+    const r = await get(`${BASE}/rest/v1/${table}?select=${select}&key=eq.${encodeURIComponent(key)}`);
+    if (r.status === 404 && table !== "snapshots") return [];
+    if (!r.ok) throw new Error(`Data store: ${r.status}`);
+    return (await r.json()) as R[];
+  };
+  const table = tableFor(key);
+  const rows = await read(table);
+  return rows.length || table === "snapshots" ? rows : read("snapshots");
+}
+
 export async function snapshot<T>(key: string): Promise<T> {
-  const r = await get(`${BASE}/rest/v1/snapshots?select=data&key=eq.${encodeURIComponent(key)}`);
-  if (!r.ok) throw new Error(`Data store: ${r.status}`);
-  const rows = (await r.json()) as { data: T & { $file?: string } }[];
+  const rows = await rowsOf<{ data: T & { $file?: string } }>(key, "data");
   if (!rows.length) throw new Error("Not saved yet");
   const file = rows[0].data?.$file;
   if (!file) return rows[0].data;
@@ -30,9 +43,7 @@ export async function snapshot<T>(key: string): Promise<T> {
 
 /** When the server last saved `key`: a few bytes, asked before the board itself. */
 async function builtAt(key: string): Promise<string> {
-  const r = await get(`${BASE}/rest/v1/snapshots?select=built_at&key=eq.${encodeURIComponent(key)}`);
-  if (!r.ok) throw new Error(`Data store: ${r.status}`);
-  return ((await r.json()) as { built_at: string }[])[0]?.built_at ?? "";
+  return (await rowsOf<{ built_at: string }>(key, "built_at"))[0]?.built_at ?? "";
 }
 
 /** Big boards already read in this run, with when the server saved them: read again only when that changes. */
@@ -117,11 +128,28 @@ export function usePoll<T>(key: string, every: number, keep: boolean | "big" = t
       void refresh();
       id = setInterval(refresh, every);
     };
+    // the server says this board was just saved (events.py board.updated): read it now; only while on screen
+    let off: (() => void) | undefined;
+    const hear = () => {
+      off?.();
+      off = BASE && ANON ? listenBoard(BASE, ANON, (m) => void (m.key === key && refresh())) : undefined;
+    };
     go();
-    const sub = AppState.addEventListener("change", (s) => (s === "active" ? go() : clearInterval(id)));
+    hear();
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "active") {
+        go();
+        hear();
+      } else {
+        clearInterval(id);
+        off?.();
+        off = undefined;
+      }
+    });
     return () => {
       alive.current = false;
       clearInterval(id);
+      off?.();
       sub.remove();
     };
   }, [key, every, keep, on, refresh]);

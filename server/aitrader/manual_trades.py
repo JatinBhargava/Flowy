@@ -98,6 +98,23 @@ def save(rec: dict) -> None:
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(rec, default=str))
     tmp.replace(f)
+    if CLOUD_COPY:                                                     # a copy in table real_orders, never waited for
+        threading.Thread(target=_to_cloud, args=(rec,), daemon=True).start()
+
+
+CLOUD_COPY = False           # set by the order service (order_service.main): tests and tools never write the real table
+
+
+def _to_cloud(rec: dict) -> None:
+    """The day's trades into table real_orders (supabase/split.sql; the service key only), a row a trade. Never raises:
+    the file above is the record; this is its copy off the droplet."""
+    try:
+        from .cloud import Supabase
+        Supabase().put_rows("real_orders", [{"id": str(t.get("id")), "day": rec["day"], "sym": t.get("sym"), "status": t.get("status"),
+                                             "data": t, "updated_at": datetime.now(IST).isoformat(timespec="seconds")}
+                                            for t in rec.get("trades") or [] if t.get("id")], "id")
+    except (Exception, SystemExit):                                    # noqa: BLE001 - SystemExit: no Supabase keys
+        log.info("manual trades: the copy in real_orders not saved", exc_info=True)
 
 
 def _event(t: dict, now: datetime, what: str, reply=None) -> None:
@@ -483,10 +500,15 @@ def _broker():
     return GrowwBroker(_groww())
 
 
+WAKE = threading.Event()     # order_feed.py: an order update from Groww; the watcher looks now, not at its next 5 s
+
+
 def loop(stop: threading.Event) -> None:
-    """Every WATCH_S seconds on weekdays 09:15–15:30: today's active trades (a fresh broker each pass, so prices are
-    fresh)."""
-    while not stop.wait(WATCH_S):
+    """Every WATCH_S seconds on weekdays 09:15–15:30, and at once when Groww says an order changed (WAKE): today's
+    active trades (a fresh broker each pass, so prices are fresh)."""
+    while not stop.is_set():
+        WAKE.wait(WATCH_S)
+        WAKE.clear()
         now = _now()
         if now.weekday() >= 5 or not OPEN_AT <= now.time() <= CLOSE:
             continue

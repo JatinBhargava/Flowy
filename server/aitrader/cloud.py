@@ -34,6 +34,37 @@ from .secrets import load_env
 
 log = logging.getLogger("aitrader.cloud")
 BIG = 1_500_000                         # bytes; larger answers go to storage, not a table row
+
+# Where an answer is kept, by its lifetime (user, 24 Dec 2026: "table split"; supabase/split.sql). The website and the app
+# route the same way (production/src/lib/cloud.ts, android/src/lib/data.ts):
+#   stock_pages  one stock's page (?sym=): rebuilt while the stock is followed; gone after 30 days without a rebuild
+#   day_history  one day's answer (?day= / ?d=): picks, an ORB day, Claude's picks of a day; kept a year
+#   snapshots    the live boards (and the clock's marks): overwritten in place, never grows
+STOCK_PAGE = re.compile(r"[?&](sym|symbol)=")
+DAY_PAGE = re.compile(r"[?&](day|d)=")
+_MISSING: set[str] = set()              # new tables not made yet (split.sql not applied): their rows stay in snapshots
+
+
+def table_for(key: str) -> str:
+    if key.startswith("clock:"):
+        return "snapshots"
+    if STOCK_PAGE.search(key):
+        return "stock_pages"
+    if DAY_PAGE.search(key):
+        return "day_history"
+    return "snapshots"
+
+
+def _parts(key: str) -> dict:
+    """kind (the path), sym, day of a key, for the split tables' own columns."""
+    path, _, q = key.partition("?")
+    args = dict(urllib.parse.parse_qsl(q))
+    out = {"kind": path.replace("POST ", "").strip()}
+    if table_for(key) == "stock_pages":
+        out["sym"] = args.get("sym") or args.get("symbol")
+    if table_for(key) == "day_history":
+        out["day"] = (args.get("day") or args.get("d") or "")[:10] or None
+    return out
 BUCKET = "flowy"
 STATE_BUCKET, STATE_FILE = "state", "state.tar.gz"     # private: paper journals and picks history between runs
 STATE_DIRS = ("runs/paper", "runs/picks")
@@ -188,15 +219,31 @@ class Supabase:
         log.info("state saved (%s KB)", round(len(buf.getvalue()) / 1024))
 
     def keys(self, prefix: str) -> list[str]:
-        """Saved answer keys starting with ``prefix`` (keys only: a big answer's row is small anyway)."""
+        """Saved answer keys starting with ``prefix`` (keys only: a big answer's row is small anyway); from its own
+        table and from snapshots, where rows saved before the split still are."""
         q = urllib.parse.quote(prefix.replace("*", "") + "*", safe="/")
-        req = urllib.request.Request(f"{self.url}/rest/v1/snapshots?select=key&key=like.{q}", headers=self._headers({}))
-        with urllib.request.urlopen(req, timeout=60) as r:
-            return [row["key"] for row in json.loads(r.read() or b"[]")]
+        out: list[str] = []
+        for table in dict.fromkeys((table_for(prefix), "snapshots")):
+            if table in _MISSING:
+                continue
+            req = urllib.request.Request(f"{self.url}/rest/v1/{table}?select=key&key=like.{q}", headers=self._headers({}))
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    out += [row["key"] for row in json.loads(r.read() or b"[]")]
+            except urllib.error.HTTPError as e:
+                if not self._missing(e, table):
+                    raise
+        return list(dict.fromkeys(out))
 
     def delete(self, key: str) -> None:
-        """An answer and, if it was big, its file in storage."""
-        self._send("DELETE", f"/rest/v1/snapshots?key=eq.{urllib.parse.quote(key, safe='')}", b"", {})
+        """An answer and, if it was big, its file in storage (from both its table and snapshots)."""
+        for table in dict.fromkeys((table_for(key), "snapshots")):
+            if table not in _MISSING:
+                try:
+                    self._send("DELETE", f"/rest/v1/{table}?key=eq.{urllib.parse.quote(key, safe='')}", b"", {})
+                except RuntimeError as e:
+                    if "PGRST205" not in str(e) and "42P01" not in str(e):
+                        raise
         name = re.sub(r"[^A-Za-z0-9._-]+", "_", key.strip("/")) + ".json"
         try:
             self._send("DELETE", f"/storage/v1/object/{BUCKET}/{name}", b"", {})
@@ -213,11 +260,61 @@ class Supabase:
             name = re.sub(r"[^A-Za-z0-9._-]+", "_", key.strip("/")) + ".json"
             self.put_file(name, raw)
             raw = json.dumps({"$file": name}).encode()
-        row = b'{"key": %s, "data": %s, "built_at": %s}' % (json.dumps(key).encode(), raw,
-                                                             json.dumps(datetime.now(IST).isoformat()).encode())
-        self._send("POST", "/rest/v1/snapshots?on_conflict=key", row,
-                   {"Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"})
+        built = datetime.now(IST).isoformat()
+        table = table_for(key)
+        if table in _MISSING:
+            table = "snapshots"
+        extra = b"" if table == "snapshots" else b"".join(b', "%s": %s' % (k.encode(), json.dumps(v).encode())
+                                                          for k, v in _parts(key).items())
+        row = b'{"key": %s, "data": %s, "built_at": %s%s}' % (json.dumps(key).encode(), raw, json.dumps(built).encode(), extra)
+        try:
+            self._send("POST", f"/rest/v1/{table}?on_conflict=key", row,
+                       {"Content-Type": "application/json", "Prefer": "resolution=merge-duplicates,return=minimal"})
+        except RuntimeError as e:
+            if table == "snapshots" or ("PGRST205" not in str(e) and "42P01" not in str(e)):
+                raise
+            _MISSING.add(table)                                      # split.sql not applied yet: as before
+            log.info("table %s not made yet: %s saved in snapshots", table, key)
+            return self.put(key, data)
+        from . import events                                         # a board saved: whoever shows it can reload now
+        events.saved(key, built, data)
         return len(raw)
+
+    def put_rows(self, table: str, rows: list[dict], on_conflict: str, ignore: bool = False) -> int:
+        """Rows into a table (events, alert_deliveries, real_orders: supabase/split.sql); ``ignore``: an existing row
+        stays as it is (an event is written once). Nothing when the table is not made yet."""
+        if not rows or table in _MISSING:
+            return 0
+        try:
+            self._send("POST", f"/rest/v1/{table}?on_conflict={on_conflict}", json.dumps(rows, default=str).encode(),
+                       {"Content-Type": "application/json",
+                        "Prefer": f"resolution={'ignore' if ignore else 'merge'}-duplicates,return=minimal"})
+        except RuntimeError as e:
+            if "PGRST205" in str(e) or "42P01" in str(e):
+                _MISSING.add(table)
+                return 0
+            raise
+        return len(rows)
+
+    def remove(self, table: str, query: str) -> None:
+        """Rows of ``table`` matching a PostgREST filter (``built_at=lt.2026-11-24``): the nightly clean-up."""
+        if table in _MISSING:
+            return
+        try:
+            self._send("DELETE", f"/rest/v1/{table}?{query}", b"", {"Prefer": "return=minimal"})
+        except RuntimeError as e:
+            if "PGRST205" in str(e) or "42P01" in str(e):
+                _MISSING.add(table)
+                return
+            raise
+
+    @staticmethod
+    def _missing(e: urllib.error.HTTPError, table: str) -> bool:
+        body = e.read()[:300].decode(errors="replace")
+        if e.code == 404 and ("PGRST205" in body or "42P01" in body):
+            _MISSING.add(table)
+            return True
+        return False
 
     def put_orders(self, rows: list[dict]) -> int:
         """The paper books' order book into table paper_book_orders (supabase/orders.sql): one row per (book, day,

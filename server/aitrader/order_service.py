@@ -293,8 +293,10 @@ def main(port: int = 8080) -> None:
     from .autotrade import Runner
     runner = Runner()
     runner.start()                                                       # shadow trading, if a strategy is in use
-    from . import manual_trades
+    from . import manual_trades, order_feed
+    manual_trades.CLOUD_COPY = True                                      # trades copied to table real_orders
     manual_trades.start()                                                # the owner's RSI 60 trades: SL, target, 1R
+    order_feed.start()                                                   # Groww's order updates wake its watcher at once
     ThreadingHTTPServer(("127.0.0.1", port), make_handler(cfg, runner)).serve_forever()
 
 
