@@ -16,6 +16,7 @@ import { FRESH_MS } from "@/lib/store"
 import { cn } from "@/lib/utils"
 
 import { LANGS, lang, setLang, tt } from "@/lib/i18n"
+import { WhatsNew } from "@/components/whats-new"
 function useTheme() {
   const [dark, setDark] = useState(() => {
     const asked = new URLSearchParams(location.search).get("theme") // ?theme=walnut or ?theme=cream
@@ -130,6 +131,7 @@ export function Layout() {
                       : tt("Connecting…")}
                 </span>
               </span>
+              <WhatsNew />
               <LangSwitch className="hidden sm:flex" />
               <ThemeButton dark={dark} toggle={toggle} className="hidden sm:grid" />
               <NavLink

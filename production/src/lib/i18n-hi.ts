@@ -2295,4 +2295,12 @@ export const HI: Record<string, string> = {
   "Below its range again": "फिर से रेंज के नीचे",
   "How far the first stop is from the entry: a nearer stop loses less when it is hit": "पहला स्टॉप एंट्री से कितना दूर है: पास का स्टॉप लगने पर कम नुक़सान होता है",
   "Buys only in an up-trend, sells only in a down-trend (15-minute EMA 9/21 and RSI)": "ख़रीद सिर्फ़ अप-ट्रेंड में, बिक्री सिर्फ़ डाउन-ट्रेंड में (15-मिनट EMA 9/21 और RSI)",
+  "What's new": "नया क्या है",
+  "What's new: {0} new": "नया क्या है: {0} नए",
+  "{0} changes": "{0} बदलाव",
+  "Website": "वेबसाइट",
+  "App": "ऐप",
+  "Website and app": "वेबसाइट और ऐप",
+  "Closest to target": "टारगेट के सबसे पास",
+  "Closest {0} · {1}% of the way": "सबसे पास {0} · रास्ते का {1}%",
 }

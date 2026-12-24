@@ -69,9 +69,10 @@ export const qtyFor = (balance: number, size: Size, px: number) => (px > 0 ? Mat
 export const preview = (o: Wish) => call<Reply & { order?: Order; code?: string; expires_in?: number }>("/orders/manual/preview", { ...o, source: "app" });
 
 export interface Said { ok: boolean; text: string }
-/** One of the owner's Groww positions today, any segment, placed anywhere (server/aitrader/groww_today.py). P/L before charges. */
-export interface GrowwRow { sym: string; segment: string; product: string; qty: number; avg: number; bought: number; buy_avg: number; sold: number; sell_avg: number; realised: number; ltp: number | null; open_pnl: number; pnl: number }
-export interface GrowwDay { at: string; positions: GrowwRow[]; open: number; realised: number; open_pnl: number; total: number }
+/** One of the owner's Groww positions today, any segment, placed anywhere (server/aitrader/groww_today.py). `pnl` before charges;
+ *  `charges` the server's estimate from the executed orders, `net` after them (missing from a server before 24 Dec 2026). */
+export interface GrowwRow { sym: string; segment: string; product: string; qty: number; avg: number; bought: number; buy_avg: number; sold: number; sell_avg: number; realised: number; ltp: number | null; open_pnl: number; pnl: number; orders?: number; charges?: number; net?: number }
+export interface GrowwDay { at: string; positions: GrowwRow[]; open: number; realised: number; open_pnl: number; total: number; charges?: number; net?: number }
 interface Orders {
   /** the owner's intraday balance; undefined for everyone else, who then see no order buttons */
   balance?: number;

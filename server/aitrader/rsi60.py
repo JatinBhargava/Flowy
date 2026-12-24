@@ -381,16 +381,16 @@ def _run(ok: np.ndarray, times, d: pd.DataFrame, n_day: int, rs: dict, r5: np.nd
 
 
 def _signals(ok: np.ndarray, times, d: pd.DataFrame, n_day: int) -> list[list]:
-    """The day's signals, oldest first, each [time, entry, "target" / "sl" / None, when, the price it ended
-    at: the target, the SL or, with neither, the last close]; with neither, also the target it waits for."""
+    """The day's signals, oldest first, each [time, entry, "target" / "sl" / None, when, the price it ended at: the
+    target, the SL or, with neither, the last close, the target, the highest price on the way (levels() best)]. Boards
+    saved before 24 Dec 2026 have the target only for open ones, and no best."""
     start = len(d) - n_day
     last = round(float(d["close"].iloc[-1]), 2)
     out = []
     for j in np.flatnonzero(ok & ~np.r_[False, ok[:-1]]):
         lv = levels(d, start + int(j), start)
         if lv:
-            out.append([times[j], lv["entry"], lv["hit"], lv["hit_at"],
-                        *([lv[lv["hit"]]] if lv["hit"] else [last, lv["target"]])])
+            out.append([times[j], lv["entry"], lv["hit"], lv["hit_at"], lv[lv["hit"]] if lv["hit"] else last, lv["target"], lv["best"]])
     return out
 
 
@@ -427,25 +427,29 @@ def stock(df5: pd.DataFrame, st: dict, session: date, now: datetime) -> dict | N
 
 def levels(d: pd.DataFrame, i: int, start: int = 0) -> dict | None:
     """Entry, stop and target for a signal on candle ``i`` of ``d`` (finished 5-minute candles), and what happened
-    after it: the stop or the target reached, and when. The stop's 15 minutes stay inside the day (from ``start``,
-    the session's 09:15 candle): a signal at 09:15 takes that candle's low, not yesterday's."""
+    after it: the stop or the target reached, and when, and ``best``, the highest price on the way, the closest it came
+    to the target (user, 24 Dec 2026: "add closest reached to target ... for every signal"): the target itself once
+    reached; the candle that reached the stop does not count, its high may have come before or after. The stop's 15
+    minutes stay inside the day (from ``start``, the session's 09:15 candle): a signal at 09:15 takes that candle's low,
+    not yesterday's."""
     entry = float(d["close"].iloc[i])
     sl = round(float(d["low"].iloc[max(start, i - STOP_BARS + 1):i + 1].min()) - STOP_BUFFER, 2)
     risk = entry - sl
     if risk <= 0:
         return None
     tgt = round(entry + TARGET_R * risk, 2)
-    hit, at = None, None
+    hit, at, best = None, None, entry
     for t, lo, hi in zip(d.index[i + 1:], d["low"].iloc[i + 1:], d["high"].iloc[i + 1:]):
         if lo <= sl:
             hit, at = "sl", t.strftime("%H:%M")
             break
         if hi >= tgt:
-            hit, at = "target", t.strftime("%H:%M")
+            hit, at, best = "target", t.strftime("%H:%M"), tgt
             break
+        best = max(best, float(hi))
     last = float(d["close"].iloc[-1])
     return {"entry": round(entry, 2), "sl": sl, "target": tgt, "risk_pct": round(100 * risk / entry, 2), "hit": hit,
-            "hit_at": at, "r_now": round((last - entry) / risk, 2)}
+            "hit_at": at, "r_now": round((last - entry) / risk, 2), "best": round(best, 2)}
 
 
 def odds(t: str, risk_pct: float, key: str = "60") -> dict | None:

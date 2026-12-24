@@ -1,0 +1,155 @@
+// copied from the website by scripts/strings.mjs (npm run strings): do not edit
+/*
+ * What changed, newest first, for the website's "What's new" and the app's (user, 24 Dec 2026: "add changelog in app and
+ * site dropdown scrollable and collapsible"). The app copies this file (android/scripts/strings.mjs), so both say the
+ * same. Each change in the three languages; `app`: the Panda version it came in.
+ */
+export type Where = "site" | "app" | "both"
+export interface Change {
+  day: string
+  where: Where
+  app?: string
+  en: string
+  hi: string
+  hl: string
+}
+
+export const CHANGES: Change[] = [
+  {
+    day: "2026-12-24", where: "app", app: "3.8.16",
+    en: "Home: your Groww day after charges (brokerage, STT, exchange, stamp, SEBI, GST), with the charges of each position",
+    hi: "होम: आपका Groww दिन चार्ज के बाद (ब्रोकरेज, STT, एक्सचेंज, स्टांप, SEBI, GST), हर पोज़िशन के चार्ज के साथ",
+    hl: "Home: aapka Groww din charges ke baad (brokerage, STT, exchange, stamp, SEBI, GST), har position ke charges ke saath",
+  },
+  {
+    day: "2026-12-24", where: "both", app: "3.8.16",
+    en: "Every signal of the day shows the closest it came to its target: the highest price on the way and how much of the way that was",
+    hi: "दिन का हर सिग्नल दिखाता है कि वह टारगेट के कितने पास पहुँचा: रास्ते का सबसे ऊँचा भाव और वह रास्ते का कितना हिस्सा था",
+    hl: "Din ka har signal dikhata hai ki woh target ke kitne paas pahuncha: raaste ka sabse ooncha bhaav aur woh raaste ka kitna hissa tha",
+  },
+  {
+    day: "2026-12-24", where: "both", app: "3.8.16",
+    en: "What's new: this list, in the website's header and in the app's Account",
+    hi: "नया क्या है: यही सूची, वेबसाइट के ऊपर और ऐप के अकाउंट में",
+    hl: "Naya kya hai: yahi list, website ke upar aur app ke Account mein",
+  },
+  {
+    day: "2026-12-24", where: "app", app: "3.8.15",
+    en: "Momentum: ✓ targets and ✗ SLs of today beside each stock; a tap shows the last signals with their result and %",
+    hi: "मोमेंटम: हर स्टॉक के पास आज के ✓ टारगेट और ✗ SL; टैप करने पर पिछले सिग्नल, नतीजे और % के साथ",
+    hl: "Momentum: har stock ke paas aaj ke ✓ target aur ✗ SL; tap karne par pichhle signals, result aur % ke saath",
+  },
+  {
+    day: "2026-12-24", where: "app", app: "3.8.14",
+    en: "Index: the first tap on 15 min works",
+    hi: "इंडेक्स: 15 मिनट पर पहला टैप अब काम करता है",
+    hl: "Index: 15 min par pehla tap ab kaam karta hai",
+  },
+  {
+    day: "2026-12-24", where: "app", app: "3.8.13",
+    en: "Home: your whole Groww day with live P/L, F&O included, also what you placed in the Groww app",
+    hi: "होम: आपका पूरा Groww दिन लाइव P/L के साथ, F&O भी, वह भी जो आपने Groww ऐप में लगाया",
+    hl: "Home: aapka poora Groww din live P/L ke saath, F&O bhi, woh bhi jo aapne Groww app mein lagaya",
+  },
+  {
+    day: "2026-12-24", where: "app", app: "3.8.12",
+    en: "Home: the orders card stays, with “No orders yet today” until the first order",
+    hi: "होम: ऑर्डर कार्ड बना रहता है, पहले ऑर्डर तक “आज अभी कोई ऑर्डर नहीं”",
+    hl: "Home: orders card bana rehta hai, pehle order tak “Aaj abhi koi order nahi”",
+  },
+  {
+    day: "2026-12-24", where: "both", app: "3.8.11",
+    en: "Breakouts: “Can enter” is any stock out of its range now by at most 1%, either side, even after an earlier stop; a new “Past 1%”; no new entries from 15:00",
+    hi: "ब्रेकआउट: “अभी ले सकते हैं” में हर वह स्टॉक जो अभी रेंज से 1% तक बाहर है, किसी भी तरफ़, पहले स्टॉप लगा हो तब भी; नई “1% से आगे” सूची; 15:00 के बाद नई एंट्री नहीं",
+    hl: "Breakouts: “Abhi le sakte hain” mein har woh stock jo abhi range se 1% tak bahar hai, kisi bhi taraf, pehle stop laga ho tab bhi; nayi “1% se aage” list; 15:00 ke baad nayi entry nahi",
+  },
+  {
+    day: "2026-12-24", where: "both", app: "3.8.9",
+    en: "Breakouts by time: every breakout of the day, newest first, with “Now” on top; a stock breaking out now is on its real side",
+    hi: "समय से ब्रेकआउट: दिन का हर ब्रेकआउट, नया पहले, ऊपर “अभी”; अभी टूट रहा स्टॉक अपनी असली तरफ़ पर",
+    hl: "Time se breakouts: din ka har breakout, naya pehle, upar “Abhi”; abhi toot raha stock apni asli taraf par",
+  },
+  {
+    day: "2026-12-24", where: "app", app: "3.8.8",
+    en: "Notifications for breakouts: a bell on Breakouts, off until you turn it on",
+    hi: "ब्रेकआउट की सूचनाएँ: ब्रेकआउट पर घंटी, जब तक आप चालू न करें तब तक बंद",
+    hl: "Breakouts ki notifications: Breakouts par ghanti, jab tak aap on na karein tab tak band",
+  },
+  {
+    day: "2026-12-24", where: "app", app: "3.8.7",
+    en: "Small updates arrive while the app is open; nothing restarts without a tap",
+    hi: "छोटे अपडेट ऐप खुले रहते आ जाते हैं; बिना टैप के कुछ रीस्टार्ट नहीं होता",
+    hl: "Chhote updates app khule rehte aa jaate hain; bina tap ke kuch restart nahi hota",
+  },
+  {
+    day: "2026-12-24", where: "both", app: "3.8.5",
+    en: "Breakouts: six filters, 7 stocks a page, targets in % (T1 is 1% from the breakout)",
+    hi: "ब्रेकआउट: छह फ़िल्टर, एक पेज पर 7 स्टॉक, टारगेट % में (T1 ब्रेकआउट से 1%)",
+    hl: "Breakouts: chhe filters, ek page par 7 stocks, target % mein (T1 breakout se 1%)",
+  },
+  {
+    day: "2026-12-23", where: "both", app: "3.6.0",
+    en: "Phone notifications for Momentum and Index signals, each off until you turn it on",
+    hi: "मोमेंटम और इंडेक्स सिग्नल की फ़ोन सूचनाएँ, हर एक तब तक बंद जब तक आप चालू न करें",
+    hl: "Momentum aur Index signals ki phone notifications, har ek tab tak band jab tak aap on na karein",
+  },
+  {
+    day: "2026-12-23", where: "both", app: "3.3.0",
+    en: "Index: NIFTY 50 and BANK NIFTY RSI signals on 5, 15 and 30 minutes, with your own lower and upper limits",
+    hi: "इंडेक्स: NIFTY 50 और BANK NIFTY के RSI सिग्नल 5, 15 और 30 मिनट पर, आपकी अपनी निचली और ऊपरी सीमा के साथ",
+    hl: "Index: NIFTY 50 aur BANK NIFTY ke RSI signals 5, 15 aur 30 min par, aapki apni lower aur upper limit ke saath",
+  },
+  {
+    day: "2026-12-23", where: "both", app: "3.2.0",
+    en: "News: market headlines every 10 minutes and a short brief at 08:40 and 16:05",
+    hi: "ख़बरें: हर 10 मिनट में बाज़ार की सुर्ख़ियाँ और 08:40 व 16:05 पर छोटा सार",
+    hl: "News: har 10 minute mein market headlines aur 08:40 va 16:05 par chhota brief",
+  },
+  {
+    day: "2026-12-23", where: "app", app: "1.0.0",
+    en: "Panda, the app for Android: Momentum, Breakouts, Index, News and your orders",
+    hi: "Panda, Android ऐप: मोमेंटम, ब्रेकआउट, इंडेक्स, ख़बरें और आपके ऑर्डर",
+    hl: "Panda, Android app: Momentum, Breakouts, Index, News aur aapke orders",
+  },
+  {
+    day: "2026-12-23", where: "site",
+    en: "RSI 60 page revamped: signals first, My bucket, tomorrow's picks, R1/R2/S1/S2 and weekly levels, today's results for each stock",
+    hi: "RSI 60 पेज नया: पहले सिग्नल, माय बकेट, कल की पसंद, R1/R2/S1/S2 और साप्ताहिक लेवल, हर स्टॉक के आज के नतीजे",
+    hl: "RSI 60 page naya: pehle signals, My bucket, kal ke picks, R1/R2/S1/S2 aur weekly levels, har stock ke aaj ke results",
+  },
+  {
+    day: "2026-12-23", where: "site",
+    en: "ORB page revamped, with Claude's picks as a paper portfolio on the 09:30 or the 09:45 range",
+    hi: "ORB पेज नया, Claude की पसंद पेपर पोर्टफ़ोलियो के रूप में, 09:30 या 09:45 रेंज पर",
+    hl: "ORB page naya, Claude ke picks paper portfolio ke roop mein, 09:30 ya 09:45 range par",
+  },
+  {
+    day: "2026-12-22", where: "site",
+    en: "RSI 60 board: a 5-minute RSI > 50 setting, the RSI trend of the last hour, and a record book with the 1R rule",
+    hi: "RSI 60 बोर्ड: 5 मिनट RSI > 50 की सेटिंग, पिछले घंटे का RSI रुझान, और 1R नियम वाली रिकॉर्ड बुक",
+    hl: "RSI 60 board: 5 min RSI > 50 ki setting, pichhle ghante ka RSI trend, aur 1R rule wali record book",
+  },
+  {
+    day: "2026-12-22", where: "site",
+    en: "Real orders sized for Groww's 5× intraday leverage, with Place and Instant on the board",
+    hi: "असली ऑर्डर Groww के 5× इंट्राडे लीवरेज के हिसाब से, बोर्ड पर Place और Instant के साथ",
+    hl: "Asli orders Groww ke 5× intraday leverage ke hisaab se, board par Place aur Instant ke saath",
+  },
+]
+
+/** A change in the language shown. */
+export const textOf = (c: Change, lang: string) => (lang === "hi" ? c.hi : lang === "hinglish" ? c.hl : c.en)
+
+/** The changes by day, newest first. */
+export function byDay(list: Change[] = CHANGES): [string, Change[]][] {
+  const out: [string, Change[]][] = []
+  for (const c of list) {
+    const last = out.at(-1)
+    if (last && last[0] === c.day) last[1].push(c)
+    else out.push([c.day, [c]])
+  }
+  return out
+}
+
+/** The newest change's day: anything later than the one the user last opened is new to them. */
+export const LATEST = CHANGES[0]?.day ?? ""

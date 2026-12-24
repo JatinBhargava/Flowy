@@ -14,7 +14,8 @@ export interface Pulse {
 }
 
 // ---- RSI 60 stocks (server/aitrader/rsi60.py; production/src/pages/rsi60.tsx)
-export type DaySignal = [at: string, entry: number, hit: "target" | "sl" | null, hitAt: string | null, exit: number, target?: number];
+/** time, entry, what came first, when, the price it ended at, its target, the highest price on the way (server: rsi60.py _signals()) */
+export type DaySignal = [at: string, entry: number, hit: "target" | "sl" | null, hitAt: string | null, exit: number, target?: number, best?: number];
 export interface Row {
   sym: string;
   name: string;

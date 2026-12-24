@@ -2295,4 +2295,12 @@ export const HINGLISH: Record<string, string> = {
   "Below its range again": "Phir se range ke neeche",
   "How far the first stop is from the entry: a nearer stop loses less when it is hit": "Pehla stop entry se kitna door hai: paas ka stop lagne par kam loss hota hai",
   "Buys only in an up-trend, sells only in a down-trend (15-minute EMA 9/21 and RSI)": "Buy sirf up-trend mein, sell sirf down-trend mein (15-minute EMA 9/21 aur RSI)",
+  "What's new": "Naya kya hai",
+  "What's new: {0} new": "Naya kya hai: {0} naye",
+  "{0} changes": "{0} badlav",
+  "Website": "Website",
+  "App": "App",
+  "Website and app": "Website aur app",
+  "Closest to target": "Target ke sabse paas",
+  "Closest {0} · {1}% of the way": "Sabse paas {0} · raaste ka {1}%",
 }

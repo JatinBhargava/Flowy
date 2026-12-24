@@ -948,5 +948,8 @@
   "{0} open in Groww": ["Groww में {0} खुले", "Groww mein {0} khule"],
   "Today on Groww, before charges": ["आज Groww पर, चार्ज से पहले", "Aaj Groww par, charges se pehle"],
   "Open {0} at {1}, now {2}": ["{0} खुले, {1} पर, अभी {2}", "{0} khule, {1} par, abhi {2}"],
-  "Bought at {0}, sold at {1} · {2} qty": ["{0} पर ख़रीदा, {1} पर बेचा · {2} मात्रा", "{0} par kharida, {1} par becha · {2} qty"]
+  "Bought at {0}, sold at {1} · {2} qty": ["{0} पर ख़रीदा, {1} पर बेचा · {2} मात्रा", "{0} par kharida, {1} par becha · {2} qty"],
+  "charges {0}": ["चार्ज {0}", "charges {0}"],
+  "{0} before charges · charges {1}": ["चार्ज से पहले {0} · चार्ज {1}", "charges se pehle {0} · charges {1}"],
+  "Today on Groww, after charges": ["आज Groww पर, चार्ज के बाद", "Aaj Groww par, charges ke baad"]
 }

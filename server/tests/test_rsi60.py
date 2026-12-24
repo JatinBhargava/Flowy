@@ -284,7 +284,8 @@ def test_every_signal_of_the_day_is_kept_with_its_own_result():
     ok = np.array([False, True, True, False, True, False, False, True, True])
     out = R._signals(ok, t[2:].strftime("%H:%M"), d, 9)
     # 09:20 at 100 (SL 98.95, target 102.10): 104.5 on the next candle; 09:35 at 104 falls to 99 on the next one; the
-    # run from 09:50 is one signal, still open
-    assert out == [["09:20", 100.0, "target", "09:25", 102.1], ["09:35", 104.0, "sl", "09:40", 102.95],
-                   ["09:50", 100.0, None, None, 100.0, 102.1]]
+    # run from 09:50 is one signal, still open. Then the target, and the highest price on the way: the target once reached;
+    # 09:35 fell on the very next candle, so nothing above its entry counts; 09:50 has been up to 100.5
+    assert out == [["09:20", 100.0, "target", "09:25", 102.1, 102.1, 102.1], ["09:35", 104.0, "sl", "09:40", 102.95, 106.1, 104.0],
+                   ["09:50", 100.0, None, None, 100.0, 102.1, 100.5]]
     assert R._signals(np.zeros(9, bool), t[2:].strftime("%H:%M"), d, 9) == []

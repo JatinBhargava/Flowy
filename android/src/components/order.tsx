@@ -289,7 +289,8 @@ function contract(sym: string) {
 /** A position on the owner's Groww account that Flowy did not place (an option bought in the Groww app): read only. */
 function GrowwLine({ r }: { r: GrowwRow }) {
   const th = useTheme();
-  const c = Math.abs(r.pnl) < 0.5 ? th.soft : r.pnl > 0 ? th.gain : th.loss;
+  const v = r.net ?? r.pnl; // after charges when the server says them
+  const c = Math.abs(v) < 0.5 ? th.soft : v > 0 ? th.gain : th.loss;
   const said = r.qty
     ? tt("Open {0} at {1}, now {2}", { 0: `${r.qty > 0 ? "+" : "−"}${Math.abs(r.qty).toLocaleString("en-IN")}`, 1: price(r.avg), 2: r.ltp ? price(r.ltp) : "—" })
     : tt("Bought at {0}, sold at {1} · {2} qty", { 0: price(r.buy_avg), 1: price(r.sell_avg), 2: r.bought.toLocaleString("en-IN") });
@@ -299,7 +300,10 @@ function GrowwLine({ r }: { r: GrowwRow }) {
         <T b s={16} numberOfLines={1}>{contract(r.sym)}</T>
         <T s={12} soft numberOfLines={1}>{said}</T>
       </View>
-      <T b s={16} c={c}>{rupees(r.pnl)}</T>
+      <View style={{ alignItems: "flex-end" }}>
+        <T b s={16} c={c}>{rupees(v)}</T>
+        {r.charges != null && <T s={12} soft>{tt("charges {0}", { 0: rupees(-r.charges).replace("−", "") })}</T>}
+      </View>
     </View>
   );
 }
@@ -315,11 +319,13 @@ export function OrdersToday() {
   // the whole Groww account (Flowy's own orders are on it too) when read; its rows that Flowy did not place are listed below
   const flowy = new Set(trades.map((t) => t.sym));
   const elsewhere = (groww?.positions ?? []).filter((r) => !(r.segment === "CASH" && flowy.has(r.sym)));
-  const sums = groww?.positions.length ? [groww.total] : trades.map(madeBy).filter((v) => v != null);
+  // after charges (user: "also show groww amount after charges"), the server's estimate; before them from an older server
+  const sums = groww?.positions.length ? [groww.net ?? groww.total] : trades.map(madeBy).filter((v) => v != null);
+  const fees = groww?.positions.length && groww.charges != null ? tt("{0} before charges · charges {1}", { 0: rupees(groww.total), 1: rupees(groww.charges).replace("+", "") }) : null;
   const sum = sums.reduce((a, v) => a + v, 0);
   // a problem is said before anything sweet, and also while the amounts are hidden
   const alarm = running.some((t) => t.unprotected);
-  const says = alarm ? tt("Please check Groww now") : hidden ? tt("Amounts and orders are hidden") : running.length ? tt("Watching {0} for you", { 0: running.map((t) => t.sym).filter((v, i, a) => a.indexOf(v) === i).join(", ") }) : waiting.length ? tt("Waiting for your price") : trades.length ? tt("All done. Time to rest.") : groww?.open ? tt("{0} open in Groww", { 0: groww.open }) : elsewhere.length ? tt("Today on Groww, before charges") : tt("No orders yet today");
+  const says = alarm ? tt("Please check Groww now") : hidden ? tt("Amounts and orders are hidden") : running.length ? tt("Watching {0} for you", { 0: running.map((t) => t.sym).filter((v, i, a) => a.indexOf(v) === i).join(", ") }) : waiting.length ? tt("Waiting for your price") : trades.length ? tt("All done. Time to rest.") : groww?.open ? tt("{0} open in Groww", { 0: groww.open }) : elsewhere.length ? (groww?.net != null ? tt("Today on Groww, after charges") : tt("Today on Groww, before charges")) : tt("No orders yet today");
   const list = (x: Trade[]) => x.map((t, i) => <View key={t.id}>{i > 0 && <Rule />}<One t={t} /></View>);
   const live = [...running, ...waiting];
   const flip = () => setHidden(!hidden);
@@ -333,6 +339,7 @@ export function OrdersToday() {
             <Pressable accessibilityRole="button" accessibilityLabel={hidden ? tt("Show amounts and orders") : tt("Hide amounts and orders")} onPress={flip} hitSlop={14} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}><Ionicons name={hidden ? "eye-off-outline" : "eye-outline"} size={20} color={th.brand} /></Pressable>
           </View>
           {sums.length > 0 && hidden ? <T s={22} b accessibilityLabel={tt("Hidden")}>₹ ••••</T> : sums.length > 0 && <T s={22} b c={Math.abs(sum) < 0.5 ? th.ink : sum > 0 ? th.gain : th.loss}>{rupees(sum)}</T>}
+          {fees && !hidden && <T s={12} soft numberOfLines={1}>{fees}</T>}
           <T s={12} b={alarm} c={alarm ? th.loss : th.quiet} numberOfLines={2}>{says}</T>
         </View>
         {/* a tap on the panda does the same as the eye */}

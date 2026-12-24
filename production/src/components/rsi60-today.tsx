@@ -6,9 +6,16 @@ import { price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-/** One signal of the day (server: rsi60.py _signals()): its time, entry, what came first, when, the price it ended at, and, if neither came,
- *  the target it waits for (missing on a board saved before that was added). */
-export type DaySignal = [at: string, entry: number, hit: "target" | "sl" | null, hitAt: string | null, exit: number, target?: number];
+/** One signal of the day (server: rsi60.py _signals()): its time, entry, what came first, when, the price it ended at, its target, and the
+ *  highest price on the way, the closest it came to the target (boards saved before 24 Dec 2026: the target only for open ones, no best). */
+export type DaySignal = [at: string, entry: number, hit: "target" | "sl" | null, hitAt: string | null, exit: number, target?: number, best?: number];
+
+/** How close a signal came to its target: the highest price on the way and how much of the way that was (user, 24 Dec 2026:
+ *  "add closest reached to target in signal card for every signal"). Null once it reached it, or without the figures. */
+function closest([, entry, hit, , , target, best]: DaySignal): { best: number; part: number } | null {
+  if (hit === "target" || best == null || target == null || !(target > entry)) return null
+  return { best, part: Math.max(0, Math.round((100 * (best - entry)) / (target - entry))) }
+}
 
 const SHOWN = 8;
 /** profit and loss on the box, which is dark on the light page and light on the dark one */
@@ -85,11 +92,15 @@ export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySig
               <th className="pr-2 sm:pr-3 text-right font-normal">{tt("Entry")}</th>
               <th className="pr-2 sm:pr-3 text-left font-normal">{tt("Result")}</th>
               <th className="pr-2 text-right font-normal sm:pr-3">{tt("Target / SL")}</th>
+              <th className="pr-2 text-right font-normal sm:pr-3">{tt("Closest to target")}</th>
               <th className="text-right font-normal">{tt("P&L a share, ₹")}</th>
             </tr>
           </thead>
           <tbody>
-            {latest.slice(0, SHOWN).map(([at, entry, hit, hitAt, exit, target]) => (
+            {latest.slice(0, SHOWN).map((s) => {
+              const [at, entry, hit, hitAt, exit, target] = s
+              const near = closest(s)
+              return (
               <tr key={at}>
                 <td className="pr-2 sm:pr-3">{at}</td>
                 <td className="pr-2 text-right sm:pr-3">{price(entry).replace("₹", "")}</td>
@@ -107,9 +118,13 @@ export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySig
                 <td className={cn("pr-2 text-right sm:pr-3", !hit && "opacity-75")}>
                   {hit ? price(exit).replace("₹", "") : target != null ? price(target).replace("₹", "") : "—"}
                 </td>
+                <td className="pr-2 text-right whitespace-nowrap sm:pr-3">
+                  {near ? <>{price(near.best).replace("₹", "")} <span className="opacity-75">{near.part}%</span></> : hit === "target" ? "✓" : "—"}
+                </td>
                 <td className="text-right"><Made entry={entry} exit={hit || over ? exit : now} /></td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
         <p className="opacity-75">{tt("Before charges.")}</p>

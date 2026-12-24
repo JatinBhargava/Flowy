@@ -57,3 +57,34 @@ def test_cross_exchange_pair_is_one_closed_row():
     ]}
     (r,) = gt.positions(raw)
     assert r["qty"] == 0 and r["realised"] == 50 and r["bought"] == 25 and r["sold"] == 25
+
+
+def test_charges_of_today_s_options():
+    # 24 Dec 2026: FORCEMOT PE in 2 orders, ABB CE in 8 (7 buys and one sell)
+    rows = {r["sym"]: r for r in gt.positions(RAW)}
+    f = gt.charges(rows["FORCEMOT26DEC26750PE"], [9538.75, 11240.0])
+    # ₹40 brokerage, STT 0.15 % of 11,240, exchange 0.03503 % and IPFT 0.0005 % of 20,778.75, stamp 0.003 % of 9,538.75,
+    # SEBI, GST 18 %
+    assert abs(f - 73.08) < 0.02
+    a = gt.charges(rows["ABB26DEC7700CE"], [1.0] * 8)
+    assert abs(a - 271.97) < 0.05
+    assert abs(f + a - 345.43) < 0.5                                   # Groww's own for the two: ₹345.43
+    assert gt.charges(rows["FORCEMOT26DEC26750PE"], []) == f        # no orders read: one a side
+
+
+def test_cash_brokerage_is_the_lower_of_20_and_0_1_percent_at_least_5():
+    r = {"sym": "INFY", "segment": "CASH", "product": "MIS", "bought": 1, "buy_avg": 3000.0, "sold": 1, "sell_avg": 3000.0}
+    small = gt.charges(r, [3000.0, 3000.0])
+    assert 2 * 5.0 < small < 2 * 5.0 + 3                                # ₹5 floor (0.1 % is ₹3)
+    big = {**r, "bought": 100, "sold": 100}
+    assert gt.charges(big, [300000.0, 300000.0]) > 40                    # capped at ₹20 an order, plus the rest
+
+
+def test_view_has_charges_and_net():
+    gt._CACHE.update(t=0.0, v=None)
+    lists = {"FNO": [{"trading_symbol": "FORCEMOT26DEC26750PE", "filled_quantity": 25, "average_fill_price": 381.55},
+                     {"trading_symbol": "FORCEMOT26DEC26750PE", "filled_quantity": 25, "average_fill_price": 449.6}]}
+    v = gt.view(now=datetime(2026, 12, 24, 16, 0), fetch=lambda: RAW, quote=lambda n, s: {}, order_lists=lambda: lists)
+    f = next(r for r in v["positions"] if r["sym"] == "FORCEMOT26DEC26750PE")
+    assert f["orders"] == 2 and abs(f["net"] - (1701.25 - 73.08)) < 0.02
+    assert abs(v["net"] - (v["total"] - v["charges"])) < 0.01

@@ -81,6 +81,8 @@ function TodaySignals({ x, max }: { x: Row; max?: number }) {
                 {/* an earlier open one: the target it waits for (user: "will it show what was its target if in open?"); not the
                     current signal, whose entry, SL and target the card already shows ("for last signals only") */}
                 {!d[2] && d[5] != null && !(x.all && d[0] === x.since) && <T s={12} soft>{tt("Target {0}", { 0: price(d[5]) })}</T>}
+                {/* the closest it came to the target ("add closest reached to target in signal card for every signal") */}
+                {d[2] !== "target" && d[6] != null && d[5] != null && d[5] > d[1] && <T s={12} soft>{tt("Closest {0} · {1}% of the way", { 0: price(d[6]), 1: Math.max(0, Math.round((100 * (d[6] - d[1])) / (d[5] - d[1]))) })}</T>}
               </View>
               <T b c={Math.abs(made) < 0.005 ? th.soft : made > 0 ? th.gain : th.loss} style={{ width: 64, textAlign: "right" }}>{pct(made)}</T>
             </View>
