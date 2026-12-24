@@ -188,11 +188,12 @@ function Lights({ d, tf, pulse, failed, page }: { /** the height between the hea
 export default function IndexTab() {
   const { index, limits, pulse } = useBoards();
   const [page, setPage] = useState(0);
-  const [tf, setTf] = useKept<Tf>("index:tf", "5", TFS);
+  const [tf, setTf, ready] = useKept<Tf>("index:tf", "5", TFS);
   const d = index.data;
   const parts = TFS.map((v) => [v, tt("{0} min", { 0: v })] as const);
   return (
-    <Slides<Tf> swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<View style={{ flexDirection: "row", alignItems: "center" }}><IndexBell /><Limits /></View>}>
+    // drawn again once the saved part is read, so that the pager starts on it (else it stays on 5 while the switch says 15)
+    <Slides<Tf> key={ready ? "kept" : "first"} swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<View style={{ flexDirection: "row", alignItems: "center" }}><IndexBell /><Limits /></View>}>
       {(v) => (
       <View style={{ flex: 1 }} onLayout={(e) => setPage(e.nativeEvent.layout.height)}>
       <Scroll refresh={() => Promise.all([index.refresh(), pulse.refresh()])}>
