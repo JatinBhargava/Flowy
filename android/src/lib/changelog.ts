@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-25", where: "app", app: "4.0.9",
+    en: "Momentum's history has the Potential filter: only signals whose gap from entry to target was at least that much, and the targets and SLs count only those",
+    hi: "मोमेंटम की हिस्ट्री में संभावित लाभ का फ़िल्टर: सिर्फ़ वे सिग्नल जिनमें एंट्री से टारगेट का अंतर कम से कम उतना था, और टारगेट व SL की गिनती भी उन्हीं की",
+    hl: "Momentum ki history mein potential filter: sirf woh signals jinmein entry se target ka gap kam se kam utna tha, aur targets aur SLs ki ginti bhi unhi ki",
+  },
+  {
     day: "2026-12-24", where: "both", app: "4.0.4",
     en: "Momentum's All shows the whole shortlist, with no filter, in pages (20 on the website)",
     hi: "मोमेंटम में 'सभी' पूरी शॉर्टलिस्ट दिखाता है, बिना फ़िल्टर, पन्नों में (वेबसाइट पर 20)",

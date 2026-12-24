@@ -1290,5 +1290,9 @@
   "Starts {0} at the open": [
     "{0} को बाज़ार खुलने पर शुरू",
     "{0} ko market open par shuru"
+  ],
+  "No signal today with a potential of at least {0}{1}.": [
+    "आज कम से कम {0}{1} संभावित लाभ वाला कोई सिग्नल नहीं।",
+    "Aaj kam se kam {0}{1} potential wala koi signal nahi."
   ]
 }

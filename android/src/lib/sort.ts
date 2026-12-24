@@ -1,4 +1,4 @@
-import type { Row } from "./boards";
+import type { DaySignal, Row } from "./boards";
 
 /** The website's sorting of the board (production/src/pages/rsi60.tsx). "rsi" is the server's order: passing first. */
 export const SORTS = [
@@ -13,6 +13,12 @@ export const firstDir = (s: Sort): Dir => (s === "rsi" || s === "sym" || s === "
 export function delta(x: Row, unit: "pct" | "rs"): number | null {
   if (!x.all || x.entry == null || x.target == null) return null;
   return unit === "rs" ? x.target - x.entry : (100 * (x.target - x.entry)) / x.entry;
+}
+/** The same gap for one of the day's signals, as it was when the signal came; null on an old board without its target. */
+export function signalDelta([, entry, hit, , exit, target]: DaySignal, unit: "pct" | "rs"): number | null {
+  const t = target ?? (hit === "target" ? exit : null);
+  if (t == null) return null;
+  return unit === "rs" ? t - entry : (100 * (t - entry)) / entry;
 }
 function value(x: Row, by: Sort): number | string | null {
   switch (by) {

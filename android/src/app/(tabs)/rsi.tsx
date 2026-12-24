@@ -11,7 +11,7 @@ import { dm } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
 import { search } from "@/lib/search";
-import { delta, type Dir, firstDir, type Sort, sorted, SORTS } from "@/lib/sort";
+import { delta, type Dir, firstDir, signalDelta, type Sort, sorted, SORTS } from "@/lib/sort";
 
 type Show = "all" | "today" | "near" | "list";
 /** The "Today" list's own sort (user, 24 Dec 2026: "add who signal tab where show all the stock who gave signal and able to sort
@@ -26,6 +26,16 @@ function byToday(rows: Row[], by: TodaySort, dir: Dir): Row[] {
     : by === "won" ? hits(b, "target") - hits(a, "target") || hits(a, "sl") - hits(b, "sl") || name(a, b)
     : hits(b, "sl") - hits(a, "sl") || hits(a, "target") - hits(b, "target") || name(a, b));
   return (by === "sym") === (dir === "asc") ? out : out.reverse();
+}
+/** The stocks with a signal today whose own gap from entry to target was at least that much, each with only those signals, so
+ *  its ticks and crosses count them alone (user, 25 Dec 2026: "in momentum add the delta filter in history in app"). By the
+ *  signal's gap, not the stock's now: most of these stocks no longer pass and have none. */
+function withSignals(rows: Row[], least: number, unit: "pct" | "rs"): Row[] {
+  if (!(least > 0)) return rows.filter((x) => !!x.today?.length);
+  return rows.flatMap((x) => {
+    const today = x.today?.filter((s) => (signalDelta(s, unit) ?? -Infinity) >= least);
+    return today?.length ? [{ ...x, today }] : [];
+  });
 }
 const LEVELS = [["60", "> 60"], ["55", "> 55"], ["50", "> 50"]] as const;
 
@@ -80,7 +90,7 @@ const StocksBody = memo(function StocksBody({ b }: { b: Boards }) {
     const order = (v: Row[]) => sorted(by.least > 0 ? v.filter((x) => (delta(x, by.unit) ?? -Infinity) >= by.least) : v, by.sort, by.dir);
     // All is every stock of the board, whatever the delta (user, 24 Dec 2026: "in momentum all should show all the stocks
     // right with pagination"): a stock not passing has no entry or target, so a delta filter would hide it; only sorted
-    return { all: order(all), near: order(near), list: sorted(rows, by.sort, by.dir), today: byToday(rows.filter((x) => !!x.today?.length), tsort, tdir) };
+    return { all: order(all), near: order(near), list: sorted(rows, by.sort, by.dir), today: byToday(withSignals(rows, by.least, by.unit), tsort, tdir) };
   }, [rows, by, tsort, tdir]);
   // the search: every stock of the board, whatever the filters, with how it stands at each level
   const find = useCallback((typed: string) => search(d?.rows ?? [], typed, (x) => x.sym, (x) => x.name).map((x) => ({
@@ -100,6 +110,7 @@ const StocksBody = memo(function StocksBody({ b }: { b: Boards }) {
   const [again, tick] = [stocks.refresh, pulse.refresh];
   const refresh = useCallback(() => Promise.all([again(), tick()]), [again, tick]);
   const wanted = by.least > 0 ? tt("No stock with a potential of at least {0}{1}.", { 0: by.least, 1: by.unit === "pct" ? "%" : " ₹" }) : undefined;
+  const wantedToday = by.least > 0 && rows.some((x) => !!x.today?.length) ? tt("No signal today with a potential of at least {0}{1}.", { 0: by.least, 1: by.unit === "pct" ? "%" : " ₹" }) : undefined;
   const live = pulse.data && pulse.data.day === d?.session ? tt("prices live {0}", { 0: pulse.data.at }) : tt("checked {0}", { 0: d?.computed?.slice(0, 5) ?? "—" });
   const amount = `${unit === "rs" ? "₹" : ""}${least}${unit === "pct" ? "%" : ""}`;
   const pick = (k: Sort) => {
@@ -120,6 +131,8 @@ const StocksBody = memo(function StocksBody({ b }: { b: Boards }) {
         <>
           <Chips>
             {LEVELS.map(([v, text]) => <Chip key={v} role="radio" text={v === r5 ? `RSI ${text}` : text} label={`${tt("5-min RSI")} ${text}`} on={v === r5} onPress={() => setR5(v)} />)}
+            <Pick title={tt("Potential at least")} text={`${tt("Potential")} ${least > 0 ? `≥ ${amount}` : tt("any")}`} on={least > 0} value={least === 0 ? "" : unit === "pct" ? min : "own"}
+              options={[["", tt("Any potential")], ...["0.5", "1", "1.5", "2"].map((v) => [v, `≥ ${v}%`] as const)]} onChange={(v) => { setMin(v); setUnit("pct"); }} more={tt("Another number")} onMore={() => setOpen(true)} />
             {view === "today" ? TODAY_SORTS.map(([k, label, icon]) => {
               const on = tsort === k;
               const way = k === "sym" ? (tdir === "asc" ? tt("A to Z") : tt("Z to A")) : tdir === "desc" ? tt("Most first") : tt("Fewest first");
@@ -130,17 +143,15 @@ const StocksBody = memo(function StocksBody({ b }: { b: Boards }) {
               return <Chip key={k} role="radio" on={on} icon={icon} text={text} end={on ? (tdir === "asc" ? "arrow-up" : "arrow-down") : undefined}
                 label={`${tt("Sort")}: ${n == null ? tt(label) : k === "won" ? tt("{0} stocks reached a target", { 0: n }) : tt("{0} stocks hit an SL", { 0: n })}${on ? `, ${way}` : ""}`}
                 onPress={() => { if (on) setTdir(tdir === "asc" ? "desc" : "asc"); else { setTsort(k); setTdir(k === "sym" ? "asc" : "desc"); } }} />;
-            }) : <>
-            <Pick title={tt("Potential at least")} text={`${tt("Potential")} ${least > 0 ? `≥ ${amount}` : tt("any")}`} on={least > 0} value={least === 0 ? "" : unit === "pct" ? min : "own"}
-              options={[["", tt("Any potential")], ...["0.5", "1", "1.5", "2"].map((v) => [v, `≥ ${v}%`] as const)]} onChange={(v) => { setMin(v); setUnit("pct"); }} more={tt("Another number")} onMore={() => setOpen(true)} />
-            <Pick<Sort> title={tt("Sort")} text={tt(SORTS.find(([k]) => k === sort)![1])} icon={dir === "asc" ? "arrow-up" : "arrow-down"} value={sort} options={SORTS.map(([k, label]) => [k, tt(label)] as const)} onChange={pick}
-              more={dir === "asc" ? tt("High to low") : tt("Low to high")} onMore={() => setDir(dir === "asc" ? "desc" : "asc")} />
-            </>}
+            }) : (
+              <Pick<Sort> title={tt("Sort")} text={tt(SORTS.find(([k]) => k === sort)![1])} icon={dir === "asc" ? "arrow-up" : "arrow-down"} value={sort} options={SORTS.map(([k, label]) => [k, tt(label)] as const)} onChange={pick}
+                more={dir === "asc" ? tt("High to low") : tt("Low to high")} onMore={() => setDir(dir === "asc" ? "desc" : "asc")} />
+            )}
           </Chips>
         </>
       }>
       {(v) => v === "today"
-        ? <Board first={false} rows={lists.today} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} none={tt("No signal yet today.")} paged={[listR5, tsort, tdir].join()} onAny={onAny} onOpen={onOpen} refresh={refresh} />
+        ? <Board first={false} rows={lists.today} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} wanted={wantedToday} none={tt("No signal yet today.")} paged={[listR5, by.least, by.unit, tsort, tdir].join()} onAny={onAny} onOpen={onOpen} refresh={refresh} />
         : <Board first={v === "all"} rows={lists[v]} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} wanted={wanted} paged={[listR5, by.least, by.unit, by.sort, by.dir].join()} onAny={onAny} onOpen={onOpen} refresh={refresh} />}
     </Slides>
       {looking && <Search label={tt("Search a stock")} hint={tt("Type a name: all {0} stocks of today are searched, whatever the filters.", { 0: rows.length })} find={find} id={(i) => i.x.sym} row={(i) => <Stock x={i.x} modes={i.modes} onOpen={onOpen} />} onClose={stop} />}
