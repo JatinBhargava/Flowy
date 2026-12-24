@@ -24,6 +24,9 @@ fs.writeFileSync(path.join(root, "src/lib/strings.ts"), `// made by scripts/stri
 const orb = fs.readFileSync(path.join(root, "../production/src/lib/orb-second.ts"), "utf8").replace('"./scanner"', '"./orb"');
 fs.writeFileSync(path.join(root, "src/lib/orb-second.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${orb}`);
 fs.copyFileSync(path.join(root, "../production/src/lib/index-odds.json"), path.join(root, "src/lib/index-odds.json")); // and the past results at every index limit
+// and the live prices' listener (Supabase Realtime), the same on both
+const live = fs.readFileSync(path.join(root, "../production/src/lib/live.ts"), "utf8");
+fs.writeFileSync(path.join(root, "src/lib/live.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${live}`);
 // and the list of changes, for "What's new" in Account
 const log = fs.readFileSync(path.join(root, "../production/src/lib/changelog.ts"), "utf8");
 fs.writeFileSync(path.join(root, "src/lib/changelog.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${log}`);

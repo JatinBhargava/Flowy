@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { dataOf, usePoll } from "@/lib/api";
+import { useLivePulse } from "@/lib/pulse";
 import { type Bucket, useBucket } from "@/lib/bucket";
 import { LEVERAGE, sizeFor, useGrowwFunds } from "@/lib/funds";
 import { ManualTrades, PlaceButtons } from "@/components/place-order";
@@ -654,7 +655,7 @@ export function Rsi60() {
   const r = usePoll<Rsi60Response>("/api/rsi60/live", POLL_MS);
   const data = dataOf(r);
   // the last price every 20 s (user, 21 Dec 2026): the publisher's pulse now carries the board's stocks too
-  const pulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false));
+  const pulse = useLivePulse();
   const index = useIndexRsi();
   const livePx = !!pulse && pulse.day === data?.session;
   // the owner's Groww intraday balance (user, 22 Dec 2026: "add quantity as per current groww account"): shares for a

@@ -1,12 +1,15 @@
-import { createContext, type ReactNode, useContext, useDeferredValue, useMemo } from "react";
+import { createContext, type ReactNode, useContext, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { AppState } from "react-native";
 
+import { ANON, BASE } from "./auth";
 import { type Polled, usePoll } from "./data";
 import ODDS from "./index-odds.json";
 import { useKept } from "./kept";
 import { type Levels, useLevels } from "./levels";
+import { fold, type Live, listen, overlay } from "./live";
 import type { ClaudeBook } from "./orb";
 
-/** Live prices, every 20 seconds: [last, day high, day low] */
+/** Live prices: [last, day high, day low]. The 20-second snapshot with Groww's feed laid over it every second (lib/live.ts). */
 export interface Pulse {
   day: string;
   at: string;
@@ -204,7 +207,9 @@ export function BoardsProvider({ children }: { children: ReactNode }) {
   const [low, high] = [sent.data?.low, sent.data?.high];
   const { mine: chosen, set, state } = own;
   const limits = useMemo(() => (can ? { mine: chosen, set, state, usual: { low: low!, high: high! } } : undefined), [can, chosen, set, state, low, high]);
-  const pulse = usePoll<Pulse>("/api/orb/pulse", 20_000, false);
+  const snap = usePoll<Pulse>("/api/orb/pulse", 20_000, false);
+  const live = useLive();
+  const pulse = useMemo(() => ({ ...snap, data: overlay(snap.data, live) }), [snap, live]);
   const claude = usePoll<ClaudeBook>("/api/orb/claude", 60_000);
   const [level, setR5] = useKept<R5>("rsi60:r5", "60", ["60", "55", "50"]);
   const r5 = useDeferredValue(level); // the button answers at once, the lists are drawn after it
@@ -213,5 +218,20 @@ export function BoardsProvider({ children }: { children: ReactNode }) {
   return <R5Ctx.Provider value={button}><Ctx.Provider value={boards}>{children}</Ctx.Provider></R5Ctx.Provider>;
 }
 export const useBoards = () => useContext(Ctx)!;
+/** Groww's live prices from the droplet (server/aitrader/live_px.py), every second in market hours, while the app is on the
+ *  screen (user, 24 Dec 2026: "breakout board and momentum and index also use groww live feed? not 20sec pulse"). */
+function useLive(): Live | undefined {
+  const [live, setLive] = useState<Live>();
+  const [on, setOn] = useState(AppState.currentState === "active");
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (s) => setOn(s === "active"));
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
+    if (!on || !BASE || !ANON) return;
+    return listen(BASE, ANON, (m) => setLive((prev) => fold(prev, m)));
+  }, [on]);
+  return live;
+}
 /** The 5-minute RSI level as its buttons show it, and the way to change it. */
 export const useR5 = () => useContext(R5Ctx);

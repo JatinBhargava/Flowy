@@ -145,6 +145,17 @@ class Supabase:
         except urllib.error.HTTPError as e:
             raise RuntimeError(f"Supabase {method} {path.split('?')[0]}: {e.code} {e.read()[:300]!r}") from None
 
+    def broadcast(self, topic: str, event: str, payload: dict) -> None:
+        """One message on a public Supabase Realtime channel (live_px.py): whoever listens gets it in about half a second."""
+        body = json.dumps({"messages": [{"topic": topic, "event": event, "payload": payload}]}, separators=(",", ":")).encode()
+        req = urllib.request.Request(self.url + "/realtime/v1/api/broadcast", data=body, method="POST",
+                                     headers=self._headers({"Content-Type": "application/json"}))
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                r.read()
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"Supabase broadcast: {e.code} {e.read()[:200]!r}") from None
+
     def get_file(self, bucket: str, name: str) -> bytes | None:
         req = urllib.request.Request(f"{self.url}/storage/v1/object/{bucket}/{name}", headers=self._headers({}))
         try:

@@ -503,7 +503,13 @@ def build(now: datetime) -> dict:
         return {"ok": False, "error": "no 5-minute candles from Yahoo"}
     sl = shortlist(session, now)
     syms = [r["sym"] for r in sl]
-    intra = fetch_intraday(syms, 3, period="5d", source="yahoo") if syms else {}
+    yahoo = fetch_intraday(syms, 3, period="5d", source="yahoo") if syms else {}
+    try:                                                               # a candle Yahoo has not got yet: Groww's feed
+        from .rsi60_live import fill
+        intra, filled = fill(yahoo, session, now)
+    except Exception:                                                  # noqa: BLE001
+        log.warning("rsi60: no live candles", exc_info=True)
+        intra, filled = yahoo, 0
     rows, missing, ok55, charts = [], [], {}, {}
     for r in sl:
         df = intra.get(r["sym"])
@@ -536,9 +542,11 @@ def build(now: datetime) -> dict:
     except Exception as exc:                                           # noqa: BLE001
         log.warning("rsi60: Mr. Green failed", exc_info=True)
         green = {"error": f"{type(exc).__name__}: {exc}"}
-    try:                                                               # live candles from Groww's feed vs Yahoo's (shadow)
+    try:                                                               # Groww's feed candles against Yahoo's, still kept
         from .rsi60_live import compare
-        live = compare(intra, session, now)
+        live = compare(yahoo, session, now)
+        if isinstance(live, dict):
+            live["filled"] = filled
     except Exception as exc:                                           # noqa: BLE001
         log.warning("rsi60: live comparison failed", exc_info=True)
         live = {"error": f"{type(exc).__name__}: {exc}"}

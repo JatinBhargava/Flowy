@@ -1,6 +1,10 @@
 """Live 5-minute candles for the RSI 60 board from Groww's streaming feed (user, 22 Dec 2026: "do only in rsi60
-board"; the plan: docs page "Live RSI 60 pipeline"). Runs in the droplet's publisher. SHADOW for now: the candles are
-built and compared with Yahoo's on every board, and the board still uses Yahoo; MODE becomes "live" once they match.
+board"; the plan: docs page "Live RSI 60 pipeline"). Runs in the droplet's publisher. LIVE since 24 Dec 2026 (user:
+"check and if fits do it", after 97.9 % / 98.6 % of the candles gave Yahoo's pass or fail on 23 / 24 Dec): a finished
+candle Yahoo does not have yet is taken from the feed (fill()), so the board can be built seconds after a candle ends
+instead of waiting for Yahoo; Yahoo's own candles stay everywhere it has them, and the comparison goes on.
+
+The same connection carries every F&O stock and NIFTY 50 / BANK NIFTY for the live prices of every page (live_px.py).
 
     STOCKS   the day's RSI 60 shortlist (runs/rsi60/shortlist-YYYYMMDD.json, ~100); each one's Groww exchange token
              from Groww's instrument list, streamed once a day and kept in runs/rsi60/tokens.json (the whole list is
@@ -32,7 +36,8 @@ from .config import IST
 
 log = logging.getLogger("aitrader.rsi60.live")
 
-MODE = "shadow"
+MODE = "live"
+INDEXES = ("NIFTY", "BANKNIFTY")                                     # the feed's index tokens are their names
 SAMPLE_S, STALE_S = 1.0, 90.0
 OPEN, CLOSE = time(9, 15), time(15, 30)
 DIR = Path("runs/rsi60")
@@ -124,35 +129,51 @@ class Live:
         self.feed = None
         self.since = 0.0
         self.error: str | None = None
+        self.short: set[str] = set()                                   # the shortlist: its candles are built
+        self.last_any = 0.0                                            # the last new price of any stock
 
     def _open(self, day: date) -> None:
         from growwapi import GrowwFeed
         from . import orb_live
         from .scanner import _groww
+        from .scanner import universe
         f = DIR / f"shortlist-{day:%Y%m%d}.json"
-        if not f.exists():
-            raise RuntimeError(f"no shortlist for {day} yet")
-        syms = [r["sym"] for r in json.loads(f.read_text())]
-        tok = tokens(syms)
+        short = [r["sym"] for r in json.loads(f.read_text())] if f.exists() else []
+        if not short:
+            log.info("live feed: no RSI 60 shortlist for %s yet; the F&O stocks and the indexes only", day)
+        tok = tokens(sorted(set(short) | set(universe("fno"))))      # one connection for every page's prices
         self.feed = GrowwFeed(_groww())
         self.feed.subscribe_ltp([{"exchange": "NSE", "segment": "CASH", "exchange_token": t} for t in tok.values()],
                                 on_data_received=orb_live.on_message)
+        self.feed.subscribe_index_value([{"exchange": "NSE", "segment": "CASH", "exchange_token": i} for i in INDEXES])
         self.syms = {t: s for s, t in tok.items()}
+        self.short = set(short)
         self.day, self.since, self.error = day, _time.time(), None
         self.candles.drop_before(day)
         self.candles.first_full = _bucket(_time.time() * 1000) + timedelta(seconds=M5)   # a candle begun before: partial
-        log.info("live feed: %d stocks of the %s shortlist subscribed", len(self.syms), day)
+        log.info("live feed: %d stocks (%d of the %s shortlist) and %d indexes subscribed", len(self.syms), len(self.short),
+                 day, len(INDEXES))
         orb_live.attach(self.feed, day, set(self.syms))                # the ORB recording test, on this connection
 
     def sample(self) -> int:
         """Fold the feed's latest prices into the candles. Returns how many were new."""
+        from .live_px import PX
         got = ((self.feed.get_ltp() or {}).get("NSE") or {}).get("CASH") or {}
-        n0 = self.candles.ticks
+        new = 0
         for token, v in got.items():
             sym = self.syms.get(str(token))
             if sym and v and v.get("ltp") and v.get("tsInMillis"):
-                self.candles.add(sym, float(v["tsInMillis"]), float(v["ltp"]))
-        return self.candles.ticks - n0
+                ts, px = float(v["tsInMillis"]), float(v["ltp"])
+                if sym in self.short:
+                    self.candles.add(sym, ts, px)
+                new += PX.feed(sym, ts, px)
+        idx = ((self.feed.get_index_value() or {}).get("NSE") or {}).get("CASH") or {}
+        for name, v in idx.items():
+            if v and v.get("value") and v.get("tsInMillis"):
+                new += PX.feed(str(name), float(v["tsInMillis"]), float(v["value"]))
+        if new:
+            self.last_any = _time.time()
+        return new
 
     def loop(self, stop: threading.Event) -> None:
         from . import orb_live
@@ -161,7 +182,7 @@ class Live:
             if now.weekday() >= 5 or not time(9, 14) <= now.time() <= time(15, 31):
                 continue
             try:
-                stale = self.feed is not None and _time.time() - max(self.candles.last_any, self.since) > STALE_S
+                stale = self.feed is not None and _time.time() - max(self.last_any, self.since) > STALE_S
                 if self.feed is None or self.day != now.date() or stale:
                     if stale:
                         log.warning("live feed: no new price for %ss: opening it again", int(STALE_S))
@@ -176,6 +197,41 @@ class Live:
 
 
 LIVE: Live | None = None
+
+
+def healthy(within_s: float = 30.0) -> bool:
+    """The feed is open on today's shortlist and brought a price within ``within_s``: the board need not wait for Yahoo."""
+    return bool(LIVE and LIVE.feed is not None and LIVE.short and _time.time() - LIVE.last_any < within_s)
+
+
+def fill(frames: dict, session: date, now: datetime, candles: Candles | None = None) -> tuple[dict, int]:
+    """Yahoo's 5-minute candles (``frames``: sym → raw frame) with each finished candle of ``session`` that Yahoo does
+    not have yet taken from the feed, after Yahoo's last finished one; a candle the feed saw only part of (begun before
+    it opened) never. Returns the frames, cleaned (IST, open/high/low/close, finished candles only), and how many
+    candles came from the feed."""
+    from .rsi60 import _clean, M5 as M5T
+    import pandas as pd
+    candles = candles or (LIVE.candles if LIVE else None)
+    out, n = {}, 0
+    for sym, raw in frames.items():
+        d = _clean(raw)
+        d = d[d.index + M5T <= pd.Timestamp(now)]
+        if candles is not None:
+            last = d.index.max() if len(d) else None
+            live = candles.finished(sym, now)
+            # only candles right after Yahoo's last one, without a gap (a missing candle would bend the RSI)
+            want = last + timedelta(seconds=M5) if last is not None and last.date() == session else datetime.combine(session, OPEN)
+            add = {}
+            while want in live and not (candles.first_full and want < candles.first_full) and want + timedelta(seconds=M5) <= now:
+                add[want] = live[want]
+                want += timedelta(seconds=M5)
+            if add:
+                extra = pd.DataFrame([v for _, v in sorted(add.items())], index=pd.DatetimeIndex(sorted(add)),
+                                     columns=["open", "high", "low", "close"], dtype=float)
+                d = pd.concat([d, extra])
+                n += len(add)
+        out[sym] = d
+    return out, n
 
 
 def start() -> None:

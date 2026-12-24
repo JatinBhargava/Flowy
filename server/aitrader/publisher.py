@@ -8,12 +8,16 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
             the candles already held are reused, so a run downloads only today's; none starts from 09:24 to 09:35, so
             the real-order plan's 09:31 scan has Groww to itself (the 09:30 run waits for the plan, 09:45 at latest)
     pulse   every 20 s in market hours (then every 2 minutes to 16:00, for the official close), on its own thread: every F&O stock's (and the RSI 60 board's) last price and day high / low in batches
-            of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB).
+            of 50 (Groww live data: 10 requests, a separate limit from candles), saved as "/api/orb/pulse" (~10 KB),
+            together with the newer prices of Groww's streaming feed (live_px.py)
+    live    every second in market hours, the prices that changed in the streaming feed on Supabase Realtime (live_px.py):
+            the app and the website lay them over the pulse
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
             prices also go to live_prices. (The EMA page's presets were re-scanned here every 60 s until the page was
             removed, 21 Dec 2026.)
     rsi60   every 5 minutes, 50 s after each 5-minute close (09:20 … 15:30, none 09:29–09:34), on its own thread:
-            the RSI 60 board (Yahoo only), saved as "/api/rsi60/live"
+            the RSI 60 board, saved as "/api/rsi60/live"; RSI60_LIVE_LAG s after it while Groww's feed is healthy,
+            the newest candles then coming from the feed where Yahoo has not got them yet (rsi60_live.fill)
     telegram  (with TELEGRAM_BOT_TOKEN) Mr. Green's bot, on its own thread: links users' Telegram chats
             (aitrader/telegram_bot.py); his top-5 alerts go out from the RSI 60 board (aitrader/notify.py)
     news    (aitrader/news.py) on its own thread: the News page's headlines every 10 minutes, 06:00–23:30 every day,
@@ -59,6 +63,7 @@ PULSE_INDEXES = ("NIFTY", "BANKNIFTY")              # Groww's names; the same re
 RSI60_CHARTS = "/api/rsi60/charts"                  # its candles for the R1 / S1 chart, read when a row is opened
 RSI60_INDEX = "/api/rsi60/index"                    # the page's Indexes tab: NIFTY 50 / BANK NIFTY (index_rsi.py)
 RSI60_KEY, RSI60_EVERY, RSI60_LAG = "/api/rsi60/live", 5, 50
+RSI60_LIVE_LAG = 8                               # with the feed: seconds after a candle ends, for its last prices to come
 RSI60_FROM, RSI60_TO = time(9, 20), time(15, 30)
 RSI60_QUIET = (time(9, 29), time(9, 34))
 PULSE_FROM, PULSE_TO = time(9, 15), time(16, 0)
@@ -222,20 +227,24 @@ def side_loop(sb, stop: threading.Event) -> None:
             syms = syms or universe("fno")
             px = pulse_once(_groww(), pulse_syms(syms))
             if px:
+                from .live_px import PX
+                PX.pulse(px, now.date())                                 # Groww's day high / low; the feed's newer prices
+                px = PX.snapshot() or px
                 sb.put(PULSE_KEY, {"day": now.date().isoformat(), "at": now.strftime("%H:%M:%S"), "px": px})
                 orb_alerts.after_pulse(px, now)                          # breakouts on the phone; own thread, never raises
         except Exception as exc:                                         # noqa: BLE001
             log.info("pulse skipped: %s", str(exc)[:120])               # a rate limit or a network blip: next one
 
 
-def rsi60_due(now: datetime, last: str | None, closed: bool = False) -> str | None:
-    """The 5-minute slot ("HH:MM") the RSI 60 board is due for now, or None (not yet, already done, outside hours)."""
+def rsi60_due(now: datetime, last: str | None, closed: bool = False, lag: float = RSI60_LAG) -> str | None:
+    """The 5-minute slot ("HH:MM") the RSI 60 board is due for now, or None (not yet, already done, outside hours);
+    ``lag``: seconds after the candle's end (RSI60_LIVE_LAG while Groww's feed is healthy)."""
     if now.weekday() >= 5 or closed:
         return None
     mark = now.replace(second=0, microsecond=0)
     mark -= timedelta(minutes=mark.minute % RSI60_EVERY)
-    if (now - mark).total_seconds() < RSI60_LAG:
-        return None                                                    # Yahoo may not have the candle yet
+    if (now - mark).total_seconds() < lag:
+        return None                                                    # Yahoo (or the feed) may not have the candle yet
     t = mark.time()
     if not RSI60_FROM <= t <= RSI60_TO or RSI60_QUIET[0] <= now.time() < RSI60_QUIET[1]:
         return None
@@ -263,7 +272,9 @@ def rsi60_loop(sb, stop: threading.Event) -> None:
     idx: threading.Thread | None = None
     while not stop.wait(5.0):
         now = datetime.now(IST)
-        slot = rsi60_due(now, last, load_state(now.date().isoformat()).get("closed"))
+        from . import rsi60_live
+        lag = RSI60_LIVE_LAG if rsi60_live.healthy() else RSI60_LAG
+        slot = rsi60_due(now, last, load_state(now.date().isoformat()).get("closed"), lag)
         s = _SESSION.get("s")
         if not slot or s is None:
             continue
@@ -310,8 +321,10 @@ def main() -> None:
     threading.Thread(target=rsi60_loop, args=(Supabase(), threading.Event()), daemon=True, name="rsi60").start()
     from . import telegram_bot                                         # Mr. Green's Telegram bot: links users' chats
     telegram_bot.start(Supabase())
-    from . import rsi60_live                                           # the RSI 60 board's live candles (shadow)
-    rsi60_live.start()
+    from . import rsi60_live                                           # Groww's streaming feed: the RSI 60 board's newest
+    rsi60_live.start()                                                 # candles and every page's live prices
+    from . import live_px                                              # those prices on Supabase Realtime, every second
+    live_px.start(Supabase(), lambda day: bool(load_state(day).get("closed")))
     from . import news                                                 # the News page: feeds every 10 minutes,
     news.start(Supabase())                                             # Claude's morning and evening briefs
     while True:

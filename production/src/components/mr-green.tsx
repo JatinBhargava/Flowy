@@ -5,6 +5,7 @@ import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 
 import { StockLink } from "@/components/mc";
 import { dataOf, usePoll } from "@/lib/api";
+import { useLivePulse } from "@/lib/pulse";
 import { CLOUD } from "@/lib/cloud";
 import { price } from "@/lib/format";
 import { greenPositions, ORDERS_AVAILABLE, type GreenPosition, type GreenPositions } from "@/lib/orders";
@@ -718,7 +719,7 @@ export function MrGreenEverywhere() {
   const r = usePoll<{ ok: boolean; computed?: string; session?: string; green?: Green }>("/api/rsi60/live", 60_000);
   const data = dataOf(r);
   // the last price every 20 s (the publisher's pulse, which carries the board's stocks): his open trades' Now and R
-  const pulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false));
+  const pulse = useLivePulse();
   const g = data?.ok ? withPulse(data.green, pulse, data.session) : undefined;
   return <MrGreenDock g={g} computed={data?.computed} />;
 }

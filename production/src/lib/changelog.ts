@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-24", where: "both", app: "3.8.21",
+    en: "Live prices from Groww's streaming feed on Breakouts, Momentum and Index, every second instead of every 20; Momentum signals seconds after each 5-minute candle",
+    hi: "ब्रेकआउट, मोमेंटम और इंडेक्स पर Groww की स्ट्रीमिंग फ़ीड से लाइव भाव, 20 की जगह हर सेकंड; मोमेंटम सिग्नल हर 5 मिनट की कैंडल के कुछ सेकंड बाद",
+    hl: "Breakouts, Momentum aur Index par Groww ki streaming feed se live bhaav, 20 ki jagah har second; Momentum signals har 5 min candle ke kuch second baad",
+  },
+  {
     day: "2026-12-24", where: "app", app: "3.8.20",
     en: "Momentum: the last tab, with a history mark, has every stock that gave a signal today, sorted by targets, by SLs or by name, with how many reached a target and how many hit an SL",
     hi: "मोमेंटम: आख़िरी टैब, हिस्ट्री निशान वाला, आज सिग्नल देने वाला हर स्टॉक, टारगेट, SL या नाम से क्रम में, कितने टारगेट तक पहुँचे और कितनों का SL लगा",

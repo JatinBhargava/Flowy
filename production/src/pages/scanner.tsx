@@ -12,10 +12,11 @@ import { IndexPlans } from "@/components/scanner/indices"
 import { ORB_SORTS, PlanList, PlanTable, sortPlans, type Group, type OrbSort } from "@/components/scanner/signals"
 import { Watchlist } from "@/components/scanner/watchlist"
 import { rescan, SHOWS, shown, type Show } from "@/lib/orb-second"
-import { dataOf, fetchJson, usePoll } from "@/lib/api"
+import { dataOf, fetchJson } from "@/lib/api"
+import { useLivePulse } from "@/lib/pulse"
 import { cn } from "@/lib/utils"
 import { indexMatches, looksLikeIndex, useIndexIntraday } from "@/lib/indices"
-import { EVERY_STOCK, NO_FILTERS, onSide, readFilters, settingsFor, forSettings, msUntilIst, nextScanAt, type Pulse, type ScanResult, activeFilters, matches, useScan, settled, type Filters, type Settings } from "@/lib/scanner"
+import { EVERY_STOCK, NO_FILTERS, onSide, readFilters, settingsFor, forSettings, msUntilIst, nextScanAt, type ScanResult, activeFilters, matches, useScan, settled, type Filters, type Settings } from "@/lib/scanner"
 import { FRESH_MS } from "@/lib/store"
 import { CLOUD } from "@/lib/cloud"
 
@@ -70,7 +71,7 @@ export function Scanner() {
   // every stock planned on the chosen 15-minute candle with the page's percent rule, from the candles in the same scan
   const raw = useMemo(() => rescan(saved, filters.plan_from), [saved, filters.plan_from])
   // today: every card's price moves with the publisher's 20-second pulse between the 15-minute scans
-  const livePulse = dataOf(usePoll<Pulse>("/api/orb/pulse", 20_000, false)) // the portfolio shows today beside a past day
+  const livePulse = useLivePulse() // the portfolio shows today beside a past day
   const pulse = day ? undefined : livePulse
   const result = useMemo(() => forSettings(raw, settings, filters, pulse), [raw, settings, filters, pulse])
   useEffect(() => localStorage.setItem(KEY + ":filters", JSON.stringify(filters)), [filters])
