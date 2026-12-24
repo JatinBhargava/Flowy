@@ -742,7 +742,10 @@ export function Rsi60() {
           const c = typeof va === "string" ? va.localeCompare(String(vb)) : va - (vb as number);
           return dir === "asc" ? c : -c;
         });
-  const near = rows.filter((x) => !x.all && x.miss.length === 1).length;
+  // each tab counts what it shows, after the filters (user, 24 Dec 2026: "fix the number showing based on filter")
+  const kept = (x: (typeof rows)[number]) => !deltaOn || (delta(x, deltaUnit) ?? -Infinity) >= minD;
+  const passingN = rows.filter((x) => x.all && kept(x)).length;
+  const near = rows.filter((x) => !x.all && x.miss.length === 1 && kept(x)).length;
 
   // pages of PAGE_SIZE (user, 24 Dec 2026: "in momentum all should show all the stocks right with pagination"); a new
   // view, sort or filter starts again at the first page
@@ -812,7 +815,7 @@ export function Rsi60() {
           value={tab}
           onChange={setTab}
           options={[
-            ["signals", `${tt("Signals")} ${passing ?? 0}`],
+            ["signals", `${tt("Signals")} ${passingN}`],
             ...(picksN ? ([["picks", `${tt("Picks")} ${picksN}`]] as const) : []),
             ["bucket", `${tt("My bucket")} ${bucket.items.length}`],
           ]}
@@ -830,7 +833,7 @@ export function Rsi60() {
               onChange={setView}
               label={tt("Show")}
               options={[
-                ["all", tt("Passing {0}", { 0: passing ?? 0 })],
+                ["all", tt("Passing {0}", { 0: passingN })],
                 ["near", tt("One short {0}", { 0: near })],
                 ["list", tt("All {0}", { 0: rows.length })],
               ]}
