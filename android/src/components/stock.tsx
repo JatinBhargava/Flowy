@@ -9,7 +9,7 @@ import type { DaySignal, Row } from "@/lib/boards";
 import { useBucket } from "@/lib/bucket";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { delta } from "@/lib/sort";
+import { delta, signalDelta } from "@/lib/sort";
 import { useTheme } from "@/lib/theme";
 
 const signed = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}R`;
@@ -87,6 +87,35 @@ function Reach({ d }: { d: DaySignal }) {
   );
 }
 
+/** The gap from a signal's entry to its target: "+₹30.10 (0.75%)". */
+function gapOf(d: DaySignal) {
+  const [rs, share] = [signalDelta(d, "rs"), signalDelta(d, "pct")];
+  return rs == null || share == null ? undefined : { rs: `+${price(rs)}`, pct: `${share.toFixed(2)}%`, target: price(d[1] + rs) };
+}
+/** On the card itself, under the history's filter: the signals that match, each with its entry, target and gap. */
+function Matches({ x }: { x: Row }) {
+  const th = useTheme();
+  if (!x.today?.length || x.todayOf == null) return null;
+  return (
+    <View style={{ gap: 4 }}>
+      <T s={12} soft>{tt("{0} of {1} signals match", { 0: x.today.length, 1: x.todayOf })}</T>
+      {[...x.today].reverse().map((d) => {
+        const g = gapOf(d);
+        const [icon, c] = d[2] === "target" ? ["checkmark", th.gain] as const : d[2] === "sl" ? ["close", th.loss] as const : ["ellipse-outline", th.blue] as const;
+        const end = d[2] === "target" ? tt("Target hit") : d[2] === "sl" ? tt("Stop loss hit") : tt("open");
+        return (
+          <View key={d[0]} accessible accessibilityLabel={`${d[0]}, ${tt("Entry")} ${price(d[1])}, ${tt("Target")} ${g?.target ?? "—"}, ${g?.rs ?? ""}, ${end}`} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <T s={12} b style={{ width: 38 }}>{d[0]}</T>
+            <T s={12} numberOfLines={1} adjustsFontSizeToFit style={{ flex: 1 }}>{price(d[1])} → {g?.target}</T>
+            <T s={12} b>{g?.rs}</T>
+            <Ionicons name={icon} size={13} color={c} />
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Today's signals of the stock, the latest first: the time, the entry, what came first and when, and what it made, before
  *  charges (user, 24 Dec 2026: "the thing we have in site for every stock last signal status ... in app"). `max`: only so many. */
 function TodaySignals({ x, max }: { x: Row; max?: number }) {
@@ -96,23 +125,21 @@ function TodaySignals({ x, max }: { x: Row; max?: number }) {
   const shown = max ? all.slice(0, max) : all;
   return (
     <View>
-      <T b style={{ paddingBottom: 4 }}>{tt("Signals today")}</T>
+      <T b style={{ paddingBottom: 4 }}>{tt("Signals today")}{x.todayOf != null ? ` · ${tt("{0} of {1} signals match", { 0: x.today.length, 1: x.todayOf })}` : ""}</T>
       {shown.map((d, i) => {
         const made = 100 * ((d[2] ? d[4] : x.now) / d[1] - 1);
         const c = d[2] === "target" ? th.gain : d[2] === "sl" ? th.loss : th.blue;
+        const g = gapOf(d);
         return (
           <View key={d[0]}>
             {i > 0 && <Rule />}
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40, paddingTop: 8, paddingBottom: d[6] != null ? 2 : 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40, paddingTop: 8, paddingBottom: 2 }}>
               <T b style={{ width: 48 }}>{d[0]}</T><T soft style={{ flex: 1 }}>{price(d[1])}</T>
-              <View style={{ alignItems: "flex-end" }}>
-                <T c={c}>{d[2] === "target" ? tt("Target {0}", { 0: d[3] ?? "" }) : d[2] === "sl" ? tt("Stopped {0}", { 0: d[3] ?? "" }) : tt("open")}</T>
-                {/* an earlier open one: the target it waits for (user: "will it show what was its target if in open?"); not the
-                    current signal, whose entry, SL and target the card already shows ("for last signals only") */}
-                {!d[2] && d[5] != null && !(x.all && d[0] === x.since) && <T s={12} soft>{tt("Target {0}", { 0: price(d[5]) })}</T>}
-              </View>
+              <T c={c}>{d[2] === "target" ? tt("Target {0}", { 0: d[3] ?? "" }) : d[2] === "sl" ? tt("Stopped {0}", { 0: d[3] ?? "" }) : tt("open")}</T>
               <T b c={Math.abs(made) < 0.005 ? th.soft : made > 0 ? th.gain : th.loss} style={{ width: 64, textAlign: "right" }}>{pct(made)}</T>
             </View>
+            {/* every signal's own target and gap (user, 25 Dec 2026: "every signal entry and it's target delta") */}
+            {g && <T s={12} soft style={{ paddingLeft: 60, paddingBottom: d[6] != null ? 4 : 8 }}>{tt("Target {0}", { 0: g.target })} · {g.rs} ({g.pct})</T>}
             <Reach d={d} />
           </View>
         );
@@ -146,7 +173,7 @@ export const Stock = memo(function Stock({ x, far = 0, modes, onOpen }: { x: Row
           </Wrap>
         </>
       )}>
-      {modes && <Cells quiet cells={modes.map(([level, m]) => [`${tt("5-min")} > ${level}`, word(m), m.all ? th.gain : undefined] as const)} />}
+      {x.todayOf != null ? <Matches x={x} /> : modes && <Cells quiet cells={modes.map(([level, m]) => [`${tt("5-min")} > ${level}`, word(m), m.all ? th.gain : undefined] as const)} />}
     </TradeRow>
   );
 });

@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-25", where: "app", app: "4.0.10",
+    en: "Momentum's history with a Potential filter shows on each card the signals that match, each with its entry, target and gap in ₹; in a stock's details every signal of the day has its gap",
+    hi: "मोमेंटम की हिस्ट्री में संभावित लाभ का फ़िल्टर लगाने पर हर कार्ड पर मेल खाने वाले सिग्नल दिखते हैं, हर एक की एंट्री, टारगेट और ₹ में अंतर के साथ; शेयर की जानकारी में दिन के हर सिग्नल का अंतर",
+    hl: "Momentum ki history mein potential filter lagane par har card par match hone wale signal dikhte hain, har ek ki entry, target aur ₹ mein gap ke saath; stock ki details mein din ke har signal ka gap",
+  },
+  {
     day: "2026-12-25", where: "app", app: "4.0.9",
     en: "Momentum's history has the Potential filter: only signals whose gap from entry to target was at least that much, and the targets and SLs count only those",
     hi: "मोमेंटम की हिस्ट्री में संभावित लाभ का फ़िल्टर: सिर्फ़ वे सिग्नल जिनमें एंट्री से टारगेट का अंतर कम से कम उतना था, और टारगेट व SL की गिनती भी उन्हीं की",

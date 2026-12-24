@@ -44,6 +44,8 @@ export interface Row {
   p_target?: number;
   p_sl?: number;
   today?: DaySignal[];
+  /** set by the history's filter: `today` holds only the signals that match, out of this many (rsi.tsx withSignals) */
+  todayOf?: number;
   /** the same with the 5-minute RSI above 55 / 50: passing, since, levels and odds */
   r5_55?: Partial<Row>;
   r5_50?: Partial<Row>;

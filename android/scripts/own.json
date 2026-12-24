@@ -1294,5 +1294,9 @@
   "No signal today with a potential of at least {0}{1}.": [
     "आज कम से कम {0}{1} संभावित लाभ वाला कोई सिग्नल नहीं।",
     "Aaj kam se kam {0}{1} potential wala koi signal nahi."
+  ],
+  "{0} of {1} signals match": [
+    "{1} में से {0} सिग्नल मेल खाते हैं",
+    "{1} mein se {0} signal match"
   ]
 }

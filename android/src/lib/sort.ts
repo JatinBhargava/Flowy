@@ -18,7 +18,7 @@ export function delta(x: Row, unit: "pct" | "rs"): number | null {
 export function signalDelta([, entry, hit, , exit, target]: DaySignal, unit: "pct" | "rs"): number | null {
   const t = target ?? (hit === "target" ? exit : null);
   if (t == null) return null;
-  return unit === "rs" ? t - entry : (100 * (t - entry)) / entry;
+  return unit === "rs" ? Math.round(100 * (t - entry)) / 100 : (100 * (t - entry)) / entry; // to the paisa: a gap of ₹30 is ≥ 30
 }
 function value(x: Row, by: Sort): number | string | null {
   switch (by) {

@@ -29,12 +29,16 @@ function byToday(rows: Row[], by: TodaySort, dir: Dir): Row[] {
 }
 /** The stocks with a signal today whose own gap from entry to target was at least that much, each with only those signals, so
  *  its ticks and crosses count them alone (user, 25 Dec 2026: "in momentum add the delta filter in history in app"). By the
- *  signal's gap, not the stock's now: most of these stocks no longer pass and have none. */
+ *  signal's gap, not the stock's now: most of these stocks no longer pass and have none. The card shows those signals, and
+ *  the current one's levels only if it is among them (user, 25 Dec 2026: "not the latest entry - target ... if some stock
+ *  give 4 but only 1 has 30 rs dif want to see that"). */
 function withSignals(rows: Row[], least: number, unit: "pct" | "rs"): Row[] {
   if (!(least > 0)) return rows.filter((x) => !!x.today?.length);
   return rows.flatMap((x) => {
     const today = x.today?.filter((s) => (signalDelta(s, unit) ?? -Infinity) >= least);
-    return today?.length ? [{ ...x, today }] : [];
+    if (!today?.length) return [];
+    const now = x.all && today.some((s) => s[0] === x.since);
+    return [{ ...x, today, todayOf: x.today!.length, ...(now ? {} : { entry: undefined, sl: undefined, target: undefined, hit: null, r_now: undefined, p_target: undefined, p_sl: undefined }) }];
   });
 }
 const LEVELS = [["60", "> 60"], ["55", "> 55"], ["50", "> 50"]] as const;
@@ -155,7 +159,7 @@ const StocksBody = memo(function StocksBody({ b }: { b: Boards }) {
         : <Board first={v === "all"} rows={lists[v]} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} wanted={wanted} paged={[listR5, by.least, by.unit, by.sort, by.dir].join()} onAny={onAny} onOpen={onOpen} refresh={refresh} />}
     </Slides>
       {looking && <Search label={tt("Search a stock")} hint={tt("Type a name: all {0} stocks of today are searched, whatever the filters.", { 0: rows.length })} find={find} id={(i) => i.x.sym} row={(i) => <Stock x={i.x} modes={i.modes} onOpen={onOpen} />} onClose={stop} />}
-      <StockSheet x={rows.find((x) => x.sym === sel?.sym) ?? sel} open={about} onClose={() => setAbout(false)} />
+      <StockSheet x={(view === "today" ? lists.today : rows).find((x) => x.sym === sel?.sym) ?? sel} open={about} onClose={() => setAbout(false)} />
       <Sheet open={open} title={tt("Filters and sort")} onClose={() => setOpen(false)} onReset={() => { setR5("60"); setMin(""); setUnit("pct"); pick("rsi"); }} done={tt("Show {0} stocks", { 0: lists[view].length })}>
         <Group label={tt("5-min RSI")}><Choice<R5> value={r5} onChange={setR5} options={LEVELS} /></Group>
         <Group label={tt("Potential at least")} note={tt("Gap from entry to target")}>
