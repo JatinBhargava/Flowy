@@ -10,6 +10,7 @@ import { Block, Button, EDGE, Head, type Icon, IconButton, Note, Page, Rule, Scr
 import { UpdatePart } from "@/components/update";
 import { WhatsNew } from "@/components/whats-new";
 import { CleanupPart } from "@/components/cleanup";
+import { KungfuMark } from "@/components/kungfu";
 import { EventLogPart } from "@/components/event-log";
 import { signOut, useAuth } from "@/lib/auth";
 import { useR5 } from "@/lib/boards";
@@ -73,7 +74,7 @@ export default function Account() {
         <WhatsNew />
         {owner && <><Head title={tt("Owner")} /><Block>
           <Pressable accessibilityRole="button" onPress={() => router.push("/agent")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, opacity: pressed ? 0.6 : 1 })}>
-            <Ionicons name="school" size={20} color={th.brand} />
+            <KungfuMark size={32} />
             <View style={{ flex: 1 }}><T b>{tt("Dr. Kungfu Panda")}</T><T s={12} soft>{tt("Your trading agent · paper and live shadow")}</T></View>
             <Ionicons name="chevron-forward" size={18} color={th.soft} />
           </Pressable>

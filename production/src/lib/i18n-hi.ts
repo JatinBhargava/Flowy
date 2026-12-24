@@ -2439,4 +2439,5 @@ export const HI: Record<string, string> = {
   "{0} in trade": "{0} ट्रेड में",
   "{0} of {1} paper trades": "{1} में से {0} पेपर ट्रेड",
   "{0} signals · {1} traded": "{0} सिग्नल · {1} ट्रेड",
+  "{0} to {1}": "{0} से {1}",
 }

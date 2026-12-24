@@ -1,6 +1,7 @@
 import { BookOpen, Calculator, Check, ChevronDown, Flag, Newspaper, RefreshCw, Search, ShieldCheck, Trophy, TrendingUp, Repeat, X } from "lucide-react";
 import { type ComponentType, useCallback, useEffect, useState } from "react";
 
+import { KungfuMark } from "@/components/kungfu-mark";
 import { Hero } from "@/components/layout";
 import { Segmented, Tile } from "@/components/mc";
 import { Badge } from "@/components/ui/badge";
@@ -58,7 +59,7 @@ export function Agent() {
   const p = v.paper, lv = v.live, pr = v.promote;
   return (
     <>
-      <Hero bold={tt("Dr. Kungfu Panda,")} light={tt("your trading agent.")}>
+      <Hero bold={tt("Dr. Kungfu Panda,")} light={tt("your trading agent.")} aside={<KungfuMark size={72} />}>
         {tt("It trades by rules during market hours and learns from every trade. Paper from day one; live switches on by itself once paper makes money, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}
       </Hero>
 
@@ -130,7 +131,7 @@ export function Agent() {
       <h2 className="mb-1 font-semibold">{tt("Days")}</h2>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Newest first, closed after 16:20.")}</p>
       {v.days.length ? (
-        <div className="mc-card mb-8 divide-y divide-border overflow-hidden">{v.days.map((d, i) => <Day key={d.day} d={d} open={i === 0} />)}</div>
+        <Days days={v.days} />
       ) : (
         <p className="mb-8 text-sm text-muted-foreground">{tt("Nothing closed yet: the first day closes after today's close.")}</p>
       )}
@@ -169,6 +170,25 @@ function Check1({ ok, text, progress }: { ok: boolean; text: string; progress?: 
       </span>
       {progress != null && <span className="mt-1 ml-6.5 block h-1.5 overflow-hidden rounded-full bg-muted"><span className={cn("block h-full rounded-full", ok ? "bg-gain" : "bg-foreground")} style={{ width: `${progress * 100}%` }} /></span>}
     </li>
+  );
+}
+
+/** The closed days, folded into one line (user, 24 Dec 2026: "days as collapsible"); open, each day folds on its own. */
+function Days({ days }: { days: AgentDay[] }) {
+  const [open, setOpen] = useState(false);
+  const total = days.reduce((a, d) => a + d.paper.r, 0);
+  return (
+    <div className="mc-card mb-8 overflow-hidden">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[var(--row-hover)]">
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{tt("{0} days", { 0: days.length })}</span>
+          <span className="block text-xs text-muted-foreground">{tt("{0} to {1}", { 0: dm(days[days.length - 1].day), 1: dm(days[0].day) })}</span>
+        </span>
+        <span className={cn("font-semibold tabular-nums", tone(total))}>{R(total)}</span>
+        <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+      {open && <div className="divide-y divide-border border-t border-border">{days.map((d) => <Day key={d.day} d={d} open={false} />)}</div>}
+    </div>
   );
 }
 

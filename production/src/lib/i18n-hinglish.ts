@@ -2439,4 +2439,5 @@ export const HINGLISH: Record<string, string> = {
   "{0} in trade": "{0} trade mein",
   "{0} of {1} paper trades": "{1} mein se {0} paper trades",
   "{0} signals · {1} traded": "{0} signals · {1} trade",
+  "{0} to {1}": "{0} se {1}",
 }

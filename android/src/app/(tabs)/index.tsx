@@ -4,6 +4,7 @@ import { memo, type ReactNode, useEffect, useState } from "react";
 import { Image, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { KungfuMark } from "@/components/kungfu";
 import { OrdersToday } from "@/components/order";
 import { Headline } from "@/components/headline";
 import { GuideCard } from "@/components/guide";
@@ -25,7 +26,7 @@ const NIGHT = "#2e2126"; // on the picture, which is the same by day and by nigh
 const money = (v: number) => `${v > 0.5 ? "+" : v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 
 /** One part of the app in one line: what it says now. A tap opens its list under it, and the list leads to its page. */
-function Part({ icon, title, note, value, valueC, to, first, children }: { icon: Icon; title: string; note: string; value?: string; valueC?: string; to: Href | (() => Href); first?: boolean; children?: ReactNode }) {
+function Part({ icon, mark, title, note, value, valueC, to, first, children }: { icon?: Icon; /** a drawn mark in place of the icon */ mark?: ReactNode; title: string; note: string; value?: string; valueC?: string; to: Href | (() => Href); first?: boolean; children?: ReactNode }) {
   const th = useTheme();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -33,7 +34,7 @@ function Part({ icon, title, note, value, valueC, to, first, children }: { icon:
     <>
       {!first && <Rule inset={68} />}
       <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: EDGE, minHeight: 68, paddingVertical: 8, opacity: pressed ? 0.55 : 1 })}>
-        <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: th.brandBg }}><Ionicons name={icon} size={19} color={th.brand} /></View>
+        {mark ?? <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: "center", justifyContent: "center", backgroundColor: th.brandBg }}><Ionicons name={icon ?? "ellipse"} size={19} color={th.brand} /></View>}
         <View style={{ flex: 1, minWidth: 0 }}><T s={16} b numberOfLines={1}>{title}</T><T s={12} soft numberOfLines={2}>{note}</T></View>
         {value ? <T s={22} b c={valueC}>{value}</T> : null}
         <Turn open={open} c={th.soft} />
@@ -139,7 +140,7 @@ const HomeBody = memo(function HomeBody({ b }: { b: Boards }) {
         </Part>
         <Part icon="bookmark" title={tt("Watchlist")} note={bucket.items.length ? tt("signals now") : tt("Open a stock and tap Add to watchlist to keep it here.")} value={bucket.items.length ? `${kept.filter((x) => x.all).length}/${bucket.items.length}` : undefined} to="/bucket">{kept.slice(0, 3).map((x) => <StockLine key={x.sym} x={x} far={50} />)}</Part>
         {owner && (
-          <Part icon="school" title={tt("Dr. Kungfu Panda")} to="/agent"
+          <Part mark={<KungfuMark size={40} />} title={tt("Dr. Kungfu Panda")} to="/agent"
             note={agent ? `${tt("Paper")} · ${tt("{0} trades", { 0: agent.paper.trades })} · ${tt("live")} ${agent.live.on ? tt("on (shadow)") : tt("off")}${agent.today?.signals.some((s) => s.state === "open" && s.taken) ? ` · ${tt("in trade")}` : ""}` : tt("Your trading agent · only you see this")}
             value={agent && agent.paper.trades ? `${agent.paper.r >= 0 ? "+" : "−"}${Math.abs(agent.paper.r).toFixed(1)}R` : undefined}
             valueC={agent ? (agent.paper.r >= 0 ? th.gain : th.loss) : undefined}>

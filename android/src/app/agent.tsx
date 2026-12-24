@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
+import { KungfuMark } from "@/components/kungfu";
 import { Block, Cells, Chip, Dot, EDGE, Empty, Head, IconButton, Note, Page, Reveal, Rule, Scroll, SIDE, T, Turn, Wrap } from "@/components/ui";
 import { ist } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -81,11 +82,7 @@ export default function AgentScreen() {
               <Note>{tt("No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.")}</Note>
             )}
             <Head title={tt("Days")} note={v.days.length ? tt("Newest first, closed after 16:20.") : undefined} />
-            {v.days.length ? (
-              <Block pad={false} gap={0}>{v.days.map((d, i) => <Day key={d.day} d={d} first={i === 0} />)}</Block>
-            ) : (
-              <Note>{tt("Nothing closed yet: the first day closes after today's close.")}</Note>
-            )}
+            {v.days.length ? <Days days={v.days} /> : <Note>{tt("Nothing closed yet: the first day closes after today's close.")}</Note>}
             <Head title={tt("Rules")} note={tt("Each source learns on its own. Rules change only after the weekly exam.")} />
             <View style={{ gap: 10 }}>{Object.entries(v.sources).map(([k, s]) => <Source key={k} id={k} s={s} />)}</View>
             <Head title={tt("Rule changes")} />
@@ -118,13 +115,10 @@ export default function AgentScreen() {
 
 /** The name, what it is doing, since when. */
 function Hello({ v }: { v: AgentView }) {
-  const th = useTheme();
   const last = v.days[0];
   return (
     <View style={{ paddingHorizontal: EDGE, paddingTop: SIDE + 4, paddingBottom: 4, flexDirection: "row", gap: 14, alignItems: "center" }}>
-      <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: th.brandBg, alignItems: "center", justifyContent: "center" }}>
-        <Ionicons name="school" size={26} color={th.brand} />
-      </View>
+      <KungfuMark size={56} />
       <View style={{ flex: 1 }}>
         <T s={22} round>{v.name}</T>
         <T s={12} soft>
@@ -234,15 +228,37 @@ function Stages({ stages }: { stages: string[] }) {
   );
 }
 
-/** One booked day: its result, then each signal; the newest day starts open. */
-function Day({ d, first, live }: { d: AgentDay; first: boolean; live?: boolean }) {
+/** The closed days, folded into one line (user, 24 Dec 2026: "days as collapsible"): how many and their total; open,
+ *  each day folds on its own. */
+function Days({ days }: { days: AgentDay[] }) {
+  const th = useTheme();
+  const [open, setOpen] = useState(false);
+  const total = days.reduce((a, d) => a + d.paper.r, 0);
+  return (
+    <Block pad={false} gap={0}>
+      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)}
+        style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingHorizontal: EDGE, opacity: pressed ? 0.6 : 1 })}>
+        <View style={{ flex: 1 }}>
+          <T b>{tt("{0} days", { 0: days.length })}</T>
+          <T s={12} soft>{tt("{0} to {1}", { 0: dm(days[days.length - 1].day), 1: dm(days[0].day) })}</T>
+        </View>
+        <T b c={tone(th, total)}>{R(total)}</T>
+        <Turn open={open} c={th.soft} />
+      </Pressable>
+      {open && <Reveal>{days.map((d) => <Day key={d.day} d={d} first={false} ruled />)}</Reveal>}
+    </Block>
+  );
+}
+
+/** One booked day: its result, then each signal. */
+function Day({ d, first, live, ruled }: { d: AgentDay; first: boolean; live?: boolean; /** a line above, inside the days' fold */ ruled?: boolean }) {
   const th = useTheme();
   const [open, setOpen] = useState(first);
   const running = d.signals.filter((s) => s.state === "open" && s.taken).length;
   const taken = d.signals.filter((s) => s.taken).length;
   return (
     <View>
-      {!first && <Rule />}
+      {(ruled || !first) && <Rule />}
       <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)}
         style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingHorizontal: EDGE, opacity: pressed ? 0.6 : 1 })}>
         <View style={{ flex: 1 }}>
