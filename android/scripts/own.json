@@ -960,5 +960,7 @@
   "A to Z": ["A से Z", "A se Z"],
   "Z to A": ["Z से A", "Z se A"],
   "Most first": ["सबसे ज़्यादा पहले", "Sabse zyada pehle"],
-  "Fewest first": ["सबसे कम पहले", "Sabse kam pehle"]
+  "Fewest first": ["सबसे कम पहले", "Sabse kam pehle"],
+  "{0} stocks reached a target": ["{0} स्टॉक टारगेट तक पहुँचे", "{0} stocks target tak pahunche"],
+  "{0} stocks hit an SL": ["{0} स्टॉक का SL लगा", "{0} stocks ka SL laga"]
 }

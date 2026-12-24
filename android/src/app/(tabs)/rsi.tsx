@@ -80,6 +80,7 @@ export default function Stocks() {
   const find = useCallback((typed: string) => search(d?.rows ?? [], typed, (x) => x.sym, (x) => x.name).map((x) => ({
     x: rowAt(x, listR5, pulse.data, d?.session), modes: LEVELS.map(([v]) => [v, rowAt(x, v, pulse.data, d?.session)] as [string, Row]),
   })), [d, listR5, pulse.data]);
+  const touched = useMemo(() => ({ won: lists.today.filter((x) => hits(x, "target") > 0).length, lost: lists.today.filter((x) => hits(x, "sl") > 0).length }), [lists.today]);
   const stop = useCallback(() => setLooking(false), []);
   // as many as each list shows, after the filters (user, 23 Dec 2026)
   const parts = [["all", tt("Signals {0}", { 0: lists.all.length })], ["near", tt("Almost {0}", { 0: lists.near.length })], ["list", tt("All {0}", { 0: lists.list.length })], ["today", tt("Today {0}", { 0: lists.today.length })]] as const;
@@ -116,8 +117,12 @@ export default function Stocks() {
             {view === "today" ? TODAY_SORTS.map(([k, label, icon]) => {
               const on = tsort === k;
               const way = k === "sym" ? (tdir === "asc" ? tt("A to Z") : tt("Z to A")) : tdir === "desc" ? tt("Most first") : tt("Fewest first");
-              return <Chip key={k} role="radio" on={on} icon={icon} text={tt(label)} end={on ? (tdir === "asc" ? "arrow-up" : "arrow-down") : undefined}
-                label={on ? `${tt("Sort")}: ${tt(label)}, ${way}` : `${tt("Sort")}: ${tt(label)}`}
+              // how many stocks reached a target at least once, and how many hit an SL at least once (user: "in target show number who at
+              // least touch 1 target same with sl")
+              const n = k === "won" ? touched.won : k === "lost" ? touched.lost : null;
+              const text = n == null ? tt(label) : `${tt(label)} ${n}`;
+              return <Chip key={k} role="radio" on={on} icon={icon} text={text} end={on ? (tdir === "asc" ? "arrow-up" : "arrow-down") : undefined}
+                label={`${tt("Sort")}: ${n == null ? tt(label) : k === "won" ? tt("{0} stocks reached a target", { 0: n }) : tt("{0} stocks hit an SL", { 0: n })}${on ? `, ${way}` : ""}`}
                 onPress={() => { if (on) setTdir(tdir === "asc" ? "desc" : "asc"); else { setTsort(k); setTdir(k === "sym" ? "asc" : "desc"); } }} />;
             }) : <>
             <Pick title={tt("Potential at least")} text={`${tt("Potential")} ${least > 0 ? `≥ ${amount}` : tt("any")}`} on={least > 0} value={least === 0 ? "" : unit === "pct" ? min : "own"}
