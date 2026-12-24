@@ -9,11 +9,13 @@ import { Mark, Wordmark } from "@/components/logo";
 import { Block, Button, EDGE, Head, type Icon, IconButton, Note, Page, Rule, Scroll, T } from "@/components/ui";
 import { UpdatePart } from "@/components/update";
 import { WhatsNew } from "@/components/whats-new";
+import { CleanupPart } from "@/components/cleanup";
 import { signOut, useAuth } from "@/lib/auth";
 import { useR5 } from "@/lib/boards";
 import { getLang, LANGS, setLang, tt } from "@/lib/i18n";
 import { useKept, useKeptObject } from "@/lib/kept";
 import { type OrbFilters, START, wishOf } from "@/lib/orb";
+import { useOrders } from "@/lib/orders";
 import { leave } from "@/lib/push";
 import { type Mode, setMode, useMode, useTheme } from "@/lib/theme";
 import { VERSION } from "@/lib/update";
@@ -43,6 +45,7 @@ export default function Account() {
   const [orb] = useKeptObject<OrbFilters>("orb:six", START);
   const mode = useMode();
   const router = useRouter();
+  const owner = useOrders().balance != null; // the order service answered: this account is the owner
   const { gate, email } = useAuth();
   const [r5] = useR5();
   const [min] = useKept<string>("rsi60:mindelta", ""); // the filter as Momentum keeps it
@@ -67,6 +70,7 @@ export default function Account() {
         </Block>
         <View style={{ height: 8 }} />
         <WhatsNew />
+        {owner && <><Head title={tt("Owner")} /><Block><CleanupPart /></Block></>}
         {gate === "ok" && <><Head title={tt("Notifications")} /><AlertsPart now={{ r5, min: Number(min) || 0, unit }} orb={wishOf(orb)} /></>}
         <Head title={tt("App update")} />
         <UpdatePart />

@@ -6,6 +6,7 @@ import { Link } from "react-router"
 import { tt } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 import { INK, MUTED, SectionHead } from "./sections"
+import { PAPER_BOOKS } from "@/lib/features"
 
 /*
  * The home page's story sections, told without live numbers: the testing funnel (15 ideas → 5 → 1), what the product
@@ -241,7 +242,7 @@ export function Features() {
           art={<ClockArt />}
         />
         <Tile
-          to="/picks"
+          to={PAPER_BOOKS ? "/picks" : "/rsi60"}
           className="md:col-span-2"
           title={tt("A plan, never an order")}
           text={tt("Entry, stop and target for each idea. Whether to act is always yours.")}
@@ -261,13 +262,23 @@ export function Features() {
           text={tt("Trend, key levels, risk, liquidity and upcoming events on one page.")}
           art={<AnalysisArt />}
         />
-        <Tile
-          to="/picks"
-          className="md:col-span-2"
-          title={tt("Paper portfolios keep score")}
-          text={tt("Each rule runs a ₹2 lakh paper portfolio, so its live record is there for anyone to judge.")}
-          art={<BookArt />}
-        />
+        {PAPER_BOOKS ? (
+          <Tile
+            to="/picks"
+            className="md:col-span-2"
+            title={tt("Paper portfolios keep score")}
+            text={tt("Each rule runs a ₹2 lakh paper portfolio, so its live record is there for anyone to judge.")}
+            art={<BookArt />}
+          />
+        ) : (
+          <Tile
+            to="/news"
+            className="md:col-span-2"
+            title={tt("The market's news, sorted")}
+            text={tt("Headlines from finance sites every 10 minutes, and a short brief before the open and after the close.")}
+            art={<StepsArt />}
+          />
+        )}
         <Tile
           to="/scanner"
           className="md:col-span-3"

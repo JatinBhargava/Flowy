@@ -9,6 +9,9 @@ cash only, market hours, audit log in runs/orders/).
     GET  /orders/green     Mr. Green on the owner's open Groww positions: hold / tighten / exit (green_positions.py; read only)
     GET  /orders/manual    the owner's trades placed from the RSI 60 board today (manual_trades.py)
     GET  /orders/groww     the owner's Groww positions today, cash and F&O, with live P/L (groww_today.py; read only)
+    GET  /orders/cleanup   the clean-up batch (cleanup.py): settings, the last runs, and what would go now (a preview)
+    POST /orders/cleanup/settings {nightly, at, keep: {kind: days}, on: {kind: bool}, scan_times}  → saved
+    POST /orders/cleanup/run {dry, only: [kinds]}  → the run (dry: counts only, nothing deleted)
     POST /orders/manual/preview {sym, qty, kind LMT|MKT, limit, sl, target, trail} → checked, a one-time code
     POST /orders/manual/place {code} · /orders/manual/cancel {id} · /orders/manual/exit {id}   REAL ORDERS
     POST /orders/preview   {sym, side, qty, product, order_type, price}  → the checked order and a one-time code
@@ -184,6 +187,18 @@ def make_handler(cfg: dict, runner=None):
                         out = {"ok": False, "error": f"Groww didn't answer: {exc}"}
                     self._send(200, out)
                 return
+            if self.path.split("?")[0].rstrip("/") == "/orders/cleanup":  # the clean-up batch: settings, runs, a preview
+                if self._gate():
+                    from . import cleanup
+                    from .cloud import Supabase
+                    try:                                                  # ?quick: no preview (the menu's owner check)
+                        preview = {} if "quick" in self.path else cleanup.run(Supabase(), dry=True, by="preview")["result"]
+                    except Exception as exc:                              # noqa: BLE001
+                        preview = {"error": str(exc)[:120]}
+                    self._send(200, {"ok": True, "settings": cleanup.settings(), "kinds": {k: {"what": v[0], "least": v[2], "most": v[3]}
+                                                                                         for k, v in cleanup.KINDS.items()},
+                                     "preview": preview, "runs": [r for r in cleanup.history() if r.get("by") != "preview"][:10]})
+                return
             if self.path.rstrip("/") == "/orders/manual":               # the owner's own trades from the board
                 if self._gate():
                     from . import manual_trades
@@ -203,7 +218,8 @@ def make_handler(cfg: dict, runner=None):
             if self.path not in ("/orders/preview", "/orders/place", "/orders/auto", "/orders/auto/loss",
                                  "/orders/auto/resume", "/orders/auto/refill", "/orders/auto/slots",
                                  "/orders/auto/also", "/orders/manual/preview", "/orders/manual/place",
-                                 "/orders/manual/cancel", "/orders/manual/exit"):
+                                 "/orders/manual/cancel", "/orders/manual/exit", "/orders/cleanup/settings",
+                                 "/orders/cleanup/run"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -213,6 +229,17 @@ def make_handler(cfg: dict, runner=None):
             try:
                 n = min(int(self.headers.get("Content-Length") or 0), 10_000)
                 body = json.loads(self.rfile.read(n) or b"{}")
+                if self.path.startswith("/orders/cleanup/"):               # the clean-up batch, by hand
+                    from . import cleanup
+                    if self.path.endswith("settings"):
+                        s = cleanup.save_settings(body)
+                        log.info("cleanup settings changed by %s", who)
+                        return self._send(200, {"ok": True, "settings": s})
+                    from .cloud import Supabase
+                    only = [k for k in (body.get("only") or []) if k in cleanup.KINDS] or None
+                    run = cleanup.run(Supabase(), dry=bool(body.get("dry")), only=only, by="owner")
+                    log.info("cleanup %s by %s: %s", "preview" if body.get("dry") else "run", who, run["result"])
+                    return self._send(200, {"ok": True, "run": run})
                 if self.path.startswith("/orders/manual/"):                # the owner's trades from the board
                     from . import manual_trades
                     what = self.path.rsplit("/", 1)[1]

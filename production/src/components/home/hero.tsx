@@ -3,6 +3,7 @@ import { motion } from "motion/react"
 import { Link } from "react-router"
 
 import { tt } from "@/lib/i18n"
+import { PAPER_BOOKS } from "@/lib/features"
 
 /*
  * Home hero: near-black panel, serif headline, two actions, and the product shown by what it does rather than by live
@@ -215,10 +216,10 @@ export function ShowHero() {
           className="flex flex-wrap items-center justify-center gap-3"
         >
           <Link
-            to="/picks"
+            to={PAPER_BOOKS ? "/picks" : "/rsi60"}
             className="group inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm sm:px-6 sm:py-3 font-medium text-[#0b0b0c] shadow-[0_8px_30px_-8px_rgba(199,245,154,0.55)] transition-transform hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-[#c7f59a] focus-visible:outline-none"
           >
-            {tt("See today's watchlist")}
+            {PAPER_BOOKS ? tt("See today's watchlist") : tt("See today's signals")}
             <ArrowRight aria-hidden className="size-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
           <Link

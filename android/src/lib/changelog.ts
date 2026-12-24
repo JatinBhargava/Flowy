@@ -16,6 +16,24 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-24", where: "both", app: "4.0.0",
+    en: "Event-driven: boards are built the moment a 5-minute candle closes, breakouts are caught on the tick, and a saved board reaches your screen at once",
+    hi: "इवेंट से चलने वाला: 5 मिनट की कैंडल बंद होते ही बोर्ड बनते हैं, ब्रेकआउट उसी पल पकड़े जाते हैं, और सेव हुआ बोर्ड तुरंत आपकी स्क्रीन पर",
+    hl: "Event-driven: 5 min candle band hote hi boards bante hain, breakouts usi pal pakde jaate hain, aur save hua board turant aapki screen par",
+  },
+  {
+    day: "2026-12-24", where: "both", app: "4.0.0",
+    en: "Data clean-up for the owner: how long each kind of data is kept, a preview, and Run now",
+    hi: "मालिक के लिए डेटा की सफ़ाई: हर तरह का डेटा कितने दिन रहे, पहले देखें, और अभी चलाएँ",
+    hl: "Owner ke liye data ki safai: har tarah ka data kitne din rahe, preview, aur Run now",
+  },
+  {
+    day: "2026-12-24", where: "site",
+    en: "The paper books are switched off: the Watchlist and Lab pages and the RSI 60 record book",
+    hi: "पेपर बुक बंद: वॉचलिस्ट और लैब पेज और RSI 60 की रिकॉर्ड बुक",
+    hl: "Paper books band: Watchlist aur Lab pages aur RSI 60 ki record book",
+  },
+  {
     day: "2026-12-24", where: "app", app: "3.8.24",
     en: "Faster and lighter: hidden tabs no longer redraw with every price, and boards download only when the server has a new one (about a third less data)",
     hi: "तेज़ और हल्का: छिपे टैब हर भाव पर फिर से नहीं बनते, और बोर्ड तभी डाउनलोड होते हैं जब सर्वर पर नया हो (लगभग एक-तिहाई कम डेटा)",

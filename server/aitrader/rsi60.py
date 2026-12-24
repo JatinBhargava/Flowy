@@ -496,6 +496,10 @@ def _next_weekday(d: date) -> date:
     return d                                                           # a holiday: that day's file is never used
 
 
+class _Off(Exception):
+    """A part of the board that is switched off."""
+
+
 def build(now: datetime) -> dict:
     from .scanner import fetch_intraday
     session = _session(now)
@@ -550,13 +554,18 @@ def build(now: datetime) -> dict:
     except Exception as exc:                                           # noqa: BLE001
         log.warning("rsi60: live comparison failed", exc_info=True)
         live = {"error": f"{type(exc).__name__}: {exc}"}
+    from .config import PAPER_BOOKS
     try:                                                               # the record book: 5 slots, ₹2,00,000, paper
+        if not PAPER_BOOKS:                                            # switched off (config.PAPER_BOOKS)
+            raise _Off
         from .rsi60_book import update
         frames = {}
         for sym in ok55:
             d = _clean(intra[sym])
             frames[sym] = d[d.index + M5 <= pd.Timestamp(now)]
         book = update(session, frames, ok55, final=session < now.date() or now.time() >= time(15, 30))
+    except _Off:
+        book = {"off": True}
     except Exception as exc:                                           # noqa: BLE001
         log.warning("rsi60: the record book failed", exc_info=True)
         book = {"error": f"{type(exc).__name__}: {exc}"}

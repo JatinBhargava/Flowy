@@ -13,7 +13,7 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
     events  the event bus (events.py; start_events): a candle that closes on Groww's feed builds the RSI 60 and index
             boards at once, a saved board is pushed to the app and the website, a breakout wakes its alerts, and the
             important events go to table events. The timers below stay as the net when an event does not come.
-    clean   16:45 every day: the nightly clean-up (cleanup.py), each kind of data kept only as long as it is needed
+    clean   every weekday after the close (16:45 by default): the clean-up batch (cleanup.py) with the owner's settings
     live    every 2 s in market hours, the prices that changed in the streaming feed on Supabase Realtime (live_px.py):
             the app and the website lay them over the pulse
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
@@ -71,7 +71,7 @@ RSI60_LIVE_LAG = 8                               # with the feed: seconds after 
 RSI60_WAKE = threading.Event()                    # events: candle.closed wakes the board loop (lag 0 for that slot)
 _WOKE: dict = {"slot": None}
 _PREV_RSI60: dict = {}                            # the last board's rows, for announce.rsi60
-CLEAN_AT = time(16, 45)                           # the nightly clean-up (cleanup.py), after the 16:30 daily board
+
 RSI60_FROM, RSI60_TO = time(9, 20), time(15, 30)
 RSI60_QUIET = (time(9, 29), time(9, 34))
 PULSE_FROM, PULSE_TO = time(9, 15), time(16, 0)
@@ -411,8 +411,9 @@ def main() -> None:
             if kept != today and now.time() >= time(8, 30):
                 log.info("housekeeping: %s old files deleted", housekeep(now=now))
                 kept = today
-            if cleaned != today and now.time() >= CLEAN_AT:                # the nightly clean-up (cleanup.py)
-                from . import cleanup
+            from . import cleanup                                      # the nightly clean-up, as its settings say
+            cs = cleanup.settings()
+            if cleaned != today and cs["nightly"] and now.strftime("%H:%M") >= cs["at"] and now.weekday() < 5:
                 threading.Thread(target=cleanup.run, args=(Supabase(), now), daemon=True, name="cleanup").start()
                 cleaned = today
             st = load_state(today)

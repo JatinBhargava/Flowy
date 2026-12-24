@@ -1,4 +1,4 @@
-import { BellRing, LogOut, Send, UserRound, Wallet } from "lucide-react";
+import { BellRing, Eraser, LogOut, Send, UserRound, Wallet } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
@@ -7,6 +7,7 @@ import { PublicHome } from "@/components/public-home";
 import { access, session, signIn, signOut, takeRedirect } from "@/lib/auth";
 import { tt } from "@/lib/i18n";
 import { botName, myLink, newCode, unlink, type TelegramLink } from "@/lib/telegram";
+import { cleanupView } from "@/lib/orders";
 
 type State = "checking" | "open" | "signin" | "ok";
 
@@ -148,6 +149,7 @@ function AccountButton() {
             {tt("My portfolio")}
           </Link>
           {open && <TelegramItem />}
+          {open && <CleanupItem onGo={() => setOpen(false)} />}
           <button
             type="button"
             onClick={() => void signOut()}
@@ -159,6 +161,27 @@ function AccountButton() {
         </Popover.Content>
       </Popover.Portal>
     </Popover.Root>
+  );
+}
+
+/** The owner's Data clean-up page: shown only once the order service says this account is the owner. */
+function CleanupItem({ onGo }: { onGo: () => void }) {
+  const [owner, setOwner] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    cleanupView(true)
+      .then((r) => alive && setOwner(!!r.ok))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!owner) return null;
+  return (
+    <Link to="/cleanup" onClick={onGo} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted">
+      <Eraser className="size-4" />
+      {tt("Data clean-up")}
+    </Link>
   );
 }
 

@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 
 import { LANGS, lang, setLang, tt } from "@/lib/i18n"
 import { WhatsNew } from "@/components/whats-new"
+import { PAPER_BOOKS } from "@/lib/features"
 function useTheme() {
   const [dark, setDark] = useState(() => {
     const asked = new URLSearchParams(location.search).get("theme") // ?theme=walnut or ?theme=cream
@@ -31,13 +32,13 @@ function useTheme() {
 
 const NAV = [
   { to: "/", label: tt("Overview"), group: "product" },
-  { to: "/picks", label: tt("Watchlist"), group: "product" },
+  ...(PAPER_BOOKS ? [{ to: "/picks", label: tt("Watchlist"), group: "product" as const }] : []),
   { to: "/scanner", label: "ORB", full: tt("ORB Breakout: opening range breakout"), group: "strategy" },
   { to: "/srsi", label: tt("RSI Reversal"), group: "strategy" },
   { to: "/rsi60", label: tt("RSI 60"), full: tt("RSI 60: monthly, weekly, daily and 5-minute RSI above 60"), group: "strategy" },
   { to: "/news", label: tt("News"), full: tt("Market news: headlines from finance sites and Claude's briefs"), group: "product" },
   { to: "/analysis", label: tt("Analysis"), full: tt("One-stock analysis"), group: "product" },
-  { to: "/lab", label: tt("Lab"), full: tt("Lab: paper experiments, apart from the Watchlist"), group: "product" },
+  ...(PAPER_BOOKS ? [{ to: "/lab", label: tt("Lab"), full: tt("Lab: paper experiments, apart from the Watchlist"), group: "product" as const }] : []),
 ] as const
 type NavItem = (typeof NAV)[number]
 const fullName = (n: NavItem) => ("full" in n ? n.full : undefined)

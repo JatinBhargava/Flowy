@@ -34,6 +34,8 @@ export interface BookTrade {
 }
 
 export interface Book {
+  /** switched off on the server (config.PAPER_BOOKS) */
+  off?: boolean;
   error?: string;
   capital: number;
   started: string | null;

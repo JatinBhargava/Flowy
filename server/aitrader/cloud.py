@@ -29,7 +29,7 @@ from http.server import ThreadingHTTPServer
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote_plus
 
-from .config import IST
+from .config import IST, PAPER_BOOKS
 from .secrets import load_env
 
 log = logging.getLogger("aitrader.cloud")
@@ -99,7 +99,7 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
              ("RUN", "orbclaude", None),                       # Claude's picks, from the two answers above
              ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None),
              ("GET", "/api/movers", None), ("GET", "/api/rsi60/live", None)]
-    + [("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
+    + [("RUN", "picks", None), ("GET", "/api/picks", None)] + ([("GET", "/api/lab", None)] if PAPER_BOOKS else []),
     "daily": [("GET", "/api/board", None), ("GET", "/api/top", None), ("GET", "/api/signals/status", None),
               ("GET", "/api/symbols", None)]
     # the day's final candles (user, 11 Dec 2026): after hours the live boards never re-download, so the RSI Reversal
@@ -107,8 +107,7 @@ JOBS: dict[str, list[tuple[str, str, dict | None]]] = {
     # movers built from it) from those candles; before "picks", so the RSI Reversal book settles on them too.
     + [("RUN", "close", None), ("RUN", "archive", None), ("GET", "/api/srsi/live", None), ("GET", "/api/srsi/charts", None), ("GET", "/api/movers", None),
        ("GET", "/api/rsi60/live", None), ("GET", "/api/rsi60/charts", None), ("GET", "/api/rsi60/index", None)]
-    + [
-              ("RUN", "picks", None), ("GET", "/api/picks", None), ("GET", "/api/lab", None)],
+    + [("RUN", "picks", None), ("GET", "/api/picks", None)] + ([("GET", "/api/lab", None)] if PAPER_BOOKS else []),
     "results": RESULTS,
 }
 
@@ -295,6 +294,23 @@ class Supabase:
                 return 0
             raise
         return len(rows)
+
+    def count(self, table: str, query: str) -> int | None:
+        """How many rows of ``table`` match a PostgREST filter (the clean-up's preview). None: the table is not made yet."""
+        if table in _MISSING:
+            return None
+        req = urllib.request.Request(f"{self.url}/rest/v1/{table}?select=*&{query}",
+                                     headers=self._headers({"Prefer": "count=exact", "Range": "0-0"}))
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                total = (r.headers.get("Content-Range") or "*/0").split("/")[-1]
+        except urllib.error.HTTPError as e:
+            if e.code == 416:                                          # nothing in range: no rows
+                return 0
+            if self._missing(e, table):
+                return None
+            raise RuntimeError(f"Supabase count {table}: {e.code}") from None
+        return int(total) if total.isdigit() else 0
 
     def remove(self, table: str, query: str) -> None:
         """Rows of ``table`` matching a PostgREST filter (``built_at=lt.2026-11-24``): the nightly clean-up."""
@@ -534,10 +550,12 @@ def run_job(s: Session, job: str, wait_s: float = 900.0) -> tuple[int, bool]:
         if method == "RUN":                                  # rebuild today's picks from what this run loaded
             try:
                 with market.picker.lock:
-                    market.picker.build_daily(force=True)
-                    market.picker.build_today(cached=True)   # also the ORB and RSI Reversal books
+                    market.picker.build_daily(force=True)    # the picks and the ticker's indices
+                    if PAPER_BOOKS:
+                        market.picker.build_today(cached=True)   # also the ORB and RSI Reversal paper books
                 log.info("picks rebuilt (%ss)", round(time.time() - t0))
-                push_orders(sb)                              # the order books (ORB · RVOL ≥ 2, Rotation), entries since the morning
+                if PAPER_BOOKS:
+                    push_orders(sb)                          # the order books (ORB · RVOL ≥ 2, Rotation), entries since the morning
             except Exception:                                # noqa: BLE001
                 failed += 1
                 log.exception("picks rebuild failed")

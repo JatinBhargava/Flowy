@@ -10,6 +10,7 @@ import { ORDERS_AVAILABLE, walletFunds, type Funds } from "@/lib/orders";
 import type { PicksResponse } from "@/lib/picks";
 import { FRESH_MS } from "@/lib/store";
 import { cn } from "@/lib/utils";
+import { PAPER_BOOKS } from "@/lib/features";
 
 /** The owner's real Groww cash, refreshed every 30 s; null for everyone else (the order service refuses them). */
 function useGrowwCash(): Funds | null {
@@ -33,7 +34,7 @@ function useGrowwCash(): Funds | null {
 
 /** The wallet in the nav: for the owner, the real Groww cash (every 30 s); else the paper Monthly 5 portfolio. */
 export function WalletChip() {
-  const pf = dataOf(usePoll<PicksResponse>("/api/picks", FRESH_MS))?.portfolio;
+  const pf = dataOf(usePoll<PicksResponse>(PAPER_BOOKS ? "/api/picks" : null, FRESH_MS))?.portfolio;   // paper off: no call
   const groww = useGrowwCash();
   if (groww?.cash != null)
     return (

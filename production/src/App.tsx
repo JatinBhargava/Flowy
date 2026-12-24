@@ -12,6 +12,8 @@ import { News } from "@/pages/news";
 import { Me } from "@/pages/me";
 import { Picks } from "@/pages/picks";
 import { Scanner } from "@/pages/scanner";
+import { PAPER_BOOKS } from "@/lib/features"
+import { Cleanup } from "@/pages/cleanup"
 
 export default function App() {
   return (
@@ -20,7 +22,7 @@ export default function App() {
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<Overview />} />
-            <Route path="picks" element={<Picks />} />
+            <Route path="picks" element={PAPER_BOOKS ? <Picks /> : <Navigate to="/" replace />} />
             <Route path="scanner" element={<Scanner />} />
             {/* the EMA Cross page was removed (21 Dec 2026): old links go to the overview */}
             <Route path="emascan" element={<Navigate to="/" replace />} />
@@ -28,7 +30,8 @@ export default function App() {
             <Route path="guide" element={<Guide />} />
             <Route path="srsi" element={<Srsi />} />
             <Route path="rsi60" element={<Rsi60 />} />
-            <Route path="lab" element={<Lab />} />
+            <Route path="lab" element={PAPER_BOOKS ? <Lab /> : <Navigate to="/" replace />} />
+            <Route path="cleanup" element={<Cleanup />} />
             <Route path="news" element={<News />} />
             <Route path="me" element={<Me />} />
             {/* the RSI board was removed (5 Dec 2026): old links go to the overview */}

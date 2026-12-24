@@ -31,6 +31,7 @@ import type { Pulse } from "@/lib/scanner";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { PAPER_BOOKS } from "@/lib/features";
 
 /*
  * Laid out for the task (user, 23 Dec 2026: "revamp the whole page"): the signals first, a compact row a stock that opens
@@ -973,7 +974,7 @@ export function Rsi60() {
         </div>
       </div>
 
-      {data?.ok && <RecordBook book={data.book} />}
+      {PAPER_BOOKS && data?.ok && !data.book?.off && <RecordBook book={data.book} />}
       </div>
 
       {/* Mr. Green's window is in the layout now (every page): components/mr-green.tsx MrGreenEverywhere */}

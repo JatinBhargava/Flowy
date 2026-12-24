@@ -5,6 +5,7 @@ All values have sensible defaults. Override any of them in a TOML file
 """
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass, field, fields, is_dataclass
 from datetime import time
@@ -75,6 +76,12 @@ class OptionsConfig:
     risk_free_rate: float = 0.065
     tick_size: float = 0.05
 
+
+# The paper order books (user, 24 Dec 2026: "stop paper order books on websites like in lab and watchlist ... on rsi60
+# board stop their calls ... make them off"): the Watchlist page's ORB / RSI Reversal paper books (picks.build_today and
+# their order book), the Lab's experiments and the RSI 60 record book. Off: not computed, not saved, not shown; what was
+# saved stays. FLOWY_PAPER_BOOKS=on in server/.env turns them back on (the website's pages: lib/features.ts).
+PAPER_BOOKS = os.environ.get("FLOWY_PAPER_BOOKS", "off").strip().lower() == "on"
 
 @dataclass
 class ExecutionConfig:

@@ -356,3 +356,31 @@ export const manualPlace = (code: string) =>
 export const manualList = () => call<{ ok: boolean; error?: string; trades?: ManualTrade[] }>("/orders/manual", {}, 20_000);
 export const manualCancel = (id: string) => call<{ ok: boolean; error?: string }>("/orders/manual/cancel", json({ id }), 20_000);
 export const manualExit = (id: string) => call<{ ok: boolean; error?: string }>("/orders/manual/exit", json({ id }), 20_000);
+
+/** The clean-up batch (server: aitrader/cleanup.py, order_service.py /orders/cleanup): the owner only. */
+export interface CleanupSettings {
+  nightly: boolean;
+  at: string;
+  scan_times: string[];
+  keep: Record<string, number>;
+  on: Record<string, boolean>;
+}
+export interface CleanupRun {
+  at: string;
+  by: string;
+  dry: boolean;
+  result: Record<string, number | string>;
+}
+export interface CleanupView {
+  ok: boolean;
+  error?: string;
+  settings: CleanupSettings;
+  kinds: Record<string, { what: "table" | "files"; least: number; most: number }>;
+  preview: Record<string, number | string>;
+  runs: CleanupRun[];
+}
+export const cleanupView = (quick = false) => call<CleanupView>(`/orders/cleanup${quick ? "?quick=1" : ""}`, {}, 60_000);
+export const cleanupSave = (s: Partial<CleanupSettings>) =>
+  call<{ ok: boolean; settings: CleanupSettings; error?: string }>("/orders/cleanup/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) }, 20_000);
+export const cleanupRun = (dry: boolean, only?: string[]) =>
+  call<{ ok: boolean; run: CleanupRun; error?: string }>("/orders/cleanup/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dry, only }) }, 120_000);

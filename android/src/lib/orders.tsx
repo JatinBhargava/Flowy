@@ -205,3 +205,11 @@ function Holder({ on, children }: { on: boolean; children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useOrders = () => useContext(Ctx)!;
+
+/** The clean-up batch (server: aitrader/cleanup.py; order_service.py /orders/cleanup): the owner only. */
+export interface CleanupSettings { nightly: boolean; at: string; scan_times: string[]; keep: Record<string, number>; on: Record<string, boolean> }
+export interface CleanupRun { at: string; by: string; dry: boolean; result: Record<string, number | string> }
+export interface CleanupView extends Reply { settings: CleanupSettings; kinds: Record<string, { what: string; least: number; most: number }>; preview: Record<string, number | string>; runs: CleanupRun[] }
+export const cleanupView = () => call<CleanupView>("/orders/cleanup", undefined, 60_000);
+export const cleanupSave = (s: CleanupSettings) => call<Reply & { settings: CleanupSettings }>("/orders/cleanup/settings", s, 20_000);
+export const cleanupRun = (dry: boolean) => call<Reply & { run: CleanupRun }>("/orders/cleanup/run", { dry }, 120_000);
