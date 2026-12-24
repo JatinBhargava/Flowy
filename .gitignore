@@ -33,3 +33,8 @@ __pycache__/
 *.pkl
 *.pkl.gz
 *.log
+
+# local Claude Code config and one research test whose script lives in runs/ (ignored): kept on disk, not in git
+.claude/
+android/.claude/
+server/tests/test_rsi60_agent_study.py
