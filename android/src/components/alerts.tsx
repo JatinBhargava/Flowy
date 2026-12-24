@@ -79,9 +79,10 @@ function Bell({ on, title, children }: { on: boolean; title: string; children: R
   );
 }
 
-export function IndexBell() {
+/** `ema`: the page shows the EMA rule, which sends none. */
+export function IndexBell({ ema }: { ema?: boolean }) {
   const { wants } = usePush();
-  return <Bell on={!!wants.index} title={tt("Notifications")}><IndexSwitch /></Bell>;
+  return <Bell on={!!wants.index} title={tt("Notifications")}><IndexSwitch />{ema && <T s={12} soft>{tt("These are for the RSI limits signals. The EMA + RSI signals send no notification.")}</T>}</Bell>;
 }
 
 /** On Momentum: for the filter as it is set now (user, 23 Dec 2026). Another filter later does not change it by itself. */

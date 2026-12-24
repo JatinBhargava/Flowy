@@ -46,6 +46,7 @@ export function FullChart({ name, tf, chart, plan, low, high, open, onClose }: {
                 <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
                   {figure(tt("Open"), pts(k.o))}{figure(tt("High"), pts(k.h))}{figure(tt("Low"), pts(k.l))}{figure(tt("Close"), pts(k.c), k.c >= k.o ? th.gain : th.loss)}
                   {k.rsi != null && figure("RSI", k.rsi.toFixed(1))}
+                  {k.fast != null && k.slow != null && figure("EMA 9 / 21", `${Math.round(k.fast)} / ${Math.round(k.slow)}`)}
                 </View>
               </View>
               <IconButton icon="phone-landscape-outline" label={tt("Turn the chart")} onPress={() => setSide(!side)} />

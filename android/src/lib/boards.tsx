@@ -100,7 +100,13 @@ export interface IndexOption {
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "NIFTY 25350 CE · 29 Dec" */
 export const optionLabel = (o: IndexOption) => `${o.under} ${o.strike} ${o.kind} · ${Number(o.expiry.slice(8, 10))} ${MON[Number(o.expiry.slice(5, 7)) - 1]}`;
+/** Which rule the Index tab shows: RSI crossing its smoothed line at the user's limits, or EMA 9/21 with RSI agreeing. */
+export const RULES = ["rsi", "ema"] as const;
+export type Rule = (typeof RULES)[number];
 export interface Sig {
+  /** the EMA rule: when each of its two crosses came */
+  ema_at?: string;
+  rsi_at?: string;
   side: Side;
   day: string;
   at: string;
@@ -125,12 +131,16 @@ export interface Frame {
   /** after the last finished candle: close, average gain, average loss, RSI, smoothed line, sum of the last 13 RSIs */
   st?: number[];
   signals: Sig[];
+  /** the EMA rule (server/aitrader/index_ema.py): which way EMA 9 / 21 and RSI / its line last crossed, and when */
+  ema?: Turned | null;
+  osc?: Turned | null;
   /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low */
   crosses?: Cross[];
   /** today's crosses' options, by "13:30:sell" (index_options.py) */
   options?: Record<string, IndexOption>;
-  chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
+  chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][]; /** EMA 9 and EMA 21 */ fast?: number[]; slow?: number[] };
 }
+export interface Turned { side: Side; day: string; at: string }
 export interface IndexRow {
   name: string;
   day: string;
@@ -204,6 +214,12 @@ export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?
     else if (rsi < ma && r0 >= m0 && meet > high) forming = "sell";
   }
   return { f, last, chg, rsi, ma, live, forming, now: f.signals.find((s) => s.today) };
+}
+
+/** The EMA rule's board, read only once it is chosen. It has no limits: 30 and 70 are only the chart's guide lines. */
+export function useEmaBoard(on: boolean): Polled<Indexes> {
+  const got = usePoll<Omit<Indexes, "low" | "high">>("/api/index/ema", 60_000, true, on);
+  return useMemo(() => ({ ...got, data: got.data && { ...got.data, low: 30, high: 70 } }), [got]);
 }
 
 // ---- shared by every tab, so a board is read once

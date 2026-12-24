@@ -32,7 +32,7 @@ export function signalCandle(f: Frame, i: number) {
   return s && o != null ? { o, h: h!, l: l!, c: s.price } : undefined;
 }
 /** One candle, with its start and end ("22 Dec 12:45–13:00"): a signal comes at the end. */
-export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: `${c.t[i]}–${endOf(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i] });
+export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: `${c.t[i]}–${endOf(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i], fast: c.fast?.[i], slow: c.slow?.[i] });
 
 /**
  * Candles with the Buy / Sell marks and today's target and SL, and below them RSI 14 (blue) with its smoothed line.
@@ -59,8 +59,9 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
   // the prices fill the height with the candles in sight, not with older ones off the screen (user: "15 min chart not using full screen")
   const first = sliding ? Math.min(from ?? n, n - slide) : 0;
   const seen = (a: number[]) => (sliding ? a.slice(first, first + slide + 1) : a);
-  const lo = Math.min(...seen(chart.l), ...lv);
-  const hi = Math.max(...seen(chart.h), ...lv);
+  const emas = [...seen(chart.fast ?? []), ...seen(chart.slow ?? [])];
+  const lo = Math.min(...seen(chart.l), ...lv, ...emas);
+  const hi = Math.max(...seen(chart.h), ...lv, ...emas);
   const y = (v: number) => 14 + (1 - (v - lo) / (hi - lo || 1)) * (PRICE - 30);
   const y0 = PRICE + GAP;
   // the SL and target names at the right, each two lines high: moved apart where the levels are close
@@ -72,7 +73,7 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
     yl[1 - up] = yl[up] + 23;
   }
   const yr = (v: number) => y0 + (1 - v / 100) * RSI;
-  const path = (a: (number | null)[]) => a.map((v, i) => (v == null ? "" : `${i === 0 || a[i - 1] == null ? "M" : "L"}${x(i).toFixed(1)},${yr(v).toFixed(1)}`)).join("");
+  const path = (a: (number | null)[], yr: (v: number) => number) => a.map((v, i) => (v == null ? "" : `${i === 0 || a[i - 1] == null ? "M" : "L"}${x(i).toFixed(1)},${yr(v).toFixed(1)}`)).join("");
   const candles = (up: boolean) =>
     chart.c.map((c, i) => {
       if (c >= chart.o[i] !== up) return "";
@@ -94,6 +95,8 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
     <Svg width={full} height={height}>
       {sel != null && <Rect x={x(sel) - Math.max(step, 6) / 2} y={0} width={Math.max(step, 6)} height={y0 + RSI} fill={th.brand} opacity={0.18} rx={3} />}
       {(["gain", "loss"] as const).map((k) => <Path key={k} d={candles(k === "gain")} fill={th[k]} stroke={th[k]} strokeWidth={0.8} />)}
+      {chart.slow && <Path d={path(chart.slow, y)} fill="none" stroke={th.ink} strokeWidth={1.2} strokeDasharray="4 3" />}
+      {chart.fast && <Path d={path(chart.fast, y)} fill="none" stroke={th.blue} strokeWidth={1.5} />}
       {lv.map((v, k) => <Line key={k} x1={0} x2={full} y1={y(v)} y2={y(v)} stroke={k ? th.gain : th.loss} strokeWidth={1} />)}
       {chart.marks.map(([i, side]) => {
         const buy = side === "buy";
@@ -107,14 +110,14 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
       })}
       <Rect x={0} y={y0} width={full} height={RSI} fill={th.muted} opacity={0.6} rx={3} />
       {[low, high].map((g) => <Line key={g} x1={0} x2={full} y1={yr(g)} y2={yr(g)} stroke={th.soft} strokeWidth={0.7} strokeDasharray="2 3" />)}
-      <Path d={path(chart.ma)} fill="none" stroke={th.red} strokeWidth={1.2} strokeDasharray="3 2" />
-      <Path d={path(chart.rsi)} fill="none" stroke={th.blue} strokeWidth={1.6} />
+      <Path d={path(chart.ma, yr)} fill="none" stroke={th.red} strokeWidth={1.2} strokeDasharray="3 2" />
+      <Path d={path(chart.rsi, yr)} fill="none" stroke={th.blue} strokeWidth={1.6} />
       {ticks.map(([i, label]) => <SvgText key={i} {...text} x={i === 0 ? 0 : x(i)} y={y0 + RSI + 12} textAnchor={i === 0 ? "start" : "middle"}>{label}</SvgText>)}
     </Svg>
   );
   const picked = onPick ? <Pressable onPress={(e) => onPick(Math.max(0, Math.min(n - 1, Math.floor(e.nativeEvent.locationX / step))))}>{plot}</Pressable> : plot;
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={tt("Candles with RSI 14 and its smoothed line")}>
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={chart.fast ? tt("Candles with EMA 9 and EMA 21, and RSI 14 with its smoothed line") : tt("Candles with RSI 14 and its smoothed line")}>
       {w > 0 && (
         <View style={{ flexDirection: "row" }}>
           {sliding ? (

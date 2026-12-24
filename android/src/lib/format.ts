@@ -1,3 +1,5 @@
+import { tt } from "./i18n";
+
 const inr = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
 
 export const pts = (v: number) => inr.format(v);
@@ -14,4 +16,6 @@ export const dm = (day: string) => `${Number(day.slice(8, 10))} ${MON[Number(day
 
 /** Now in India as "2026-12-23 14:50:00", whatever the phone's own time zone. */
 export const ist = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 19).replace("T", " ");
+/** "today", or the day: a holiday still shows the last session. */
+export const dayName = (day: string) => (day === ist().slice(0, 10) ? tt("today") : dm(day));
 export const mins = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));

@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 
-import { Chip, Sheet, SIDE, T } from "@/components/ui";
+import { Chip, Sheet, T } from "@/components/ui";
 import { useBoards } from "@/lib/boards";
 import { tt } from "@/lib/i18n";
 import { RANGE } from "@/lib/levels";
@@ -39,7 +39,7 @@ function Limit({ title, note, c, value, range: [min, max], onChange }: { title: 
   );
 }
 
-/** The user's own limits on the Index tab: a chip that says them, and a sheet to change them. */
+/** The user's own limits on the Index tab, beside its rule: a chip that says them, and a sheet to change them. */
 export function Limits() {
   const th = useTheme();
   const { limits } = useBoards();
@@ -49,8 +49,8 @@ export function Limits() {
   const now = mine ?? usual;
   const own = now.low !== usual.low || now.high !== usual.high;
   return (
-    <View style={{ paddingRight: SIDE - 4 }}>
-      <Chip tall icon="options-outline" end="chevron-down" on={own} text={`${now.low} / ${now.high}`} label={`${tt("Your RSI limits")}: ${tt("Buy below {0} · Sell above {1}", { 0: now.low, 1: now.high })}`} onPress={() => setOpen(true)} />
+    <>
+      <Chip icon="options-outline" end="chevron-down" on={own} text={`${now.low} / ${now.high}`} label={`${tt("Your RSI limits")}: ${tt("Buy below {0} · Sell above {1}", { 0: now.low, 1: now.high })}`} onPress={() => setOpen(true)} />
       <Sheet open={open} title={tt("Your RSI limits")} sub={!own ? tt("The usual limits") : state === "saved" ? tt("Saved to your account") : state === "saving" ? tt("Saving…") : tt("Saved on this phone only")}
         onClose={() => setOpen(false)} onReset={own ? () => set(null) : undefined} done={tt("Done")}>
         <View style={{ gap: 20 }}>
@@ -60,6 +60,6 @@ export function Limits() {
           <T s={12} soft>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: now.low, 1: now.high })}</T>
         </View>
       </Sheet>
-    </View>
+    </>
   );
 }

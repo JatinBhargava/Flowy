@@ -313,14 +313,14 @@ export function Reveal({ children }: { children: ReactNode }) {
 
 /** A chip that opens a short list at the thumb: one tap chooses and closes it. */
 export function Pick<V extends string>({ title, text, icon, on, value, options, onChange, more, onMore }: {
-  title: string; text: string; icon?: Icon; on?: boolean; value: V; options: readonly (readonly [V, string])[]; onChange: (v: V) => void; /** the last line: the full filters */ more?: string; onMore?: () => void;
+  title: string; text: string; icon?: Icon; on?: boolean; value: V; options: readonly (readonly [value: V, label: string, note?: string])[]; onChange: (v: V) => void; /** the last line: the full filters */ more?: string; onMore?: () => void;
 }) {
   const th = useTheme();
   const [open, setOpen] = useState(false);
-  const line = (key: string, label: string, chosen: boolean, press: () => void, end?: Icon) => (
+  const line = (key: string, label: string, chosen: boolean, press: () => void, end?: Icon, note?: string) => (
     <Pressable key={key} accessibilityRole={end ? "button" : "radio"} aria-checked={end ? undefined : chosen} onPress={() => { setOpen(false); press(); }}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 14, borderRadius: 14, backgroundColor: chosen || pressed ? th.brandBg : th.card })}>
-      <T s={16} b={chosen} c={chosen ? th.brand : end ? th.soft : th.ink} style={{ flex: 1 }}>{label}</T>
+      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingHorizontal: 14, paddingVertical: note ? 10 : 0, borderRadius: 14, backgroundColor: chosen || pressed ? th.brandBg : th.card })}>
+      <View style={{ flex: 1, minWidth: 0 }}><T s={16} b={chosen} c={chosen ? th.brand : end ? th.soft : th.ink}>{label}</T>{note ? <T s={12} soft>{note}</T> : null}</View>
       {(chosen || end) && <Ionicons name={end ?? "checkmark"} size={18} color={end ? th.soft : th.brand} />}
     </Pressable>
   );
@@ -329,7 +329,7 @@ export function Pick<V extends string>({ title, text, icon, on, value, options, 
       <Chip text={text} label={`${title}: ${text}`} icon={icon} on={on} end="chevron-down" onPress={() => setOpen(true)} />
       <Sheet open={open} title={title} onClose={() => setOpen(false)}>
         <View style={{ gap: 2, marginHorizontal: -8, marginVertical: -8 }}>
-          {options.map(([v, label]) => line(v, label, v === value, () => onChange(v)))}
+          {options.map(([v, label, note]) => line(v, label, v === value, () => onChange(v), undefined, note))}
           {more && onMore && line("#more", more, false, onMore, "options-outline")}
         </View>
       </Sheet>

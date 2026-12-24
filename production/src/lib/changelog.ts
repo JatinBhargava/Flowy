@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-25", where: "app", app: "4.0.11",
+    en: "Index has a dropdown to switch between two kinds of signals: RSI limits, and the new EMA + RSI (EMA 9 crossing EMA 21 with RSI crossing its line). The chart draws both EMAs, and Last signals says how many reached the target or the SL",
+    hi: "इंडेक्स में ड्रॉपडाउन से दो तरह के सिग्नल के बीच बदलें: RSI लिमिट, और नया EMA + RSI (EMA 9 का EMA 21 को और RSI का अपनी लाइन को क्रॉस करना)। चार्ट पर दोनों EMA दिखते हैं, और पिछले सिग्नल में दिखता है कि कितने टारगेट या SL तक पहुँचे",
+    hl: "Index mein dropdown se do tarah ke signals ke beech switch karein: RSI limits, aur naya EMA + RSI (EMA 9 ka EMA 21 ko aur RSI ka apni line ko cross karna). Chart par dono EMA dikhte hain, aur Last signals mein dikhta hai ki kitne target ya SL tak pahunche",
+  },
+  {
     day: "2026-12-25", where: "site",
     en: "New page, Index EMA: buy and sell signals on NIFTY 50 and BANK NIFTY when EMA 9 crosses EMA 21 and RSI crosses its SMA the same way, on 5, 15 and 30-minute candles",
     hi: "नया पेज, इंडेक्स EMA: NIFTY 50 और BANK NIFTY पर खरीद और बिक्री के सिग्नल, जब EMA 9, EMA 21 को और RSI अपने SMA को एक ही दिशा में क्रॉस करे, 5, 15 और 30 मिनट की कैंडल पर",
