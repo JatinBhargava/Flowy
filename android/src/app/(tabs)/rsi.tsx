@@ -78,7 +78,9 @@ const StocksBody = memo(function StocksBody({ b }: { b: Boards }) {
     const all = rows.filter((x) => x.all);
     const near = rows.filter((x) => !x.all && x.miss.length === 1);
     const order = (v: Row[]) => sorted(by.least > 0 ? v.filter((x) => (delta(x, by.unit) ?? -Infinity) >= by.least) : v, by.sort, by.dir);
-    return { all: order(all), near: order(near), list: order(rows), today: byToday(rows.filter((x) => !!x.today?.length), tsort, tdir) };
+    // All is every stock of the board, whatever the delta (user, 24 Dec 2026: "in momentum all should show all the stocks
+    // right with pagination"): a stock not passing has no entry or target, so a delta filter would hide it; only sorted
+    return { all: order(all), near: order(near), list: sorted(rows, by.sort, by.dir), today: byToday(rows.filter((x) => !!x.today?.length), tsort, tdir) };
   }, [rows, by, tsort, tdir]);
   // the search: every stock of the board, whatever the filters, with how it stands at each level
   const find = useCallback((typed: string) => search(d?.rows ?? [], typed, (x) => x.sym, (x) => x.name).map((x) => ({

@@ -2390,4 +2390,5 @@ export const HINGLISH: Record<string, string> = {
   "{0} today": "aaj {0}",
   "Signal on": "Signal on",
   "Breakout": "Breakout",
+  "stocks": "stocks",
 }

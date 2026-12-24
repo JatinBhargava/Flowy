@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-24", where: "both", app: "4.0.4",
+    en: "Momentum's All shows the whole shortlist, with no filter, in pages (20 on the website)",
+    hi: "मोमेंटम में 'सभी' पूरी शॉर्टलिस्ट दिखाता है, बिना फ़िल्टर, पन्नों में (वेबसाइट पर 20)",
+    hl: "Momentum mein All poori shortlist dikhata hai, bina filter, pages mein (website par 20)",
+  },
+  {
     day: "2026-12-24", where: "both", app: "4.0.3",
     en: "A cleaner look for the clean-up, the event log, What's new and the index option line; on phones each row stacks instead of squeezing",
     hi: "क्लीन-अप, इवेंट लॉग, नया क्या है और इंडेक्स ऑप्शन लाइन का साफ़ रूप; फ़ोन पर हर पंक्ति दबने की जगह नीचे-नीचे",

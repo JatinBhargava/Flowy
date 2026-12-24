@@ -2390,4 +2390,5 @@ export const HI: Record<string, string> = {
   "{0} today": "आज {0}",
   "Signal on": "सिग्नल चालू",
   "Breakout": "ब्रेकआउट",
+  "stocks": "स्टॉक",
 }

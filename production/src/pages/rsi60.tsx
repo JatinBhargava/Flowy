@@ -1,9 +1,9 @@
 import { ArrowDown, ArrowUp, Info, SlidersHorizontal } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 
 import { CELL as cell, Fact, ListSkeleton, Notes, OpenButton, SUB as sub, TH as th, rowCls, useWide } from "@/components/board";
 import { Hero } from "@/components/layout";
-import { FIELD, FIELD_LABEL, Segmented, StockLink } from "@/components/mc";
+import { FIELD, FIELD_LABEL, Pager, Segmented, StockLink } from "@/components/mc";
 import { type Green } from "@/components/mr-green";
 import { type Book, RecordBook } from "@/components/rsi60-book";
 import { MyBucket } from "@/components/rsi60-bucket";
@@ -180,6 +180,8 @@ interface Rsi60Response {
 }
 
 type View = "all" | "near" | "list";
+/** stocks on one page of the list */
+const PAGE_SIZE = 20;
 type Board = "stocks" | "indexes";
 type Tab = "signals" | "picks" | "bucket";
 /** "rsi": the server's order (passing first, then 5-minute RSI); the rest: a column (tap its header) or a delta */
@@ -721,7 +723,9 @@ export function Rsi60() {
   const picked = rows.filter(
     (x) =>
       (view === "all" ? x.all : view === "near" ? !x.all && x.miss.length === 1 : true) &&
-      (!deltaOn || (delta(x, deltaUnit) ?? -Infinity) >= minD),
+      // All is every stock of the board, whatever the delta (user, 24 Dec 2026: "all should show all the stocks right
+      // with pagination"): a stock not passing has no entry or target, so the delta filter would hide it
+      (view === "list" || !deltaOn || (delta(x, deltaUnit) ?? -Infinity) >= minD),
   );
   // "rsi": the server's order (passing first, then 5-minute RSI), turned round on "desc"; any other: by that value in
   // the chosen direction, rows without one (no levels, not passing) always last
@@ -740,7 +744,19 @@ export function Rsi60() {
         });
   const near = rows.filter((x) => !x.all && x.miss.length === 1).length;
 
-  const list = { rows: shown, bucket, funds, level, level5, minOpen: data?.rules?.min_open ?? 200, openSym, setOpenSym };
+  // pages of PAGE_SIZE (user, 24 Dec 2026: "in momentum all should show all the stocks right with pagination"); a new
+  // view, sort or filter starts again at the first page
+  const pageKey = [view, sort, dir, r5, minDelta, deltaUnit].join()
+  const [pg, setPg] = useState({ key: pageKey, at: 0 })
+  const pages = Math.max(1, Math.ceil(shown.length / PAGE_SIZE))
+  const at = Math.min(pg.key === pageKey ? pg.at : 0, pages - 1)
+  const top = useRef<HTMLDivElement>(null)
+  const turn = (p: number) => {
+    setPg({ key: pageKey, at: p })
+    const y = top.current?.getBoundingClientRect().top
+    if (y != null && y < 0) top.current?.scrollIntoView({ block: "start", behavior: "smooth" })
+  }
+  const list = { rows: shown.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE), bucket, funds, level, level5, minOpen: data?.rules?.min_open ?? 200, openSym, setOpenSym };
   const picksN = data?.picks?.rows.length ?? 0;
   const only = (t: Tab) => (tab === t ? "" : "max-[1359px]:hidden");
   const filtersOn = r5 !== "60" || deltaOn || sort !== "rsi";
@@ -926,10 +942,15 @@ export function Rsi60() {
                 ? tt("No stock with a delta of at least {0}{1}.", { 0: minD, 1: deltaUnit === "delta_pct" ? "%" : " ₹" })
                 : tt("No stock right now.")}
             </p>
-          ) : wide ? (
-            <SignalTable {...list} sort={sort} dir={dir} tapSort={tapSort} />
           ) : (
-            <SignalList {...list} />
+            <div ref={top} className="scroll-mt-20">
+              {wide ? <SignalTable {...list} sort={sort} dir={dir} tapSort={tapSort} /> : <SignalList {...list} />}
+              {pages > 1 && (
+                <div className="border-t px-4 py-3">
+                  <Pager page={at} size={PAGE_SIZE} total={shown.length} onPage={turn} what={tt("stocks")} />
+                </div>
+              )}
+            </div>
           )}
           <div className="border-t"><Notes>
             <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
