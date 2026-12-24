@@ -1,13 +1,15 @@
 import { Minus, Plus } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
-import { CELL, Fact, SUB, TH, useWide } from "@/components/board";
+import { Fact, useWide } from "@/components/board";
 import { Ohlc } from "@/components/charts/ohlc";
+import { SignalTable } from "@/components/index-signals";
 import { Segmented } from "@/components/mc";
 import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { type Levels, RANGE, useLevels } from "@/lib/index-levels";
+import { dm, type IndexOption, type IndexSignal, outcome, pts, type Side, tone } from "@/lib/index-signal";
 import ODDS from "@/lib/index-odds.json";
 import type { Pulse } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
@@ -17,39 +19,8 @@ import { cn } from "@/lib/utils";
  * line and the two meet under 30, a sell when it crosses below and they meet over 60 (server: aitrader/index_rsi.py). Watch only.
  * Each user can set their own two limits (lib/index-levels.ts): withLevels() below picks the signals again from every cross.
  */
-type Side = "buy" | "sell";
 type Tf = "5" | "15";
-/** The call or put an index signal names (server: aitrader/index_options.py), with its premium when first seen and now. */
-interface IndexOption {
-  under: string;
-  kind: "CE" | "PE";
-  strike: number;
-  expiry: string;
-  symbol: string;
-  lot: number;
-  premium?: number;
-  premium_at?: string;
-  now?: number;
-  now_at?: string;
-}
-const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "NIFTY 25350 CE · 29 Dec" */
-const optionLabel = (o: IndexOption) => `${o.under} ${o.strike} ${o.kind} · ${Number(o.expiry.slice(8, 10))} ${MON[Number(o.expiry.slice(5, 7)) - 1]}`;
-interface Sig {
-  side: Side;
-  day: string;
-  at: string;
-  price: number;
-  rsi: number;
-  today: boolean;
-  /** none on a signal too late in the day; hit "out": neither by 15:15, left at `exit` */
-  sl?: number;
-  target?: number;
-  hit?: "target" | "sl" | "out" | null;
-  hit_at?: string | null;
-  exit?: number | null;
-  option?: IndexOption;
-}
+type Sig = IndexSignal & { rsi: number };
 /** candles ago, side, day, at, price, level, SL, target, hit, hit at, exit */
 type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null];
 interface Frame {
@@ -85,19 +56,6 @@ interface Answer {
   low: number;
   high: number;
   rows?: IndexRow[];
-}
-
-const pts = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const tone = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground");
-const dm = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-
-/** A signal's result in words, and its profit or loss in % (a sell gains when the index falls). */
-function outcome(s: Sig, last: number) {
-  const out = s.exit ?? last;
-  const gain = 100 * (s.side === "buy" ? 1 : -1) * (out / s.price - 1);
-  const word =
-    s.sl == null ? "—" : s.hit === "target" ? tt("Target {0}", { 0: s.hit_at! }) : s.hit === "sl" ? tt("SL {0}", { 0: s.hit_at! }) : s.hit === "out" ? tt("Neither") : tt("open");
-  return { word, gain: s.sl == null ? null : gain, cls: s.hit === "target" ? "text-gain" : s.hit === "sl" ? "text-loss" : "" };
 }
 
 const SHOWN = 10; // signals in the table, as the server's
@@ -295,65 +253,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
       </div>
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
-        {f.signals.length ? (
-          <table className="w-full text-xs max-sm:[&_:is(td,th)]:px-[3px] max-sm:[&_:is(td,th):first-child]:pl-3 max-sm:[&_:is(td,th):last-child]:pr-3">
-            <thead>
-              <tr className="border-b">
-                <th className={cn(TH, "pl-4 text-left")}>{tt("When")}</th>
-                <th className={cn(TH, "text-left")}>{tt("Signal")}</th>
-                <th className={cn(TH, "text-right")}>{tt("Entry")}</th>
-                <th className={cn(TH, "text-right")}>{tt("Target / SL")}</th>
-                <th className={cn(TH, "text-right max-sm:hidden")}>{tt("Move since")}</th>
-                <th className={cn(TH, "pr-4 text-right")}>{tt("Result")}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {f.signals.map((s) => {
-                const o = outcome(s, x.price);
-                const since = pct(100 * (x.price / s.price - 1)); // the index itself, to now (user: "bring back since then %")
-                return (
-                <Fragment key={`${s.day}${s.at}`}>
-                <tr className={cn(s.today && s.option && "border-b-0!")}>
-                  <td className="py-1.5 pr-2 pl-4 whitespace-nowrap">{s.today ? tt("today") : dm(s.day)}<span className={SUB}>{s.at}</span></td>
-                  <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal whitespace-nowrap")}>{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span></td>
-                  <td className={CELL}>
-                    {pts(s.price)}
-                    <span className={cn(SUB, "sm:hidden")}>{tt("{0} since", { 0: since })}</span>
-                  </td>
-                  <td className={CELL}>
-                    {s.sl == null ? "—" : <><span className="text-gain">{pts(s.target!)}</span><span className={cn(SUB, "text-loss")}>{pts(s.sl)}</span></>}
-                  </td>
-                  <td className={cn(CELL, "max-sm:hidden")}>{since}</td>
-                  <td className={cn(CELL, "pr-4")}>
-                    <span className={cn("font-medium", o.cls)}>{o.word}</span>
-                    {o.gain != null && <span className={cn(SUB, tone(o.gain))}>{pct(o.gain)}</span>}
-                  </td>
-                </tr>
-                {/* the option on a line of its own, so it never widens the columns (a long contract name pushed Result out of the card) */}
-                {s.today && s.option && (
-                  <tr>
-                    <td colSpan={6} className="pt-0 pr-4 pb-2 pl-4">
-                      <span aria-label={tt("Option: buy {0}", { 0: optionLabel(s.option) })} title={tt("lot {0}", { 0: s.option.lot })}
-                        className="flex w-fit max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md bg-muted px-2 py-1 text-[0.7rem] text-foreground">
-                        <span className="text-muted-foreground">{tt("Option to buy")}</span>
-                        <span className={cn("font-semibold", s.side === "buy" ? "text-gain" : "text-loss")}>{s.option.kind}</span>
-                        <span className="font-medium tabular-nums">{s.option.under} {s.option.strike} · {optionLabel(s.option).split(" · ")[1]}</span>
-                        <span className="text-muted-foreground tabular-nums">
-                          {tt("lot {0}", { 0: s.option.lot })}
-                          {s.option.premium != null && ` · ₹${s.option.premium}${s.option.now != null ? ` → ₹${s.option.now}` : ""}`}
-                        </span>
-                      </span>
-                    </td>
-                  </tr>
-                )}
-                </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
-        ) : (
-          <p className="px-4 pb-3 text-xs text-muted-foreground">{tt("No signal in the last month.")}</p>
-        )}
+        <SignalTable signals={f.signals} price={x.price} sub={(s) => <span className="whitespace-nowrap">{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span>} />
       </div>
       <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
         {tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")}{" "}

@@ -413,6 +413,16 @@ def make_handler(market: Market, board: Board | None = None):
                     log.exception("index rsi failed")
                     out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
                 return self._send(200, json.dumps(out).encode())
+            if path == "/api/index/ema":               # NIFTY 50 / BANK NIFTY: EMA 9/21 and RSI crossing together (index_ema.py)
+                from .index_ema import board as index_ema
+                from .index_rsi import official_close
+                try:
+                    now = datetime.now(IST)
+                    out = index_ema(market.indices.get(), now, official_close(now))
+                except Exception as exc:
+                    log.exception("index ema failed")
+                    out = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+                return self._send(200, json.dumps(out).encode())
             if path == "/api/rsi60/charts":            # that board's 15-minute candles, for the chart with R1 / R2 / S1 / S2
                 return self._send(200, json.dumps(market.rsi60.charts).encode())
             if path == "/api/srsi/charts":             # every stock's chart for that board: candles, 5m and 15m RSI + MA

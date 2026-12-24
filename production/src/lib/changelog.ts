@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-25", where: "site",
+    en: "New page, Index EMA: buy and sell signals on NIFTY 50 and BANK NIFTY when EMA 9 crosses EMA 21 and RSI crosses its SMA the same way, on 5, 15 and 30-minute candles",
+    hi: "नया पेज, इंडेक्स EMA: NIFTY 50 और BANK NIFTY पर खरीद और बिक्री के सिग्नल, जब EMA 9, EMA 21 को और RSI अपने SMA को एक ही दिशा में क्रॉस करे, 5, 15 और 30 मिनट की कैंडल पर",
+    hl: "Naya page, Index EMA: NIFTY 50 aur BANK NIFTY par buy aur sell signals, jab EMA 9, EMA 21 ko aur RSI apne SMA ko ek hi direction mein cross kare, 5, 15 aur 30 minute ki candles par",
+  },
+  {
     day: "2026-12-25", where: "app", app: "4.0.10",
     en: "Momentum's history with a Potential filter shows on each card the signals that match, each with its entry, target and gap in ₹; in a stock's details every signal of the day has its gap",
     hi: "मोमेंटम की हिस्ट्री में संभावित लाभ का फ़िल्टर लगाने पर हर कार्ड पर मेल खाने वाले सिग्नल दिखते हैं, हर एक की एंट्री, टारगेट और ₹ में अंतर के साथ; शेयर की जानकारी में दिन के हर सिग्नल का अंतर",

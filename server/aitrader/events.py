@@ -251,7 +251,7 @@ def housekeep(now: datetime | None = None, folder: Path = DIR) -> int:
 
 # the boards the app and the website show and poll: a save of one is a board.updated, pushed to them (listener in
 # publisher.py), so they reload now instead of at their next look. Per-stock pages, the 20 s prices and marks are not.
-BOARDS = {"/api/rsi60/live", "/api/rsi60/index", "/api/orb/claude", "/api/news", "/api/rsi60/charts",
+BOARDS = {"/api/rsi60/live", "/api/rsi60/index", "/api/index/ema", "/api/orb/claude", "/api/news", "/api/rsi60/charts",
           "POST /api/scan?min_rvol=0&atr_min=0&atr_max=100"}
 
 
