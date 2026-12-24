@@ -267,6 +267,12 @@ def save_index_rsi(sb, indices) -> None:
         now = datetime.now(IST)
         out = board(indices.get(), now, official_close(now))
         if out["ok"]:
+            try:                                                         # which call / put each signal of today names
+                from . import index_options
+                from .scanner import _groww
+                index_options.attach(out, now, _groww())
+            except Exception:                                            # noqa: BLE001 - the board goes out without them
+                log.info("index options skipped", exc_info=True)
             sb.put(RSI60_INDEX, out)
             from . import announce, events
             for topic, eid, data in announce.index(out):

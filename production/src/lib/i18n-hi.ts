@@ -2367,4 +2367,7 @@ export const HI: Record<string, string> = {
   "owner": "मालिक",
   "no listener": "कोई सुनने वाला नहीं",
   "{0} of {1} shown, newest first.": "{1} में से {0} दिखाए, नया पहले।",
+  "Option: buy {0}": "ऑप्शन: {0} खरीदें",
+  "lot {0}": "लॉट {0}",
+  "Version {0}": "वर्ज़न {0}",
 }

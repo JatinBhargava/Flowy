@@ -82,6 +82,22 @@ export function rowAt(row: Row, r5: R5, q: Pulse | undefined, day: string | unde
 export type Side = "buy" | "sell";
 export const TFS = ["5", "15", "30"] as const;
 export type Tf = (typeof TFS)[number];
+/** The call or put an index signal names (server: aitrader/index_options.py), with its premium when first seen and now. */
+export interface IndexOption {
+  under: string;
+  kind: "CE" | "PE";
+  strike: number;
+  expiry: string;
+  symbol: string;
+  lot: number;
+  premium?: number;
+  premium_at?: string;
+  now?: number;
+  now_at?: string;
+}
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "NIFTY 25350 CE · 29 Dec" */
+export const optionLabel = (o: IndexOption) => `${o.under} ${o.strike} ${o.kind} · ${Number(o.expiry.slice(8, 10))} ${MON[Number(o.expiry.slice(5, 7)) - 1]}`;
 export interface Sig {
   side: Side;
   day: string;
@@ -97,6 +113,7 @@ export interface Sig {
   hit?: "target" | "sl" | "out" | null;
   hit_at?: string | null;
   exit?: number | null;
+  option?: IndexOption;
 }
 type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?];
 export interface Frame {
@@ -108,6 +125,8 @@ export interface Frame {
   signals: Sig[];
   /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low */
   crosses?: Cross[];
+  /** today's crosses' options, by "13:30:sell" (index_options.py) */
+  options?: Record<string, IndexOption>;
   chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
 }
 export interface IndexRow {
@@ -150,6 +169,7 @@ function withLevels(v: Indexes, { low, high }: Levels): Indexes {
           return [k, {
             ...f,
             signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l]): Sig => ({
+              option: f.options?.[`${at}:${side}`],
               side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, exit, ohl: o != null ? [o, h!, l!] : undefined,
             })),
             chart: { ...f.chart, marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]).reverse() }, // oldest first

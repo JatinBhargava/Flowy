@@ -19,6 +19,22 @@ import { cn } from "@/lib/utils";
  */
 type Side = "buy" | "sell";
 type Tf = "5" | "15";
+/** The call or put an index signal names (server: aitrader/index_options.py), with its premium when first seen and now. */
+interface IndexOption {
+  under: string;
+  kind: "CE" | "PE";
+  strike: number;
+  expiry: string;
+  symbol: string;
+  lot: number;
+  premium?: number;
+  premium_at?: string;
+  now?: number;
+  now_at?: string;
+}
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+/** "NIFTY 25350 CE · 29 Dec" */
+const optionLabel = (o: IndexOption) => `${o.under} ${o.strike} ${o.kind} · ${Number(o.expiry.slice(8, 10))} ${MON[Number(o.expiry.slice(5, 7)) - 1]}`;
 interface Sig {
   side: Side;
   day: string;
@@ -32,6 +48,7 @@ interface Sig {
   hit?: "target" | "sl" | "out" | null;
   hit_at?: string | null;
   exit?: number | null;
+  option?: IndexOption;
 }
 /** candles ago, side, day, at, price, level, SL, target, hit, hit at, exit */
 type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null];
@@ -45,6 +62,8 @@ interface Frame {
   signals: Sig[];
   /** newest first: every cross up below 50 and down above 50 */
   crosses?: Cross[];
+  /** today's crosses' options, by "13:30:sell" (index_options.py) */
+  options?: Record<string, IndexOption>;
   chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][] };
 }
 interface IndexRow {
@@ -105,6 +124,7 @@ function withLevels(v: Answer, { low, high }: Levels): Answer {
             ...f,
             signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit]) => ({
               side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, exit,
+              option: f.options?.[`${at}:${side}`],
             })),
             chart: { ...f.chart, marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]) },
           }];
@@ -294,7 +314,13 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
                 return (
                 <tr key={`${s.day}${s.at}`}>
                   <td className="py-1.5 pr-2 pl-4 whitespace-nowrap">{s.today ? tt("today") : dm(s.day)}<span className={SUB}>{s.at}</span></td>
-                  <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal whitespace-nowrap")}>{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span></td>
+                  <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal whitespace-nowrap")}>{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span>
+                    {s.today && s.option && (
+                      <span className={cn(SUB, "font-medium whitespace-nowrap")} title={tt("lot {0}", { 0: s.option.lot })}>
+                        {tt("Option: buy {0}", { 0: optionLabel(s.option) })}
+                        {s.option.premium != null && <span className="font-normal"> · ₹{s.option.premium}{s.option.now != null ? ` → ₹${s.option.now}` : ""}</span>}
+                      </span>
+                    )}</td>
                   <td className={CELL}>
                     {pts(s.price)}
                     <span className={cn(SUB, "sm:hidden")}>{tt("{0} since", { 0: since })}</span>

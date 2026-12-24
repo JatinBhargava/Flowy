@@ -2367,4 +2367,7 @@ export const HINGLISH: Record<string, string> = {
   "owner": "owner",
   "no listener": "koi listener nahi",
   "{0} of {1} shown, newest first.": "{1} mein se {0} dikhaye, naya pehle.",
+  "Option: buy {0}": "Option: {0} kharido",
+  "lot {0}": "lot {0}",
+  "Version {0}": "Version {0}",
 }

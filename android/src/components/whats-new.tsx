@@ -3,7 +3,7 @@ import { type ReactNode, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { Block, EDGE, Reveal, Rule, T, Turn } from "@/components/ui";
-import { byDay, CHANGES, textOf, type Where } from "@/lib/changelog";
+import { byDay, byVersion, CHANGES, textOf, type Where } from "@/lib/changelog";
 import { getLang, tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
@@ -37,11 +37,16 @@ export function WhatsNew() {
               <View key={d}>
                 {i > 0 && <Rule />}
                 <Day open={i === 0} label={dayName(d)} n={list.length}>
-                  {list.map((c, k) => (
-                    <View key={k} style={{ paddingBottom: 12 }}>
-                      <T s={12} soft>{whereName(c.where, c.app)}</T>
-                      <T>{textOf(c, lang)}</T>
-                    </View>
+                  {/* each version its own fold, with its changes (user: "version will have its own child") */}
+                  {byVersion(list).map(([ver, items]) => (
+                    <Version key={ver || "web"} label={ver ? tt("Version {0}", { 0: ver }) : tt("Website")} n={items.length}>
+                      {items.map((c, k) => (
+                        <View key={k} style={{ paddingBottom: 10 }}>
+                          {!!ver && <T s={12} soft>{whereName(c.where)}</T>}
+                          <T>{textOf(c, lang)}</T>
+                        </View>
+                      ))}
+                    </Version>
                   ))}
                 </Day>
               </View>
@@ -61,6 +66,20 @@ function Day({ open: first, label, n, children }: { open: boolean; label: string
     <View>
       <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 48, opacity: pressed ? 0.6 : 1 })}>
         <T b style={{ flex: 1 }}>{label}</T><T s={12} soft>{n}</T><Turn open={open} c={th.soft} />
+      </Pressable>
+      {open && <Reveal>{children}</Reveal>}
+    </View>
+  );
+}
+
+/** One version's changes inside a day, folding on its own; open to start. */
+function Version({ label, n, children }: { label: string; n: number; children: ReactNode }) {
+  const th = useTheme();
+  const [open, setOpen] = useState(true);
+  return (
+    <View style={{ borderLeftWidth: 0, paddingLeft: 10, marginBottom: 4 }}>
+      <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, opacity: pressed ? 0.6 : 1 })}>
+        <T s={14} b c={th.brand} style={{ flex: 1 }}>{label}</T><T s={12} soft>{n}</T><Turn open={open} c={th.soft} />
       </Pressable>
       {open && <Reveal>{children}</Reveal>}
     </View>

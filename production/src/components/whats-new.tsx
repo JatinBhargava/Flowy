@@ -1,7 +1,7 @@
 import { ChevronDown, Sparkles } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 
-import { byDay, CHANGES, textOf, type Where } from "@/lib/changelog"
+import { byDay, byVersion, CHANGES, textOf, type Where } from "@/lib/changelog"
 import { lang, tt } from "@/lib/i18n"
 import { cn } from "@/lib/utils"
 
@@ -29,6 +29,7 @@ export function WhatsNew() {
   const [open, setOpen] = useState(false)
   const [fresh, setFresh] = useState(() => Math.max(0, CHANGES.length - seen()))
   const [shut, setShut] = useState<Set<string>>(() => new Set(byDay().slice(1).map(([d]) => d)))
+  const [shutV, setShutV] = useState<Set<string>>(() => new Set())
   const box = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -58,6 +59,13 @@ export function WhatsNew() {
     const n = new Set(s)
     if (n.has(d)) n.delete(d)
     else n.add(d)
+    return n
+  })
+
+  const foldV = (k: string) => setShutV((s) => {
+    const n = new Set(s)
+    if (n.has(k)) n.delete(k)
+    else n.add(k)
     return n
   })
 
@@ -101,14 +109,36 @@ export function WhatsNew() {
                     <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", !closed && "rotate-180")} aria-hidden />
                   </button>
                   {!closed && (
-                    <ul className="space-y-2.5 px-2 pb-3">
-                      {list.map((c, i) => (
-                        <li key={i} className="text-sm leading-snug">
-                          <span className="mb-0.5 block text-[0.7rem] font-medium text-muted-foreground">{whereName(c.where, c.app)}</span>
-                          {textOf(c, lang)}
-                        </li>
-                      ))}
-                    </ul>
+                    <div className="space-y-1 px-2 pb-3">
+                      {byVersion(list).map(([ver, items]) => {
+                        const vk = `${d}|${ver}`
+                        const vClosed = shutV.has(vk)
+                        return (
+                          <div key={vk} className="rounded-lg border border-border/60">
+                            <button
+                              type="button"
+                              onClick={() => foldV(vk)}
+                              aria-expanded={!vClosed}
+                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[0.8rem] font-semibold hover:bg-muted/60"
+                            >
+                              <span className="flex-1">{ver ? tt("Version {0}", { 0: ver }) : tt("Website")}</span>
+                              <span className="text-xs font-normal text-muted-foreground tabular-nums">{items.length}</span>
+                              <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", !vClosed && "rotate-180")} aria-hidden />
+                            </button>
+                            {!vClosed && (
+                              <ul className="space-y-2.5 px-2.5 pb-2.5">
+                                {items.map((c, i) => (
+                                  <li key={i} className="text-sm leading-snug">
+                                    {ver && <span className="mb-0.5 block text-[0.7rem] font-medium text-muted-foreground">{whereName(c.where)}</span>}
+                                    {textOf(c, lang)}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
                   )}
                 </section>
               )

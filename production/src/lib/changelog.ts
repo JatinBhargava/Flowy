@@ -15,6 +15,18 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-24", where: "both", app: "4.0.2",
+    en: "Index signals name the option to buy: a call on a buy, a put on a sell, at the money, the nearest expiry, with its lot and premium; in the alert too",
+    hi: "इंडेक्स सिग्नल बताते हैं कौन सा ऑप्शन खरीदें: खरीद पर कॉल, बिक्री पर पुट, एट द मनी, सबसे पास की एक्सपायरी, लॉट और प्रीमियम के साथ; अलर्ट में भी",
+    hl: "Index signals batate hain kaunsa option kharidein: buy par call, sell par put, at the money, sabse paas ki expiry, lot aur premium ke saath; alert mein bhi",
+  },
+  {
+    day: "2026-12-24", where: "both", app: "4.0.2",
+    en: "What's new is grouped by day, then by version",
+    hi: "नया क्या है अब दिन, फिर वर्ज़न के हिसाब से",
+    hl: "Naya kya hai ab din, phir version ke hisaab se",
+  },
+  {
     day: "2026-12-24", where: "both", app: "4.0.1",
     en: "Event log for the owner: every event on the server, who handled it and who gave up, next to the data clean-up",
     hi: "मालिक के लिए इवेंट लॉग: सर्वर का हर इवेंट, किसने सँभाला और कौन हार गया, डेटा की सफ़ाई के साथ",
@@ -194,6 +206,19 @@ export function byDay(list: Change[] = CHANGES): [string, Change[]][] {
     const last = out.at(-1)
     if (last && last[0] === c.day) last[1].push(c)
     else out.push([c.day, [c]])
+  }
+  return out
+}
+
+/** One day's changes by version, newest first (user, 24 Dec 2026: "split them version wise also in date version also",
+ *  "version will have its own child"): an app version's changes together; the website's own (no app version) under "". */
+export function byVersion(list: Change[]): [string, Change[]][] {
+  const out: [string, Change[]][] = []
+  for (const c of list) {
+    const k = c.app ?? ""
+    const g = out.find(([v]) => v === k)
+    if (g) g[1].push(c)
+    else out.push([k, [c]])
   }
   return out
 }

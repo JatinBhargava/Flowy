@@ -58,6 +58,7 @@ TEXT = {
     "orb_sell": {"en": "Sell breakout", "hi": "बिक्री का ब्रेकआउट", "hinglish": "Sell breakout"},
     "orbs": {"en": "{n} new breakouts", "hi": "{n} नए ब्रेकआउट", "hinglish": "{n} naye breakout"},
     "entry": {"en": "Entry", "hi": "एंट्री", "hinglish": "Entry"},
+    "option": {"en": "Option: buy {o}", "hi": "ऑप्शन: {o} खरीदें", "hinglish": "Option: {o} kharido"},
     "sl": {"en": "Stop loss", "hi": "स्टॉप लॉस", "hinglish": "Stop loss"},
     "target": {"en": "Target", "hi": "टारगेट", "hinglish": "Target"},
     "filled": {"en": "Bought", "hi": "खरीदा गया", "hinglish": "Khareeda gaya"},
@@ -244,7 +245,10 @@ def index_new(board: dict, who: dict, now: datetime) -> list[dict]:
             for c in ((row["tf"].get(tf) or {}).get("crosses") or [])[:2]:
                 _, side, day, at, price, level, sl, target = c[:8]
                 if day == now.date().isoformat() and 0 <= _ago(now, at) <= FRESH_MIN and (level < low if side == "buy" else level > high):
-                    out.append({"name": row["name"], "tf": tf, "side": side, "at": at, "price": price, "sl": sl, "target": target})
+                    opt = next((s.get("option") for s in (row["tf"].get(tf) or {}).get("signals") or []
+                                if s.get("at") == at and s.get("side") == side and s.get("today")), None)   # index_options.py
+                    out.append({"name": row["name"], "tf": tf, "side": side, "at": at, "price": price, "sl": sl, "target": target,
+                                "option": opt})
     return out
 
 
@@ -252,7 +256,10 @@ def index_text(x: dict, lang: str) -> tuple[str, str]:
     parts = [f"{say('entry', lang)} {x['price']:,.2f}"]
     if x["sl"] is not None and x["target"] is not None:
         parts += [f"{say('sl', lang)} {x['sl']:,.2f}", f"{say('target', lang)} {x['target']:,.2f}"]
-    return f"{x['name']} · {say(x['side'], lang)} · {x['tf']} min", " · ".join(parts) + f" · {x['at']}"
+    from .index_options import label
+    o = label(x.get("option"))
+    return (f"{x['name']} · {say(x['side'], lang)} · {x['tf']} min",
+            " · ".join(parts) + f" · {x['at']}" + (f"\n{say('option', lang, o=o)}" if o else ""))
 
 
 def index_board(board: dict, now: datetime) -> int:

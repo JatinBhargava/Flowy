@@ -9,7 +9,7 @@ import { lightOf } from "@/components/light";
 import { Limits } from "@/components/limits";
 import { atR, LevelLine, Pill } from "@/components/trade";
 import { Block, Dot, EDGE, Fold, Note, Reveal, Rule, Scroll, SIDE, SideTag, Slides, T, Turn } from "@/components/ui";
-import { type Boards, type Indexes, type IndexRow, type Pulse, readIndex, type Sig, type Tf, TFS, useTabBoards } from "@/lib/boards";
+import { type Boards, type Indexes, type IndexRow, optionLabel, type Pulse, readIndex, type Sig, type Tf, TFS, useTabBoards } from "@/lib/boards";
 import { dm, pct, pts } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
@@ -115,6 +115,12 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
         {k && (
           <View style={{ gap: 2 }}>
             <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {latest.today ? tt("today") : dm(latest.day)} {startOf(latest.at, Number(tf))}–{latest.at}</T>
+            {latest.today && latest.option && (
+              <T s={12}>
+                <T s={12} b c={latest.side === "buy" ? th.gain : th.loss}>{tt("Option: buy {0}", { 0: optionLabel(latest.option) })}</T>
+                <T s={12} soft>{` · ${tt("lot {0}", { 0: latest.option.lot })}`}{latest.option.premium != null ? ` · ₹${latest.option.premium} (${latest.option.premium_at})` : ""}{latest.option.now != null ? ` → ₹${latest.option.now} ${latest.option.now_at}` : ""}</T>
+              </T>
+            )}
             <Ohlc c={k} />
           </View>
         )}
