@@ -1,11 +1,11 @@
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { memo, useState } from "react";
 import { Pressable, View } from "react-native";
 
 import { Stock, StockSheet } from "@/components/stock";
 import { Row as TradeRow } from "@/components/trade";
 import { Chip, Empty, IconButton, Note, Page, Rows, SIDE, T, Wrap } from "@/components/ui";
-import { type Row, rowAt, useBoards } from "@/lib/boards";
+import { type Boards, type Row, rowAt, useTabBoards } from "@/lib/boards";
 import { type Item, useBucket } from "@/lib/bucket";
 import { dm, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -35,8 +35,12 @@ function Undo() {
   );
 }
 
+/** On screen: live; hidden: as it was left (useTabBoards). */
 export default function Bucket() {
-  const { stocks, pulse, r5 } = useBoards();
+  return <BucketBody boards={useTabBoards()} />;
+}
+const BucketBody = memo(function BucketBody({ boards }: { boards: Boards }) {
+  const { stocks, pulse, r5 } = boards;
   const b = useBucket();
   const router = useRouter();
   const [sel, setSel] = useState<Row>();
@@ -56,4 +60,4 @@ export default function Bucket() {
       <StockSheet x={(sel && on.get(sel.sym)) ?? sel} far={50} open={about} onClose={() => setAbout(false)} />
     </Page>
   );
-}
+});

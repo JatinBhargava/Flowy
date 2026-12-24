@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { type ComponentRef, type RefObject, useRef, useState } from "react";
+import { type ComponentRef, memo, type RefObject, useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { IndexBell } from "@/components/alerts";
@@ -9,7 +9,7 @@ import { lightOf } from "@/components/light";
 import { Limits } from "@/components/limits";
 import { atR, LevelLine, Pill } from "@/components/trade";
 import { Block, Dot, EDGE, Fold, Note, Reveal, Rule, Scroll, SIDE, SideTag, Slides, T, Turn } from "@/components/ui";
-import { type IndexRow, type Indexes, type Pulse, type Sig, type Tf, readIndex, TFS, useBoards } from "@/lib/boards";
+import { type Boards, type Indexes, type IndexRow, type Pulse, readIndex, type Sig, type Tf, TFS, useTabBoards } from "@/lib/boards";
 import { dm, pct, pts } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
@@ -185,8 +185,12 @@ function Lights({ d, tf, pulse, failed, page }: { /** the height between the hea
   );
 }
 
+/** On screen: live; hidden: as it was left (useTabBoards). */
 export default function IndexTab() {
-  const { index, limits, pulse } = useBoards();
+  return <IndexTabBody b={useTabBoards()} />;
+}
+const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
+  const { index, limits, pulse } = b;
   const [page, setPage] = useState(0);
   const [tf, setTf, ready] = useKept<Tf>("index:tf", "5", TFS);
   const d = index.data;
@@ -208,4 +212,4 @@ export default function IndexTab() {
       )}
     </Slides>
   );
-}
+});

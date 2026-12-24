@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-24", where: "app", app: "3.8.24",
+    en: "Faster and lighter: hidden tabs no longer redraw with every price, and boards download only when the server has a new one (about a third less data)",
+    hi: "तेज़ और हल्का: छिपे टैब हर भाव पर फिर से नहीं बनते, और बोर्ड तभी डाउनलोड होते हैं जब सर्वर पर नया हो (लगभग एक-तिहाई कम डेटा)",
+    hl: "Tez aur halka: chhupe tabs har bhaav par phir se nahi bante, aur boards tabhi download hote hain jab server par naya ho (lagbhag ek-tihai kam data)",
+  },
+  {
     day: "2026-12-24", where: "both", app: "3.8.21",
     en: "Live prices from Groww's streaming feed on Breakouts, Momentum and Index, every 2 seconds instead of 20; Momentum signals seconds after each 5-minute candle",
     hi: "ब्रेकआउट, मोमेंटम और इंडेक्स पर Groww की स्ट्रीमिंग फ़ीड से लाइव भाव, 20 की जगह हर 2 सेकंड; मोमेंटम सिग्नल हर 5 मिनट की कैंडल के कुछ सेकंड बाद",

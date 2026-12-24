@@ -28,12 +28,17 @@ export async function snapshot<T>(key: string): Promise<T> {
   return (await f.json()) as T;
 }
 
+/** When the server last saved `key`: a few bytes, asked before the board itself. */
+async function builtAt(key: string): Promise<string> {
+  const r = await get(`${BASE}/rest/v1/snapshots?select=built_at&key=eq.${encodeURIComponent(key)}`);
+  if (!r.ok) throw new Error(`Data store: ${r.status}`);
+  return ((await r.json()) as { built_at: string }[])[0]?.built_at ?? "";
+}
+
 /** Big boards already read in this run, with when the server saved them: read again only when that changes. */
 const held = new Map<string, { at: string; data: unknown }>();
 async function bigSnapshot<T>(key: string): Promise<T> {
-  const r = await get(`${BASE}/rest/v1/snapshots?select=built_at&key=eq.${encodeURIComponent(key)}`);
-  if (!r.ok) throw new Error(`Data store: ${r.status}`);
-  const at = ((await r.json()) as { built_at: string }[])[0]?.built_at ?? "";
+  const at = await builtAt(key);
   const old = held.get(key);
   if (old && at && old.at === at) return old.data as T;
   const data = await snapshot<T>(key);
@@ -73,10 +78,20 @@ export function usePoll<T>(key: string, every: number, keep: boolean | "big" = t
   const [failed, setFailed] = useState(false);
   const alive = useRef(true);
   const fresh = useRef(false);
+  const seen = useRef(""); // when the server saved the answer last read
 
   const refresh = useCallback(async () => {
     try {
+      // a board read every minute or less often but saved every 5 (RSI 60, Index, Claude's picks, News): only its time
+      // is asked until it changes, not 100-200 KB to read, store and draw again each time (user, 24 Dec 2026: performance)
+      const ask = keep !== "big" && every >= 60_000;
+      const at = ask ? await builtAt(key) : "";
+      if (ask && at && at === seen.current) {
+        if (alive.current) setFailed(false);
+        return;
+      }
       const v = await (keep === "big" ? bigSnapshot<T>(key) : snapshot<T>(key));
+      if (ask) seen.current = at;
       fresh.current = true;
       if (!alive.current) return;
       startTransition(() => {
@@ -87,7 +102,7 @@ export function usePoll<T>(key: string, every: number, keep: boolean | "big" = t
     } catch {
       if (alive.current) setFailed(true);
     }
-  }, [key, keep]);
+  }, [key, keep, every]);
 
   useEffect(() => {
     alive.current = true;

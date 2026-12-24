@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { type Href, useRouter } from "expo-router";
-import { type ReactNode, useState } from "react";
+import { memo, type ReactNode, useState } from "react";
 import { Image, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -12,7 +12,7 @@ import { Wordmark } from "@/components/logo";
 import { useRead } from "@/components/stock";
 import { type Mood, State } from "@/components/trade";
 import { cardOf, EDGE, type Icon, IconButton, Reveal, Rule, Scroll, SIDE, T, Turn } from "@/components/ui";
-import { readIndex, type Row, rowAt, useBoards } from "@/lib/boards";
+import { type Boards, readIndex, type Row, rowAt, useTabBoards } from "@/lib/boards";
 import { useBucket } from "@/lib/bucket";
 import { dm, ist, pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -66,12 +66,16 @@ function StockLine({ x, far }: { x: Row; far?: number }) {
 }
 
 /** The whole day on one page; every part opens its own. */
+/** On screen: live; hidden: as it was left (useTabBoards). */
 export default function Home() {
+  return <HomeBody b={useTabBoards()} />;
+}
+const HomeBody = memo(function HomeBody({ b }: { b: Boards }) {
   const th = useTheme();
   const router = useRouter();
   const { top } = useSafeAreaInsets();
   const wide = useWindowDimensions().width - 2 * SIDE; // measured, so that the picture reaches the cards' right edge on every phone
-  const { stocks, index, pulse, claude, r5 } = useBoards();
+  const { stocks, index, pulse, claude, r5 } = b;
   const bucket = useBucket();
   const orders = useOrders();
   const news = useNews();
@@ -132,4 +136,4 @@ export default function Home() {
       </Scroll>
     </View>
   );
-}
+});

@@ -6,7 +6,7 @@ import { StocksBell } from "@/components/alerts";
 import { OrdersToday } from "@/components/order";
 import { Stock, StockSheet } from "@/components/stock";
 import { Chip, Chips, Choice, Empty, Group, IconButton, Note, NumberBox, Pick, Rows, Search, Sheet, Slides } from "@/components/ui";
-import { type R5, type Row, rowAt, useBoards, useR5 } from "@/lib/boards";
+import { type Boards, type R5, type Row, rowAt, useR5, useTabBoards } from "@/lib/boards";
 import { dm } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
@@ -43,8 +43,12 @@ const Board = memo(function Board({ first, rows, loading, stale, missing, wanted
   );
 });
 
+/** On screen: live; hidden: as it was left (useTabBoards). */
 export default function Stocks() {
-  const { stocks, pulse, r5: listR5 } = useBoards();
+  return <StocksBody b={useTabBoards()} />;
+}
+const StocksBody = memo(function StocksBody({ b }: { b: Boards }) {
+  const { stocks, pulse, r5: listR5 } = b;
   const [r5, setR5] = useR5();
   const [view, setView] = useState<Show>("all");
   const [min, setMin] = useKept<string>("rsi60:mindelta", "");
@@ -154,4 +158,4 @@ export default function Stocks() {
       </Sheet>
     </>
   );
-}
+});

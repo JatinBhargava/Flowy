@@ -6,7 +6,7 @@ import { Pressable, View } from "react-native";
 import { BreakoutsBell } from "@/components/alerts";
 import { atR, Lead, type Mood, type Pair, Pairs, Prices, Row, Track } from "@/components/trade";
 import { Block, Cells, Chip, Chips, Choice, EDGE, Empty, Fold, Group, Head, IconButton, Note, Pick, Rows, Rule, Scroll, Search, Sheet, SIDE, SideTag, Slides, T, Toggle, Wrap } from "@/components/ui";
-import { type Pulse, useBoards } from "@/lib/boards";
+import { type Boards, type Pulse, useTabBoards } from "@/lib/boards";
 import { usePoll } from "@/lib/data";
 import { dm, ist, pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -300,8 +300,12 @@ const Signals = memo(function Signals({ items, paged, filtered, loading, stale, 
   );
 });
 
+/** On screen: live; hidden: as it was left (useTabBoards). */
 export default function OrbTab() {
-  const { pulse, claude } = useBoards();
+  return <OrbTabBody b={useTabBoards()} />;
+}
+const OrbTabBody = memo(function OrbTabBody({ b }: { b: Boards }) {
+  const { pulse, claude } = b;
   // drawn in advance beside RSI 60 and Index, but its 2 MB scan is read only once it is opened
   const here = useIsFocused();
   const [opened, setOpened] = useState(here);
@@ -409,4 +413,4 @@ export default function OrbTab() {
       <Filters f={f} set={set} counts={counts} open={open} close={() => setOpen(false)} found={found} />
     </>
   );
-}
+});

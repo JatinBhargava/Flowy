@@ -1,4 +1,5 @@
-import { createContext, type ReactNode, useContext, useDeferredValue, useEffect, useMemo, useState } from "react";
+import { useIsFocused } from "expo-router";
+import { createContext, type ReactNode, startTransition, useContext, useDeferredValue, useEffect, useMemo, useState } from "react";
 import { AppState } from "react-native";
 
 import { ANON, BASE } from "./auth";
@@ -184,7 +185,7 @@ export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?
 }
 
 // ---- shared by every tab, so a board is read once
-interface Boards {
+export interface Boards {
   stocks: Polled<Stocks>;
   /** with the user's own limits in it */
   index: Polled<Indexes>;
@@ -218,6 +219,17 @@ export function BoardsProvider({ children }: { children: ReactNode }) {
   return <R5Ctx.Provider value={button}><Ctx.Provider value={boards}>{children}</Ctx.Provider></R5Ctx.Provider>;
 }
 export const useBoards = () => useContext(Ctx)!;
+/**
+ * The boards for a tab: as they are while the tab is on screen; a hidden tab keeps what it had when it was left, so the
+ * 2-second prices don't redraw the four tabs nobody is looking at (all are drawn at once, (tabs)/_layout.tsx). Back on
+ * screen it catches up at once. Notifications don't depend on it: the droplet sends them.
+ */
+export function useTabBoards(): Boards {
+  const b = useBoards();
+  const here = useIsFocused();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- on purpose: hidden, the last value it had on screen
+  return useMemo(() => b, [here ? b : null]);
+}
 /** Groww's live prices from the droplet (server/aitrader/live_px.py), every 2 s in market hours, while the app is on the
  *  screen (user, 24 Dec 2026: "breakout board and momentum and index also use groww live feed? not 20sec pulse"). */
 function useLive(): Live | undefined {
@@ -229,7 +241,7 @@ function useLive(): Live | undefined {
   }, []);
   useEffect(() => {
     if (!on || !BASE || !ANON) return;
-    return listen(BASE, ANON, (m) => setLive((prev) => fold(prev, m)));
+    return listen(BASE, ANON, (m) => startTransition(() => setLive((prev) => fold(prev, m)))); // a tap goes first
   }, [on]);
   return live;
 }
