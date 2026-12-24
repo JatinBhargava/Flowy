@@ -13,20 +13,33 @@ import { useKept } from "@/lib/kept";
 import { search } from "@/lib/search";
 import { delta, type Dir, firstDir, type Sort, sorted, SORTS } from "@/lib/sort";
 
-type Show = "all" | "near" | "list";
+type Show = "all" | "today" | "near" | "list";
+/** The "Today" list's own sort (user, 24 Dec 2026: "add who signal tab where show all the stock who gave signal and able to sort
+ *  with tick and cross with their name"): by targets reached, by SLs hit, or by name. */
+type TodaySort = "won" | "lost" | "sym";
+const TODAY_SORTS = [["won", "Targets", "checkmark"], ["lost", "SLs", "close"], ["sym", "Name", "text"]] as const;
+const hits = (x: Row, k: "target" | "sl") => x.today?.filter((d) => d[2] === k).length ?? 0;
+/** Most of the chosen first; ties: more targets, then fewer SLs, then the name. Low to high reverses the whole order. */
+function byToday(rows: Row[], by: TodaySort, dir: Dir): Row[] {
+  const name = (a: Row, b: Row) => a.sym.localeCompare(b.sym);
+  const out = [...rows].sort((a, b) => by === "sym" ? name(a, b)
+    : by === "won" ? hits(b, "target") - hits(a, "target") || hits(a, "sl") - hits(b, "sl") || name(a, b)
+    : hits(b, "sl") - hits(a, "sl") || hits(a, "target") - hits(b, "target") || name(a, b));
+  return (by === "sym") === (dir === "asc") ? out : out.reverse();
+}
 const LEVELS = [["60", "> 60"], ["55", "> 55"], ["50", "> 50"]] as const;
 
 /** One of the three lists. Drawn again only when its own stocks change, not at every tap on the page. */
-const Board = memo(function Board({ first, rows, loading, stale, missing, wanted, paged, onAny, onOpen, refresh }: {
+const Board = memo(function Board({ first, rows, loading, stale, missing, wanted, none, paged, onAny, onOpen, refresh }: {
   /** the filters and the sort, as text: another one starts at the first page */ paged: string;
-  /** the list the page opens with: the owner's orders are above it */ first: boolean; rows: Row[]; loading: boolean; stale: boolean; missing: boolean; /** the delta asked for, as text */ wanted?: string; onAny: () => void; onOpen: (x: Row) => void; refresh: () => Promise<unknown>;
+  /** the list the page opens with: the owner's orders are above it */ first: boolean; rows: Row[]; loading: boolean; stale: boolean; missing: boolean; /** the delta asked for, as text */ wanted?: string; /** said when the list is empty */ none?: string; onAny: () => void; onOpen: (x: Row) => void; refresh: () => Promise<unknown>;
 }) {
   return (
     <Rows paged={paged} data={rows} id={(x) => x.sym} loading={loading} row={(x) => <Stock x={x} onOpen={onOpen} />} refresh={refresh}
       before={first || stale ? <>{first && <OrdersToday />}{stale && <Note>{tt("Could not update. Showing the last saved board.")}</Note>}</> : undefined}
       empty={missing ? <Empty icon="cloud-offline-outline" text={tt("Could not load. Pull down to try again.")} />
         : wanted ? <Empty icon="options-outline" text={wanted} action={tt("Any potential")} onAction={onAny} />
-        : <Empty text={tt("No stock here right now.")} />} />
+        : <Empty text={none ?? tt("No stock here right now.")} />} />
   );
 });
 
@@ -38,6 +51,8 @@ export default function Stocks() {
   const [unit, setUnit] = useKept<"pct" | "rs">("rsi60:deltaunit", "pct", ["pct", "rs"]);
   const [sort, setSort] = useKept<Sort>("rsi60:sort", "rsi", SORTS.map(([k]) => k));
   const [dir, setDir] = useKept<Dir>("rsi60:sortdir", "asc", ["asc", "desc"]);
+  const [tsort, setTsort] = useKept<TodaySort>("rsi60:todaysort", "won", ["won", "lost", "sym"]);
+  const [tdir, setTdir] = useKept<Dir>("rsi60:todaydir", "desc", ["asc", "desc"]);
   const [open, setOpen] = useState(false);
   const [looking, setLooking] = useState(false);
   const [sel, setSel] = useState<Row>();
@@ -59,15 +74,15 @@ export default function Stocks() {
     const all = rows.filter((x) => x.all);
     const near = rows.filter((x) => !x.all && x.miss.length === 1);
     const order = (v: Row[]) => sorted(by.least > 0 ? v.filter((x) => (delta(x, by.unit) ?? -Infinity) >= by.least) : v, by.sort, by.dir);
-    return { all: order(all), near: order(near), list: order(rows) };
-  }, [rows, by]);
+    return { all: order(all), near: order(near), list: order(rows), today: byToday(rows.filter((x) => !!x.today?.length), tsort, tdir) };
+  }, [rows, by, tsort, tdir]);
   // the search: every stock of the board, whatever the filters, with how it stands at each level
   const find = useCallback((typed: string) => search(d?.rows ?? [], typed, (x) => x.sym, (x) => x.name).map((x) => ({
     x: rowAt(x, listR5, pulse.data, d?.session), modes: LEVELS.map(([v]) => [v, rowAt(x, v, pulse.data, d?.session)] as [string, Row]),
   })), [d, listR5, pulse.data]);
   const stop = useCallback(() => setLooking(false), []);
   // as many as each list shows, after the filters (user, 23 Dec 2026)
-  const parts = [["all", tt("Signals {0}", { 0: lists.all.length })], ["near", tt("Almost {0}", { 0: lists.near.length })], ["list", tt("All {0}", { 0: lists.list.length })]] as const;
+  const parts = [["all", tt("Signals {0}", { 0: lists.all.length })], ["today", tt("Today {0}", { 0: lists.today.length })], ["near", tt("Almost {0}", { 0: lists.near.length })], ["list", tt("All {0}", { 0: lists.list.length })]] as const;
   const onOpen = useCallback((x: Row) => {
     setSel(x);
     setAbout(true);
@@ -96,14 +111,24 @@ export default function Stocks() {
         <>
           <Chips>
             {LEVELS.map(([v, text]) => <Chip key={v} role="radio" text={v === r5 ? `RSI ${text}` : text} label={`${tt("5-min RSI")} ${text}`} on={v === r5} onPress={() => setR5(v)} />)}
+            {view === "today" ? TODAY_SORTS.map(([k, label, icon]) => {
+              const on = tsort === k;
+              const way = k === "sym" ? (tdir === "asc" ? tt("A to Z") : tt("Z to A")) : tdir === "desc" ? tt("Most first") : tt("Fewest first");
+              return <Chip key={k} role="radio" on={on} icon={icon} text={tt(label)} end={on ? (tdir === "asc" ? "arrow-up" : "arrow-down") : undefined}
+                label={on ? `${tt("Sort")}: ${tt(label)}, ${way}` : `${tt("Sort")}: ${tt(label)}`}
+                onPress={() => { if (on) setTdir(tdir === "asc" ? "desc" : "asc"); else { setTsort(k); setTdir(k === "sym" ? "asc" : "desc"); } }} />;
+            }) : <>
             <Pick title={tt("Potential at least")} text={`${tt("Potential")} ${least > 0 ? `≥ ${amount}` : tt("any")}`} on={least > 0} value={least === 0 ? "" : unit === "pct" ? min : "own"}
               options={[["", tt("Any potential")], ...["0.5", "1", "1.5", "2"].map((v) => [v, `≥ ${v}%`] as const)]} onChange={(v) => { setMin(v); setUnit("pct"); }} more={tt("Another number")} onMore={() => setOpen(true)} />
             <Pick<Sort> title={tt("Sort")} text={tt(SORTS.find(([k]) => k === sort)![1])} icon={dir === "asc" ? "arrow-up" : "arrow-down"} value={sort} options={SORTS.map(([k, label]) => [k, tt(label)] as const)} onChange={pick}
               more={dir === "asc" ? tt("High to low") : tt("Low to high")} onMore={() => setDir(dir === "asc" ? "desc" : "asc")} />
+            </>}
           </Chips>
         </>
       }>
-      {(v) => <Board first={v === "all"} rows={lists[v]} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} wanted={wanted} paged={[listR5, by.least, by.unit, by.sort, by.dir].join()} onAny={onAny} onOpen={onOpen} refresh={refresh} />}
+      {(v) => v === "today"
+        ? <Board first={false} rows={lists.today} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} none={tt("No signal yet today.")} paged={[listR5, tsort, tdir].join()} onAny={onAny} onOpen={onOpen} refresh={refresh} />
+        : <Board first={v === "all"} rows={lists[v]} loading={!d?.rows && !stocks.failed} stale={stocks.failed && !!d} missing={!d?.rows} wanted={wanted} paged={[listR5, by.least, by.unit, by.sort, by.dir].join()} onAny={onAny} onOpen={onOpen} refresh={refresh} />}
     </Slides>
       {looking && <Search label={tt("Search a stock")} hint={tt("Type a name: all {0} stocks of today are searched, whatever the filters.", { 0: rows.length })} find={find} id={(i) => i.x.sym} row={(i) => <Stock x={i.x} modes={i.modes} onOpen={onOpen} />} onClose={stop} />}
       <StockSheet x={rows.find((x) => x.sym === sel?.sym) ?? sel} open={about} onClose={() => setAbout(false)} />

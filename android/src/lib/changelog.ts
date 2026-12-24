@@ -16,6 +16,18 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-24", where: "app", app: "3.8.18",
+    en: "Momentum: a “Today” tab with every stock that gave a signal today, sorted by targets, by SLs or by name",
+    hi: "मोमेंटम: “आज” टैब, आज सिग्नल देने वाला हर स्टॉक, टारगेट, SL या नाम से क्रम में",
+    hl: "Momentum: “Aaj” tab, aaj signal dene wala har stock, target, SL ya naam se sort",
+  },
+  {
+    day: "2026-12-24", where: "both", app: "3.8.17",
+    en: "Closest to target as a bar: the best price, how far toward the target, and the flag with %",
+    hi: "टारगेट के सबसे पास अब बार में: सबसे अच्छा भाव, टारगेट की ओर कितना, और % के साथ झंडा",
+    hl: "Target ke sabse paas ab bar mein: best bhaav, target ki taraf kitna, aur % ke saath flag",
+  },
+  {
     day: "2026-12-24", where: "app", app: "3.8.16",
     en: "Home: your Groww day after charges (brokerage, STT, exchange, stamp, SEBI, GST), with the charges of each position",
     hi: "होम: आपका Groww दिन चार्ज के बाद (ब्रोकरेज, STT, एक्सचेंज, स्टांप, SEBI, GST), हर पोज़िशन के चार्ज के साथ",

@@ -951,5 +951,14 @@
   "Bought at {0}, sold at {1} · {2} qty": ["{0} पर ख़रीदा, {1} पर बेचा · {2} मात्रा", "{0} par kharida, {1} par becha · {2} qty"],
   "charges {0}": ["चार्ज {0}", "charges {0}"],
   "{0} before charges · charges {1}": ["चार्ज से पहले {0} · चार्ज {1}", "charges se pehle {0} · charges {1}"],
-  "Today on Groww, after charges": ["आज Groww पर, चार्ज के बाद", "Aaj Groww par, charges ke baad"]
+  "Today on Groww, after charges": ["आज Groww पर, चार्ज के बाद", "Aaj Groww par, charges ke baad"],
+  "Today {0}": ["आज {0}", "Aaj {0}"],
+  "Targets": ["टारगेट", "Target"],
+  "SLs": ["SL", "SL"],
+  "Name": ["नाम", "Naam"],
+  "No signal yet today.": ["आज अभी कोई सिग्नल नहीं।", "Aaj abhi koi signal nahi."],
+  "A to Z": ["A से Z", "A se Z"],
+  "Z to A": ["Z से A", "Z se A"],
+  "Most first": ["सबसे ज़्यादा पहले", "Sabse zyada pehle"],
+  "Fewest first": ["सबसे कम पहले", "Sabse kam pehle"]
 }
