@@ -82,7 +82,9 @@ export default function Stocks() {
   })), [d, listR5, pulse.data]);
   const stop = useCallback(() => setLooking(false), []);
   // as many as each list shows, after the filters (user, 23 Dec 2026)
-  const parts = [["all", tt("Signals {0}", { 0: lists.all.length })], ["today", tt("Today {0}", { 0: lists.today.length })], ["near", tt("Almost {0}", { 0: lists.near.length })], ["list", tt("All {0}", { 0: lists.list.length })]] as const;
+  const parts = [["all", tt("Signals {0}", { 0: lists.all.length })], ["near", tt("Almost {0}", { 0: lists.near.length })], ["list", tt("All {0}", { 0: lists.list.length })], ["today", tt("Today {0}", { 0: lists.today.length })]] as const;
+  // the day's record, last: a history mark and its count on the switch, "Today 24" for a screen reader (user: "make it last tab and have history mark")
+  const marks = useMemo(() => ({ today: { icon: "history", text: String(lists.today.length) } }) as const, [lists.today.length]);
   const onOpen = useCallback((x: Row) => {
     setSel(x);
     setAbout(true);
@@ -99,7 +101,7 @@ export default function Stocks() {
   };
   return (
     <>
-    <Slides<Show> value={view} onChange={setView} options={parts} title={tt("Momentum")} sub={d?.session ? `RSI 60 · ${dm(d.session)} · ${live}` : undefined}
+    <Slides<Show> value={view} onChange={setView} options={parts} marks={marks} title={tt("Momentum")} sub={d?.session ? `RSI 60 · ${dm(d.session)} · ${live}` : undefined}
       action={
         <View style={{ flexDirection: "row" }}>
           <IconButton icon="search" label={tt("Search a stock")} onPress={() => setLooking(true)} />

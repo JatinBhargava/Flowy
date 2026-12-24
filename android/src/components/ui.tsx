@@ -4,6 +4,7 @@ import { type ComponentRef, createContext, type ReactElement, type ReactNode, us
 import { AccessibilityInfo, Animated, BackHandler, Easing, FlatList, KeyboardAvoidingView, Modal, PanResponder, Pressable, RefreshControl, ScrollView, Switch, Text, TextInput, type TextProps, type TextStyle, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TabView } from "react-native-tab-view";
+import Svg, { Path } from "react-native-svg";
 
 import { Mark } from "@/components/logo";
 import { getLang, tt } from "@/lib/i18n";
@@ -73,27 +74,44 @@ export function Lit({ at, i, off, on }: { at: Slide; i: number; off: ReactNode; 
   );
 }
 
+/** A part's own look on the switch: an icon and a short text in place of its words, which stay its name for a screen reader. */
+export type TabMark = { icon: Icon | "history"; text: string };
+/** A history mark, drawn as Ionicons' outline icons are (512 grid, 32 stroke, round ends): a clock whose ring turns back
+ *  on itself. Ionicons has none. */
+export function History({ size, color }: { size: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 512 512" fill="none" stroke={color} strokeWidth={36} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M96 256A160 160 0 1 1 142.9 369.1" />
+      <Path d="M48 208l48 48 48-48" />
+      <Path d="M256 168v88l60 44" />
+    </Svg>
+  );
+}
 /** The switch between a page's parts, equal widths: solid, so that it is not taken for the filters under it. */
-function Switcher<V extends string>({ value, options, at, go }: { value: V; options: readonly (readonly [V, string])[]; at: Slide; go: (v: V) => void }) {
+function Switcher<V extends string>({ value, options, marks, at, go }: { value: V; options: readonly (readonly [V, string])[]; marks?: Partial<Record<V, TabMark>>; at: Slide; go: (v: V) => void }) {
   const th = useTheme();
   const w = (useWindowDimensions().width - 2 * SIDE - 8) / options.length;
+  const face = (v: V, text: string, c?: string) => {
+    const m = marks?.[v];
+    return m ? <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>{m.icon === "history" ? <History size={16} color={c ?? th.ink} /> : <Ionicons name={m.icon} size={15} color={c ?? th.ink} />}<T b c={c} numberOfLines={1}>{m.text}</T></View> : <T b c={c} numberOfLines={1}>{text}</T>;
+  };
   return (
     <View accessibilityRole="tablist" style={{ flexDirection: "row", marginHorizontal: SIDE, marginBottom: 8, padding: 4, borderRadius: 14, backgroundColor: th.muted }}>
       <Animated.View style={{ position: "absolute", top: 4, left: 4, width: w, height: 38, borderRadius: 10, backgroundColor: th.brand, transform: [{ translateX: Animated.multiply(at, w) }] }} />
       {options.map(([v, text], i) => (
-        <Pressable key={v} accessibilityRole="tab" aria-selected={v === value} onPress={() => go(v)} hitSlop={{ top: 6, bottom: 4 }} style={({ pressed }) => ({ width: w, height: 38, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
-          <Lit at={at} i={i} off={<T b numberOfLines={1}>{text}</T>} on={<T b c={th.onBrand} numberOfLines={1}>{text}</T>} />
+        <Pressable key={v} accessibilityRole="tab" accessibilityLabel={marks?.[v] ? text : undefined} aria-selected={v === value} onPress={() => go(v)} hitSlop={{ top: 6, bottom: 4 }} style={({ pressed }) => ({ width: w, height: 38, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.7 : 1 })}>
+          <Lit at={at} i={i} off={face(v, text)} on={face(v, text, th.onBrand)} />
         </Pressable>
       ))}
     </View>
   );
 }
 /** A page in parts beside each other, under one switch: they slide under the finger, and after the last comes the next page. */
-export function Slides<V extends string>({ value, options, onChange, children, head, swipe = true, ...top }: TopProps & { value: V; options: readonly (readonly [V, string])[]; onChange: (v: V) => void; children: (v: V) => ReactElement; /** false: the parts change only from the switch (a page with its own sideways swipe) */ swipe?: boolean }) {
+export function Slides<V extends string>({ value, options, marks, onChange, children, head, swipe = true, ...top }: TopProps & { value: V; options: readonly (readonly [V, string])[]; /** icons for some parts on the switch */ marks?: Partial<Record<V, TabMark>>; onChange: (v: V) => void; children: (v: V) => ReactElement; /** false: the parts change only from the switch (a page with its own sideways swipe) */ swipe?: boolean }) {
   const { width } = useWindowDimensions();
   return (
     <TabView swipeEnabled={swipe} lazy lazyPreloadDistance={1} style={{ flex: 1, backgroundColor: useTheme().paper }} initialLayout={{ width }} navigationState={{ index: options.findIndex(([v]) => v === value), routes: options.map(([key]) => ({ key })) }}
-      renderTabBar={({ position, jumpTo }) => <Top {...top} head={<><Switcher value={value} options={options} at={position} go={jumpTo} />{head}</>} />}
+      renderTabBar={({ position, jumpTo }) => <Top {...top} head={<><Switcher value={value} options={options} marks={marks} at={position} go={jumpTo} />{head}</>} />}
       renderScene={({ route }) => children(route.key as V)} onIndexChange={(i) => onChange(options[i][0])} />
   );
 }

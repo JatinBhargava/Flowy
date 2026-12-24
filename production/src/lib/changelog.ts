@@ -15,10 +15,10 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
-    day: "2026-12-24", where: "app", app: "3.8.18",
-    en: "Momentum: a “Today” tab with every stock that gave a signal today, sorted by targets, by SLs or by name",
-    hi: "मोमेंटम: “आज” टैब, आज सिग्नल देने वाला हर स्टॉक, टारगेट, SL या नाम से क्रम में",
-    hl: "Momentum: “Aaj” tab, aaj signal dene wala har stock, target, SL ya naam se sort",
+    day: "2026-12-24", where: "app", app: "3.8.19",
+    en: "Momentum: the last tab, with a history mark, has every stock that gave a signal today, sorted by targets, by SLs or by name",
+    hi: "मोमेंटम: आख़िरी टैब, हिस्ट्री निशान वाला, आज सिग्नल देने वाला हर स्टॉक, टारगेट, SL या नाम से क्रम में",
+    hl: "Momentum: aakhri tab, history nishaan wala, aaj signal dene wala har stock, target, SL ya naam se sort",
   },
   {
     day: "2026-12-24", where: "both", app: "3.8.17",
