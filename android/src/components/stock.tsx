@@ -44,6 +44,55 @@ function word(x: Row) {
   return x.hit === "target" ? tt("Target hit") : x.hit === "sl" ? tt("Stop loss hit") : tt("Signal on");
 }
 
+/** How often the stock's signals reached the target and the SL today, beside its name (the website's TodayHits). */
+function TodayCount({ x }: { x: Row }) {
+  const th = useTheme();
+  if (!x.today?.length) return null;
+  const won = x.today.filter((d) => d[2] === "target").length;
+  const lost = x.today.filter((d) => d[2] === "sl").length;
+  return (
+    <View accessible accessibilityLabel={tt("Results today of {0}: target {1}, SL {2}", { 0: x.sym, 1: won, 2: lost })} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+      <View style={{ flexDirection: "row", alignItems: "center" }}><Ionicons name="checkmark" size={12} color={won ? th.gain : th.quiet} /><T s={12} b c={won ? th.gain : th.quiet}>{won}</T></View>
+      <View style={{ flexDirection: "row", alignItems: "center" }}><Ionicons name="close" size={12} color={lost ? th.loss : th.quiet} /><T s={12} b c={lost ? th.loss : th.quiet}>{lost}</T></View>
+    </View>
+  );
+}
+
+/** Today's signals of the stock, the latest first: the time, the entry, what came first and when, and what it made, before
+ *  charges (user, 24 Dec 2026: "the thing we have in site for every stock last signal status ... in app"). `max`: only so many. */
+function TodaySignals({ x, max }: { x: Row; max?: number }) {
+  const th = useTheme();
+  if (!x.today?.length) return null;
+  const all = [...x.today].reverse();
+  const shown = max ? all.slice(0, max) : all;
+  return (
+    <View>
+      <T b style={{ paddingBottom: 4 }}>{tt("Signals today")}</T>
+      {shown.map((d, i) => {
+        const made = 100 * ((d[2] ? d[4] : x.now) / d[1] - 1);
+        const c = d[2] === "target" ? th.gain : d[2] === "sl" ? th.loss : th.blue;
+        return (
+          <View key={d[0]}>
+            {i > 0 && <Rule />}
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40, paddingVertical: 8 }}>
+              <T b style={{ width: 48 }}>{d[0]}</T><T soft style={{ flex: 1 }}>{price(d[1])}</T>
+              <View style={{ alignItems: "flex-end" }}>
+                <T c={c}>{d[2] === "target" ? tt("Target {0}", { 0: d[3] ?? "" }) : d[2] === "sl" ? tt("Stopped {0}", { 0: d[3] ?? "" }) : tt("open")}</T>
+                {/* an earlier open one: the target it waits for (user: "will it show what was its target if in open?"); not the
+                    current signal, whose entry, SL and target the card already shows ("for last signals only") */}
+                {!d[2] && d[5] != null && !(x.all && d[0] === x.since) && <T s={12} soft>{tt("Target {0}", { 0: price(d[5]) })}</T>}
+              </View>
+              <T b c={Math.abs(made) < 0.005 ? th.soft : made > 0 ? th.gain : th.loss} style={{ width: 64, textAlign: "right" }}>{pct(made)}</T>
+            </View>
+          </View>
+        );
+      })}
+      {all.length > shown.length && <T s={12} soft style={{ paddingTop: 4 }}>{tt("{0} earlier", { 0: all.length - shown.length })}</T>}
+      <T s={12} soft style={{ paddingTop: 4 }}>{tt("Before charges.")}</T>
+    </View>
+  );
+}
+
 /** One stock of the RSI 60 board. `modes`: the same stock at each 5-minute level, for the search. */
 export const Stock = memo(function Stock({ x, far = 0, modes, onOpen }: { x: Row; far?: number; modes?: [string, Row][]; onOpen: (x: Row) => void }) {
   const th = useTheme();
@@ -54,12 +103,13 @@ export const Stock = memo(function Stock({ x, far = 0, modes, onOpen }: { x: Row
   return (
     <TradeRow name={x.sym} pill={v.pill} mood={v.mood} result={v.result} resultC={v.resultC} value={price(x.now)} change={v.change} changeC={v.changeC}
       goal meta={v.mood === "live" ? v.delta : undefined} line={v.levels && { levels: v.levels, r: v.r, running: true }}
-      tag={mine && <Ionicons name="bookmark" size={13} color={th.brand} accessibilityLabel={tt("Watchlist")} />}
+      tag={<>{mine && <Ionicons name="bookmark" size={13} color={th.brand} accessibilityLabel={tt("Watchlist")} />}<TodayCount x={x} /></>}
       act={!buy || !x.all ? undefined : !signalOf(x, far) ? null : <Act text={tt("Buy")} label={tt("Buy {0}", { 0: x.sym })} c={th.gain} bg={th.gainBg} onPress={() => buy(x, far)} />}
       fold={() => (
         <>
           {v.levels && <Prices levels={v.levels} delta={v.delta} />}
           <Rsis quiet x={x} />
+          <TodaySignals x={x} max={3} />
           <Wrap>
             <Chip tall role="checkbox" on={mine} icon={mine ? "bookmark" : "bookmark-outline"} text={mine ? tt("In watchlist") : tt("Add to watchlist")} label={tt("Keep {0} in the watchlist", { 0: x.sym })} onPress={() => bucket.toggle(x.sym, x.name, x.now)} />
             <Chip tall icon="reader-outline" text={tt("All details")} onPress={() => onOpen(x)} />
@@ -88,7 +138,6 @@ export function StockSheet({ x, far = 0, open, onClose }: { x?: Row; far?: numbe
   );
 }
 function About({ x, far }: { x: Row; far?: number }) {
-  const th = useTheme();
   const v = useRead(x, far);
   return (
     <>
@@ -98,25 +147,7 @@ function About({ x, far }: { x: Row; far?: number }) {
       <View style={{ gap: 6 }}><T b>{tt("RSI")}</T><Rsis x={x} /></View>
       {x.p_target != null && x.p_sl != null && <OddsBar target={100 * x.p_target} sl={100 * x.p_sl} />}
       <Pairs pairs={[!!v.inR && [tt("Gain against risk"), v.inR, v.resultC], [tt("Open"), price(x.open)], v.levels && [tt("Risk"), price(v.levels.entry - v.levels.stop)], v.levels && [tt("Gap from entry to target"), price(v.levels.target - v.levels.entry)]]} />
-      {!!x.today?.length && (
-        <View>
-          <T b style={{ paddingBottom: 4 }}>{tt("Signals today")}</T>
-          {[...x.today].reverse().map((d, i) => {
-            const made = 100 * ((d[2] ? d[4] : x.now) / d[1] - 1);
-            const c = d[2] === "target" ? th.gain : d[2] === "sl" ? th.loss : th.blue;
-            return (
-              <View key={i}>
-                {i > 0 && <Rule />}
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40, paddingVertical: 8 }}>
-                  <T b style={{ width: 48 }}>{d[0]}</T><T soft style={{ flex: 1 }}>{price(d[1])}</T>
-                  <T c={c}>{d[2] === "target" ? tt("Target {0}", { 0: d[3] ?? "" }) : d[2] === "sl" ? tt("Stopped {0}", { 0: d[3] ?? "" }) : tt("open")}</T>
-                  <T b c={made >= 0 ? th.gain : th.loss} style={{ width: 64, textAlign: "right" }}>{pct(made)}</T>
-                </View>
-              </View>
-            );
-          })}
-        </View>
-      )}
+      <TodaySignals x={x} />
     </>
   );
 }
