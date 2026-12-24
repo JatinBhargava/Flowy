@@ -5,7 +5,7 @@ import { View } from "react-native";
 import { signalOf, useBuy } from "@/components/order";
 import { Act, LevelLine, Lead, atR, type Mood, OddsBar, Pairs, Prices, Row as TradeRow } from "@/components/trade";
 import { Button, Cells, Chip, Rule, Sheet, T, Wrap } from "@/components/ui";
-import type { Row } from "@/lib/boards";
+import type { DaySignal, Row } from "@/lib/boards";
 import { useBucket } from "@/lib/bucket";
 import { pct, price } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -58,6 +58,35 @@ function TodayCount({ x }: { x: Row }) {
   );
 }
 
+/**
+ * How close a signal came to its target (user, 24 Dec 2026: "add closest reached to target in signal card for every
+ * signal", "make it more slick"), in the cards' own language: the highest price on the way, under the entry; a bar from
+ * the entry to the target, filled that far, as the level line; and the target's flag with how much of the way. Green:
+ * reached; blue: still running; soft: stopped out first.
+ */
+function Reach({ d }: { d: DaySignal }) {
+  const th = useTheme();
+  const [, entry, hit, , , target, best] = d;
+  if (best == null || target == null || !(target > entry)) return null;
+  const part = hit === "target" ? 100 : Math.min(100, Math.max(0, Math.round((100 * (best - entry)) / (target - entry))));
+  const c = hit === "target" ? th.gain : hit === "sl" ? th.soft : th.blue;
+  return (
+    <View accessible accessibilityLabel={tt("Closest {0} · {1}% of the way", { 0: price(best), 1: part })} style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingBottom: 10 }}>
+      <View style={{ width: 48 }} />
+      <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <T s={12} soft>{price(best)}</T>
+        <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: th.track, overflow: "hidden" }}>
+          <View style={{ width: `${part}%`, height: 4, borderRadius: 2, backgroundColor: c }} />
+        </View>
+      </View>
+      <View style={{ width: 64, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 3 }}>
+        <Ionicons name={hit === "target" ? "flag" : "flag-outline"} size={11} color={c} />
+        <T s={12} b c={c}>{part}%</T>
+      </View>
+    </View>
+  );
+}
+
 /** Today's signals of the stock, the latest first: the time, the entry, what came first and when, and what it made, before
  *  charges (user, 24 Dec 2026: "the thing we have in site for every stock last signal status ... in app"). `max`: only so many. */
 function TodaySignals({ x, max }: { x: Row; max?: number }) {
@@ -74,18 +103,17 @@ function TodaySignals({ x, max }: { x: Row; max?: number }) {
         return (
           <View key={d[0]}>
             {i > 0 && <Rule />}
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40, paddingVertical: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 40, paddingTop: 8, paddingBottom: d[6] != null ? 2 : 8 }}>
               <T b style={{ width: 48 }}>{d[0]}</T><T soft style={{ flex: 1 }}>{price(d[1])}</T>
               <View style={{ alignItems: "flex-end" }}>
                 <T c={c}>{d[2] === "target" ? tt("Target {0}", { 0: d[3] ?? "" }) : d[2] === "sl" ? tt("Stopped {0}", { 0: d[3] ?? "" }) : tt("open")}</T>
                 {/* an earlier open one: the target it waits for (user: "will it show what was its target if in open?"); not the
                     current signal, whose entry, SL and target the card already shows ("for last signals only") */}
                 {!d[2] && d[5] != null && !(x.all && d[0] === x.since) && <T s={12} soft>{tt("Target {0}", { 0: price(d[5]) })}</T>}
-                {/* the closest it came to the target ("add closest reached to target in signal card for every signal") */}
-                {d[2] !== "target" && d[6] != null && d[5] != null && d[5] > d[1] && <T s={12} soft>{tt("Closest {0} · {1}% of the way", { 0: price(d[6]), 1: Math.max(0, Math.round((100 * (d[6] - d[1])) / (d[5] - d[1]))) })}</T>}
               </View>
               <T b c={Math.abs(made) < 0.005 ? th.soft : made > 0 ? th.gain : th.loss} style={{ width: 64, textAlign: "right" }}>{pct(made)}</T>
             </View>
+            <Reach d={d} />
           </View>
         );
       })}

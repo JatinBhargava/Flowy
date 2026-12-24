@@ -1,4 +1,4 @@
-import { Check, X } from "lucide-react";
+import { Check, Flag, X } from "lucide-react";
 import { useState } from "react";
 
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -13,8 +13,28 @@ export type DaySignal = [at: string, entry: number, hit: "target" | "sl" | null,
 /** How close a signal came to its target: the highest price on the way and how much of the way that was (user, 24 Dec 2026:
  *  "add closest reached to target in signal card for every signal"). Null once it reached it, or without the figures. */
 function closest([, entry, hit, , , target, best]: DaySignal): { best: number; part: number } | null {
-  if (hit === "target" || best == null || target == null || !(target > entry)) return null
-  return { best, part: Math.max(0, Math.round((100 * (best - entry)) / (target - entry))) }
+  if (best == null || target == null || !(target > entry)) return null
+  return { best, part: hit === "target" ? 100 : Math.min(100, Math.max(0, Math.round((100 * (best - entry)) / (target - entry)))) }
+}
+
+/** The closest a signal came to its target, as the app shows it: the price, a bar from the entry to the target filled that
+ *  far, and the flag with how much of the way. Green reached, blue still running, faint stopped out first. */
+function Reach({ s }: { s: DaySignal }) {
+  const near = closest(s)
+  if (!near) return <>—</>
+  const tone = s[2] === "target" ? UP : s[2] === "sl" ? "opacity-60" : "text-sky-300 dark:text-sky-700"
+  return (
+    <span className={cn("inline-flex items-center gap-1.5", tone)} aria-label={tt("Closest {0} · {1}% of the way", { 0: price(near.best), 1: near.part })}>
+      <span className="opacity-90 max-sm:hidden">{price(near.best).replace("₹", "")}</span>
+      <span aria-hidden className="relative h-1 w-10 overflow-hidden rounded-full bg-current/20">
+        <span className="absolute inset-y-0 left-0 rounded-full bg-current" style={{ width: `${near.part}%` }} />
+      </span>
+      <span aria-hidden className="inline-flex items-center gap-0.5 font-semibold">
+        <Flag className="size-2.5" strokeWidth={2.5} fill={s[2] === "target" ? "currentColor" : "none"} />
+        {near.part}%
+      </span>
+    </span>
+  )
 }
 
 const SHOWN = 8;
@@ -99,7 +119,6 @@ export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySig
           <tbody>
             {latest.slice(0, SHOWN).map((s) => {
               const [at, entry, hit, hitAt, exit, target] = s
-              const near = closest(s)
               return (
               <tr key={at}>
                 <td className="pr-2 sm:pr-3">{at}</td>
@@ -118,9 +137,7 @@ export function TodayHits({ sym, list, now, over }: { sym: string; list?: DaySig
                 <td className={cn("pr-2 text-right sm:pr-3", !hit && "opacity-75")}>
                   {hit ? price(exit).replace("₹", "") : target != null ? price(target).replace("₹", "") : "—"}
                 </td>
-                <td className="pr-2 text-right whitespace-nowrap sm:pr-3">
-                  {near ? <>{price(near.best).replace("₹", "")} <span className="opacity-75">{near.part}%</span></> : hit === "target" ? "✓" : "—"}
-                </td>
+                <td className="pr-2 text-right whitespace-nowrap sm:pr-3"><Reach s={s} /></td>
                 <td className="text-right"><Made entry={entry} exit={hit || over ? exit : now} /></td>
               </tr>
               )
