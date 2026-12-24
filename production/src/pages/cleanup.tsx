@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { EventLog } from "@/components/event-log";
 import { Hero } from "@/components/layout";
 import { tt } from "@/lib/i18n";
 import { type CleanupRun, type CleanupSettings, type CleanupView, cleanupRun, cleanupSave, cleanupView } from "@/lib/orders";
@@ -27,6 +28,23 @@ const word = (v: number | string | undefined) =>
  * nightly run, a preview of what would go now, and Run now. Everyone else gets the order service's refusal.
  */
 export function Cleanup() {
+  const [tab, setTab] = useState<"clean" | "events">("clean");
+  return (
+    <>
+      <div className="mb-4 flex gap-2" role="tablist">
+        {([["clean", tt("Data clean-up")], ["events", tt("Event log")]] as const).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+            className={cn("min-h-11 rounded-full border px-4 text-sm font-medium", tab === k ? "border-foreground bg-foreground text-background" : "border-border hover:bg-muted")}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === "clean" ? <CleanupBatch /> : <><Hero bold={tt("Event log,")} light={tt("only for you.")}>{tt("Every event on the server, newest first: what happened, which parts handled it, and which gave up and why.")}</Hero><EventLog /></>}
+    </>
+  );
+}
+
+function CleanupBatch() {
   const [v, setV] = useState<CleanupView>();
   const [s, setS] = useState<CleanupSettings>();
   const [err, setErr] = useState("");

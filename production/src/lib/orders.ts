@@ -384,3 +384,28 @@ export const cleanupSave = (s: Partial<CleanupSettings>) =>
   call<{ ok: boolean; settings: CleanupSettings; error?: string }>("/orders/cleanup/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) }, 20_000);
 export const cleanupRun = (dry: boolean, only?: string[]) =>
   call<{ ok: boolean; run: CleanupRun; error?: string }>("/orders/cleanup/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dry, only }) }, 120_000);
+
+/** The event logs (server: aitrader/events.py read; order_service.py GET /orders/events): the owner only. */
+export interface LoggedEvent {
+  id: string;
+  topic: string;
+  at: string;
+  scope?: string;
+  bus: string;
+  data: Record<string, unknown>;
+  done: string[];
+  failed: { by: string; why: string; at?: string }[];
+}
+export interface EventLogView {
+  ok: boolean;
+  error?: string;
+  day: string;
+  days: string[];
+  buses: string[];
+  topics: Record<string, number>;
+  listeners: Record<string, { done?: number; failed?: number }>;
+  total: number;
+  events: LoggedEvent[];
+}
+export const eventLog = (p: { day?: string; bus?: string; topic?: string; q?: string }) =>
+  call<EventLogView>(`/orders/events?${new URLSearchParams(Object.entries(p).filter(([, v]) => v) as [string, string][])}&limit=300`, {}, 30_000);

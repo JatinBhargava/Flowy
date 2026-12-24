@@ -10,6 +10,7 @@ cash only, market hours, audit log in runs/orders/).
     GET  /orders/manual    the owner's trades placed from the RSI 60 board today (manual_trades.py)
     GET  /orders/groww     the owner's Groww positions today, cash and F&O, with live P/L (groww_today.py; read only)
     GET  /orders/cleanup   the clean-up batch (cleanup.py): settings, the last runs, and what would go now (a preview)
+    GET  /orders/events?day=&bus=&topic=&q=&limit=   the event logs (events.read): every event, who finished it, who failed
     POST /orders/cleanup/settings {nightly, at, keep: {kind: days}, on: {kind: bool}, scan_times}  → saved
     POST /orders/cleanup/run {dry, only: [kinds]}  → the run (dry: counts only, nothing deleted)
     POST /orders/manual/preview {sym, qty, kind LMT|MKT, limit, sl, target, trail} → checked, a one-time code
@@ -198,6 +199,17 @@ def make_handler(cfg: dict, runner=None):
                     self._send(200, {"ok": True, "settings": cleanup.settings(), "kinds": {k: {"what": v[0], "least": v[2], "most": v[3]}
                                                                                          for k, v in cleanup.KINDS.items()},
                                      "preview": preview, "runs": [r for r in cleanup.history() if r.get("by") != "preview"][:10]})
+                return
+            if self.path.split("?")[0].rstrip("/") == "/orders/events":   # the owner's event log viewer
+                if self._gate():
+                    from urllib.parse import parse_qs, urlparse
+                    from . import events
+                    a = {k: v[0] for k, v in parse_qs(urlparse(self.path).query).items()}
+                    try:
+                        limit = int(a.get("limit") or 300)
+                    except ValueError:
+                        limit = 300
+                    self._send(200, {"ok": True, **events.read(a.get("day"), a.get("bus"), a.get("topic"), a.get("q"), limit)})
                 return
             if self.path.rstrip("/") == "/orders/manual":               # the owner's own trades from the board
                 if self._gate():

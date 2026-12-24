@@ -10,6 +10,7 @@ import { Block, Button, EDGE, Head, type Icon, IconButton, Note, Page, Rule, Scr
 import { UpdatePart } from "@/components/update";
 import { WhatsNew } from "@/components/whats-new";
 import { CleanupPart } from "@/components/cleanup";
+import { EventLogPart } from "@/components/event-log";
 import { signOut, useAuth } from "@/lib/auth";
 import { useR5 } from "@/lib/boards";
 import { getLang, LANGS, setLang, tt } from "@/lib/i18n";
@@ -70,7 +71,7 @@ export default function Account() {
         </Block>
         <View style={{ height: 8 }} />
         <WhatsNew />
-        {owner && <><Head title={tt("Owner")} /><Block><CleanupPart /></Block></>}
+        {owner && <><Head title={tt("Owner")} /><Block><CleanupPart /><Rule /><EventLogPart /></Block></>}
         {gate === "ok" && <><Head title={tt("Notifications")} /><AlertsPart now={{ r5, min: Number(min) || 0, unit }} orb={wishOf(orb)} /></>}
         <Head title={tt("App update")} />
         <UpdatePart />

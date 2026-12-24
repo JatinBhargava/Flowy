@@ -180,7 +180,7 @@ function CleanupItem({ onGo }: { onGo: () => void }) {
   return (
     <Link to="/cleanup" onClick={onGo} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted">
       <Eraser className="size-4" />
-      {tt("Data clean-up")}
+      {tt("Clean-up and event log")}
     </Link>
   );
 }

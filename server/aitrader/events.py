@@ -289,3 +289,56 @@ def post(topic: str, id: str, data: dict | None = None, scope: str = "public") -
     except Exception:                                                 # noqa: BLE001
         log.exception("events: post %s", id)
         return False
+
+
+def read(day: str | None = None, bus: str | None = None, topic: str | None = None, q: str | None = None,
+         limit: int = 300, folder: Path = DIR) -> dict:
+    """The event logs for the owner's viewer (order_service.py GET /orders/events): a day's events of every bus (or one),
+    newest first, each with the listeners that finished it and the ones that gave up (and why); a topic or a text
+    (an id, a stock) narrows them. Also the days and buses there are logs for, and counts by topic and by listener."""
+    files = sorted(folder.glob("????????-*.jsonl"))
+    days = sorted({p.name[:8] for p in files}, reverse=True)
+    want = (day or "").replace("-", "")[:8] or (days[0] if days else datetime.now(IST).strftime("%Y%m%d"))
+    buses = sorted({p.name[9:-6] for p in files if p.name.startswith(want)})
+    evs: dict[str, dict] = {}
+    for p in files:
+        name = p.name[9:-6]
+        if not p.name.startswith(want) or (bus and name != bus):
+            continue
+        for raw in p.read_text().splitlines():
+            try:
+                x = json.loads(raw)
+            except ValueError:
+                continue
+            if "e" in x:
+                evs[x["e"]["id"]] = {**x["e"], "bus": name, "done": [], "failed": []}
+            elif "d" in x and x["d"] in evs:
+                evs[x["d"]]["done"].append(x["by"])
+    failed_file = folder / f"failed-{want}.jsonl"
+    if failed_file.exists():
+        for raw in failed_file.read_text().splitlines():
+            try:
+                x = json.loads(raw)
+            except ValueError:
+                continue
+            e = x.get("failed") or {}
+            if e.get("id") in evs:
+                evs[e["id"]]["failed"].append({"by": x.get("by"), "why": x.get("why"), "at": x.get("at")})
+            elif not bus:
+                evs[e.get("id", "?")] = {**e, "bus": "?", "done": [], "failed": [{"by": x.get("by"), "why": x.get("why"), "at": x.get("at")}]}
+    rows = sorted(evs.values(), key=lambda e: e.get("at", ""), reverse=True)
+    by_topic = Counter(e.get("topic") for e in rows)
+    by_listener: dict[str, Counter] = defaultdict(Counter)
+    for e in rows:
+        for n in e["done"]:
+            by_listener[n]["done"] += 1
+        for f in e["failed"]:
+            by_listener[f["by"]]["failed"] += 1
+    if topic:
+        rows = [e for e in rows if e.get("topic") == topic]
+    if q:
+        ql = q.lower()
+        rows = [e for e in rows if ql in json.dumps(e, default=str).lower()]
+    return {"day": f"{want[:4]}-{want[4:6]}-{want[6:]}", "days": [f"{d[:4]}-{d[4:6]}-{d[6:]}" for d in days], "buses": buses,
+            "topics": dict(by_topic), "listeners": {k: dict(v) for k, v in by_listener.items()},
+            "total": len(rows), "events": rows[:max(1, min(limit, 1000))]}

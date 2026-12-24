@@ -98,3 +98,24 @@ def test_threads_a_slow_listener_never_holds_a_fast_one_and_retries_run_on_time(
     while (not slow or b.lstats["flaky"]["done"] < 1) and time.time() < deadline:
         time.sleep(0.05)
     assert slow == ["e1"] and flaky["n"] == 3 and b.lstats["flaky"]["retry"] == 2 and b.lstats["flaky"]["done"] == 1
+
+
+def test_the_viewer_reads_every_bus_with_who_finished_and_who_failed(tmp_path):
+    b = bus(tmp_path)
+    b.listen("signal.on", "cloud", lambda ev: None)
+    b.post("signal.on", "signal:rsi60:ABB:2026-12-24:10:15", {"sym": "ABB"})
+    o = E.Bus("orders", tmp_path, clock=lambda: T0)
+    o.sync = True
+    def broken(ev):
+        raise RuntimeError("down")
+    o.listen("order.update", "watch-now", broken)
+    o.post("order.update", "order:G1:EXECUTED:3", {"sym": "INFY"}, scope="owner")
+    for attempt in range(1, 4):
+        o._run("watch-now", {"id": "order:G1:EXECUTED:3", "topic": "order.update", "data": {}}, attempt)
+    v = E.read("2026-12-24", folder=tmp_path)
+    assert v["buses"] == ["orders", "test"] and v["total"] == 2 and v["topics"] == {"signal.on": 1, "order.update": 1}
+    by = {e["id"]: e for e in v["events"]}
+    assert by["signal:rsi60:ABB:2026-12-24:10:15"]["done"] == ["cloud"]
+    assert by["order:G1:EXECUTED:3"]["failed"][0]["by"] == "watch-now" and by["order:G1:EXECUTED:3"]["scope"] == "owner"
+    assert E.read("2026-12-24", q="infy", folder=tmp_path)["total"] == 1
+    assert E.read("2026-12-24", bus="test", folder=tmp_path)["total"] == 1

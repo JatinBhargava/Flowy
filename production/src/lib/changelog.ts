@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-24", where: "both", app: "4.0.1",
+    en: "Event log for the owner: every event on the server, who handled it and who gave up, next to the data clean-up",
+    hi: "मालिक के लिए इवेंट लॉग: सर्वर का हर इवेंट, किसने सँभाला और कौन हार गया, डेटा की सफ़ाई के साथ",
+    hl: "Owner ke liye event log: server ka har event, kisne sambhala aur kaun haar gaya, data ki safai ke saath",
+  },
+  {
     day: "2026-12-24", where: "both", app: "4.0.0",
     en: "Event-driven: boards are built the moment a 5-minute candle closes, breakouts are caught on the tick, and a saved board reaches your screen at once",
     hi: "इवेंट से चलने वाला: 5 मिनट की कैंडल बंद होते ही बोर्ड बनते हैं, ब्रेकआउट उसी पल पकड़े जाते हैं, और सेव हुआ बोर्ड तुरंत आपकी स्क्रीन पर",

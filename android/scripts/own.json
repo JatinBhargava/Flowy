@@ -965,5 +965,6 @@
   "{0} stocks hit an SL": ["{0} स्टॉक का SL लगा", "{0} stocks ka SL laga"],
   "only for you": ["सिर्फ़ आपके लिए", "sirf aapke liye"],
   "Open the settings": ["सेटिंग खोलें", "Settings kholo"],
-  "Owner": ["मालिक", "Owner"]
+  "Owner": ["मालिक", "Owner"],
+  "Show the events": ["इवेंट दिखाएँ", "Events dikhao"]
 }

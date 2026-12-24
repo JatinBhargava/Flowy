@@ -2,7 +2,7 @@
   "expo": {
     "name": "Panda",
     "slug": "flowy",
-    "version": "3.8.0",
+    "version": "4.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -15,7 +15,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "app.flowy.mobile",
-      "versionCode": 36,
+      "versionCode": 37,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ],

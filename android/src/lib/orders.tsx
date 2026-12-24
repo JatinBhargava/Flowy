@@ -213,3 +213,9 @@ export interface CleanupView extends Reply { settings: CleanupSettings; kinds: R
 export const cleanupView = () => call<CleanupView>("/orders/cleanup", undefined, 60_000);
 export const cleanupSave = (s: CleanupSettings) => call<Reply & { settings: CleanupSettings }>("/orders/cleanup/settings", s, 20_000);
 export const cleanupRun = (dry: boolean) => call<Reply & { run: CleanupRun }>("/orders/cleanup/run", { dry }, 120_000);
+
+/** The event logs (server: aitrader/events.py read; order_service.py GET /orders/events): the owner only. */
+export interface LoggedEvent { id: string; topic: string; at: string; scope?: string; bus: string; data: Record<string, unknown>; done: string[]; failed: { by: string; why: string }[] }
+export interface EventLogView extends Reply { day: string; days: string[]; buses: string[]; topics: Record<string, number>; listeners: Record<string, { done?: number; failed?: number }>; total: number; events: LoggedEvent[] }
+export const eventLog = (p: { day?: string; topic?: string; q?: string }) =>
+  call<EventLogView>(`/orders/events?${Object.entries(p).filter(([, v]) => v).map(([k, v]) => `${k}=${encodeURIComponent(String(v))}`).join("&")}&limit=150`, undefined, 30_000);
