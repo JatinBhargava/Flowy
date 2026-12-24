@@ -1,0 +1,306 @@
+"""Dr. Kungfu Panda during market hours (user, 24 Dec 2026: "trading will happen in the market hour right ... run like it
+would run in live just not place right now"). Runs in the publisher, on the event bus:
+
+    breakout.started   one of the ORB · RVOL ≥ 5 book's picks of the day breaks its range: decided at that moment
+    signal.on (rsi60)  an RSI 60 signal: decided at that moment (watched until RSI 60 earns its way in)
+    every 5 s          the manager follows every signal still open on the live price (live_px.PX): its stop, its 2R
+                       target, or 15:14; then the journal and the coach
+    after 16:20        the day is closed: anything still open out at the last price, the weekly exam on Fridays, the
+                       live switch (panda.promote)
+
+Paper from day one; live once paper makes money, and live is SHADOW: the order it would send, sized on the owner's
+Groww cash at that minute, is written in the trace and on Telegram, and never sent (nothing here can place an order).
+Only this process writes runs/agent/panda.json and state.json; the order service reads them, and writes the owner's
+live switch in runs/agent/settings.json.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import threading
+import time as _time
+from datetime import date, datetime, time
+from pathlib import Path
+
+from . import learning as L
+from . import panda as P
+from .traits import SOURCES, traits
+
+log = logging.getLogger("aitrader.agent.live")
+
+SETTINGS = P.DIR / "settings.json"
+LAST_ENTRY = "15:00"                     # no new trade from here (the ORB book's last entry)
+OUT_AT = time(15, 14)                    # anything still open goes out at the last price
+CHECK_S = 5
+_LOCK = threading.Lock()
+
+
+def live_mode(path: Path = SETTINGS) -> str:
+    """The owner's live switch, written by the order service: "auto" (default) or "off"."""
+    try:
+        return json.loads(path.read_text()).get("live", "auto")
+    except (OSError, ValueError):
+        return "auto"
+
+
+def _today(book: dict, day: str) -> dict:
+    t = book.get("today")
+    if not t or t.get("day") != day:
+        t = book["today"] = {"day": day, "signals": [], "n": 0, "tot": 0.0, "paper": {"r": 0.0, "net": 0.0, "n": 0},
+                             "live": {"on": book["live"]["on"], "r": 0.0, "net": 0.0, "n": 0, "cash": None}}
+    return t
+
+
+def decide(book: dict, st: L.State, s: dict, now: datetime, cash: float | None, guard: L.Guard = L.Guard()) -> dict:
+    """One signal at the moment it comes: Scout, Analyst, News, Risk guard, and the trade (paper; live shadow when on).
+    The signal is then followed by the manager, taken or not (the journal needs what a skipped one would have made)."""
+    t = _today(book, now.date().isoformat())
+    if any(x["id"] == s["id"] for x in t["signals"]):
+        return {}
+    tr = traits(s["at"], s["side"], s.get("rvol"), s["stop_pct"], s.get("nifty") or 0.0)
+    ru, sc = st.rules[s["source"]], st.scores[s["source"]]
+    score = sc.expect(tr)
+    trace = [["Scout", True, f'{SOURCES[s["source"]]}: {s["side"]} {s["sym"]} at {s["at"]}, entry {s["entry"]}, stop {s["stop"]}'
+              + (f', volume {s["rvol"]:.1f}x' if s.get("rvol") else "")]]
+    why = ru.why_not(tr, score)
+    if why == "this source is off":
+        why = "watched: journaled with what it would make, not traded" if s["source"] in L.WATCHED else "this source is switched off"
+    trace.append(["Analyst", not why, f"score {score:+.2f}R; " + (why or f"rules v{ru.v}: pass")])
+    if not why:
+        trace.append(["News", True, "no results today"])
+        if t["tot"] <= guard.stop_day_r:
+            why = "day stopped at -2R"
+        elif t["n"] >= guard.max_trades:
+            why = "3 trades already today"
+        elif s["at"] >= LAST_ENTRY:
+            why = f"no new trade from {LAST_ENTRY}"
+        trace.append(["Risk guard", not why, why or f'trade {t["n"] + 1} of {guard.max_trades}, day {t["tot"]:+.2f}R'])
+    rec = {**s, "traits": tr, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "trace": trace}
+    if not why:
+        t["n"] += 1
+        risk_rs = book["paper"]["equity"] * P.RISK
+        qty = int(risk_rs // max(0.05, abs(s["entry"] - s["stop"])))
+        note = f"paper: {qty} x {s['sym']} {s['side']} at {s['entry']}, stop {s['stop']}, target {s['target']} ({now:%H:%M:%S})"
+        rec["qty"], rec["risk_rs"] = qty, risk_rs
+        if book["live"]["on"] and cash:
+            lrisk = cash * P.RISK
+            lqty = int(lrisk // max(0.05, abs(s["entry"] - s["stop"])))
+            rec["live_qty"], rec["live_risk"] = lqty, lrisk
+            note += f"; live shadow on ₹{cash:,.0f}: would send {'BUY' if s['side'] == 'buy' else 'SELL'} {lqty} at {s['entry']}, SL {s['stop']} (not sent)"
+            t["live"]["cash"] = cash
+        trace.append(["Trade", True, note])
+    t["signals"].append(rec)
+    return rec
+
+
+def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str) -> None:
+    """A signal ends (stop, target or 15:14): its result in R after costs, the manager's line, the journal, the coach."""
+    t = book["today"]
+    long = rec["side"] == "buy"
+    risk = abs(rec["entry"] - rec["stop"]) or 0.05
+    r = round(((price - rec["entry"]) if long else (rec["entry"] - price)) / risk - P.COST_R, 3)
+    rec.update(state="closed", r=r, exit=price, ended=f"{why} at {at}")
+    if rec["taken"]:
+        t["tot"] += r
+        p = book["paper"]
+        p["trades"] += 1
+        p["wins"] += r > 0
+        p["r"] += r
+        p["net"] += r * rec["risk_rs"]
+        t["paper"]["r"] += r
+        t["paper"]["net"] += r * rec["risk_rs"]
+        t["paper"]["n"] += 1
+        p["equity"] = round(p["equity"] + r * rec["risk_rs"], 2)
+        if rec.get("live_risk"):
+            lv = book["live"]
+            lv["trades"] += 1
+            lv["r"] += r
+            lv["net"] += r * rec["live_risk"]
+            t["live"]["r"] += r
+            t["live"]["net"] += r * rec["live_risk"]
+            t["live"]["n"] += 1
+        rec["trace"].append(["Manager", r > 0, f"{why} at {at}, ₹{price}: {r:+.2f}R"])
+    rec["trace"].append(["Journal", True, f'saved; {"made" if rec["taken"] else "would have made"} {r:+.2f}R'])
+    d = st.scores[rec["source"]].nudge(rec["traits"], r)
+    rec["trace"].append(["Coach", True, f'{SOURCES[rec["source"]]} scores moved {d:+.3f}'])
+    book["journal"].append({"day": t["day"], "at": rec["at"], "source": rec["source"], "traits": rec["traits"], "cands": [], "r": r, "taken": rec["taken"]})
+
+
+def watch(book: dict, st: L.State, px: dict, now: datetime) -> list[dict]:
+    """The manager: every open signal against the live price. Returns the signals that ended."""
+    t = book.get("today")
+    if not t or t["day"] != now.date().isoformat():
+        return []
+    ended = []
+    at = now.strftime("%H:%M")
+    for rec in t["signals"]:
+        if rec["state"] != "open":
+            continue
+        last = (px.get(rec["sym"]) or [None])[0]
+        if now.time() >= OUT_AT:
+            settle(book, st, rec, last or rec["entry"], "squared off", at)
+            ended.append(rec)
+            continue
+        if last is None:
+            continue
+        long = rec["side"] == "buy"
+        if (last <= rec["stop"]) if long else (last >= rec["stop"]):
+            settle(book, st, rec, rec["stop"], "stopped out", at)
+        elif rec.get("target") and ((last >= rec["target"]) if long else (last <= rec["target"])):
+            settle(book, st, rec, rec["target"], "target hit", at)
+        else:
+            rec["now"] = last
+            continue
+        ended.append(rec)
+    return ended
+
+
+def close_day(book: dict, st: L.State, day: str) -> dict:
+    """After the close: the day joins the record (its traces), the weekly exam on Fridays, the live switch."""
+    t = book.pop("today", None) or {"day": day, "signals": [], "paper": {"r": 0, "net": 0, "n": 0}, "live": {"on": False, "r": 0, "net": 0, "n": 0, "cash": None}}
+    rec = {"day": day, "signals": t["signals"], "paper": t["paper"], "live": t["live"], "live_run": True}
+    if date.fromisoformat(day).weekday() == 4:
+        rec["exam"] = P.weekly(book, st, day)
+    book["days"].append(rec)
+    if live_mode() == "off" and book["live"]["on"]:
+        book["live"].update(on=False, since=None)
+    book["live"]["mode"] = live_mode()
+    note = P.promote(book, day)
+    if note:
+        rec["note"] = note
+    book["booked"] = (book["booked"] + [day])[-400:]
+    book["days"] = book["days"][-P.KEEP_DAYS:]
+    book["journal"] = book["journal"][-6000:]
+    return rec
+
+
+# ---- in the publisher ---------------------------------------------------------------------------------------------
+
+_IDX: dict = {"t": 0.0, "v": None}
+_CAUGHT: dict = {"t": 0.0}
+
+
+def _nifty(at: str, day: str) -> float:
+    """NIFTY's move since the open at ``at``, from the saved index board (read at most once a minute)."""
+    if _time.time() - _IDX["t"] > 60:
+        try:
+            _IDX.update(t=_time.time(), v=P._board("/api/rsi60/index"))
+        except Exception:                                     # noqa: BLE001
+            _IDX["t"] = _time.time()
+    return P._at(P.nifty_moves(_IDX["v"], day), at)
+
+
+def _cash() -> float | None:
+    try:
+        from ..order_service import wallet
+        return wallet().get("cash") or None
+    except Exception as exc:                                  # noqa: BLE001
+        log.warning("panda: no Groww cash (%s)", exc)
+        return None
+
+
+def _orb_plan(sym: str, side: str) -> dict | None:
+    """Today's plan for ``sym`` in the ORB · RVOL ≥ 5 book, on the side that broke."""
+    from .. import intraday5
+    from ..config import IST
+    today = intraday5.load("orb5").get("today") or {}
+    if not today.get("plans") and datetime.now(IST).time() < time(9, 45):
+        raise RuntimeError("the ORB book's picks aren't written yet")      # the bus tries again in 5, 15 and 45 s
+    want = "LONG" if side == "up" else "SHORT"
+    return next((p for p in today.get("plans") or [] if p.get("symbol") == sym and p.get("side") == want and p.get("entry") and p.get("stop")), None)
+
+
+def signal_of(ev: dict, now: datetime) -> dict | None:
+    """A bus event as a signal: an ORB book pick breaking out, or an RSI 60 signal. None for anything else."""
+    d, day, at = ev.get("data") or {}, now.date().isoformat(), now.strftime("%H:%M")
+    if ev["topic"] == "breakout.started":
+        p = _orb_plan(d.get("sym", ""), d.get("side", ""))
+        if not p:
+            return None
+        entry, stop = float(p["entry"]), float(p["stop"])
+        long = p["side"] == "LONG"
+        risk = abs(entry - stop)
+        return {"id": ev["id"], "source": "orb5", "sym": p["symbol"], "side": "buy" if long else "sell", "at": at, "entry": entry, "stop": stop,
+                "target": round(entry + (2 if long else -2) * risk, 2), "rvol": p.get("rvol"), "stop_pct": round(100 * risk / entry, 3), "nifty": _nifty(at, day)}
+    if ev["topic"] == "signal.on" and d.get("board") == "rsi60" and d.get("entry") and d.get("sl") and d.get("target"):
+        entry, stop = float(d["entry"]), float(d["sl"])
+        return {"id": ev["id"], "source": "rsi60", "sym": d["sym"], "side": "buy", "at": d.get("since") or at, "entry": entry, "stop": stop,
+                "target": float(d["target"]), "rvol": None, "stop_pct": round(100 * abs(entry - stop) / entry, 3), "nifty": _nifty(at, day)}
+    return None
+
+
+def _tell(text: str) -> None:
+    try:
+        from ..notify import owner
+        owner(P.NAME, text)
+    except Exception:                                         # noqa: BLE001
+        pass
+
+
+def on_event(ev: dict) -> None:
+    """The bus listener "panda": decide on a signal now."""
+    from ..config import IST
+    now = datetime.now(IST)
+    s = signal_of(ev, now)
+    if not s:
+        return
+    with _LOCK:
+        book, st = P.load_book(), L.load(P.STATE)
+        book["live"]["mode"] = live_mode()
+        if book["live"]["mode"] == "off":
+            book["live"]["on"] = False
+        cash = _cash() if book["live"]["on"] else None
+        rec = decide(book, st, s, now, cash)
+        if not rec:
+            return
+        P.save_book(book)
+        L.save(st, P.STATE)
+    if rec["taken"]:
+        _tell(f"Paper {rec['side'].upper()} {rec['sym']} at {rec['entry']}, stop {rec['stop']}, target {rec['target']} ({rec['at']})."
+              + (f" Live shadow: would send {rec['live_qty']} (not sent)." if rec.get("live_qty") else ""))
+
+
+def tick(now: datetime | None = None) -> None:
+    """Every CHECK_S: the manager on the live price; after the close, the day closed (or replayed if it was missed)."""
+    from ..config import IST
+    from .. import live_px
+    now = now or datetime.now(IST)
+    day = now.date().isoformat()
+    with _LOCK:
+        book = P.load_book()
+        t = book.get("today")
+        if t and t["day"] == day and any(x["state"] == "open" for x in t["signals"]):
+            st = L.load(P.STATE)
+            ended = watch(book, st, live_px.PX.snapshot() or {}, now)
+            if ended:
+                P.save_book(book)
+                L.save(st, P.STATE)
+                for rec in ended:
+                    if rec["taken"]:
+                        _tell(f"{rec['sym']} {rec['ended']}: {rec['r']:+.2f}R.")
+        if now.time() >= P.BOOK_AT and day not in book["booked"]:
+            st = L.load(P.STATE)
+            if t and t["day"] == day:
+                watch(book, st, live_px.PX.snapshot() or {}, now.replace(hour=15, minute=14))   # anything left: out now
+                close_day(book, st, day)
+                P.save_book(book)
+                L.save(st, P.STATE)
+                return
+    if now.time() >= P.BOOK_AT and _time.time() - _CAUGHT["t"] > 300:
+        _CAUGHT["t"] = _time.time()
+        P.catch_up(now)                                     # a day the live run missed: replayed from the book
+
+
+def _loop() -> None:
+    while True:
+        try:
+            tick()
+        except Exception:                                     # noqa: BLE001
+            log.exception("panda: tick failed")
+        _time.sleep(CHECK_S)
+
+
+def start(bus) -> None:
+    """In the publisher: the listener on the bus and the manager's loop."""
+    bus.listen(["breakout.started", "signal.on"], "panda", on_event)
+    threading.Thread(target=_loop, name="panda", daemon=True).start()

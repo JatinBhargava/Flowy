@@ -1,0 +1,74 @@
+"""Dr. Kungfu Panda in market hours (aitrader/agent/panda_live.py): decided at the signal, followed on the live price,
+settled at the stop, the target or 15:14, live shadow only, and the day closed after the close."""
+from datetime import datetime
+
+import pytest
+
+from aitrader.agent import learning as L
+from aitrader.agent import panda as P
+from aitrader.agent import panda_live as V
+from aitrader.config import IST
+
+
+def at(hh, mm, ss=0):
+    return datetime(2026, 12, 24, hh, mm, ss, tzinfo=IST)
+
+
+def sig(i="a", sym="SRF", side="buy", entry=100.0, stop=99.0, target=102.0, src="orb5", t="10:05"):
+    return {"id": i, "source": src, "sym": sym, "side": side, "at": t, "entry": entry, "stop": stop, "target": target,
+            "rvol": 6.0 if src == "orb5" else None, "stop_pct": 1.0, "nifty": 0.2}
+
+
+def test_decided_at_the_signal_then_followed_to_target():
+    b, st = P._fresh(), L.State()
+    rec = V.decide(b, st, sig(), at(10, 5, 3), None)
+    assert rec["taken"] and rec["state"] == "open"
+    assert [s for s, *_ in rec["trace"]] == ["Scout", "Analyst", "News", "Risk guard", "Trade"]
+    assert "10:05:03" in rec["trace"][-1][2]
+    assert V.decide(b, st, sig(), at(10, 6), None) == {}                       # the same event twice: once
+    assert V.watch(b, st, {"SRF": [101.0]}, at(10, 20)) == [] and rec["now"] == 101.0
+    (done,) = V.watch(b, st, {"SRF": [102.3]}, at(10, 40))
+    assert done["state"] == "closed" and done["r"] == pytest.approx(1.95) and done["exit"] == 102.0
+    assert [s for s, *_ in done["trace"]][-3:] == ["Manager", "Journal", "Coach"]
+    assert b["paper"]["trades"] == 1 and b["paper"]["equity"] == pytest.approx(200_000 + 1.95 * 2000)
+    assert b["journal"][-1]["taken"]
+
+
+def test_watched_rsi60_is_followed_but_not_traded():
+    b, st = P._fresh(), L.State()
+    rec = V.decide(b, st, sig("r", "MINDACORP", src="rsi60", t="11:10"), at(11, 10), None)
+    assert not rec["taken"] and rec["why"].startswith("watched")
+    (done,) = V.watch(b, st, {"MINDACORP": [98.5]}, at(12, 0))                 # stopped: would have made -1.05R
+    assert done["r"] == pytest.approx(-1.05) and b["paper"]["trades"] == 0
+    assert b["journal"][-1] == {**b["journal"][-1], "taken": False, "r": -1.05}
+
+
+def test_guard_last_entry_and_square_off():
+    b, st = P._fresh(), L.State()
+    late = V.decide(b, st, sig("l", t="15:02"), at(15, 2), None)
+    assert not late["taken"] and late["why"] == "no new trade from 15:00"
+    ok = V.decide(b, st, sig("k", "TCS", t="14:30"), at(14, 30), None)
+    (done,) = [x for x in V.watch(b, st, {"TCS": [100.4], "SRF": [100.0]}, at(15, 14)) if x["sym"] == "TCS"]
+    assert done["ended"] == "squared off at 15:14" and done["r"] == pytest.approx(0.35)
+
+
+def test_live_shadow_logs_the_order_and_never_sends():
+    b, st = P._fresh(), L.State()
+    b["live"]["on"] = True
+    rec = V.decide(b, st, sig(), at(10, 5), cash=80_000.0)
+    note = rec["trace"][-1][2]
+    assert "would send BUY 800 at 100.0" in note and "(not sent)" in note
+    V.watch(b, st, {"SRF": [98.0]}, at(10, 30))
+    assert b["live"]["trades"] == 1 and b["live"]["net"] == pytest.approx(-1.05 * 800)
+
+
+def test_close_day_records_and_promotes(tmp_path, monkeypatch):
+    monkeypatch.setattr(V, "SETTINGS", tmp_path / "settings.json")
+    b, st = P._fresh(), L.State()
+    V.decide(b, st, sig(), at(10, 5), None)
+    V.watch(b, st, {"SRF": [102.5]}, at(10, 30))
+    rec = V.close_day(b, st, "2026-12-24")
+    assert "today" not in b and b["days"][-1] is rec and rec["live_run"] and "2026-12-24" in b["booked"]
+    assert len(rec["signals"]) == 1 and rec["paper"]["n"] == 1
+    (tmp_path / "settings.json").write_text('{"live": "off"}')
+    assert V.live_mode(tmp_path / "settings.json") == "off"

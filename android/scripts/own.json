@@ -943,28 +943,344 @@
     "1 शेयर",
     "1 stock"
   ],
-  "No orders yet today": ["आज अभी कोई ऑर्डर नहीं", "Aaj abhi koi order nahi"],
-  "In Groww · not watched by Flowy": ["Groww में · Flowy नहीं देख रहा", "Groww mein · Flowy nahi dekh raha"],
-  "{0} open in Groww": ["Groww में {0} खुले", "Groww mein {0} khule"],
-  "Today on Groww, before charges": ["आज Groww पर, चार्ज से पहले", "Aaj Groww par, charges se pehle"],
-  "Open {0} at {1}, now {2}": ["{0} खुले, {1} पर, अभी {2}", "{0} khule, {1} par, abhi {2}"],
-  "Bought at {0}, sold at {1} · {2} qty": ["{0} पर ख़रीदा, {1} पर बेचा · {2} मात्रा", "{0} par kharida, {1} par becha · {2} qty"],
-  "charges {0}": ["चार्ज {0}", "charges {0}"],
-  "{0} before charges · charges {1}": ["चार्ज से पहले {0} · चार्ज {1}", "charges se pehle {0} · charges {1}"],
-  "Today on Groww, after charges": ["आज Groww पर, चार्ज के बाद", "Aaj Groww par, charges ke baad"],
-  "Today {0}": ["आज {0}", "Aaj {0}"],
-  "Targets": ["टारगेट", "Target"],
-  "SLs": ["SL", "SL"],
-  "Name": ["नाम", "Naam"],
-  "No signal yet today.": ["आज अभी कोई सिग्नल नहीं।", "Aaj abhi koi signal nahi."],
-  "A to Z": ["A से Z", "A se Z"],
-  "Z to A": ["Z से A", "Z se A"],
-  "Most first": ["सबसे ज़्यादा पहले", "Sabse zyada pehle"],
-  "Fewest first": ["सबसे कम पहले", "Sabse kam pehle"],
-  "{0} stocks reached a target": ["{0} स्टॉक टारगेट तक पहुँचे", "{0} stocks target tak pahunche"],
-  "{0} stocks hit an SL": ["{0} स्टॉक का SL लगा", "{0} stocks ka SL laga"],
-  "only for you": ["सिर्फ़ आपके लिए", "sirf aapke liye"],
-  "Open the settings": ["सेटिंग खोलें", "Settings kholo"],
-  "Owner": ["मालिक", "Owner"],
-  "Show the events": ["इवेंट दिखाएँ", "Events dikhao"]
+  "No orders yet today": [
+    "आज अभी कोई ऑर्डर नहीं",
+    "Aaj abhi koi order nahi"
+  ],
+  "In Groww · not watched by Flowy": [
+    "Groww में · Flowy नहीं देख रहा",
+    "Groww mein · Flowy nahi dekh raha"
+  ],
+  "{0} open in Groww": [
+    "Groww में {0} खुले",
+    "Groww mein {0} khule"
+  ],
+  "Today on Groww, before charges": [
+    "आज Groww पर, चार्ज से पहले",
+    "Aaj Groww par, charges se pehle"
+  ],
+  "Open {0} at {1}, now {2}": [
+    "{0} खुले, {1} पर, अभी {2}",
+    "{0} khule, {1} par, abhi {2}"
+  ],
+  "Bought at {0}, sold at {1} · {2} qty": [
+    "{0} पर ख़रीदा, {1} पर बेचा · {2} मात्रा",
+    "{0} par kharida, {1} par becha · {2} qty"
+  ],
+  "charges {0}": [
+    "चार्ज {0}",
+    "charges {0}"
+  ],
+  "{0} before charges · charges {1}": [
+    "चार्ज से पहले {0} · चार्ज {1}",
+    "charges se pehle {0} · charges {1}"
+  ],
+  "Today on Groww, after charges": [
+    "आज Groww पर, चार्ज के बाद",
+    "Aaj Groww par, charges ke baad"
+  ],
+  "Today {0}": [
+    "आज {0}",
+    "Aaj {0}"
+  ],
+  "Targets": [
+    "टारगेट",
+    "Target"
+  ],
+  "SLs": [
+    "SL",
+    "SL"
+  ],
+  "Name": [
+    "नाम",
+    "Naam"
+  ],
+  "No signal yet today.": [
+    "आज अभी कोई सिग्नल नहीं।",
+    "Aaj abhi koi signal nahi."
+  ],
+  "A to Z": [
+    "A से Z",
+    "A se Z"
+  ],
+  "Z to A": [
+    "Z से A",
+    "Z se A"
+  ],
+  "Most first": [
+    "सबसे ज़्यादा पहले",
+    "Sabse zyada pehle"
+  ],
+  "Fewest first": [
+    "सबसे कम पहले",
+    "Sabse kam pehle"
+  ],
+  "{0} stocks reached a target": [
+    "{0} स्टॉक टारगेट तक पहुँचे",
+    "{0} stocks target tak pahunche"
+  ],
+  "{0} stocks hit an SL": [
+    "{0} स्टॉक का SL लगा",
+    "{0} stocks ka SL laga"
+  ],
+  "only for you": [
+    "सिर्फ़ आपके लिए",
+    "sirf aapke liye"
+  ],
+  "Open the settings": [
+    "सेटिंग खोलें",
+    "Settings kholo"
+  ],
+  "Owner": [
+    "मालिक",
+    "Owner"
+  ],
+  "Show the events": [
+    "इवेंट दिखाएँ",
+    "Events dikhao"
+  ],
+  "Analyst": [
+    "विश्लेषक",
+    "Analyst"
+  ],
+  "Auto": [
+    "अपने आप",
+    "Auto"
+  ],
+  "Average signal": [
+    "औसत सिग्नल",
+    "Average signal"
+  ],
+  "Coach": [
+    "कोच",
+    "Coach"
+  ],
+  "Days": [
+    "दिन",
+    "Din"
+  ],
+  "Dr. Kungfu Panda": [
+    "डॉ. कुंगफू पांडा",
+    "Dr. Kungfu Panda"
+  ],
+  "Each source learns on its own. Rules change only after the weekly exam.": [
+    "हर स्रोत अपने आप सीखता है। नियम सिर्फ़ हफ़्ते की परीक्षा के बाद बदलते हैं।",
+    "Har source alag seekhta hai. Rules sirf weekly exam ke baad badalte hain."
+  ],
+  "Each trade's order is written in its trace, marked not sent.": [
+    "हर ट्रेड का ऑर्डर उसके ट्रेस में लिखा है, भेजा नहीं गया।",
+    "Har trade ka order uske trace mein likha hai, bheja nahi gaya."
+  ],
+  "Every signal goes through these, in order. Tap a signal below to see its trace.": [
+    "हर सिग्नल इनसे क्रम में गुज़रता है। उसका ट्रेस देखने के लिए नीचे सिग्नल पर टैप करें।",
+    "Har signal inse order mein guzarta hai. Trace dekhne ke liye neeche signal par tap karein."
+  ],
+  "Exam": [
+    "परीक्षा",
+    "Exam"
+  ],
+  "It switches off by itself if live loses {0} over {1} days. It never sends an order.": [
+    "अगर लाइव {1} दिनों में {0} खोता है तो यह अपने आप बंद हो जाता है। यह कभी ऑर्डर नहीं भेजता।",
+    "Agar live {1} din mein {0} haarta hai to apne aap band ho jata hai. Yeh kabhi order nahi bhejta."
+  ],
+  "Its levels": [
+    "इसके चरण",
+    "Iske levels"
+  ],
+  "Journal": [
+    "जर्नल",
+    "Journal"
+  ],
+  "Journaled with what each signal would make, not traded. Switched on only with +0.05R a signal over 48 signals, then the exam.": [
+    "हर सिग्नल क्या कमाता, यह लिखा जाता है, ट्रेड नहीं होता। 48 सिग्नल में +0.05R प्रति सिग्नल और फिर परीक्षा के बाद ही चालू।",
+    "Har signal kya kamata, likha jata hai, trade nahi hota. 48 signals mein +0.05R per signal aur phir exam ke baad hi on."
+  ],
+  "Learning since {0}": [
+    "{0} से सीख रहा है",
+    "{0} se seekh raha hai"
+  ],
+  "Live": [
+    "लाइव",
+    "Live"
+  ],
+  "Live · shadow": [
+    "लाइव · शैडो",
+    "Live · shadow"
+  ],
+  "Manager": [
+    "मैनेजर",
+    "Manager"
+  ],
+  "Newest first. Booked after the close, from the day's signals.": [
+    "नया पहले। बाज़ार बंद होने के बाद, दिन के सिग्नल से।",
+    "Naya pehle. Close ke baad, din ke signals se."
+  ],
+  "No change yet. The first weekly lesson runs on Friday; a rule changes only with enough proof.": [
+    "अभी कोई बदलाव नहीं। पहला हफ़्ते का सबक शुक्रवार को; नियम सिर्फ़ पक्के सबूत से बदलता है।",
+    "Abhi koi badlav nahi. Pehla weekly lesson Friday ko; rule sirf pakke saboot se badalta hai."
+  ],
+  "No scores yet: they move after every signal.": [
+    "अभी स्कोर नहीं: हर सिग्नल के बाद बदलते हैं।",
+    "Abhi score nahi: har signal ke baad badalte hain."
+  ],
+  "Nothing booked yet: the first day is booked after today's close.": [
+    "अभी कुछ दर्ज नहीं: पहला दिन आज बंद होने के बाद दर्ज होगा।",
+    "Abhi kuch book nahi: pehla din aaj close ke baad book hoga."
+  ],
+  "Only the owner can open this.": [
+    "इसे सिर्फ़ मालिक खोल सकता है।",
+    "Ise sirf owner khol sakta hai."
+  ],
+  "Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.": [
+    "सिर्फ़ पेपर, और लाइव एक शैडो है: यह आपके Groww कैश पर भेजे जाने वाले ऑर्डर लिखता है, कभी भेजता नहीं।",
+    "Sirf paper, aur live ek shadow hai: yeh aapke Groww cash par bheje jaane wale orders likhta hai, kabhi bhejta nahi."
+  ],
+  "Paper up overall: {0}": [
+    "पेपर कुल मिलाकर ऊपर: {0}",
+    "Paper kul milakar upar: {0}"
+  ],
+  "Risk guard": [
+    "जोखिम गार्ड",
+    "Risk guard"
+  ],
+  "Rule changes": [
+    "नियम बदलाव",
+    "Rule changes"
+  ],
+  "Scout": [
+    "स्काउट",
+    "Scout"
+  ],
+  "Skips: {0}": [
+    "छोड़ता है: {0}",
+    "Chhodta hai: {0}"
+  ],
+  "Starts by itself once paper makes money:": [
+    "पेपर पैसा कमाने लगे तो अपने आप शुरू:",
+    "Paper paisa kamane lage to apne aap shuru:"
+  ],
+  "Starts with today's close": [
+    "आज के बंद से शुरू",
+    "Aaj ke close se shuru"
+  ],
+  "Switched off by you. Set it to Auto to let it start once paper makes money.": [
+    "आपने बंद किया। पेपर कमाने लगे तो शुरू होने के लिए Auto चुनें।",
+    "Aapne band kiya. Paper kamane lage to shuru hone ke liye Auto chunein."
+  ],
+  "Takes every signal with a score of −0.10R or more.": [
+    "−0.10R या ज़्यादा स्कोर वाला हर सिग्नल लेता है।",
+    "−0.10R ya zyada score wala har signal leta hai."
+  ],
+  "Trade": [
+    "ट्रेड",
+    "Trade"
+  ],
+  "Up over its last {0} days: {1}": [
+    "पिछले {0} दिनों में ऊपर: {1}",
+    "Pichhle {0} din mein upar: {1}"
+  ],
+  "Weekly exam": [
+    "हफ़्ते की परीक्षा",
+    "Weekly exam"
+  ],
+  "Your trading agent · only you see this": [
+    "आपका ट्रेडिंग एजेंट · सिर्फ़ आप देखते हैं",
+    "Aapka trading agent · sirf aap dekhte hain"
+  ],
+  "Your trading agent · paper and live shadow": [
+    "आपका ट्रेडिंग एजेंट · पेपर और लाइव शैडो",
+    "Aapka trading agent · paper aur live shadow"
+  ],
+  "done": [
+    "हो गया",
+    "ho gaya"
+  ],
+  "from {0}: {1} · {2}": [
+    "{0} से: {1} · {2}",
+    "{0} se: {1} · {2}"
+  ],
+  "kept the old rules": [
+    "पुराने नियम रखे",
+    "purane rules rakhe"
+  ],
+  "last day {0}": [
+    "आख़िरी दिन {0}",
+    "aakhri din {0}"
+  ],
+  "live shadow {0}": [
+    "लाइव शैडो {0}",
+    "live shadow {0}"
+  ],
+  "on (shadow)": [
+    "चालू (शैडो)",
+    "on (shadow)"
+  ],
+  "on your Groww cash since {0} · {1} over {2} trades": [
+    "{0} से आपके Groww कैश पर · {2} ट्रेड में {1}",
+    "{0} se aapke Groww cash par · {2} trades mein {1}"
+  ],
+  "skipped": [
+    "छोड़ा",
+    "chhoda"
+  ],
+  "traded": [
+    "ट्रेड हुआ",
+    "trade hua"
+  ],
+  "trading": [
+    "ट्रेड कर रहा",
+    "trade kar raha"
+  ],
+  "watched": [
+    "सिर्फ़ देखा",
+    "sirf dekha"
+  ],
+  "would {0}": [
+    "होता {0}",
+    "hota {0}"
+  ],
+  "{0} of {1} paper trades": [
+    "{1} में से {0} पेपर ट्रेड",
+    "{1} mein se {0} paper trades"
+  ],
+  "{0} signals · {1} traded": [
+    "{0} सिग्नल · {1} ट्रेड",
+    "{0} signals · {1} trade"
+  ],
+  "Decided the moment each signal comes; followed on the live price to its stop, target or 15:14.": [
+    "हर सिग्नल आते ही फ़ैसला; लाइव भाव पर स्टॉप, टारगेट या 15:14 तक देखा जाता है।",
+    "Har signal aate hi faisla; live price par stop, target ya 15:14 tak dekha jata hai."
+  ],
+  "No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.": [
+    "आज अभी कोई सिग्नल नहीं। ब्रेकआउट 09:30 से, RSI 60 सिग्नल जैसे आएँ।",
+    "Aaj abhi koi signal nahi. Breakouts 09:30 se, RSI 60 signals jaise aayein."
+  ],
+  "Newest first, closed after 16:20.": [
+    "नया पहले, 16:20 के बाद बंद।",
+    "Naya pehle, 16:20 ke baad band."
+  ],
+  "Nothing closed yet: the first day closes after today's close.": [
+    "अभी कुछ बंद नहीं: पहला दिन आज के बंद के बाद।",
+    "Abhi kuch band nahi: pehla din aaj ke close ke baad."
+  ],
+  "Today · {0}": [
+    "आज · {0}",
+    "Aaj · {0}"
+  ],
+  "{0} in trade": [
+    "{0} ट्रेड में",
+    "{0} trade mein"
+  ],
+  "in trade": [
+    "ट्रेड में",
+    "trade mein"
+  ],
+  "now ₹{0}": [
+    "अभी ₹{0}",
+    "abhi ₹{0}"
+  ],
+  "following the price": [
+    "भाव देख रहा है",
+    "price dekh raha hai"
+  ]
 }

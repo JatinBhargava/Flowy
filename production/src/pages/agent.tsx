@@ -1,0 +1,284 @@
+import { BookOpen, Calculator, Check, ChevronDown, Flag, Newspaper, RefreshCw, Search, ShieldCheck, Trophy, TrendingUp, Repeat, X } from "lucide-react";
+import { type ComponentType, useCallback, useEffect, useState } from "react";
+
+import { Hero } from "@/components/layout";
+import { Segmented, Tile } from "@/components/mc";
+import { Badge } from "@/components/ui/badge";
+import { tt } from "@/lib/i18n";
+import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentLive, agentView } from "@/lib/orders";
+import { cn } from "@/lib/utils";
+
+/*
+ * Dr. Kungfu Panda, the owner's trading agent (user, 24 Dec 2026: "only visible to me ... should show all the levels it
+ * is going with traces, two mode paper and live ... use groww capital in shadow not place order"; "in menu section add
+ * this agent"). The app's screen: android/src/app/agent.tsx. Server: aitrader/agent/panda.py, panda_live.py.
+ * Live is shadow only: it writes down the orders it would send on the Groww cash and never sends one.
+ */
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const dm = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 7)) - 1]}`;
+const R = (r: number) => `${r >= 0 ? "+" : "−"}${Math.abs(r).toFixed(2)}R`;
+const rs = (v: number) => `${v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
+const tone = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground");
+const SRC: Record<string, string> = { orb5: "Breakouts", rsi60: "RSI 60" };
+const ICON: Record<string, ComponentType<{ className?: string }>> = {
+  Scout: Search, Analyst: Calculator, News: Newspaper, "Risk guard": ShieldCheck, Trade: Repeat, Manager: Flag, Journal: BookOpen, Coach: TrendingUp, Exam: Trophy,
+};
+
+export function Agent() {
+  const [v, setV] = useState<AgentView>();
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const read = useCallback(() => agentView().then((r) => (r.ok ? (setV(r), setErr("")) : setErr(r.error ?? "refused"))).catch((e: Error) => setErr(e.message)), []);
+  // read now, then every 30 s: the day's signals change as they come
+  useEffect(() => {
+    let alive = true;
+    const go = () => agentView().then((r) => alive && (r.ok ? (setV(r), setErr("")) : setErr(r.error ?? "refused"))).catch((e: Error) => alive && setErr(e.message));
+    go();
+    const id = window.setInterval(go, 30_000);
+    return () => { alive = false; window.clearInterval(id); };
+  }, []);
+  const setLive = async (mode: "auto" | "off") => {
+    setBusy(true);
+    try {
+      const r = await agentLive(mode);
+      if (r.ok) setV(r);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  if (!v)
+    return (
+      <Hero bold={tt("Dr. Kungfu Panda,")} light={err ? tt("for the owner.") : tt("loading…")}>
+        {err ? <>{tt("Only the owner can open this page.")} <span className="text-muted-foreground">({err})</span></> : null}
+      </Hero>
+    );
+  const p = v.paper, lv = v.live, pr = v.promote;
+  return (
+    <>
+      <Hero bold={tt("Dr. Kungfu Panda,")} light={tt("your trading agent.")}>
+        {tt("It trades by rules during market hours and learns from every trade. Paper from day one; live switches on by itself once paper makes money, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}
+      </Hero>
+
+      <div className="mb-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
+        <section className="mc-card p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <h2 className="flex-1 font-semibold">{tt("Paper")}</h2>
+            <Badge variant="secondary">{tt("trading")}</Badge>
+          </div>
+          <p className={cn("font-heading text-3xl font-bold tabular-nums", tone(p.net))}>{rs(p.equity)}</p>
+          <p className="mb-3 text-sm text-muted-foreground">{tt("from {0}: {1} · {2}", { 0: rs(p.capital), 1: rs(p.net), 2: R(p.r) })}</p>
+          <div className="grid grid-cols-3 gap-2">
+            <Tile value={p.trades} label={tt("Trades")} />
+            <Tile value={p.win_rate != null ? `${p.win_rate}%` : "—"} label={tt("Won")} />
+            <Tile value={p.trades ? R(p.r / p.trades) : "—"} label={tt("Per trade")} />
+          </div>
+        </section>
+        <section className="mc-card p-4">
+          <div className="mb-3 flex items-center gap-2">
+            <h2 className="flex-1 font-semibold">{tt("Live · shadow")}</h2>
+            <Badge variant={lv.on ? "default" : "outline"}>{lv.on ? tt("on") : tt("off")}</Badge>
+          </div>
+          {lv.on ? (
+            <>
+              <p className={cn("font-heading text-3xl font-bold tabular-nums", tone(lv.net))}>{rs(lv.net)}</p>
+              <p className="mb-3 text-sm text-muted-foreground">{tt("on your Groww cash since {0} · {1} over {2} trades", { 0: lv.since ? dm(lv.since) : "—", 1: R(lv.r), 2: lv.trades })}</p>
+              <p className="text-sm text-muted-foreground">{tt("Each trade's order is written in its trace, marked not sent.")}</p>
+            </>
+          ) : (
+            <div className="space-y-2.5">
+              <p className="text-sm text-muted-foreground">{lv.mode === "off" ? tt("Switched off by you. Set it to Auto to let it start once paper makes money.") : tt("Starts by itself once paper makes money:")}</p>
+              {lv.mode === "auto" && (
+                <ul className="space-y-2 text-sm">
+                  <Check1 ok={pr.trades >= pr.need_trades} text={tt("{0} of {1} paper trades", { 0: Math.min(pr.trades, pr.need_trades), 1: pr.need_trades })} progress={Math.min(1, pr.trades / pr.need_trades)} />
+                  <Check1 ok={pr.r > 0} text={tt("Paper up overall: {0}", { 0: R(pr.r) })} />
+                  <Check1 ok={pr.recent_r > 0} text={tt("Up over its last {0} days: {1}", { 0: pr.days, 1: R(pr.recent_r) })} />
+                </ul>
+              )}
+            </div>
+          )}
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-border pt-3">
+            <Segmented value={lv.mode} onChange={(m) => !busy && void setLive(m)} options={[["auto", tt("Auto")], ["off", tt("Off")]]} label={tt("Live")} />
+            <p className="min-w-0 flex-1 text-xs text-muted-foreground">{tt("It switches off by itself if live loses {0} over {1} days. It never sends an order.", { 0: `${Math.abs(pr.demote_r)}R`, 1: pr.days })}</p>
+          </div>
+        </section>
+      </div>
+
+      <h2 className="mb-1 font-semibold">{tt("Its levels")}</h2>
+      <p className="mb-3 text-sm text-muted-foreground">{tt("Every signal goes through these, in order. Tap a signal below to see its trace.")}</p>
+      <ol className="mb-8 flex flex-wrap items-center gap-2">
+        {v.stages.map((s, i) => {
+          const Icon = ICON[s] ?? Check;
+          return (
+            <li key={s} className={cn("flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium", i >= 6 ? "bg-[color-mix(in_oklab,var(--line-blue)_10%,transparent)] text-[var(--line-blue)]" : "mc-card-sm")}>
+              <Icon className="size-3.5" />
+              <span className="tabular-nums text-muted-foreground">{i + 1}</span> {tt(s)}
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="mb-2 flex items-baseline gap-3">
+        <h2 className="font-semibold">{tt("Today")}</h2>
+        <button type="button" onClick={() => void read()} className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><RefreshCw className="size-3.5" />{tt("Refresh")}</button>
+      </div>
+      <p className="mb-3 text-sm text-muted-foreground">{tt("Decided the moment each signal comes; followed on the live price to its stop, target or 15:14.")}</p>
+      {v.today?.signals.length ? <div className="mc-card mb-8 overflow-hidden"><Day d={v.today} open live /></div> : <p className="mb-8 text-sm text-muted-foreground">{tt("No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.")}</p>}
+
+      <h2 className="mb-1 font-semibold">{tt("Days")}</h2>
+      <p className="mb-3 text-sm text-muted-foreground">{tt("Newest first, closed after 16:20.")}</p>
+      {v.days.length ? (
+        <div className="mc-card mb-8 divide-y divide-border overflow-hidden">{v.days.map((d, i) => <Day key={d.day} d={d} open={i === 0} />)}</div>
+      ) : (
+        <p className="mb-8 text-sm text-muted-foreground">{tt("Nothing closed yet: the first day closes after today's close.")}</p>
+      )}
+
+      <h2 className="mb-1 font-semibold">{tt("Rules")}</h2>
+      <p className="mb-3 text-sm text-muted-foreground">{tt("Each source learns on its own. Rules change only after the weekly exam.")}</p>
+      <div className="mb-8 grid grid-cols-1 gap-3 lg:grid-cols-2">{Object.entries(v.sources).map(([k, s]) => <Source key={k} id={k} s={s} />)}</div>
+
+      <h2 className="mb-3 font-semibold">{tt("Rule changes")}</h2>
+      {v.history.length ? (
+        <ul className="mc-card mb-6 divide-y divide-border">
+          {v.history.map((h, i) => (
+            <li key={i} className="px-4 py-3 text-sm">
+              <p className={cn("text-xs font-semibold", h.adopted ? "text-foreground" : "text-muted-foreground")}>
+                {[dm(h.day), h.source ? tt(SRC[h.source]) : tt("Live"), h.adopted ? (h.v ? `v${h.v}` : tt("done")) : tt("kept the old rules")].join(" · ")}
+              </p>
+              <p>{h.why}</p>
+              {!!h.exam && <p className="text-xs text-muted-foreground">{tt("Exam")}: {h.exam}</p>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mb-6 text-sm text-muted-foreground">{tt("No change yet. The first weekly lesson runs on Friday; a rule changes only with enough proof.")}</p>
+      )}
+      <p className="text-xs text-muted-foreground">{tt("Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}</p>
+    </>
+  );
+}
+
+function Check1({ ok, text, progress }: { ok: boolean; text: string; progress?: number }) {
+  return (
+    <li>
+      <span className="flex items-center gap-2">
+        <span className={cn("grid size-4.5 place-items-center rounded-full", ok ? "bg-gain/15 text-gain" : "bg-muted text-muted-foreground")}>{ok ? <Check className="size-3" /> : null}</span>
+        {text}
+      </span>
+      {progress != null && <span className="mt-1 ml-6.5 block h-1.5 overflow-hidden rounded-full bg-muted"><span className={cn("block h-full rounded-full", ok ? "bg-gain" : "bg-foreground")} style={{ width: `${progress * 100}%` }} /></span>}
+    </li>
+  );
+}
+
+function Day({ d, open: first, live }: { d: AgentDay; open: boolean; live?: boolean }) {
+  const [open, setOpen] = useState(first);
+  const taken = d.signals.filter((s) => s.taken).length;
+  const running = d.signals.filter((s) => s.taken && s.state === "open").length;
+  return (
+    <div>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[var(--row-hover)]">
+        <span className="min-w-0 flex-1">
+          <span className="block font-semibold">{live ? tt("Today · {0}", { 0: dm(d.day) }) : dm(d.day)}</span>
+          <span className="block text-xs text-muted-foreground">
+            {tt("{0} signals · {1} traded", { 0: d.signals.length, 1: taken })}
+            {running ? ` · ${tt("{0} in trade", { 0: running })}` : ""}
+            {d.live.on ? ` · ${tt("live shadow {0}", { 0: R(d.live.r) })}` : ""}
+          </span>
+        </span>
+        <span className={cn("font-semibold tabular-nums", tone(d.paper.r))}>{R(d.paper.r)}</span>
+        <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="space-y-2 px-3 pb-3">
+          {d.note && <p className="px-1 text-xs font-semibold">{d.note}</p>}
+          {d.signals.map((s, i) => <Signal key={`${s.sym}${s.at}${i}`} s={s} />)}
+          {d.exam?.map((x, i) => (
+            <div key={i} className="flex gap-2 rounded-lg bg-muted/60 p-3 text-sm">
+              <Trophy className="mt-0.5 size-4 shrink-0" />
+              <div><p className="text-xs font-semibold">{tt("Weekly exam")}{x.source ? ` · ${tt(SRC[x.source])}` : ""}</p><p>{x.why}</p>{!!x.exam && <p className="text-xs text-muted-foreground">{x.exam}</p>}</div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Signal({ s }: { s: AgentSignal }) {
+  const [open, setOpen] = useState(false);
+  const watched = !s.taken && (s.why ?? "").startsWith("watched");
+  const openNow = s.state === "open";
+  const soFar = openNow && s.now != null ? (s.side === "buy" ? s.now - s.entry : s.entry - s.now) / Math.max(0.05, Math.abs(s.entry - s.stop)) : undefined;
+  const r = s.r ?? 0;
+  return (
+    <div className={cn("overflow-hidden rounded-xl border bg-background", open ? "border-foreground/40" : "border-border")}>
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-left">
+        <span className="min-w-0 flex-1">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <b className="font-semibold">{s.sym}</b>
+            <span className={cn("text-xs font-semibold", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}</span>
+            <span className="text-xs tabular-nums text-muted-foreground">{s.at}</span>
+            <Badge variant="outline">{tt(SRC[s.source])}</Badge>
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">{openNow ? (s.now != null ? tt("now ₹{0}", { 0: s.now }) : tt("following the price")) : s.taken ? s.ended : s.why}</span>
+        </span>
+        <span className="text-right">
+          <span className={cn("block font-semibold tabular-nums", openNow && s.taken ? "text-[var(--line-blue)]" : s.taken ? tone(r) : "text-muted-foreground")}>
+            {s.taken ? (openNow ? tt("in trade") : R(r)) : watched ? tt("watched") : tt("skipped")}
+          </span>
+          {openNow && soFar != null ? <span className={cn("block text-xs tabular-nums", tone(soFar))}>{R(soFar)}</span> : !s.taken && !openNow ? <span className="block text-xs tabular-nums text-muted-foreground">{tt("would {0}", { 0: R(r) })}</span> : null}
+        </span>
+        <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <ol className="px-3 pt-1 pb-3">
+          {s.trace.map(([stage, ok, note], i) => (
+            <li key={i} className="relative flex gap-3 pb-3 last:pb-0">
+              {i < s.trace.length - 1 && <span aria-hidden className="absolute top-6 bottom-0 left-[10px] w-px bg-border" />}
+              <span className={cn("z-10 grid size-[21px] shrink-0 place-items-center rounded-full", ok ? "bg-gain/15 text-gain" : "bg-loss/15 text-loss")}>
+                {ok ? <Check className="size-3" /> : <X className="size-3" />}
+              </span>
+              <span className="min-w-0 text-sm">
+                <b className={cn("block text-xs font-semibold", !ok && "text-loss")}>{tt(stage)}</b>
+                <span className="text-muted-foreground">{note}</span>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function Source({ id, s }: { id: string; s: AgentSource }) {
+  const rows = Object.entries(s.w).sort((a, b) => b[1] - a[1]);
+  const most = Math.max(0.05, ...rows.map(([, x]) => Math.abs(x)), Math.abs(s.g));
+  const bar = (label: string, x: number, strong?: boolean) => (
+    <div key={label} className="grid grid-cols-[9rem_minmax(0,1fr)_3.5rem] items-center gap-2 text-xs">
+      <span className={cn("truncate", strong && "font-semibold")}>{label}</span>
+      <span className="flex h-2">
+        <span className="flex flex-1 justify-end">{x < 0 && <span className="h-2 rounded-full bg-loss" style={{ width: `${(Math.abs(x) / most) * 100}%` }} />}</span>
+        <span className="w-px bg-border" />
+        <span className="flex-1">{x > 0 && <span className="block h-2 rounded-full bg-gain" style={{ width: `${(x / most) * 100}%` }} />}</span>
+      </span>
+      <span className="text-right tabular-nums text-muted-foreground">{`${x >= 0 ? "+" : "−"}${Math.abs(x).toFixed(2)}`}</span>
+    </div>
+  );
+  return (
+    <section className="mc-card p-4">
+      <div className="mb-2 flex items-center gap-2">
+        <span className={cn("size-2 rounded-full", s.on ? "bg-gain" : "bg-muted-foreground/50")} />
+        <h3 className="flex-1 font-semibold">{tt(SRC[id] ?? s.name)}</h3>
+        <span className="text-xs font-semibold tabular-nums">v{s.v}</span>
+        <Badge variant={s.on ? "secondary" : "outline"}>{s.on ? tt("traded") : tt("watched")}</Badge>
+      </div>
+      <p className="mb-3 text-sm text-muted-foreground">
+        {!s.on ? tt("Journaled with what each signal would make, not traded. Switched on only with +0.05R a signal over 48 signals, then the exam.")
+          : s.stop.length ? tt("Skips: {0}", { 0: s.stop.join(", ") }) : tt("Takes every signal with a score of −0.10R or more.")}
+      </p>
+      {rows.length ? <div className="space-y-1.5">{bar(tt("Average signal"), s.g, true)}{rows.map(([k, x]) => bar(k, x))}</div> : <p className="text-xs text-muted-foreground">{tt("No scores yet: they move after every signal.")}</p>}
+    </section>
+  );
+}

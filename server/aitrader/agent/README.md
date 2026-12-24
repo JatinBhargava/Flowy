@@ -1,0 +1,100 @@
+# The trading agent: trade by rules, learn from every trade
+
+The plan from 23 Dec 2026 (user: "learn from last trade and improve on that"; 24 Dec: "trade and learn using rules and
+modify after learning"; "take use of rsi60 rules also and during keep updating rules and if need add other indicators or
+rules if it is increasing profitability"). The simulator of it: https://claude.ai/artifact/5jzvF2tcPPAi3TUo3nochc (a made-up market).
+
+**Dr. Kungfu Panda** runs it **during market hours, as it would run live** (`panda_live.py`, in the publisher, on the
+event bus): the moment one of the ORB · RVOL ≥ 5 book's picks breaks its range (`breakout.started`) or an RSI 60 signal
+comes (`signal.on`), it decides through the stages; the manager then follows every signal on the live price (every 5 s)
+to its stop, its 2R target or 15:14, then the journal and the coach. After 16:20 the day is closed (the weekly exam on
+Fridays, the live switch). A day the live run missed is replayed from the ORB book (`panda.py` catch_up). Every signal
+keeps a trace, one line a stage. Two modes:
+**paper** (₹2,00,000) from day one, and **live**, which switches on by itself once paper makes money (30 trades, up
+overall and over the last 20 days) and is **shadow only**: sized on the owner's Groww cash, the order it would send is
+written in the trace, and nothing is ever sent (no broker call is imported). Owner routes (order service, read only but the switch): GET
+/orders/agent, POST /orders/agent/live {mode: auto|off}, which writes runs/agent/settings.json; only the publisher writes
+the book. The app's screen: android/src/app/agent.tsx (Home and Account, owner only).
+Not wired yet: the News step's results days, and the candidate indicators (they need each stock's candles).
+
+## The workflow
+
+```
+ 1 Scout       two sources of signals:                (both exist)
+                 orb5   breakouts at 5x volume or more   scanner.plan() / intraday5 "orb5"
+                 rsi60  RSI 14 above 60 on M, W, D, 5m   rsi60.py
+ 2 Analyst     score = expected R from past results   learning.Scores.expect()            (here)
+ 3 News        results day or bad news? can only say no   news.py + Claude Haiku (exists)
+ 4 Risk guard  3 trades a day, stop the day at -2R    learning.Guard  (fixed: learning can't change it)
+ 5 Trade       paper, or shadow, or you confirm       intraday5 books / autotrade.py shadow (exists)
+ 6 Manager     stop, target, out by 15:15             orb_steps.py / the books (exists)
+ ---------------------------- learning loop ----------------------------
+ 7 Journal     every signal, taken or skipped, with what it made or would have made
+ 8 Coach       small lesson after each signal: nudge the scores, at most 0.03 each   Scores.nudge()
+ 9 Exam        weekly: rules from the last 40 days must beat the old ones by 1R
+               on days neither was built from, or the old rules stay               propose() / exam() / adopt()
+```
+
+## v1: what it starts with
+
+| | orb5 (breakouts) | rsi60 |
+|---|---|---|
+| Which | F&O, RVOL ≥ 5, daily ATR 2.5–6 % at 09:30, loudest first | RSI 14 above 60 on month, week, day and 5 min; open above ₹200 |
+| Entry | 0.05 beyond the 09:15–09:30 range, the side broken first | the 5-minute candle's close when all four pass |
+| Stop | the range's other side, at most 0.5 ATR | 0.05 below the lowest low of the 15 minutes up to it |
+| Target, exit | 2R; else out at 15:14 | 2 × the risk; else out at 15:15 |
+
+**orb5 is traded from day one; rsi60 starts in watch mode** (user, 24 Dec 2026: "not necessarily need to use rsi60,
+use as needed, can modify based on results"): its signals are scored and journaled with what they would have made,
+but not traded. It is switched on only when its last 40 days show at least +0.05R a signal over 48 signals or more,
+and it passes the exam; switched off again below −0.15R. rsi60 has shown no edge so far (−0.07R a trade on the
+board's rules; an ML picker on 2020–26: none), so it may well stay watched. Any source added later starts the same way.
+
+Both sources: no trait stopped, every signal with a score of −0.10R or more (scores start at 0, so all of them),
+results days skipped by News, and the shared risk guard (3 trades a day across both, stop the day at −2R).
+
+## How it learns, and why slowly
+
+| When | What changes | Limit |
+|---|---|---|
+| After each signal | The scores of its source: the average signal and each trait move toward the result | 0.03 per signal, scores within ±0.6 |
+| Every week, per source | One proposal at most, the surest kind first: switch the source off or on; stop (or start again) taking a core trait; use or retire one candidate indicator | From the last 40 days: a source 48 signals, a trait 24, an indicator 40; average below −0.15R |
+| Before a proposal is used | The exam on unseen days | +1R over the old rules; a new indicator +2R and better in both halves |
+| Never | The risk guard: 3 trades a day across both sources, stop at −2R | Fixed in code |
+
+## New indicators: watched first, used only with proof
+
+Every signal records candidate indicators from day one (`traits.candidates()`): price against VWAP, 15-minute EMA 9 /
+21 against the trade, gap size, 5-minute RSI stretched, ADX trending. They change nothing until one passes:
+its bad side averages below −0.15R over 40 signals and 0.20R worse than the source's other signals, and the new rules
+make 2R more than the old on the unseen days, in both halves. One new indicator a week at most, three in use at most,
+and one that stops losing is retired the same way. More candidates can be added to `CANDIDATES` at any time: they
+start in watch mode. Trying many indicators finds some that look good by luck; the stricter path is what keeps those
+out.
+
+Skipped signals are journaled with what they would have made, so a trait that was stopped can be taken again
+when the market changes. One loss changes almost nothing: a good rule still loses often, and an agent that rewrites
+itself after every loss mostly learns luck.
+
+## Traits of a signal (`traits.py`)
+
+Time (before 10:00, 10:00 to 11:00, after 11:00), volume (5 to 8x, 8x or more), with or against the market (NIFTY's
+move since the open), stop size (under 0.6 %, 0.6 % or more), results day. Each signal has one of each, plus
+`results` when the company reports that day (the News step skips those; the rules never need to).
+
+## Why no LangGraph
+
+The steps are fixed, not chosen by a model: a pipeline of rules with one narrow Claude call (News can only say
+no). The event bus (`aitrader/events.py`) already queues, retries, logs and replays. LangGraph would add LangChain
+and its dependencies to a 1 GB droplet, and a second way of running steps beside the bus. The learning is small pure
+maths, easy to test and to replay on past days.
+
+## Build order
+
+1. **Backtest** (next): replay 2020-26 ORB breakouts through the scores, the weekly proposals and the exam, walking
+   forward day by day, against taking every signal. Go on only if it beats that after costs.
+2. **Shadow**: run it live on paper next to the books, journaling every signal (Supabase `events`, `ai.note`).
+3. **You confirm**: its trades as suggestions in Telegram (Place / Skip); the order service only after your tap.
+
+On real data the best rule so far (breakouts at 5x volume or more) made only about +0.05 to +0.09R a trade before
+costs, so expect learning to be slow and its gains small.

@@ -14,6 +14,7 @@ import { Picks } from "@/pages/picks";
 import { Scanner } from "@/pages/scanner";
 import { PAPER_BOOKS } from "@/lib/features"
 import { Cleanup } from "@/pages/cleanup"
+import { Agent } from "@/pages/agent"
 
 export default function App() {
   return (
@@ -32,6 +33,7 @@ export default function App() {
             <Route path="rsi60" element={<Rsi60 />} />
             <Route path="lab" element={PAPER_BOOKS ? <Lab /> : <Navigate to="/" replace />} />
             <Route path="cleanup" element={<Cleanup />} />
+            <Route path="agent" element={<Agent />} />
             <Route path="news" element={<News />} />
             <Route path="me" element={<Me />} />
             {/* the RSI board was removed (5 Dec 2026): old links go to the overview */}

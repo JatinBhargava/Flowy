@@ -1,4 +1,4 @@
-import { BellRing, Eraser, LogOut, Send, UserRound, Wallet } from "lucide-react";
+import { BellRing, Eraser, GraduationCap, LogOut, Send, UserRound, Wallet } from "lucide-react";
 import { Popover } from "radix-ui";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
@@ -164,7 +164,8 @@ function AccountButton() {
   );
 }
 
-/** The owner's Data clean-up page: shown only once the order service says this account is the owner. */
+/** The owner's pages (Dr. Kungfu Panda, the clean-up and event log): shown only once the order service says this account
+ *  is the owner. */
 function CleanupItem({ onGo }: { onGo: () => void }) {
   const [owner, setOwner] = useState(false);
   useEffect(() => {
@@ -178,10 +179,16 @@ function CleanupItem({ onGo }: { onGo: () => void }) {
   }, []);
   if (!owner) return null;
   return (
-    <Link to="/cleanup" onClick={onGo} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted">
-      <Eraser className="size-4" />
-      {tt("Clean-up and event log")}
-    </Link>
+    <>
+      <Link to="/agent" onClick={onGo} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted">
+        <GraduationCap className="size-4" />
+        {tt("Dr. Kungfu Panda")}
+      </Link>
+      <Link to="/cleanup" onClick={onGo} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted">
+        <Eraser className="size-4" />
+        {tt("Clean-up and event log")}
+      </Link>
+    </>
   );
 }
 

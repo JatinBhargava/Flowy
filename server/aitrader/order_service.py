@@ -11,6 +11,8 @@ cash only, market hours, audit log in runs/orders/).
     GET  /orders/groww     the owner's Groww positions today, cash and F&O, with live P/L (groww_today.py; read only)
     GET  /orders/cleanup   the clean-up batch (cleanup.py): settings, the last runs, and what would go now (a preview)
     GET  /orders/events?day=&bus=&topic=&q=&limit=   the event logs (events.read): every event, who finished it, who failed
+    GET  /orders/agent                                Dr. Kungfu Panda (agent/panda.py): both modes, rules, the days' traces
+    POST /orders/agent/live {mode: auto|off}           its live switch; live is shadow only, it never sends an order
     POST /orders/cleanup/settings {nightly, at, keep: {kind: days}, on: {kind: bool}, scan_times}  → saved
     POST /orders/cleanup/run {dry, only: [kinds]}  → the run (dry: counts only, nothing deleted)
     POST /orders/manual/preview {sym, qty, kind LMT|MKT, limit, sl, target, trail} → checked, a one-time code
@@ -200,6 +202,16 @@ def make_handler(cfg: dict, runner=None):
                                                                                          for k, v in cleanup.KINDS.items()},
                                      "preview": preview, "runs": [r for r in cleanup.history() if r.get("by") != "preview"][:10]})
                 return
+            if self.path.rstrip("/") == "/orders/agent":                # Dr. Kungfu Panda, the owner's trading agent
+                if self._gate():
+                    from .agent import panda
+                    try:
+                        out = panda.view()
+                    except Exception as exc:                              # noqa: BLE001
+                        log.warning("agent view failed: %s", exc)
+                        out = {"ok": False, "error": str(exc)[:200]}
+                    self._send(200, out)
+                return
             if self.path.split("?")[0].rstrip("/") == "/orders/events":   # the owner's event log viewer
                 if self._gate():
                     from urllib.parse import parse_qs, urlparse
@@ -231,7 +243,7 @@ def make_handler(cfg: dict, runner=None):
                                  "/orders/auto/resume", "/orders/auto/refill", "/orders/auto/slots",
                                  "/orders/auto/also", "/orders/manual/preview", "/orders/manual/place",
                                  "/orders/manual/cancel", "/orders/manual/exit", "/orders/cleanup/settings",
-                                 "/orders/cleanup/run"):
+                                 "/orders/cleanup/run", "/orders/agent/live"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -241,6 +253,11 @@ def make_handler(cfg: dict, runner=None):
             try:
                 n = min(int(self.headers.get("Content-Length") or 0), 10_000)
                 body = json.loads(self.rfile.read(n) or b"{}")
+                if self.path == "/orders/agent/live":                       # Dr. Kungfu Panda's live switch (shadow only)
+                    from .agent import panda
+                    out = panda.set_live(str(body.get("mode") or ""))
+                    log.info("agent live set to %s by %s", body.get("mode"), who)
+                    return self._send(200, out)
                 if self.path.startswith("/orders/cleanup/"):               # the clean-up batch, by hand
                     from . import cleanup
                     if self.path.endswith("settings"):

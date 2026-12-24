@@ -370,6 +370,8 @@ def start_events() -> None:
     b.listen(["signal.on", "signal.off", "level.hit", "breakout.started", "range.formed"], "cloud", to_cloud)
     if ranges.on_saved not in events.SAVED_HOOKS:
         events.SAVED_HOOKS.append(ranges.on_saved)
+    from .agent import panda_live                                      # Dr. Kungfu Panda: decides at each signal, paper +
+    panda_live.start(b)                                                # live shadow (never an order), follows each trade
 
 
 def main() -> None:

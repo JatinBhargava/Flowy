@@ -71,7 +71,13 @@ export default function Account() {
         </Block>
         <View style={{ height: 8 }} />
         <WhatsNew />
-        {owner && <><Head title={tt("Owner")} /><Block><CleanupPart /><Rule /><EventLogPart /></Block></>}
+        {owner && <><Head title={tt("Owner")} /><Block>
+          <Pressable accessibilityRole="button" onPress={() => router.push("/agent")} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, opacity: pressed ? 0.6 : 1 })}>
+            <Ionicons name="school" size={20} color={th.brand} />
+            <View style={{ flex: 1 }}><T b>{tt("Dr. Kungfu Panda")}</T><T s={12} soft>{tt("Your trading agent · paper and live shadow")}</T></View>
+            <Ionicons name="chevron-forward" size={18} color={th.soft} />
+          </Pressable>
+          <Rule /><CleanupPart /><Rule /><EventLogPart /></Block></>}
         {gate === "ok" && <><Head title={tt("Notifications")} /><AlertsPart now={{ r5, min: Number(min) || 0, unit }} orb={wishOf(orb)} /></>}
         <Head title={tt("App update")} />
         <UpdatePart />

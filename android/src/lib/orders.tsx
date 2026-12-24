@@ -214,6 +214,23 @@ export const cleanupView = () => call<CleanupView>("/orders/cleanup", undefined,
 export const cleanupSave = (s: CleanupSettings) => call<Reply & { settings: CleanupSettings }>("/orders/cleanup/settings", s, 20_000);
 export const cleanupRun = (dry: boolean) => call<Reply & { run: CleanupRun }>("/orders/cleanup/run", { dry }, 120_000);
 
+/** Dr. Kungfu Panda, the owner's trading agent (server: aitrader/agent/panda.py; GET /orders/agent): the owner only. Live is
+ *  shadow only: it writes down the orders it would send on the Groww cash and never sends one. */
+export type TraceStep = [stage: string, ok: boolean, note: string];
+export interface AgentSignal { source: "orb5" | "rsi60"; sym: string; side: "buy" | "sell"; at: string; entry: number; stop: number; target?: number; r?: number; score: number; taken: boolean; why: string | null; ended?: string; traits: string[]; trace: TraceStep[]; state?: "open" | "closed"; now?: number }
+export interface AgentExam { source: string | null; kind: string | null; why: string; adopted: boolean; exam: string; v?: number }
+export interface AgentDay { day: string; signals: AgentSignal[]; paper: { r: number; net: number; n: number }; live: { on: boolean; r: number; net: number; n: number; cash: number | null }; exam?: AgentExam[]; note?: string }
+export interface AgentSource { name: string; on: boolean; v: number; stop: string[]; g: number; w: Record<string, number> }
+export interface AgentView extends Reply {
+  name: string; started: string | null; stages: string[];
+  paper: { capital: number; equity: number; trades: number; wins: number; r: number; net: number; win_rate: number | null };
+  live: { mode: "auto" | "off"; on: boolean; since: string | null; cash: number | null; trades: number; r: number; net: number; shadow: true };
+  promote: { trades: number; need_trades: number; r: number; recent_r: number; days: number; demote_r: number };
+  sources: Record<string, AgentSource>; today?: AgentDay | null; days: AgentDay[]; history: (AgentExam & { day: string })[];
+}
+export const agentView = () => call<AgentView>("/orders/agent", undefined, 30_000);
+export const agentLive = (mode: "auto" | "off") => call<AgentView>("/orders/agent/live", { mode }, 20_000);
+
 /** The event logs (server: aitrader/events.py read; order_service.py GET /orders/events): the owner only. */
 export interface LoggedEvent { id: string; topic: string; at: string; scope?: string; bus: string; data: Record<string, unknown>; done: string[]; failed: { by: string; why: string }[] }
 export interface EventLogView extends Reply { day: string; days: string[]; buses: string[]; topics: Record<string, number>; listeners: Record<string, { done?: number; failed?: number }>; total: number; events: LoggedEvent[] }

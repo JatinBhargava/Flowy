@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { type Href, useRouter } from "expo-router";
-import { memo, type ReactNode, useState } from "react";
+import { memo, type ReactNode, useEffect, useState } from "react";
 import { Image, Pressable, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -18,7 +18,7 @@ import { dm, ist, pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { claudeRows } from "@/lib/orb";
 import { briefName, useNews } from "@/lib/news";
-import { useOrders } from "@/lib/orders";
+import { type AgentView, agentView, useOrders } from "@/lib/orders";
 import { useTheme } from "@/lib/theme";
 
 const NIGHT = "#2e2126"; // on the picture, which is the same by day and by night
@@ -79,6 +79,15 @@ const HomeBody = memo(function HomeBody({ b }: { b: Boards }) {
   const bucket = useBucket();
   const orders = useOrders();
   const news = useNews();
+  // Dr. Kungfu Panda, for the owner only (the order service answers no one else)
+  const owner = orders.balance != null;
+  const [agent, setAgent] = useState<AgentView>();
+  useEffect(() => {
+    if (!owner) return;
+    let live = true;
+    agentView().then((r) => live && r.ok && setAgent(r)).catch(() => {});
+    return () => { live = false; };
+  }, [owner]);
   const brief = news.data?.briefs[0];
   const now = ist();
   const hour = Number(now.slice(11, 13));
@@ -129,6 +138,21 @@ const HomeBody = memo(function HomeBody({ b }: { b: Boards }) {
           })}
         </Part>
         <Part icon="bookmark" title={tt("Watchlist")} note={bucket.items.length ? tt("signals now") : tt("Open a stock and tap Add to watchlist to keep it here.")} value={bucket.items.length ? `${kept.filter((x) => x.all).length}/${bucket.items.length}` : undefined} to="/bucket">{kept.slice(0, 3).map((x) => <StockLine key={x.sym} x={x} far={50} />)}</Part>
+        {owner && (
+          <Part icon="school" title={tt("Dr. Kungfu Panda")} to="/agent"
+            note={agent ? `${tt("Paper")} · ${tt("{0} trades", { 0: agent.paper.trades })} · ${tt("live")} ${agent.live.on ? tt("on (shadow)") : tt("off")}${agent.today?.signals.some((s) => s.state === "open" && s.taken) ? ` · ${tt("in trade")}` : ""}` : tt("Your trading agent · only you see this")}
+            value={agent && agent.paper.trades ? `${agent.paper.r >= 0 ? "+" : "−"}${Math.abs(agent.paper.r).toFixed(1)}R` : undefined}
+            valueC={agent ? (agent.paper.r >= 0 ? th.gain : th.loss) : undefined}>
+            {(agent?.today?.signals.length ? agent.today : agent?.days[0])?.signals.slice(-3).reverse().map((s, i) => {
+              const open = s.state === "open", r = s.r ?? 0;
+              return (
+                <Line key={`${s.sym}${i}`} name={s.sym} pill={open && s.taken ? tt("in trade") : s.taken ? tt("traded") : (s.why ?? "").startsWith("watched") ? tt("watched") : tt("skipped")}
+                  mood={open && s.taken ? "live" : s.taken ? (r >= 0 ? "won" : "lost") : "off"}
+                  end={open ? (s.now != null ? `₹${s.now}` : "—") : `${r >= 0 ? "+" : "−"}${Math.abs(r).toFixed(2)}R`} endC={open ? th.blue : s.taken ? (r >= 0 ? th.gain : th.loss) : th.soft} />
+              );
+            })}
+          </Part>
+        )}
         <Part icon="newspaper" title={tt("News")} note={brief ? `${briefName(brief)}: ${brief.mood}` : tt("Top stories")} to="/news">
           {news.data?.top.slice(0, 3).map((id) => news.data!.items.find((x) => x.id === id)).filter((x) => !!x).map((x) => <View key={x.id}><Rule inset={EDGE} /><Headline it={x} today={news.data!.day} card /></View>)}
         </Part>
