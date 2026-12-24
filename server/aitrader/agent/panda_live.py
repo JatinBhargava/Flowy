@@ -246,6 +246,11 @@ def on_event(ev: dict) -> None:
         return
     with _LOCK:
         book, st = P.load_book(), L.load(P.STATE)
+        if not book["started"]:
+            book["started"] = P.start_day(now)
+            P.save_book(book)
+        if now.date().isoformat() < book["started"]:
+            return                                              # before its first day: nothing is decided
         book["live"]["mode"] = live_mode()
         if book["live"]["mode"] == "off":
             book["live"]["on"] = False

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { Block, Cells, Chip, Dot, EDGE, Empty, Head, IconButton, Note, Page, Reveal, Rule, Scroll, SIDE, T, Turn, Wrap } from "@/components/ui";
+import { ist } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentLive, agentView, type TraceStep, useOrders } from "@/lib/orders";
 import { type Theme, useTheme } from "@/lib/theme";
@@ -127,7 +128,7 @@ function Hello({ v }: { v: AgentView }) {
       <View style={{ flex: 1 }}>
         <T s={22} round>{v.name}</T>
         <T s={12} soft>
-          {v.started ? tt("Learning since {0}", { 0: dm(v.started) }) : tt("Starts with today's close")}
+          {!v.started ? tt("Starts at the next open") : v.started > ist().slice(0, 10) ? tt("Starts {0} at the open", { 0: dm(v.started) }) : tt("Learning since {0}", { 0: dm(v.started) })}
           {last ? ` · ${tt("last day {0}", { 0: dm(last.day) })}` : ""}
         </T>
       </View>

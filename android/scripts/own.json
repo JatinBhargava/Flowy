@@ -1282,5 +1282,13 @@
   "following the price": [
     "भाव देख रहा है",
     "price dekh raha hai"
+  ],
+  "Starts at the next open": [
+    "अगले खुलने पर शुरू",
+    "Agle open par shuru"
+  ],
+  "Starts {0} at the open": [
+    "{0} को बाज़ार खुलने पर शुरू",
+    "{0} ko market open par shuru"
   ]
 }

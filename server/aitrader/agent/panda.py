@@ -51,6 +51,14 @@ def _fresh() -> dict:
             "days": [], "journal": [], "history": []}
 
 
+def start_day(now: datetime) -> str:
+    """The first day a new agent trades (user, 24 Dec 2026: "don't use old paper trades data, when new day open from there
+    will start"): today if it starts before the open, else the next day. Nothing before it is booked or decided."""
+    from datetime import timedelta
+    d = now.date() if now.time() < time(9, 15) else now.date() + timedelta(days=1)
+    return d.isoformat()
+
+
 def load_book(path: Path = BOOK) -> dict:
     if not path.exists():
         return _fresh()
@@ -253,6 +261,8 @@ def book_day(day: str, orb_day: dict | None, rsi_board: dict | None, index_board
     if day in book["booked"]:
         return None
     book["started"] = book["started"] or day
+    if day < book["started"]:
+        return None                                             # before the agent's first day: never booked
     moves = nifty_moves(index_board, day)
     signals = orb_signals(orb_day, moves) + rsi_signals(rsi_board, day, moves)
     rec = run_day(book, st, day, signals, cash if book["live"]["on"] else None)
@@ -287,9 +297,14 @@ def catch_up(now: datetime | None = None) -> int:
     from ..config import IST
     from .. import intraday5
     now = now or datetime.now(IST)
+    b = load_book()
+    if not b["started"]:                                        # a new agent: it starts at the next open, with no past
+        b["started"] = start_day(now)
+        save_book(b)
     st = intraday5.load("orb5")
-    booked = set(load_book()["booked"])
-    todo = [d for d in st.get("days", []) if d["day"] not in booked and (d["day"] < now.date().isoformat() or now.time() >= BOOK_AT)]
+    booked = set(b["booked"])
+    todo = [d for d in st.get("days", []) if d["day"] >= b["started"] and d["day"] not in booked
+            and (d["day"] < now.date().isoformat() or now.time() >= BOOK_AT)]
     if not todo:
         return 0
     try:

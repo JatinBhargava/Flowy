@@ -72,3 +72,14 @@ def test_close_day_records_and_promotes(tmp_path, monkeypatch):
     assert len(rec["signals"]) == 1 and rec["paper"]["n"] == 1
     (tmp_path / "settings.json").write_text('{"live": "off"}')
     assert V.live_mode(tmp_path / "settings.json") == "off"
+
+
+def test_starts_at_the_next_open_without_the_past(tmp_path):
+    assert P.start_day(at(9, 0)) == "2026-12-24" and P.start_day(at(22, 15)) == "2026-12-25"
+    b = P._fresh()
+    b["started"] = "2026-12-26"
+    P.save_book(b, tmp_path / "b.json")
+    old = {"day": "2026-12-23", "trades": [{"sym": "SRF", "side": "LONG", "rvol": 6, "qty": 10, "in_at": "10:00", "out_at": "11:00",
+                                            "entry": 100.0, "exit": 101, "stop": 99.0, "target": 102.0, "why": "target", "r": 1, "net": 20.0}]}
+    assert P.book_day("2026-12-23", old, None, None, None, tmp_path / "b.json", tmp_path / "s.json") is None
+    assert P.load_book(tmp_path / "b.json")["paper"]["trades"] == 0
