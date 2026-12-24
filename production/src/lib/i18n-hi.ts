@@ -2391,4 +2391,5 @@ export const HI: Record<string, string> = {
   "Signal on": "सिग्नल चालू",
   "Breakout": "ब्रेकआउट",
   "stocks": "स्टॉक",
+  "Option to buy": "खरीदने का ऑप्शन",
 }

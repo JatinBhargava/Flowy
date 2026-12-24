@@ -2391,4 +2391,5 @@ export const HINGLISH: Record<string, string> = {
   "Signal on": "Signal on",
   "Breakout": "Breakout",
   "stocks": "stocks",
+  "Option to buy": "Kharidne ka option",
 }

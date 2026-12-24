@@ -40,7 +40,10 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
   const lo = Math.min(...vals)
   const hi = Math.max(...vals)
   const span = hi - lo || 1
-  const y = (v: number) => PAD.t + (1 - (v - lo) / span) * (priceH - PAD.t - 4)
+  // room above and below the candles for the marks and their labels: a mark on the top (or bottom) candle, with its
+  // labels stacked, must stay inside the chart. Placed once, then again with the room the first try showed it needs.
+  let room = { t: PAD.t, b: 4 }
+  let y = (v: number) => room.t + (1 - (v - lo) / span) * (priceH - room.t - room.b)
   const [rLo, rHi] = rsi?.range ?? [0, 100]
   const yr = (v: number) => rsiTop + (1 - (Math.min(rHi, Math.max(rLo, v)) - rLo) / (rHi - rLo)) * (height - rsiTop - PAD.b)
   const step = (W - PAD.l - PAD.r) / n
@@ -48,6 +51,31 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
   const body = Math.max(1.2, Math.min(8, step * 0.62))
   const path = (vs: (number | null)[], f: (v: number) => number) =>
     vs.reduce((acc, v, i) => (v == null ? acc : acc + `${acc && vs[i - 1] != null ? "L" : "M"}${x(i).toFixed(1)},${f(v).toFixed(1)}`), "")
+
+
+  // the marks' labels, each moved away from its candle until it is clear of the ones before it
+  type Placed = (typeof marks)[number] & { low: boolean; yy: number; ty: number }
+  const place = () => {
+    const out: Placed[] = []
+    for (const m of marks) {
+      const low = m.at !== "high"
+      const yy = low ? y(l[m.i]) + 10 : y(h[m.i]) - 10
+      let ty = low ? yy + 9 : yy - 4
+      const wide = (q: { label?: string }) => (q.label?.length ?? 0) * 2.7
+      while (out.some((q) => q.label && Math.abs(x(q.i) - x(m.i)) < wide(q) + wide(m) + 2 && Math.abs(q.ty - ty) < 9)) ty += low ? 9 : -9
+      out.push({ ...m, low, yy, ty })
+    }
+    return out
+  }
+  let placed = place()
+  // a high mark's label reaches ~7 above its baseline; a low one's ~3 below; keep 2 clear of each edge
+  const over = Math.max(0, ...placed.map((m) => (m.low ? 0 : 9 - m.ty)))
+  const under = Math.max(0, ...placed.map((m) => (m.low ? m.ty + 5 - priceH : 0)))
+  if (over > 0 || under > 0) {
+    room = { t: room.t + over, b: room.b + under }
+    y = (v: number) => room.t + (1 - (v - lo) / span) * (priceH - room.t - room.b)
+    placed = place()
+  }
 
   // two levels close together: their labels are moved apart, the lines stay where they are
   const labelY = new Map<string, number>()
@@ -57,16 +85,6 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
     labelY.set(lv.label, floor)
   }
 
-  // the marks' labels, each moved away from its candle until it is clear of the ones before it
-  const placed: ((typeof marks)[number] & { low: boolean; yy: number; ty: number })[] = []
-  for (const m of marks) {
-    const low = m.at !== "high"
-    const yy = low ? y(l[m.i]) + 10 : y(h[m.i]) - 10
-    let ty = low ? yy + 9 : yy - 4
-    const wide = (q: { label?: string }) => (q.label?.length ?? 0) * 2.7
-    while (placed.some((q) => q.label && Math.abs(x(q.i) - x(m.i)) < wide(q) + wide(m) + 2 && Math.abs(q.ty - ty) < 9)) ty += low ? 9 : -9
-    placed.push({ ...m, low, yy, ty })
-  }
   return (
     <div className="relative">
       {lines.length > 0 && (

@@ -1,5 +1,5 @@
 import { Minus, Plus } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 
 import { CELL, Fact, SUB, TH, useWide } from "@/components/board";
 import { Ohlc } from "@/components/charts/ohlc";
@@ -312,19 +312,10 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
                 const o = outcome(s, x.price);
                 const since = pct(100 * (x.price / s.price - 1)); // the index itself, to now (user: "bring back since then %")
                 return (
-                <tr key={`${s.day}${s.at}`}>
+                <Fragment key={`${s.day}${s.at}`}>
+                <tr className={cn(s.today && s.option && "border-b-0!")}>
                   <td className="py-1.5 pr-2 pl-4 whitespace-nowrap">{s.today ? tt("today") : dm(s.day)}<span className={SUB}>{s.at}</span></td>
-                  <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal whitespace-nowrap")}>{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span>
-                    {s.today && s.option && (
-                      <span aria-label={tt("Option: buy {0}", { 0: optionLabel(s.option) })} title={tt("lot {0}", { 0: s.option.lot })}
-                        className="mt-1 flex w-fit items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-[0.7rem] font-medium whitespace-nowrap text-foreground">
-                        <span className={s.side === "buy" ? "text-gain" : "text-loss"}>{s.option.kind}</span>
-                        <span className="tabular-nums">{s.option.under} {s.option.strike} · {optionLabel(s.option).split(" · ")[1]}</span>
-                        {s.option.premium != null && (
-                          <span className="font-normal text-muted-foreground tabular-nums">₹{s.option.premium}{s.option.now != null ? ` → ₹${s.option.now}` : ""}</span>
-                        )}
-                      </span>
-                    )}</td>
+                  <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal whitespace-nowrap")}>{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span></td>
                   <td className={CELL}>
                     {pts(s.price)}
                     <span className={cn(SUB, "sm:hidden")}>{tt("{0} since", { 0: since })}</span>
@@ -338,6 +329,24 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
                     {o.gain != null && <span className={cn(SUB, tone(o.gain))}>{pct(o.gain)}</span>}
                   </td>
                 </tr>
+                {/* the option on a line of its own, so it never widens the columns (a long contract name pushed Result out of the card) */}
+                {s.today && s.option && (
+                  <tr>
+                    <td colSpan={6} className="pt-0 pr-4 pb-2 pl-4">
+                      <span aria-label={tt("Option: buy {0}", { 0: optionLabel(s.option) })} title={tt("lot {0}", { 0: s.option.lot })}
+                        className="flex w-fit max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md bg-muted px-2 py-1 text-[0.7rem] text-foreground">
+                        <span className="text-muted-foreground">{tt("Option to buy")}</span>
+                        <span className={cn("font-semibold", s.side === "buy" ? "text-gain" : "text-loss")}>{s.option.kind}</span>
+                        <span className="font-medium tabular-nums">{s.option.under} {s.option.strike} · {optionLabel(s.option).split(" · ")[1]}</span>
+                        <span className="text-muted-foreground tabular-nums">
+                          {tt("lot {0}", { 0: s.option.lot })}
+                          {s.option.premium != null && ` · ₹${s.option.premium}${s.option.now != null ? ` → ₹${s.option.now}` : ""}`}
+                        </span>
+                      </span>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
                 );
               })}
             </tbody>
