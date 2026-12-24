@@ -2,7 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { type ReactNode, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
-import { Block, EDGE, Reveal, Rule, T, Turn } from "@/components/ui";
+import { Block, Dot, EDGE, Reveal, Rule, T, Turn } from "@/components/ui";
 import { byDay, byVersion, CHANGES, textOf, type Where } from "@/lib/changelog";
 import { getLang, tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
@@ -38,16 +38,19 @@ export function WhatsNew() {
                 {i > 0 && <Rule />}
                 <Day open={i === 0} label={dayName(d)} n={list.length}>
                   {/* each version its own fold, with its changes (user: "version will have its own child") */}
-                  {byVersion(list).map(([ver, items]) => (
-                    <Version key={ver || "web"} label={ver ? tt("Version {0}", { 0: ver }) : tt("Website")} n={items.length}>
-                      {items.map((c, k) => (
-                        <View key={k} style={{ paddingBottom: 10 }}>
-                          {!!ver && <T s={12} soft>{whereName(c.where)}</T>}
-                          <T>{textOf(c, lang)}</T>
-                        </View>
-                      ))}
-                    </Version>
-                  ))}
+                  {byVersion(list).map(([ver, items]) => {
+                    const where = items.every((c) => c.where === "both") ? tt("Website and app") : items.every((c) => c.where === "site") ? tt("Website") : tt("App");
+                    return (
+                      <Version key={ver || "web"} label={ver ? `v${ver}` : tt("Website")} note={ver ? where : undefined} n={items.length}>
+                        {items.map((c, k) => (
+                          <View key={k} style={{ flexDirection: "row", gap: 10, paddingBottom: 10 }}>
+                            <View style={{ marginTop: 8 }}><Dot c={th.soft} size={4} /></View>
+                            <T style={{ flex: 1 }}>{textOf(c, lang)}{ver && c.where !== items[0].where ? <T s={12} soft>{`  · ${whereName(c.where)}`}</T> : null}</T>
+                          </View>
+                        ))}
+                      </Version>
+                    );
+                  })}
                 </Day>
               </View>
             ))}
@@ -72,14 +75,16 @@ function Day({ open: first, label, n, children }: { open: boolean; label: string
   );
 }
 
-/** One version's changes inside a day, folding on its own; open to start. */
-function Version({ label, n, children }: { label: string; n: number; children: ReactNode }) {
+/** One version's changes inside a day, folding on its own; open to start. A thin line on the left ties them to the version. */
+function Version({ label, note, n, children }: { label: string; note?: string; n: number; children: ReactNode }) {
   const th = useTheme();
   const [open, setOpen] = useState(true);
   return (
-    <View style={{ borderLeftWidth: 0, paddingLeft: 10, marginBottom: 4 }}>
+    <View style={{ marginBottom: 6, paddingLeft: 12, borderLeftWidth: 2, borderColor: th.brandBg }}>
       <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, opacity: pressed ? 0.6 : 1 })}>
-        <T s={14} b c={th.brand} style={{ flex: 1 }}>{label}</T><T s={12} soft>{n}</T><Turn open={open} c={th.soft} />
+        <T s={14} b c={th.brand}>{label}</T>
+        {note ? <T s={12} soft style={{ flex: 1 }} numberOfLines={1}>{note}</T> : <View style={{ flex: 1 }} />}
+        <T s={12} soft>{n}</T><Turn open={open} c={th.soft} />
       </Pressable>
       {open && <Reveal>{children}</Reveal>}
     </View>

@@ -316,9 +316,13 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
                   <td className="py-1.5 pr-2 pl-4 whitespace-nowrap">{s.today ? tt("today") : dm(s.day)}<span className={SUB}>{s.at}</span></td>
                   <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal whitespace-nowrap")}>{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span>
                     {s.today && s.option && (
-                      <span className={cn(SUB, "font-medium whitespace-nowrap")} title={tt("lot {0}", { 0: s.option.lot })}>
-                        {tt("Option: buy {0}", { 0: optionLabel(s.option) })}
-                        {s.option.premium != null && <span className="font-normal"> · ₹{s.option.premium}{s.option.now != null ? ` → ₹${s.option.now}` : ""}</span>}
+                      <span aria-label={tt("Option: buy {0}", { 0: optionLabel(s.option) })} title={tt("lot {0}", { 0: s.option.lot })}
+                        className="mt-1 flex w-fit items-center gap-1.5 rounded-md bg-muted px-1.5 py-0.5 text-[0.7rem] font-medium whitespace-nowrap text-foreground">
+                        <span className={s.side === "buy" ? "text-gain" : "text-loss"}>{s.option.kind}</span>
+                        <span className="tabular-nums">{s.option.under} {s.option.strike} · {optionLabel(s.option).split(" · ")[1]}</span>
+                        {s.option.premium != null && (
+                          <span className="font-normal text-muted-foreground tabular-nums">₹{s.option.premium}{s.option.now != null ? ` → ₹${s.option.now}` : ""}</span>
+                        )}
                       </span>
                     )}</td>
                   <td className={CELL}>

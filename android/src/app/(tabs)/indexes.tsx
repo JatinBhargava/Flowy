@@ -116,10 +116,15 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
           <View style={{ gap: 2 }}>
             <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {latest.today ? tt("today") : dm(latest.day)} {startOf(latest.at, Number(tf))}–{latest.at}</T>
             {latest.today && latest.option && (
-              <T s={12}>
-                <T s={12} b c={latest.side === "buy" ? th.gain : th.loss}>{tt("Option: buy {0}", { 0: optionLabel(latest.option) })}</T>
-                <T s={12} soft>{` · ${tt("lot {0}", { 0: latest.option.lot })}`}{latest.option.premium != null ? ` · ₹${latest.option.premium} (${latest.option.premium_at})` : ""}{latest.option.now != null ? ` → ₹${latest.option.now} ${latest.option.now_at}` : ""}</T>
-              </T>
+              <View accessible accessibilityLabel={tt("Option: buy {0}", { 0: optionLabel(latest.option) })} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+                <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: latest.side === "buy" ? th.gainBg : th.lossBg }}>
+                  <T s={12} b c={latest.side === "buy" ? th.gain : th.loss}>{tt("Buy")} {latest.option.kind}</T>
+                </View>
+                <T s={12} b>{latest.option.under} {latest.option.strike} · {optionLabel(latest.option).split(" · ")[1]}</T>
+                <T s={12} soft numberOfLines={1} style={{ flexShrink: 1 }}>
+                  {tt("lot {0}", { 0: latest.option.lot })}{latest.option.premium != null ? ` · ₹${latest.option.premium}` : ""}{latest.option.now != null ? ` → ₹${latest.option.now}` : ""}
+                </T>
+              </View>
             )}
             <Ohlc c={k} />
           </View>

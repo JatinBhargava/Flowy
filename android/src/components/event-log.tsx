@@ -1,14 +1,27 @@
 import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 
-import { Button, Chip, Chips, Fold, Rule, T } from "@/components/ui";
+import { Button, Chip, Chips, Dot, Fold, SIDE, T } from "@/components/ui";
 import { tt } from "@/lib/i18n";
 import { type EventLogView, eventLog, type LoggedEvent } from "@/lib/orders";
-import { useTheme } from "@/lib/theme";
+import { type Theme, useTheme } from "@/lib/theme";
 
+/** Each topic's name and dot: signals green, market events blue, orders amber, the rest quiet (the website's colours, in the app's theme). */
+const TOPIC: Record<string, [string, keyof Theme]> = {
+  "signal.on": ["Signal on", "gain"],
+  "signal.off": ["Signal off", "soft"],
+  "level.hit": ["Level hit", "gain"],
+  "breakout.started": ["Breakout", "blue"],
+  "range.formed": ["Range formed", "soft"],
+  "candle.closed": ["Candle closed", "blue"],
+  "board.updated": ["Board saved", "soft"],
+  "order.update": ["Order update", "amber"],
+};
+const topicName = (t: string) => tt(TOPIC[t]?.[0] ?? t);
 const about = (e: LoggedEvent) => {
   const d = e.data ?? {};
-  return [d.sym, d.side, d.what, d.slot, d.since && `since ${d.since}`, d.status, d.key].filter(Boolean).map(String).join(" · ");
+  const key = typeof d.key === "string" ? d.key.replace(/^POST /, "").replace(/\?.*$/, "") : undefined;
+  return [d.sym, d.side, d.what, d.slot && `${tt("candle")} ${d.slot}`, d.since && `${tt("since")} ${d.since}`, d.status, key, d.range].filter(Boolean).map(String).join(" · ");
 };
 
 /**
@@ -38,7 +51,7 @@ export function EventLogPart() {
   const [shown, setShown] = useState(false);
 
   return (
-    <Fold label={tt("Event log")} end={<T s={12} soft>{v ? `${v.total}` : tt("only for you")}</T>}>
+    <Fold label={tt("Event log")} end={<T s={12} soft>{v ? tt("{0} today", { 0: v.total }) : tt("only for you")}</T>}>
       {!shown ? (
         <View style={{ gap: 10, paddingBottom: 8 }}>
           <T soft>{tt("Every event on the server, newest first: what happened, which parts handled it, and which gave up and why.")}</T>
@@ -49,34 +62,53 @@ export function EventLogPart() {
           {!!err && <T s={12} c={th.loss}>{err}</T>}
           {v && (
             <>
-              <T s={12} soft>{v.day} · {Object.entries(v.listeners).map(([n, c]) => `${n} ✓${c.done ?? 0}${c.failed ? ` ✗${c.failed}` : ""}`).join("  ")}</T>
-              <Chips>
-                <Chip role="radio" on={!topic} text={`${tt("All")} ${Object.values(v.topics).reduce((a, b) => a + b, 0)}`} onPress={() => { setTopic(""); void load(""); }} />
-                {Object.entries(v.topics).sort((a, b) => b[1] - a[1]).map(([t, n]) => (
-                  <Chip key={t} role="radio" on={topic === t} text={`${t} ${n}`} onPress={() => { setTopic(t); void load(t); }} />
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {Object.entries(v.listeners).map(([name, c]) => (
+                  <View key={name} style={{ flexDirection: "row", gap: 6, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: th.muted }}>
+                    <T s={12} b>{name}</T>
+                    <T s={12} c={th.gain}>✓ {c.done ?? 0}</T>
+                    {!!c.failed && <T s={12} c={th.loss}>✗ {c.failed}</T>}
+                  </View>
                 ))}
-              </Chips>
-              {v.events.map((e, i) => (
-                <View key={e.id}>
-                  {i > 0 && <Rule />}
-                  <Pressable accessibilityRole="button" aria-expanded={open === e.id} onPress={() => setOpen(open === e.id ? undefined : e.id)} style={({ pressed }) => ({ paddingVertical: 8, gap: 2, opacity: pressed ? 0.6 : 1 })}>
-                    <View style={{ flexDirection: "row", gap: 8 }}>
-                      <T s={12} soft style={{ width: 62 }}>{e.at.slice(11, 19)}</T>
-                      <T s={14} b style={{ flex: 1 }} numberOfLines={1}>{e.topic}{e.scope === "owner" ? ` (${tt("owner")})` : ""}</T>
-                      <T s={12} c={e.failed.length ? th.loss : th.gain}>{e.failed.length ? `✗ ${e.failed.length}` : `✓ ${e.done.length}`}</T>
+              </View>
+              <View style={{ marginHorizontal: -SIDE }}>
+                <Chips>
+                  <Chip role="radio" on={!topic} text={`${tt("All")} ${Object.values(v.topics).reduce((a, b) => a + b, 0)}`} onPress={() => { setTopic(""); void load(""); }} />
+                  {Object.entries(v.topics).sort((a, b) => b[1] - a[1]).map(([t, n]) => (
+                    <Chip key={t} role="radio" on={topic === t} text={`${topicName(t)} ${n}`} onPress={() => { setTopic(t); void load(t); }} />
+                  ))}
+                </Chips>
+              </View>
+              <View>
+                {v.events.map((e) => {
+                  const isOpen = open === e.id;
+                  return (
+                    <View key={e.id} style={{ borderTopWidth: 1, borderColor: th.border }}>
+                      <Pressable accessibilityRole="button" aria-expanded={isOpen} onPress={() => setOpen(isOpen ? undefined : e.id)}
+                        style={({ pressed }) => ({ paddingVertical: 10, gap: 4, opacity: pressed ? 0.6 : 1 })}>
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                          <Dot c={th[TOPIC[e.topic]?.[1] ?? "soft"]} />
+                          <T b style={{ flex: 1 }} numberOfLines={1}>{topicName(e.topic)}{e.scope === "owner" ? <T s={12} soft>{`  ${tt("owner")}`}</T> : null}</T>
+                          <T s={12} soft>{e.at.slice(11, 19)}</T>
+                        </View>
+                        {!!about(e) && <T s={12} c={th.quiet} numberOfLines={isOpen ? undefined : 1} style={{ paddingLeft: 15 }}>{about(e)}</T>}
+                        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, paddingLeft: 15 }}>
+                          {e.done.map((d) => <T key={d} s={12} c={th.gain}>✓ {d}</T>)}
+                          {e.failed.map((f) => <T key={f.by} s={12} b c={th.loss}>✗ {f.by}</T>)}
+                          {!e.done.length && !e.failed.length && <T s={12} soft>{tt("no listener")}</T>}
+                        </View>
+                      </Pressable>
+                      {isOpen && (
+                        <View style={{ marginLeft: 15, marginBottom: 10, padding: 10, gap: 6, borderRadius: 12, backgroundColor: th.muted }}>
+                          <T s={12} soft selectable>{e.id}</T>
+                          {e.failed.map((f) => <T key={f.by} s={12} c={th.loss} selectable>{f.by}: {f.why}</T>)}
+                          <T s={12} selectable style={{ fontFamily: "monospace" }}>{JSON.stringify(e.data, null, 1)}</T>
+                        </View>
+                      )}
                     </View>
-                    {!!about(e) && <T s={12} soft numberOfLines={1} style={{ paddingLeft: 70 }}>{about(e)}</T>}
-                  </Pressable>
-                  {open === e.id && (
-                    <View style={{ paddingLeft: 70, paddingBottom: 8, gap: 4 }}>
-                      <T s={12} soft>{e.id}</T>
-                      <T s={12}>{tt("Handled by")}: {e.done.join(", ") || tt("no listener")}</T>
-                      {e.failed.map((f) => <T key={f.by} s={12} c={th.loss}>✗ {f.by}: {f.why}</T>)}
-                      <T s={12} soft>{JSON.stringify(e.data)}</T>
-                    </View>
-                  )}
-                </View>
-              ))}
+                  );
+                })}
+              </View>
               <T s={12} soft>{tt("{0} of {1} shown, newest first.", { 0: Math.min(v.events.length, v.total), 1: v.total })}</T>
             </>
           )}

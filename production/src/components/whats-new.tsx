@@ -109,28 +109,33 @@ export function WhatsNew() {
                     <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", !closed && "rotate-180")} aria-hidden />
                   </button>
                   {!closed && (
-                    <div className="space-y-1 px-2 pb-3">
+                    <div className="divide-y divide-border/60 px-2 pb-2">
                       {byVersion(list).map(([ver, items]) => {
                         const vk = `${d}|${ver}`
                         const vClosed = shutV.has(vk)
+                        const where = items.every((c) => c.where === "both") ? tt("Website and app") : items.every((c) => c.where === "site") ? tt("Website") : tt("App")
                         return (
-                          <div key={vk} className="rounded-lg border border-border/60">
+                          <div key={vk} className="py-1">
                             <button
                               type="button"
                               onClick={() => foldV(vk)}
                               aria-expanded={!vClosed}
-                              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[0.8rem] font-semibold hover:bg-muted/60"
+                              className="flex w-full items-baseline gap-2 rounded-md px-1.5 py-1.5 text-left hover:bg-muted/60"
                             >
-                              <span className="flex-1">{ver ? tt("Version {0}", { 0: ver }) : tt("Website")}</span>
-                              <span className="text-xs font-normal text-muted-foreground tabular-nums">{items.length}</span>
-                              <ChevronDown className={cn("size-3.5 text-muted-foreground transition-transform", !vClosed && "rotate-180")} aria-hidden />
+                              <span className="text-[0.8rem] font-semibold tabular-nums">{ver ? `v${ver}` : tt("Website")}</span>
+                              {ver && <span className="text-xs text-muted-foreground">{where}</span>}
+                              <span className="ml-auto text-xs text-muted-foreground tabular-nums">{items.length}</span>
+                              <ChevronDown className={cn("size-3.5 self-center text-muted-foreground transition-transform", !vClosed && "rotate-180")} aria-hidden />
                             </button>
                             {!vClosed && (
-                              <ul className="space-y-2.5 px-2.5 pb-2.5">
+                              <ul className="space-y-2 pt-0.5 pr-1.5 pb-2 pl-1.5">
                                 {items.map((c, i) => (
-                                  <li key={i} className="text-sm leading-snug">
-                                    {ver && <span className="mb-0.5 block text-[0.7rem] font-medium text-muted-foreground">{whereName(c.where)}</span>}
-                                    {textOf(c, lang)}
+                                  <li key={i} className="flex gap-2.5 text-sm leading-snug">
+                                    <span aria-hidden className="mt-[0.45rem] size-1 shrink-0 rounded-full bg-muted-foreground/60" />
+                                    <span>
+                                      {textOf(c, lang)}
+                                      {ver && c.where !== items[0].where && <span className="ml-1 text-xs text-muted-foreground">· {whereName(c.where)}</span>}
+                                    </span>
                                   </li>
                                 ))}
                               </ul>

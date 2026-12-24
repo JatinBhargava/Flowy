@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 
-import { Button, Choice, Fold, Group, NumberBox, Rule, T, Toggle } from "@/components/ui";
+import { Button, Choice, Fold, NumberBox, T, Toggle } from "@/components/ui";
 import { tt } from "@/lib/i18n";
 import { type CleanupSettings, type CleanupView, cleanupRun, cleanupSave, cleanupView } from "@/lib/orders";
 import { useTheme } from "@/lib/theme";
@@ -83,35 +83,86 @@ export function CleanupPart() {
   };
   const total = v && s ? Object.entries(v.preview).reduce((a, [k, x]) => a + (s.on[k] && typeof x === "number" ? x : 0), 0) : 0;
 
+  const last = v?.runs.find((r) => !r.dry);
+  const sum = (r: Record<string, number | string>) => Object.values(r).reduce<number>((a, x) => a + (typeof x === "number" ? x : 0), 0);
+
   return (
     <View>
-      <Fold label={tt("Data clean-up")} end={<T s={12} soft>{tt("only for you")}</T>}>
+      <Fold label={tt("Data clean-up")} end={<T s={12} soft>{v ? tt("{0} would go now.", { 0: total.toLocaleString("en-IN") }) : tt("only for you")}</T>}>
         {!v || !s ? (
-          <View style={{ gap: 10, paddingBottom: 8 }}>
+          <View style={{ gap: 12, paddingBottom: 8 }}>
             <T soft>{tt("Each kind of data is kept as long as you set, then goes: every weekday after the close, or now with Run now. Preview counts what would go and deletes nothing. The record book, picks, watchlists, paper accounts and real orders are never touched.")}</T>
             <Button text={busy ? tt("loading…") : tt("Open the settings")} busy={!!busy} onPress={() => void load()} />
             {!!said && <T s={12} c={th.loss}>{said}</T>}
           </View>
         ) : (
           <View style={{ gap: 14, paddingBottom: 8 }}>
+            {/* the three figures that matter, then the switches */}
+            <View style={{ flexDirection: "row", borderRadius: 14, backgroundColor: th.muted, paddingVertical: 12 }}>
+              {([
+                [total.toLocaleString("en-IN"), tt("Would go now")],
+                [s.nightly ? s.at : tt("Off"), tt("Every weekday")],
+                [last ? sum(last.result).toLocaleString("en-IN") : "—", tt("Last run")],
+              ] as const).map(([value, label], i) => (
+                <View key={label} style={{ flex: 1, paddingHorizontal: 12, borderLeftWidth: i ? 1 : 0, borderColor: th.border }}>
+                  <T s={22} b>{value}</T>
+                  <T s={12} soft numberOfLines={1}>{label}</T>
+                </View>
+              ))}
+            </View>
+
             <Toggle label={tt("Run every weekday after the close")} note={tt("Never before 15:45: not in market hours.")} value={s.nightly} onChange={(nightly) => set({ nightly })} />
-            <Group label={tt("at")}><Choice<string> value={s.at} onChange={(at) => set({ at })} options={TIMES} /></Group>
-            {Object.entries(v.kinds).map(([k, lim], i) => (
-              <View key={k} style={{ gap: 8 }}>
-                {i > 0 && <Rule />}
-                <Toggle label={tt(KINDS[k]?.[0] ?? k)} note={`${tt(KINDS[k]?.[1] ?? "")} · ${tt("Would go now")}: ${s.on[k] ? n(v.preview[k]) : "—"}`} value={!!s.on[k]} onChange={(on) => set({ on: { ...s.on, [k]: on } })} />
-                {s.on[k] && <NumberBox label={tt("Keep (days)")} value={s.keep[k]} unit={`${lim.least}–${lim.most}`} onChange={(d) => set({ keep: { ...s.keep, [k]: Math.min(lim.most, Math.max(lim.least, Math.round(d) || lim.least)) } })} />}
-              </View>
-            ))}
+            {s.nightly && <Choice<string> value={s.at} onChange={(at) => set({ at })} options={TIMES} />}
+
+            <View style={{ gap: 4 }}>
+              {Object.entries(v.kinds).map(([k, lim]) => {
+                const on = !!s.on[k];
+                const x = v.preview[k];
+                const many = on && typeof x === "number" && x > 0;
+                return (
+                  <View key={k} style={{ gap: 6, paddingVertical: 8, borderTopWidth: 1, borderColor: th.border }}>
+                    <Toggle label={tt(KINDS[k]?.[0] ?? k)} note={tt(KINDS[k]?.[1] ?? "")} value={on} onChange={(o) => set({ on: { ...s.on, [k]: o } })} />
+                    {on && (
+                      <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 12 }}>
+                        <NumberBox label={tt("Keep (days)")} value={s.keep[k]} unit={`${lim.least}–${lim.most}`}
+                          onChange={(d) => set({ keep: { ...s.keep, [k]: Math.min(lim.most, Math.max(lim.least, Math.round(d) || lim.least)) } })} />
+                        <View style={{ alignItems: "flex-end", minWidth: 92, paddingBottom: 6 }}>
+                          <T s={12} soft>{tt("Would go now")}</T>
+                          <View style={{ marginTop: 4, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: many ? th.brandBg : th.muted }}>
+                            <T s={14} b={many} c={typeof x === "string" ? th.loss : many ? th.brand : th.soft}>{n(x)}</T>
+                          </View>
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
             <T s={12} soft>{tt("Scan times kept on past days")}: {s.scan_times.join(", ")} {tt("and the day's last scan, always")}</T>
-            <Button quiet text={busy === "save" ? tt("Saving…") : tt("Save settings")} busy={busy === "save"} onPress={() => void save()} />
-            <Button quiet text={busy === "preview" ? tt("Counting…") : tt("Preview")} busy={busy === "preview"} onPress={() => void go(true)} />
-            <Button text={busy === "run" ? tt("Cleaning…") : sure ? tt("Yes, delete {0} now", { 0: total.toLocaleString("en-IN") }) : tt("Run now")} busy={busy === "run"} onPress={() => void go(false)} />
-            {!!said && <T s={12} soft accessibilityLiveRegion="polite">{said}</T>}
-            <T b>{tt("Last runs")}</T>
-            {v.runs.length ? v.runs.slice(0, 5).map((r) => (
-              <T key={r.at + r.by} s={12} soft>{r.at.replace("T", " ").slice(0, 16)} · {r.by === "owner" ? (r.dry ? tt("you, preview") : tt("you")) : tt("nightly")} · {Object.entries(r.result).map(([k, x]) => `${tt(KINDS[k]?.[0] ?? k)} ${n(x)}`).join(", ")}</T>
-            )) : <T s={12} soft>{tt("No run yet.")}</T>}
+
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <View style={{ flex: 1 }}><Button quiet text={busy === "save" ? tt("Saving…") : tt("Save settings")} busy={!!busy} onPress={() => void save()} /></View>
+              <View style={{ flex: 1 }}><Button quiet text={busy === "preview" ? tt("Counting…") : tt("Preview")} busy={!!busy} onPress={() => void go(true)} /></View>
+            </View>
+            <Button text={busy === "run" ? tt("Cleaning…") : sure ? tt("Yes, delete {0} now", { 0: total.toLocaleString("en-IN") }) : tt("Run now")} busy={!!busy || (!sure && total === 0)} onPress={() => void go(false)} />
+            {sure && <Button quiet text={tt("Cancel")} onPress={() => setSure(false)} />}
+            {!!said && <T s={12} soft accessibilityLiveRegion="polite" style={{ textAlign: "center" }}>{said}</T>}
+
+            <View style={{ gap: 2, marginTop: 4 }}>
+              <T b>{tt("Last runs")}</T>
+              {v.runs.length ? v.runs.slice(0, 5).map((r) => {
+                const went = Object.entries(r.result).filter(([, x]) => x !== 0);
+                return (
+                  <View key={r.at + r.by} style={{ paddingVertical: 8, gap: 4, borderTopWidth: 1, borderColor: th.border }}>
+                    <View style={{ flexDirection: "row", gap: 8, alignItems: "center" }}>
+                      <T s={12} soft style={{ flex: 1 }}>{r.at.replace("T", " ").slice(5, 16)}</T>
+                      <T s={12} b c={r.by === "owner" ? th.brand : th.quiet}>{r.by === "owner" ? (r.dry ? tt("you, preview") : tt("you")) : tt("nightly")}</T>
+                    </View>
+                    <T s={12}>{went.length ? went.map(([k, x]) => `${tt(KINDS[k]?.[0] ?? k)} ${n(x)}`).join(" · ") : tt("nothing to delete")}</T>
+                  </View>
+                );
+              }) : <T s={12} soft>{tt("No run yet.")}</T>}
+            </View>
           </View>
         )}
       </Fold>

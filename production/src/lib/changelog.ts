@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-24", where: "both", app: "4.0.3",
+    en: "A cleaner look for the clean-up, the event log, What's new and the index option line; on phones each row stacks instead of squeezing",
+    hi: "क्लीन-अप, इवेंट लॉग, नया क्या है और इंडेक्स ऑप्शन लाइन का साफ़ रूप; फ़ोन पर हर पंक्ति दबने की जगह नीचे-नीचे",
+    hl: "Clean-up, event log, naya kya hai aur index option line ka saaf look; phone par har row dabne ki jagah neeche-neeche",
+  },
+  {
     day: "2026-12-24", where: "both", app: "4.0.2",
     en: "Index signals name the option to buy: a call on a buy, a put on a sell, at the money, the nearest expiry, with its lot and premium; in the alert too",
     hi: "इंडेक्स सिग्नल बताते हैं कौन सा ऑप्शन खरीदें: खरीद पर कॉल, बिक्री पर पुट, एट द मनी, सबसे पास की एक्सपायरी, लॉट और प्रीमियम के साथ; अलर्ट में भी",
