@@ -182,7 +182,7 @@ function CleanupItem({ onGo }: { onGo: () => void }) {
   return (
     <>
       <Link to="/agent" onClick={onGo} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted">
-        <KungfuMark size={18} tile={false} />
+        <KungfuMark size={20} />
         {tt("Dr. Kungfu Panda")}
       </Link>
       <Link to="/cleanup" onClick={onGo} className="flex items-center gap-2 rounded-lg px-2.5 py-2 hover:bg-muted">

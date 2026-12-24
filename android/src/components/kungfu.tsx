@@ -1,38 +1,51 @@
+import { View } from "react-native";
 import Svg, { Circle, Ellipse, G, Path } from "react-native-svg";
 
-import { useTheme } from "@/lib/theme";
-
 /*
- * Dr. Kungfu Panda's mark (user, 24 Dec 2026: "give better logo to it"): the app's panda awake and focused, a red
- * kung-fu headband tied at the side, its tails flying. Drawn on a 48 grid; the website has the same drawing
- * (production/src/components/kungfu-mark.tsx).
+ * Dr. Kungfu Panda's mark (user, 24 Dec 2026: "some cute and to the theme icon /logo to our agent"): the app icon's panda
+ * at dusk, awake, in a doctor's round glasses and a red kung-fu headband. Its colours are its own, the same by day and
+ * night, as the app icon's are. The website has the same drawing (production/src/components/kungfu-mark.tsx): change both.
  */
-export function KungfuMark({ size = 40, tile = true }: { size?: number; /** on its rounded plum-tinted tile */ tile?: boolean }) {
-  const th = useTheme();
-  const ink = th.ink, face = th.card, band = th.red;
+const INK = "#33262a", FUR = "#f9eedd", BAND = "#c93a4a", KNOT = "#a32c3c";
+
+export function KungfuMark({ size = 40 }: { size?: number }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 48 48" accessibilityLabel="Dr. Kungfu Panda">
-      {tile && <Path d="M14 0h20a14 14 0 0 1 14 14v20a14 14 0 0 1-14 14H14A14 14 0 0 1 0 34V14A14 14 0 0 1 14 0z" fill={th.brandBg} />}
-      <G transform={tile ? "translate(2.6 3.2) scale(0.89)" : undefined}>
-        {/* ears */}
-        <Circle cx="12" cy="12" r="6.5" fill={ink} />
-        <Circle cx="36" cy="12" r="6.5" fill={ink} />
-        {/* face */}
-        <Path d="M24 7c10 0 17.5 7.6 17.5 17.4C41.5 34.6 34 42 24 42S6.5 34.6 6.5 24.4C6.5 14.6 14 7 24 7z" fill={face} stroke={ink} strokeWidth="1.6" />
-        {/* the headband across the forehead, tied on the right, two tails flying out */}
-        <Path d="M7.2 17.6c10.8-3.6 22.8-3.6 33.6 0l-.9 4.6c-10.4-3.2-21.4-3.2-31.8 0z" fill={band} />
-        <Path d="M40.2 18.6c2.6-.6 4.9-2.3 6.3-4.6.5 2.7-.5 5.4-2.7 7z" fill={band} />
-        <Path d="M40.4 21.2c2.8.3 5.3 1.8 6.8 4.1-2.6.6-5.3-.2-7-2.3z" fill={band} />
-        <Circle cx="40.6" cy="20" r="2.1" fill={band} />
-        {/* eye patches, tilted in, and eyes looking ahead: focused */}
-        <Ellipse cx="17" cy="27.4" rx="4.4" ry="5.6" transform="rotate(28 17 27.4)" fill={ink} />
-        <Ellipse cx="31" cy="27.4" rx="4.4" ry="5.6" transform="rotate(-28 31 27.4)" fill={ink} />
-        <Circle cx="17.8" cy="27" r="1.6" fill={face} />
-        <Circle cx="30.2" cy="27" r="1.6" fill={face} />
-        {/* nose and a small set mouth */}
-        <Path d="M21.6 32.6h4.8c.5 0-.9 2.4-2.4 2.4s-2.9-2.4-2.4-2.4z" fill={ink} />
-        <Path d="M22 36.6c1.3.8 2.7.8 4 0" stroke={ink} strokeWidth="1.3" strokeLinecap="round" fill="none" />
-      </G>
-    </Svg>
+    <View accessible accessibilityRole="image" accessibilityLabel="Dr. Kungfu Panda" style={{ width: size, height: size, borderRadius: size * 0.26, overflow: "hidden" }}>
+      <Svg width={size} height={size} viewBox="0 0 100 100">
+        {/* dusk: sky, sun, two hills */}
+        <Path d="M0 0H100V100H0Z" fill="#f1b892" />
+        <Circle cx="50" cy="28" r="22" fill="#fbe6bd" />
+        <Path d="M0 50Q14 34 32 44T72 40T100 40V100H0Z" fill="#d78f7c" />
+        <Path d="M0 68Q20 56 46 64T100 60V100H0Z" fill="#9b6470" />
+        <G transform="translate(3 6) scale(0.94)">
+          {/* ears, the headband's two tails, head */}
+          <Circle cx="23" cy="33" r="13" fill={INK} />
+          <Circle cx="77" cy="33" r="13" fill={INK} />
+          <Path d="M84 45C91 42 95 36 96 28C101 36 99 46 88 51Z" fill={BAND} />
+          <Path d="M85 48C92 48 98 52 100 59C93 62 86 58 83 52Z" fill={KNOT} />
+          <Path d="M50 23C78 23 91 42 91 67V112H9V67C9 42 22 23 50 23Z" fill={FUR} />
+          {/* cheeks, eye patches, the light in the eyes */}
+          <Ellipse cx="19" cy="80" rx="6.5" ry="4" fill="#e79a86" opacity={0.7} />
+          <Ellipse cx="81" cy="80" rx="6.5" ry="4" fill="#e79a86" opacity={0.7} />
+          <Ellipse cx="31" cy="66" rx="11" ry="13.5" transform="rotate(34 31 66)" fill={INK} />
+          <Ellipse cx="69" cy="66" rx="11" ry="13.5" transform="rotate(-34 69 66)" fill={INK} />
+          <Circle cx="33.5" cy="62.5" r="4" fill="#fffaf3" />
+          <Circle cx="68.5" cy="62.5" r="4" fill="#fffaf3" />
+          <Circle cx="29.5" cy="69" r="1.8" fill="#fffaf3" />
+          <Circle cx="64.5" cy="69" r="1.8" fill="#fffaf3" />
+          {/* the doctor's glasses; too fine to read on a very small mark */}
+          {size >= 28 && <Path d="M17 66a15 15 0 1 0 30 0a15 15 0 1 0 -30 0M53 66a15 15 0 1 0 30 0a15 15 0 1 0 -30 0M47 64Q50 61.5 53 64" fill="none" stroke="#e0a63c" strokeWidth="2.6" />}
+          {/* nose and smile */}
+          <Path d="M45.5 76Q50 74.4 54.5 76Q55 78.8 50 81Q45 78.8 45.5 76Z" fill={INK} />
+          <Path d="M50 81V83M50 83Q47 86.6 43.8 84M50 83Q53 86.6 56.2 84" stroke={INK} strokeWidth="2" strokeLinecap="round" fill="none" />
+          {/* headband, its knot, two bamboo leaves tucked in */}
+          <Path d="M13.4 43Q50 31 86 43L89.4 52.5Q50 40 10.2 52.5Z" fill={BAND} />
+          <Circle cx="86" cy="47.5" r="4.6" fill={KNOT} />
+          <Path d="M0 0C5 -9 14 -11 22 -7C17 2 8 5 0 0Z" transform="translate(40 37) rotate(-140) scale(0.75)" fill="#93ab7a" />
+          <Path d="M0 0C5 -9 14 -11 22 -7C17 2 8 5 0 0Z" transform="translate(40 37) rotate(-62)" fill="#7f9a6a" />
+          <Path d="M1 -0.3Q10 -3 19 -6.2" transform="translate(40 37) rotate(-62)" stroke="#5f7a50" strokeWidth="1.2" fill="none" />
+        </G>
+      </Svg>
+    </View>
   );
 }
