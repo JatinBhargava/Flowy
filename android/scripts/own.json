@@ -943,5 +943,10 @@
     "1 शेयर",
     "1 stock"
   ],
-  "No orders yet today": ["आज अभी कोई ऑर्डर नहीं", "Aaj abhi koi order nahi"]
+  "No orders yet today": ["आज अभी कोई ऑर्डर नहीं", "Aaj abhi koi order nahi"],
+  "In Groww · not watched by Flowy": ["Groww में · Flowy नहीं देख रहा", "Groww mein · Flowy nahi dekh raha"],
+  "{0} open in Groww": ["Groww में {0} खुले", "Groww mein {0} khule"],
+  "Today on Groww, before charges": ["आज Groww पर, चार्ज से पहले", "Aaj Groww par, charges se pehle"],
+  "Open {0} at {1}, now {2}": ["{0} खुले, {1} पर, अभी {2}", "{0} khule, {1} par, abhi {2}"],
+  "Bought at {0}, sold at {1} · {2} qty": ["{0} पर ख़रीदा, {1} पर बेचा · {2} मात्रा", "{0} par kharida, {1} par becha · {2} qty"]
 }

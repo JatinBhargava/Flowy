@@ -8,6 +8,7 @@ cash only, market hours, audit log in runs/orders/).
     GET  /orders           settings, today's log, today's Groww orders
     GET  /orders/green     Mr. Green on the owner's open Groww positions: hold / tighten / exit (green_positions.py; read only)
     GET  /orders/manual    the owner's trades placed from the RSI 60 board today (manual_trades.py)
+    GET  /orders/groww     the owner's Groww positions today, cash and F&O, with live P/L (groww_today.py; read only)
     POST /orders/manual/preview {sym, qty, kind LMT|MKT, limit, sl, target, trail} → checked, a one-time code
     POST /orders/manual/place {code} · /orders/manual/cancel {id} · /orders/manual/exit {id}   REAL ORDERS
     POST /orders/preview   {sym, side, qty, product, order_type, price}  → the checked order and a one-time code
@@ -170,6 +171,16 @@ def make_handler(cfg: dict, runner=None):
                         out = green_positions.view()
                     except Exception as exc:                              # noqa: BLE001
                         log.warning("green positions failed: %s", exc)
+                        out = {"ok": False, "error": f"Groww didn't answer: {exc}"}
+                    self._send(200, out)
+                return
+            if self.path.rstrip("/") == "/orders/groww":                # the owner's Groww positions today, live P/L
+                if self._gate():
+                    try:
+                        from . import groww_today
+                        out = groww_today.view()
+                    except Exception as exc:                              # noqa: BLE001
+                        log.warning("groww today failed: %s", exc)
                         out = {"ok": False, "error": f"Groww didn't answer: {exc}"}
                     self._send(200, out)
                 return

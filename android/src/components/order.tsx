@@ -10,7 +10,7 @@ import { type Row, rowAt, useBoards } from "@/lib/boards";
 import { price } from "@/lib/format";
 import { setHidden, useHidden } from "@/lib/hide";
 import { tt } from "@/lib/i18n";
-import { type Kind, LEVERAGE, type Order, preview, qtyFor, type Said, type Size, type Trade, useOrders } from "@/lib/orders";
+import { type GrowwRow, type Kind, LEVERAGE, type Order, preview, qtyFor, type Said, type Size, type Trade, useOrders } from "@/lib/orders";
 import { useTheme } from "@/lib/theme";
 
 export interface Signal { sym: string; entry: number; sl: number; target: number }
@@ -279,19 +279,47 @@ function One({ t }: { t: Trade }) {
 }
 
 /** The owner's real orders of today, on Home and above the RSI 60 list. Nothing for anyone else, or on a day without one. */
+/** A monthly contract, "FORCEMOT26DEC26750PE" (year 26, December) → "FORCEMOT 26750 PE · Dec"; a future "… FUT · Dec"; anything else as it is. */
+function contract(sym: string) {
+  const o = /^(.+?)(\d{2})([A-Z]{3})(\d+(?:\.\d+)?)(CE|PE)$/.exec(sym);
+  if (o) return `${o[1]} ${o[4]} ${o[5]} · ${o[3][0]}${o[3].slice(1).toLowerCase()}`;
+  const f = /^(.+?)(\d{2})([A-Z]{3})FUT$/.exec(sym);
+  return f ? `${f[1]} FUT · ${f[3][0]}${f[3].slice(1).toLowerCase()}` : sym;
+}
+/** A position on the owner's Groww account that Flowy did not place (an option bought in the Groww app): read only. */
+function GrowwLine({ r }: { r: GrowwRow }) {
+  const th = useTheme();
+  const c = Math.abs(r.pnl) < 0.5 ? th.soft : r.pnl > 0 ? th.gain : th.loss;
+  const said = r.qty
+    ? tt("Open {0} at {1}, now {2}", { 0: `${r.qty > 0 ? "+" : "−"}${Math.abs(r.qty).toLocaleString("en-IN")}`, 1: price(r.avg), 2: r.ltp ? price(r.ltp) : "—" })
+    : tt("Bought at {0}, sold at {1} · {2} qty", { 0: price(r.buy_avg), 1: price(r.sell_avg), 2: r.bought.toLocaleString("en-IN") });
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 56, paddingVertical: 10 }}>
+      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+        <T b s={16} numberOfLines={1}>{contract(r.sym)}</T>
+        <T s={12} soft numberOfLines={1}>{said}</T>
+      </View>
+      <T b s={16} c={c}>{rupees(r.pnl)}</T>
+    </View>
+  );
+}
+
 export function OrdersToday() {
   const th = useTheme();
-  const { balance, trades, stale, notice, tell } = useOrders();
+  const { balance, trades, groww, stale, notice, tell } = useOrders();
   const hidden = useHidden();
   if (balance == null) return null; // the owner only; for them the card stays, empty until the day's first order (user: "maybe not show the stock but the card?")
   const running = trades.filter((t) => t.status === "open");
   const waiting = trades.filter((t) => t.status === "waiting");
   const over = trades.filter((t) => t.status !== "open" && t.status !== "waiting");
-  const sums = trades.map(madeBy).filter((v) => v != null);
+  // the whole Groww account (Flowy's own orders are on it too) when read; its rows that Flowy did not place are listed below
+  const flowy = new Set(trades.map((t) => t.sym));
+  const elsewhere = (groww?.positions ?? []).filter((r) => !(r.segment === "CASH" && flowy.has(r.sym)));
+  const sums = groww?.positions.length ? [groww.total] : trades.map(madeBy).filter((v) => v != null);
   const sum = sums.reduce((a, v) => a + v, 0);
   // a problem is said before anything sweet, and also while the amounts are hidden
   const alarm = running.some((t) => t.unprotected);
-  const says = alarm ? tt("Please check Groww now") : hidden ? tt("Amounts and orders are hidden") : running.length ? tt("Watching {0} for you", { 0: running.map((t) => t.sym).filter((v, i, a) => a.indexOf(v) === i).join(", ") }) : waiting.length ? tt("Waiting for your price") : trades.length ? tt("All done. Time to rest.") : tt("No orders yet today");
+  const says = alarm ? tt("Please check Groww now") : hidden ? tt("Amounts and orders are hidden") : running.length ? tt("Watching {0} for you", { 0: running.map((t) => t.sym).filter((v, i, a) => a.indexOf(v) === i).join(", ") }) : waiting.length ? tt("Waiting for your price") : trades.length ? tt("All done. Time to rest.") : groww?.open ? tt("{0} open in Groww", { 0: groww.open }) : elsewhere.length ? tt("Today on Groww, before charges") : tt("No orders yet today");
   const list = (x: Trade[]) => x.map((t, i) => <View key={t.id}>{i > 0 && <Rule />}<One t={t} /></View>);
   const live = [...running, ...waiting];
   const flip = () => setHidden(!hidden);
@@ -316,6 +344,7 @@ export function OrdersToday() {
         {!hidden && <Reveal>
         {list(live)}
         {over.length > 0 && <>{live.length > 0 && <Rule />}<Fold label={tt("Finished")} end={<T s={12} soft>{over.length}</T>}>{list(over)}</Fold></>}
+        {elsewhere.length > 0 && <>{trades.length > 0 && <Rule />}<T s={12} b soft style={{ paddingTop: 10 }}>{tt("In Groww · not watched by Flowy")}</T>{elsewhere.map((r, i) => <View key={`${r.segment} ${r.sym}`}>{i > 0 && <Rule />}<GrowwLine r={r} /></View>)}</>}
         <T s={12} soft style={{ paddingVertical: 8 }}>{tt("Real orders on your Groww account")}</T>
         </Reveal>}
       </View>}

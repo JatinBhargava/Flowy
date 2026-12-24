@@ -69,10 +69,15 @@ export const qtyFor = (balance: number, size: Size, px: number) => (px > 0 ? Mat
 export const preview = (o: Wish) => call<Reply & { order?: Order; code?: string; expires_in?: number }>("/orders/manual/preview", { ...o, source: "app" });
 
 export interface Said { ok: boolean; text: string }
+/** One of the owner's Groww positions today, any segment, placed anywhere (server/aitrader/groww_today.py). P/L before charges. */
+export interface GrowwRow { sym: string; segment: string; product: string; qty: number; avg: number; bought: number; buy_avg: number; sold: number; sell_avg: number; realised: number; ltp: number | null; open_pnl: number; pnl: number }
+export interface GrowwDay { at: string; positions: GrowwRow[]; open: number; realised: number; open_pnl: number; total: number }
 interface Orders {
   /** the owner's intraday balance; undefined for everyone else, who then see no order buttons */
   balance?: number;
   trades: Trade[];
+  /** the owner's whole Groww account today, cash and F&O, with live P/L; undefined until read */
+  groww?: GrowwDay;
   /** the last list could not be read: `trades` may be old */
   stale: boolean;
   /** sends the previewed order, once */
@@ -98,6 +103,7 @@ export function OrdersProvider({ children }: { children: ReactNode }) {
 function Holder({ on, children }: { on: boolean; children: ReactNode }) {
   const [balance, setBalance] = useState<number>();
   const [trades, setTrades] = useState<Trade[]>([]);
+  const [groww, setGroww] = useState<GrowwDay>();
   const [stale, setStale] = useState(false);
   const [notice, tell] = useState<Said>();
   const [defaults, remember] = useKeptObject<Orders["defaults"]>("rsi60:place", FIRST);
@@ -132,6 +138,16 @@ function Holder({ on, children }: { on: boolean; children: ReactNode }) {
     }
   }, [on]);
 
+  const positions = useCallback(async () => {
+    if (!on || refused.current) return;
+    try {
+      const r = await call<Reply & GrowwDay>("/orders/groww", undefined, 20_000);
+      if (alive.current && r.ok) setGroww(r); // not answered (an older server, Groww down): the last one stays
+    } catch {
+      /* asked again in 15 s */
+    }
+  }, [on]);
+
   // the balance every minute; the trades every 10 s, for the owner; neither while the app is not on the screen
   useEffect(() => {
     alive.current = true;
@@ -144,7 +160,7 @@ function Holder({ on, children }: { on: boolean; children: ReactNode }) {
     const halt = () => ids.forEach(clearInterval);
     const go = () => {
       halt();
-      ids = owner ? [every(60_000, funds), every(10_000, list)] : [every(60_000, funds)];
+      ids = owner ? [every(60_000, funds), every(10_000, list), every(15_000, positions)] : [every(60_000, funds)];
     };
     go();
     const sub = AppState.addEventListener("change", (s) => (s === "active" ? go() : halt()));
@@ -153,9 +169,9 @@ function Holder({ on, children }: { on: boolean; children: ReactNode }) {
       halt();
       sub.remove();
     };
-  }, [on, owner, funds, list]);
+  }, [on, owner, funds, list, positions]);
 
-  const refresh = useCallback(async () => void (await Promise.all([funds(), list()])), [funds, list]);
+  const refresh = useCallback(async () => void (await Promise.all([funds(), list(), positions()])), [funds, list, positions]);
   const place = useCallback(async (code: string, sym: string): Promise<Said> => {
     const before = known.current;
     const sent = (id = "") => ({ ok: true, text: tt("Order sent to Groww ({0}). The stop loss goes in as soon as it fills.", { 0: id }) });
@@ -184,7 +200,7 @@ function Holder({ on, children }: { on: boolean; children: ReactNode }) {
       void refresh();
     }
   }, [refresh]);
-  const value = useMemo(() => ({ balance, trades, stale, place, act, notice, tell, defaults, remember, refresh }), [balance, trades, stale, place, act, notice, defaults, remember, refresh]);
+  const value = useMemo(() => ({ balance, trades, groww, stale, place, act, notice, tell, defaults, remember, refresh }), [balance, trades, groww, stale, place, act, notice, defaults, remember, refresh]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useOrders = () => useContext(Ctx)!;
