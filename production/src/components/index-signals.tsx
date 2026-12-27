@@ -3,11 +3,11 @@ import { Fragment, type ReactNode } from "react";
 import { CELL, SUB, TH } from "@/components/board";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { dm, type IndexSignal, istDay, optionLabel, outcome, pts, tone } from "@/lib/index-signal";
+import { candle, dm, type IndexSignal, istDay, optionLabel, outcome, pts, tone } from "@/lib/index-signal";
 import { cn } from "@/lib/utils";
 
 /** An index's last signals, newest first; `sub` is the small line under Buy / Sell. */
-export function SignalTable<S extends IndexSignal>({ signals, price, sub }: { signals: S[]; price: number; sub: (s: S) => ReactNode }) {
+export function SignalTable<S extends IndexSignal>({ signals, tf, price, sub }: { signals: S[]; tf: string; price: number; sub: (s: S) => ReactNode }) {
   const date = istDay();
   if (!signals.length) return <p className="px-4 pb-3 text-xs text-muted-foreground">{tt("No signal in the last month.")}</p>;
   return (
@@ -29,7 +29,7 @@ export function SignalTable<S extends IndexSignal>({ signals, price, sub }: { si
           return (
           <Fragment key={`${s.day}${s.at}`}>
           <tr className={cn(s.today && s.option && "border-b-0!")}>
-            <td className="py-1.5 pr-2 pl-4 whitespace-nowrap">{s.day === date ? tt("today") : dm(s.day)}<span className={SUB}>{s.at}</span></td>
+            <td className="py-1.5 pr-2 pl-4 sm:whitespace-nowrap"><span className="whitespace-nowrap">{s.day === date ? tt("today") : dm(s.day)}</span><span className={SUB}>{candle(s.at, tf)}</span></td>
             <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal sm:whitespace-nowrap")}>{sub(s)}</span></td>
             <td className={CELL}>
               {pts(s.price)}

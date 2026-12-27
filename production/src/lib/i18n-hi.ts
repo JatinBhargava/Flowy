@@ -2454,4 +2454,7 @@ export const HI: Record<string, string> = {
   "The two crosses seldom land on the same candle, so they make one signal when they come within {0} candles of each other, in either order. Both must still hold when the second one comes. The signal is the candle that completes the pair.": "दोनों क्रॉस एक ही कैंडल पर कम ही आते हैं, इसलिए {0} कैंडल के भीतर आएँ तो एक सिग्नल बनता है, पहले कोई भी आए। दूसरा क्रॉस आने पर दोनों कायम होने चाहिए। सिग्नल वही कैंडल है जो जोड़ी पूरी करती है।",
   "RSI is 14 candles and its SMA is 14. Only finished candles count, so a signal never disappears. The board is updated every 5 minutes in market hours.": "RSI 14 कैंडल का है और उसका SMA भी 14 का। सिर्फ़ पूरी हो चुकी कैंडल गिनी जाती हैं, इसलिए सिग्नल गायब नहीं होता। बाज़ार के समय बोर्ड हर 5 मिनट में अपडेट होता है।",
   "Watch only: nothing here is traded.": "सिर्फ़ देखने के लिए: यहाँ कोई ट्रेड नहीं होता।",
+  "Buy · {0} candle": "खरीद · {0} की कैंडल",
+  "Sell · {0} candle": "बिक्री · {0} की कैंडल",
+  "Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.": "समय कैंडल का है, जैसे चार्ट पर: 11:10–11:15 वाली कैंडल 11:10 पर खुली और सिग्नल 11:15 पर आया।",
 }

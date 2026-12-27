@@ -19,3 +19,13 @@ export const ist = () => new Date(Date.now() + 5.5 * 3_600_000).toISOString().sl
 /** "today", or the day: a holiday still shows the last session. */
 export const dayName = (day: string) => (day === ist().slice(0, 10) ? tt("today") : dm(day));
 export const mins = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+
+/** "13:45" and 5 minutes: "13:50"; minus 5: "13:40". */
+export const later = (hm: string, minutes: number) => {
+  const m = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)) + minutes;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+};
+/** When the candle that ends at `hm` starts: charts name it by this. The day's last one at 30 minutes is short. */
+export const startOf = (hm: string, minutes: number) => (minutes === 30 && hm === "15:30" ? "15:15" : later(hm, -minutes));
+/** A signal's candle, "11:10–11:15" (user, 27 Dec 2026: the closing time alone read as the next candle on their chart). */
+export const candle = (at: string, tf: string) => `${startOf(at, Number(tf))}–${at}`;

@@ -7,7 +7,7 @@ import { Hero } from "@/components/layout";
 import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { dm, type IndexSignal, outcome, pts, type Side, tone } from "@/lib/index-signal";
+import { candle, dm, type IndexSignal, opened, outcome, pts, type Side, tone } from "@/lib/index-signal";
 import { useLivePulse } from "@/lib/pulse";
 import { cn } from "@/lib/utils";
 
@@ -85,7 +85,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
   const odds = p && x.odds?.[tf]?.[p.side];
   const t = x.test?.[tf];
   const c = f.chart;
-  const since = (v: Turn | null) => (v ? tt("since {0}", { 0: v.day === x.day ? v.at : `${dm(v.day)} ${v.at}` }) : "");
+  const since = (v: Turn | null) => (v ? tt("since {0}", { 0: `${v.day === x.day ? "" : `${dm(v.day)} `}${opened(v.at, tf)}` }) : "");
   return (
     <section data-nav={x.name} aria-label={x.name} className="mc-card min-w-0 overflow-hidden tabular-nums">
       <div className="flex items-start justify-between gap-3 px-4 pt-4">
@@ -94,7 +94,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", now ? (now.side === "buy" ? "bg-gain" : "bg-loss") : "bg-muted-foreground/40")} />
             <span className={cn(now && "font-medium text-foreground")}>
-              {now ? (now.side === "buy" ? tt("Buy signal at {0}", { 0: now.at }) : tt("Sell signal at {0}", { 0: now.at })) : tt("No signal on {0}", { 0: dm(x.day) })}
+              {now ? (now.side === "buy" ? tt("Buy · {0} candle", { 0: candle(now.at, tf) }) : tt("Sell · {0} candle", { 0: candle(now.at, tf) })) : tt("No signal on {0}", { 0: dm(x.day) })}
             </span>
           </p>
         </div>
@@ -120,7 +120,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
             >
               {tt("{0} min", { 0: k })}{" "}
               <span className={cn("font-medium", s ? (s.side === "buy" ? "text-gain" : "text-loss") : "text-muted-foreground")}>
-                {s ? `${s.side === "buy" ? tt("Buy") : tt("Sell")} ${s.at}` : "—"}
+                {s ? `${s.side === "buy" ? tt("Buy") : tt("Sell")} ${candle(s.at, k)}` : "—"}
               </span>
             </button>
           );
@@ -173,7 +173,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
       </div>
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
-        <SignalTable signals={f.signals} price={last} sub={(s) => <><span className="whitespace-nowrap">EMA {s.ema_at}</span><span className="max-sm:hidden"> · </span><span className="whitespace-nowrap max-sm:block">RSI {s.rsi_at}</span></>} />
+        <SignalTable tf={tf} signals={f.signals} price={last} sub={(s) => <><span className="whitespace-nowrap">EMA {opened(s.ema_at, tf)}</span><span className="max-sm:hidden"> · </span><span className="whitespace-nowrap max-sm:block">RSI {opened(s.rsi_at, tf)}</span></>} />
       </div>
       {t && (
         <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
@@ -211,7 +211,7 @@ export function IndexEma() {
         <section data-nav="" className="mc-card overflow-hidden">
           <Notes>
             <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
-              <p>{tt("The two crosses seldom land on the same candle, so they make one signal when they come within {0} candles of each other, in either order. Both must still hold when the second one comes. The signal is the candle that completes the pair.", { 0: window })}</p>
+              <p>{tt("The two crosses seldom land on the same candle, so they make one signal when they come within {0} candles of each other, in either order. Both must still hold when the second one comes. The signal is the candle that completes the pair.", { 0: window })} {tt("Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.")}</p>
               <p>{tt("RSI is 14 candles and its SMA is 14. Only finished candles count, so a signal never disappears. The board is updated every 5 minutes in market hours.")}</p>
               <p>{tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")} {tt("Watch only: nothing here is traded.")}</p>
             </div>

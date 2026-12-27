@@ -48,3 +48,12 @@ export function outcome(s: IndexSignal, last: number) {
 
 /** The date in India now, "2026-12-25". */
 export const istDay = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Kolkata" });
+
+/** When the candle that closes at `at` opened: charts name a candle by this. The day's last 30-minute one is short, 15:15 to 15:30. */
+export function opened(at: string, tf: string) {
+  if (tf === "30" && at === "15:30") return "15:15";
+  const m = Number(at.slice(0, 2)) * 60 + Number(at.slice(3, 5)) - Number(tf);
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+/** A signal's candle, "11:10–11:15" (user, 27 Dec 2026: the closing time alone read as the next candle on their chart). */
+export const candle = (at: string, tf: string) => `${opened(at, tf)}–${at}`;

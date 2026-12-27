@@ -4,14 +4,14 @@ import { type ComponentRef, memo, type RefObject, useRef, useState } from "react
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { IndexBell } from "@/components/alerts";
-import { IndexChart, signalCandle, startOf } from "@/components/chart";
+import { IndexChart, signalCandle } from "@/components/chart";
 import { FullChart } from "@/components/full-chart";
 import { lightOf } from "@/components/light";
 import { Limits } from "@/components/limits";
 import { atR, LevelLine, Pill } from "@/components/trade";
 import { Block, Chips, Dot, EDGE, Fold, Note, Pick, Reveal, Rule, Scroll, SIDE, SideTag, Slides, T, Turn } from "@/components/ui";
 import { type Boards, type Indexes, type IndexRow, optionLabel, type Pulse, readIndex, type Rule as IndexRule, RULES, type Sig, type Tf, TFS, type Turned, useEmaBoard, useTabBoards } from "@/lib/boards";
-import { dayName, dm, ist, pct, pts } from "@/lib/format";
+import { candle, dayName, dm, ist, pct, pts, startOf } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
 import { useTheme } from "@/lib/theme";
@@ -47,7 +47,7 @@ function Light({ x, d, pulse, onPress }: { x: IndexRow; d: Indexes; pulse?: Puls
 }
 
 /** One of the last signals. A tap opens its entry, stop loss and target under it, and its candle (user, 23 Dec 2026: "for every signal their entry sl target in dropdown"). */
-function Past({ s, c, last }: { s: Sig; c?: { o: number; h: number; l: number; c: number }; last: number }) {
+function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; l: number; c: number }; last: number }) {
   const th = useTheme();
   const [open, setOpen] = useState(false);
   const o = useOutcome()(s, last);
@@ -57,7 +57,7 @@ function Past({ s, c, last }: { s: Sig; c?: { o: number; h: number; l: number; c
   return (
     <View style={{ marginHorizontal: EDGE - 10, marginVertical: open ? 6 : 0, borderWidth: 1, borderRadius: 14, borderColor: open ? th.soft : "transparent", overflow: "hidden" }}>
       <Pressable accessibilityRole="button" aria-expanded={open} onPress={() => setOpen(!open)} android_ripple={{ color: th.muted }} style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 9, paddingVertical: 8 }}>
-        <View style={{ flex: 1.3, minWidth: 0 }}><SideTag long={s.side === "buy"} /><T s={12} soft>{dayName(s.day)} {s.at}</T></View>
+        <View style={{ flex: 1.3, minWidth: 0 }}><View style={{ flexDirection: "row", gap: 6 }}><SideTag long={s.side === "buy"} /><T s={12} soft numberOfLines={1} style={{ flexShrink: 1 }}>{dayName(s.day)}</T></View><T s={12} soft numberOfLines={1}>{candle(s.at, tf)}</T></View>
         <View style={{ flex: 1.25, alignItems: "flex-end" }}><T s={12} b>{pts(s.price)}</T><T s={12} soft>{tt("{0} since", { 0: pct(100 * (last / s.price - 1)) })}</T></View>
         <View style={{ flex: 1.35, alignItems: "flex-end" }}><T s={12} b c={o.c} numberOfLines={1}>{o.word}</T>{o.gain != null && <T s={12} c={o.gain >= 0 ? th.gain : th.loss}>{pct(o.gain)}</T>}</View>
         <Turn open={open} c={th.soft} />
@@ -65,7 +65,7 @@ function Past({ s, c, last }: { s: Sig; c?: { o: number; h: number; l: number; c
       {open && (
         <Reveal><View style={{ gap: 8, paddingHorizontal: 9, paddingTop: 4, paddingBottom: 14 }}>
           {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} running /> : <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
-          {s.ema_at && s.rsi_at && <T s={12} soft>{tt("EMA crossed {0} · RSI crossed {1}", { 0: s.ema_at, 1: s.rsi_at })}</T>}
+          {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: startOf(s.ema_at, Number(tf)), 1: startOf(s.rsi_at, Number(tf)) })}</T>}
           {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
         </View></Reveal>
       )}
@@ -80,7 +80,7 @@ function Halves({ x, tf }: { x: IndexRow; tf: Tf }) {
   const half = (label: string, v: Turned | null | undefined) => v && (
     <View style={{ flex: 1, minWidth: 0, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: th.muted }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name={v.side === "buy" ? "arrow-up" : "arrow-down"} size={12} color={v.side === "buy" ? th.gain : th.loss} /><T s={12} b numberOfLines={1} style={{ flexShrink: 1 }}>{label}</T></View>
-      <T s={12} c={th.quiet} numberOfLines={1}>{tt("since {0}", { 0: v.day === x.day ? v.at : `${dm(v.day)} ${v.at}` })}</T>
+      <T s={12} c={th.quiet} numberOfLines={1}>{tt("since {0}", { 0: `${v.day === x.day ? "" : `${dm(v.day)} `}${startOf(v.at, Number(tf))}` })}</T>
     </View>
   );
   return (
@@ -113,7 +113,7 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
   const [state, dot] = forming
     ? [forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: d.low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: d.high }), th.amber]
     : now
-      ? [now.side === "buy" ? tt("Buy signal at {0}", { 0: now.at }) : tt("Sell signal at {0}", { 0: now.at }), now.side === "buy" ? th.gain : th.loss]
+      ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: candle(now.at, tf) }) : tt("Sell · {0} candle", { 0: candle(now.at, tf) }), now.side === "buy" ? th.gain : th.loss]
       : [today ? tt("No signal today") : tt("No signal on {0}", { 0: dm(x.day) }), th.soft];
   const res = plan && outcome(plan, last);
   const latest = f.signals[0];
@@ -145,7 +145,7 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
         {/* with the EMA rule a signal of the day is said above already: only its option is left to say, so the chart stays in sight */}
         {k && (!ema || !plan || latest.option) && (
           <View style={{ gap: 2 }}>
-            {!(ema && plan) && <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {dayName(latest.day)} {startOf(latest.at, Number(tf))}–{latest.at}</T>}
+            {!(ema && plan) && <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {dayName(latest.day)} {candle(latest.at, tf)}</T>}
             {latest.today && latest.option && (
               <View accessible accessibilityLabel={tt("Option: buy {0}", { 0: optionLabel(latest.option) })} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
                 <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: latest.side === "buy" ? th.gainBg : th.lossBg }}>
@@ -181,7 +181,7 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
         <View style={{ marginBottom: -12 }}>
           <Rule />
           <Fold label={tt("Last signals")} end={f.signals.length ? <Tally signals={f.signals} /> : undefined}><View style={{ marginHorizontal: -EDGE }}>
-        {f.signals.length ? f.signals.map((s, i) => <View key={`${s.day}${s.at}`}>{i > 0 && <Rule inset={EDGE} />}<Past s={s} c={signalCandle(f, i)} last={last} /></View>
+        {f.signals.length ? f.signals.map((s, i) => <View key={`${s.day}${s.at}`}>{i > 0 && <Rule inset={EDGE} />}<Past s={s} tf={tf} c={signalCandle(f, i)} last={last} /></View>
         ) : <T s={12} soft style={{ padding: EDGE }}>{tt("No signal in the last month.")}</T>}
           </View></Fold>
         </View>

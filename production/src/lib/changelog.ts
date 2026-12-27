@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-27", where: "both", app: "4.0.12",
+    en: "Index signals show their candle, like 11:10–11:15, so they match the times on your chart. Before, only the closing time was shown. The signals are the same",
+    hi: "इंडेक्स के सिग्नल अब अपनी कैंडल दिखाते हैं, जैसे 11:10–11:15, ताकि समय आपके चार्ट से मिले। पहले सिर्फ़ बंद होने का समय दिखता था। सिग्नल वही हैं",
+    hl: "Index ke signals ab apni candle dikhate hain, jaise 11:10–11:15, taaki time aapke chart se mile. Pehle sirf close hone ka time dikhta tha. Signals wahi hain",
+  },
+  {
     day: "2026-12-25", where: "app", app: "4.0.11",
     en: "Index has a dropdown to switch between two kinds of signals: RSI limits, and the new EMA + RSI (EMA 9 crossing EMA 21 with RSI crossing its line). The chart draws both EMAs, and Last signals says how many reached the target or the SL",
     hi: "इंडेक्स में ड्रॉपडाउन से दो तरह के सिग्नल के बीच बदलें: RSI लिमिट, और नया EMA + RSI (EMA 9 का EMA 21 को और RSI का अपनी लाइन को क्रॉस करना)। चार्ट पर दोनों EMA दिखते हैं, और पिछले सिग्नल में दिखता है कि कितने टारगेट या SL तक पहुँचे",

@@ -3,7 +3,7 @@ import { Pressable, ScrollView, View } from "react-native";
 import Svg, { G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
 import type { Frame, Sig } from "@/lib/boards";
-import { pts } from "@/lib/format";
+import { later, pts } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
@@ -13,15 +13,8 @@ const FOOT = 16;
 export const RIGHT = 44;
 
 type Chart = Frame["chart"];
-/** "13:45" and 5 minutes: "13:50"; minus 5: "13:40". */
-const later = (hm: string, minutes: number) => {
-  const m = Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3)) + minutes;
-  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-};
 /** When the candle that starts at `hm` ends. The day's last one at 30 minutes is short: 15:15 to 15:30. */
 const endOf = (hm: string, minutes: number) => (later(hm, minutes) > "15:30" ? "15:30" : later(hm, minutes));
-/** And when the one that ends at `hm` starts. */
-export const startOf = (hm: string, minutes: number) => (minutes === 30 && hm === "15:30" ? "15:15" : later(hm, -minutes));
 /** The latest signal on the chart. */
 export const lastMark = (c: Chart) => c.marks.reduce<Chart["marks"][number] | undefined>((a, m) => (!a || m[0] > a[0] ? m : a), undefined);
 /** The candle of the `i`th latest signal: sent with it, or found on the chart (its marks are the same signals, oldest first). */

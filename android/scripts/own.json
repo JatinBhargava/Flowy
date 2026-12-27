@@ -1323,10 +1323,6 @@
     "EMA 9, EMA 21 को और RSI अपनी लाइन को, दोनों एक ही दिशा में क्रॉस करें।",
     "EMA 9, EMA 21 ko aur RSI apni line ko, dono ek hi direction mein cross karein."
   ],
-  "EMA crossed {0} · RSI crossed {1}": [
-    "EMA क्रॉस {0} · RSI क्रॉस {1}",
-    "EMA cross {0} · RSI cross {1}"
-  ],
   "RSI above its line": [
     "RSI लाइन के ऊपर",
     "RSI line ke upar"
@@ -1350,5 +1346,9 @@
   "These are for the RSI limits signals. The EMA + RSI signals send no notification.": [
     "ये RSI लिमिट वाले सिग्नल के लिए हैं। EMA + RSI के सिग्नल पर नोटिफ़िकेशन नहीं आता।",
     "Ye RSI limits wale signals ke liye hain. EMA + RSI ke signals par notification nahi aata."
+  ],
+  "Candle that crossed: EMA {0} · RSI {1}": [
+    "क्रॉस वाली कैंडल: EMA {0} · RSI {1}",
+    "Cross wali candle: EMA {0} · RSI {1}"
   ]
 }

@@ -9,7 +9,7 @@ import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { type Levels, RANGE, useLevels } from "@/lib/index-levels";
-import { dm, type IndexOption, type IndexSignal, outcome, pts, type Side, tone } from "@/lib/index-signal";
+import { candle, dm, type IndexOption, type IndexSignal, outcome, pts, type Side, tone } from "@/lib/index-signal";
 import ODDS from "@/lib/index-odds.json";
 import type { Pulse } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
@@ -155,7 +155,7 @@ export function IndexLights({ data, pulse, onOpen }: { data?: Answer; pulse?: Pu
         const side = amber ? amber.forming : hit?.now?.side;
         const text = amber
           ? side === "buy" ? tt("Buy forming") : tt("Sell forming")
-          : hit ? `${side === "buy" ? tt("Buy") : tt("Sell")} ${hit.now!.at}` : tt("No signal");
+          : hit ? `${side === "buy" ? tt("Buy") : tt("Sell")} ${candle(hit.now!.at, hit.tf)}` : tt("No signal");
         const tf = (amber ?? hit)?.tf;
         const dot = amber ? "bg-amber-400" : side === "buy" ? "bg-gain" : side === "sell" ? "bg-loss" : "bg-muted-foreground/40";
         return (
@@ -191,7 +191,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
   const [state, dot] = forming
     ? [forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: high }), "bg-mustard"]
     : now
-    ? [now.side === "buy" ? tt("Buy signal at {0}", { 0: now.at }) : tt("Sell signal at {0}", { 0: now.at }), now.side === "buy" ? "bg-gain" : "bg-loss"]
+    ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: candle(now.at, tf) }) : tt("Sell · {0} candle", { 0: candle(now.at, tf) }), now.side === "buy" ? "bg-gain" : "bg-loss"]
     : ma < low && rsi <= ma
       ? [tt("RSI below {0}: a buy comes if it crosses above its line now", { 0: low }), "bg-mustard"]
       : ma > high && rsi >= ma
@@ -253,7 +253,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
       </div>
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
-        <SignalTable signals={f.signals} price={x.price} sub={(s) => <span className="whitespace-nowrap">{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span>} />
+        <SignalTable tf={tf} signals={f.signals} price={x.price} sub={(s) => <span className="whitespace-nowrap">{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span>} />
       </div>
       <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
         {tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")}{" "}
