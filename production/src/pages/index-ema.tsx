@@ -7,7 +7,7 @@ import { Hero } from "@/components/layout";
 import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { candle, dm, type IndexSignal, opened, outcome, pts, type Side, stateWords, tone } from "@/lib/index-signal";
+import { candle, dm, type IndexSignal, gapNote, opened, outcome, pts, type Side, tone } from "@/lib/index-signal";
 import { useLivePulse } from "@/lib/pulse";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +37,7 @@ interface Frame {
   signals: Sig[];
   chart: {
     t: string[]; o: number[]; h: number[]; l: number[]; c: number[];
-    fast: number[]; slow: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side, IndexSignal["state"]?][];
+    fast: number[]; slow: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][];
   };
 }
 /** [signals, average %, ± 95 %] / [signals, % target first, % SL first] */
@@ -58,9 +58,6 @@ interface Answer {
   session?: string;
   computed?: string;
   window?: number;
-  /** the gap asked for, in ATRs, and the candles a signal may wait */
-  gap?: number;
-  patience?: number;
   rows?: Row[];
 }
 
@@ -82,9 +79,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
   if (!f) return null;
   const last = px ?? x.price;
   const chg = px && x.prev ? 100 * (px / x.prev - 1) : x.chg;
-  // the day's last signal; a cancelled one only when there is nothing else
-  const now = f.signals.find((s) => s.today && s.state !== "cancelled") ?? f.signals.find((s) => s.today);
-  const off = now?.state === "cancelled";
+  const now = f.signals.find((s) => s.today);
   const p = now?.sl != null ? now : undefined;
   const result = p && outcome(p, last);
   const odds = p && x.odds?.[tf]?.[p.side];
@@ -97,12 +92,12 @@ function Card({ x, px }: { x: Row; px?: number }) {
         <div className="min-w-0">
           <h2 className="font-heading text-base leading-tight font-semibold">{x.name}</h2>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", !now || off ? "bg-muted-foreground/40" : now.state === "waiting" ? "bg-amber-400" : now.side === "buy" ? "bg-gain" : "bg-loss")} />
-            <span className={cn(now && !off && "font-medium text-foreground")}>
+            <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", now ? (now.side === "buy" ? "bg-gain" : "bg-loss") : "bg-muted-foreground/40")} />
+            <span className={cn(now && "font-medium text-foreground")}>
               {now ? (now.side === "buy" ? tt("Buy · {0} candle", { 0: candle(now.at, tf) }) : tt("Sell · {0} candle", { 0: candle(now.at, tf) })) : tt("No signal on {0}", { 0: dm(x.day) })}
             </span>
           </p>
-          {now?.state && <p className="mt-0.5 pl-3 text-xs text-muted-foreground">{stateWords(now, tf)}</p>}
+          {now?.note && <p className="mt-0.5 pl-3 text-xs text-muted-foreground">{gapNote(now, tf)}</p>}
         </div>
         <div className="text-right">
           <p className="font-semibold">{pts(last)}</p>
@@ -112,7 +107,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
       {/* every timeframe's last signal of the day, so one on another timeframe is not missed */}
       <div className="flex flex-wrap gap-1.5 px-4 pt-3" role="group" aria-label={tt("Last signal of the day on each timeframe")}>
         {TFS.map((k) => {
-          const s = x.tf[k]?.signals.find((v) => v.today && v.state !== "cancelled");
+          const s = x.tf[k]?.signals.find((v) => v.today);
           return (
             <button
               key={k}
@@ -126,7 +121,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
             >
               {tt("{0} min", { 0: k })}{" "}
               <span className={cn("font-medium", s ? (s.side === "buy" ? "text-gain" : "text-loss") : "text-muted-foreground")}>
-                {s ? `${s.side === "buy" ? tt("Buy") : tt("Sell")} ${candle(s.at, k)}${s.state === "waiting" ? ` · ${tt("Waiting")}` : ""}` : "—"}
+                {s ? `${s.side === "buy" ? tt("Buy") : tt("Sell")} ${candle(s.at, k)}` : "—"}
               </span>
             </button>
           );
@@ -170,7 +165,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
             { label: "EMA 9", values: c.fast, stroke: "var(--line-blue)" },
             { label: "EMA 21", values: c.slow, stroke: "var(--foreground)", dash: "5 3" },
           ]}
-          marks={c.marks.map(([i, side, state]) => ({ i, label: state === "cancelled" ? "✕" : `${side === "buy" ? tt("Buy") : tt("Sell")}${state === "waiting" ? " …" : ""}`, at: side === "buy" ? "low" : "high" }))}
+          marks={c.marks.map(([i, side]) => ({ i, label: side === "buy" ? tt("Buy") : tt("Sell"), at: side === "buy" ? "low" : "high" }))}
           levels={p ? [{ label: tt("Target"), value: p.target!, stroke: "var(--gain)" }, { label: tt("SL"), value: p.sl!, stroke: "var(--loss)" }] : undefined}
           rsi={{ values: c.rsi, ma: c.ma, guides: [30, 50, 70], share: 0.36 }}
           height={350}
@@ -179,11 +174,11 @@ function Card({ x, px }: { x: Row; px?: number }) {
       </div>
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
-        <SignalTable tf={tf} signals={f.signals} price={last} sub={(s) => <><span className="whitespace-nowrap">EMA {opened(s.ema_at, tf)}</span><span className="max-sm:hidden"> · </span><span className="whitespace-nowrap max-sm:block">RSI {opened(s.rsi_at, tf)}</span>{s.state === "confirmed" && s.state_at !== s.at && <span className="block whitespace-nowrap text-muted-foreground" title={stateWords(s, tf)}><span aria-hidden>✓ {opened(s.state_at!, tf)}</span><span className="sr-only">{stateWords(s, tf)}</span></span>}</>} />
+        <SignalTable tf={tf} signals={f.signals} price={last} sub={(s) => <><span className="whitespace-nowrap">EMA {opened(s.ema_at, tf)}</span><span className="max-sm:hidden"> · </span><span className="whitespace-nowrap max-sm:block">RSI {opened(s.rsi_at, tf)}</span></>} />
       </div>
       {t && (
         <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-          {tt("Confirmed signals, 2020–26: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
+          {tt("Tested on 2020–26 at this setting: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
             0: t.buy[0], 1: pct(t.buy[1]), 2: t.sell[0], 3: pct(t.sell[1]),
           })}
         </p>
@@ -218,8 +213,7 @@ export function IndexEma() {
           <Notes>
             <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
               <p>{tt("The two crosses seldom land on the same candle, so they make one signal when they come within {0} candles of each other, in either order. Both must still hold when the second one comes. The signal is the candle that completes the pair.", { 0: window })} {tt("Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.")}</p>
-              <p>{tt("A signal then waits until EMA 9 and 21 are at least {0} × ATR 14 apart, for up to {1} candles. Waiting: not there yet. Confirmed: act from here; the entry, SL and target count from that candle (✓ in the list). Cancelled (✕ on the chart): the lines crossed back first, or the gap stayed too small.", { 0: v?.gap ?? 0.1, 1: v?.patience ?? 6 })}</p>
-              <p>{tt("On 5-minute candles in 2020–26 this cut the signals that flipped within 6 candles from 26% to 15%. It makes losses smaller; it did not make the rule profitable.")}</p>
+              <p>{tt("The note under a signal says whether EMA 9 and 21 got at least 0.05 × ATR 14 apart within 6 candles. It is information only and never delays or cancels a signal. On 5-minute candles in 2020–26, 26% of all signals flipped within 6 candles, and 19% of those with a clear gap; the average result was about the same.")}</p>
               <p>{tt("RSI is 14 candles and its SMA is 14. Only finished candles count, so a signal never disappears. The board is updated every 5 minutes in market hours.")}</p>
               <p>{tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")} {tt("Watch only: nothing here is traded.")}</p>
             </div>

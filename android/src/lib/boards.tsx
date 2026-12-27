@@ -124,14 +124,8 @@ export interface Sig {
   /** the closest it came to the target before it ended (server: index_rsi.py plan()) */
   best?: number | null;
   option?: IndexOption;
-  /** the EMA rule (server: index_ema.py confirm()): a cross waits until the EMAs are `need` apart; `state_at`: the close of the
-   *  candle that decided it; `close`: of the signal's own candle, as `price` is the confirmed entry */
-  state?: "waiting" | "confirmed" | "cancelled";
-  state_at?: string;
-  why?: "back" | "slow" | null;
-  gap?: number;
-  need?: number;
-  close?: number;
+  /** the EMA rule only (server: index_ema.py gap_note()): how far apart the EMAs got, `is` against `need`; information only */
+  note?: { gap: "clear" | "small" | "back" | "stayed"; at: string; is: number; need: number };
 }
 type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?];
 export interface Frame {
@@ -148,7 +142,7 @@ export interface Frame {
   crosses?: Cross[];
   /** today's crosses' options, by "13:30:sell" (index_options.py) */
   options?: Record<string, IndexOption>;
-  chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side, Sig["state"]?][]; /** EMA 9 and EMA 21 */ fast?: number[]; slow?: number[] };
+  chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][]; /** EMA 9 and EMA 21 */ fast?: number[]; slow?: number[] };
 }
 export interface Turned { side: Side; day: string; at: string }
 export interface IndexRow {
@@ -223,7 +217,7 @@ export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?
     if (rsi > ma && r0 <= m0 && meet < low) forming = "buy";
     else if (rsi < ma && r0 >= m0 && meet > high) forming = "sell";
   }
-  return { f, last, chg, rsi, ma, live, forming, now: f.signals.find((s) => s.today && s.state !== "cancelled") };
+  return { f, last, chg, rsi, ma, live, forming, now: f.signals.find((s) => s.today) };
 }
 
 /** The EMA rule's board, read only once it is chosen. It has no limits: 30 and 70 are only the chart's guide lines. */

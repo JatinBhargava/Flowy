@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-27", where: "both", app: "4.0.15",
+    en: "EMA + RSI signals on the indexes show at once again, with entry, SL and target. How far apart the two EMAs are is now only a note on the signal; it no longer delays or cancels it",
+    hi: "इंडेक्स के EMA + RSI सिग्नल फिर से तुरंत दिखते हैं, एंट्री, SL और टारगेट के साथ। दोनों EMA में कितना अंतर है, यह अब सिग्नल पर सिर्फ़ एक नोट है; इससे सिग्नल रुकता या रद्द नहीं होता",
+    hl: "Index ke EMA + RSI signals phir se turant dikhte hain, entry, SL aur target ke saath. Dono EMA mein kitna gap hai, ye ab signal par sirf ek note hai; isse signal rukta ya cancel nahi hota",
+  },
+  {
     day: "2026-12-27", where: "both", app: "4.0.14",
     en: "EMA + RSI signals on the indexes now wait until the two EMAs are clearly apart: Waiting, then Confirmed or Cancelled. Entry, SL and target count from the candle that confirmed it. Fewer false signals; still information only",
     hi: "इंडेक्स के EMA + RSI सिग्नल अब दोनों EMA में साफ़ अंतर आने तक रुकते हैं: इंतज़ार, फिर पक्का या रद्द। एंट्री, SL और टारगेट उसी कैंडल से गिने जाते हैं जिसने पक्का किया। झूठे सिग्नल कम; फिर भी सिर्फ़ जानकारी के लिए",

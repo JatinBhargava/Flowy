@@ -22,7 +22,7 @@ export function signalCandle(f: Frame, i: number) {
   const s = f.signals[i];
   const m = f.chart.marks[f.chart.marks.length - 1 - i];
   const [o, h, l] = s?.ohl ?? (m ? [f.chart.o[m[0]], f.chart.h[m[0]], f.chart.l[m[0]]] : []);
-  return s && o != null ? { o, h: h!, l: l!, c: s.close ?? s.price } : undefined;
+  return s && o != null ? { o, h: h!, l: l!, c: s.price } : undefined;
 }
 /** One candle, with its start and end ("22 Dec 12:45–13:00"): a signal comes at the end. */
 export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: `${c.t[i]}–${endOf(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i], fast: c.fast?.[i], slow: c.slow?.[i] });
@@ -91,14 +91,13 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
       {chart.slow && <Path d={path(chart.slow, y)} fill="none" stroke={th.ink} strokeWidth={1.2} strokeDasharray="4 3" />}
       {chart.fast && <Path d={path(chart.fast, y)} fill="none" stroke={th.blue} strokeWidth={1.5} />}
       {lv.map((v, k) => <Line key={k} x1={0} x2={full} y1={y(v)} y2={y(v)} stroke={k ? th.gain : th.loss} strokeWidth={1} />)}
-      {chart.marks.map(([i, side, state]) => {
+      {chart.marks.map(([i, side]) => {
         const buy = side === "buy";
-        // a cancelled one is only a faded arrow and a cross: several can fall within a few candles, and words would overlap
         const at = buy ? y(chart.l[i]) + 3 : y(chart.h[i]) - 3;
         return (
-          <G key={`${i}${side}`} opacity={state === "cancelled" ? 0.6 : 1}>
+          <G key={`${i}${side}`}>
             <Path d={`M${x(i)},${at}l-4,${buy ? 6 : -6}h8z`} fill={th.ink} />
-            <SvgText x={x(i)} y={buy ? at + 15 : at - 8} fontSize={9} fontWeight="600" fill={th.ink} textAnchor={x(i) > full - 24 ? "end" : "middle"}>{state === "cancelled" ? "✕" : `${buy ? tt("Buy") : tt("Sell")}${state === "waiting" ? " …" : ""}`}</SvgText>
+            <SvgText x={x(i)} y={buy ? at + 15 : at - 8} fontSize={9} fontWeight="600" fill={th.ink} textAnchor={x(i) > full - 12 ? "end" : "middle"}>{buy ? tt("Buy") : tt("Sell")}</SvgText>
           </G>
         );
       })}
