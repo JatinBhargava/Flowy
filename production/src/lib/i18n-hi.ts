@@ -2457,4 +2457,13 @@ export const HI: Record<string, string> = {
   "Buy · {0} candle": "खरीद · {0} की कैंडल",
   "Sell · {0} candle": "बिक्री · {0} की कैंडल",
   "Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.": "समय कैंडल का है, जैसे चार्ट पर: 11:10–11:15 वाली कैंडल 11:10 पर खुली और सिग्नल 11:15 पर आया।",
+  "Cancelled": "रद्द",
+  "Waiting: EMA gap {0}, needs {1}": "इंतज़ार: EMA का अंतर {0}, चाहिए {1}",
+  "Cancelled: the lines crossed back": "रद्द: लाइनें वापस क्रॉस हो गईं",
+  "Cancelled: the EMA gap stayed too small": "रद्द: EMA का अंतर कम ही रहा",
+  "Confirmed at once": "तुरंत पक्का हुआ",
+  "Confirmed on the {0} candle": "{0} की कैंडल पर पक्का हुआ",
+  "A signal then waits until EMA 9 and 21 are at least {0} × ATR 14 apart, for up to {1} candles. Waiting: not there yet. Confirmed: act from here; the entry, SL and target count from that candle (✓ in the list). Cancelled (✕ on the chart): the lines crossed back first, or the gap stayed too small.": "फिर सिग्नल तब तक रुकता है जब तक EMA 9 और 21 में कम से कम {0} × ATR 14 का अंतर न हो, ज़्यादा से ज़्यादा {1} कैंडल। इंतज़ार: अभी नहीं हुआ। पक्का: यहीं से मानें; एंट्री, SL और टारगेट उसी कैंडल से गिने जाते हैं (सूची में ✓)। रद्द (चार्ट पर ✕): लाइनें पहले वापस क्रॉस हो गईं, या अंतर कम ही रहा।",
+  "On 5-minute candles in 2020–26 this cut the signals that flipped within 6 candles from 26% to 15%. It makes losses smaller; it did not make the rule profitable.": "2020–26 में 5 मिनट की कैंडल पर, 6 कैंडल के भीतर पलटने वाले सिग्नल 26% से घटकर 15% रह गए। इससे घाटा कम होता है; नियम मुनाफ़े वाला नहीं बना।",
+  "Confirmed signals, 2020–26: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.": "पक्के सिग्नल, 2020–26: {0} खरीद का औसत {1} और {2} बिक्री का {3}, 15:15 तक, चार्ज से पहले। भरोसेमंद मुनाफ़ा नहीं, इसलिए सिर्फ़ जानकारी के लिए।",
 }

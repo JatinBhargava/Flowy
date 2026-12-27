@@ -65,7 +65,9 @@ def test_signals_are_newest_first_with_both_cross_times_and_levels():
     for s in f["signals"]:
         i = [e.strftime("%Y-%m-%d%H:%M") for e in end].index(s["day"] + s["at"])
         assert x[s["side"]][i] and s["at"] in (s["ema_at"], s["rsi_at"])
+        assert s["close"] == round(float(b["close"].iloc[i]), 2)
         if s.get("sl"):
+            assert s["state"] == "confirmed"
             assert (s["sl"] < s["price"] < s["target"]) if s["side"] == "buy" else (s["sl"] > s["price"] > s["target"])
 
 
@@ -78,13 +80,62 @@ def test_todays_signals_name_their_option(tmp_path):
         out = E.with_options(E.board({"NIFTY 50": _walk(seed)}, now), now, folder=tmp_path)
         sigs = [s for f in out["rows"][0]["tf"].values() for s in f["signals"]]
         assert all("crosses" not in f and "options" not in f for f in out["rows"][0]["tf"].values())
-        if any(s["today"] for s in sigs):
+        if any(s["today"] and s["state"] == "confirmed" for s in sigs):
             break
-    assert any(s["today"] for s in sigs)
+    assert any("option" in s for s in sigs)
     for s in sigs:
-        assert ("option" in s) == s["today"]
-        if s["today"]:
+        assert ("option" in s) == (s["today"] and s["state"] == "confirmed")
+        if "option" in s:
             assert s["option"]["kind"] == ("CE" if s["side"] == "buy" else "PE")
+
+
+def _lines(gap, osc):
+    n, g, o = len(gap), np.array(gap, float), np.array(osc, float)
+    return {"fast": g, "slow": np.zeros(n), "rsi": o, "ma": np.zeros(n), "buy": np.r_[True, np.zeros(n - 1, bool)], "sell": np.zeros(n, bool)}
+
+
+def test_a_signal_waits_for_the_gap_and_is_cancelled_when_a_pair_crosses_back():
+    def of(gap, osc=None, day=None, over=False):
+        n = len(gap)
+        return E.confirm(_lines(gap, osc or [1] * n), np.full(n, 3.0), np.array(day or [1] * n), 0, over)
+    assert of([5]) == ("confirmed", 0, None)                                  # wide enough at once
+    assert of([1, 2, 3, 9]) == ("confirmed", 2, None)
+    assert of([1, 2]) == ("waiting", 1, None)
+    assert of([1, 2], over=True) == ("cancelled", 1, "slow")                  # the day is done
+    assert of([1, -1, 9]) == ("cancelled", 1, "back")                         # EMA back: 24 Dec 2026, NIFTY 50 09:25
+    assert of([1, 9], [1, -1]) == ("cancelled", 1, "back")                    # RSI back, though the gap is there
+    assert of([1] * 7) == ("cancelled", 6, "slow") and of([1] * 6) == ("waiting", 5, None)
+    assert of([1] * 6 + [3]) == ("confirmed", 6, None) and of([1] * 7 + [9]) == ("cancelled", 6, "slow")
+    assert of([1, 9], day=[1, 2]) == ("cancelled", 0, "slow")                 # never into the next day
+    down = _lines([-1, -4], [-1, -1])
+    down["buy"], down["sell"] = down["sell"], down["buy"]
+    assert E.confirm(down, np.full(2, 3.0), np.ones(2), 0) == ("confirmed", 1, None)
+
+
+def test_atr_leaves_the_overnight_gap_out():
+    t = pd.DatetimeIndex([*pd.date_range("2026-12-23 09:15", periods=75, freq="5min"), *pd.date_range("2026-12-24 09:15", periods=3, freq="5min")])
+    c = np.r_[np.full(75, 100.0), np.full(3, 500.0)]
+    d = pd.DataFrame({"open": c, "high": c + 1, "low": c - 1, "close": c}, index=t)
+    assert np.allclose(E.atr(d), 2.0)
+    d.loc[t[40], ["high", "low", "close"]] = [111.0, 109.0, 110.0]             # a jump inside the day counts
+    assert E.atr(d)[40] > 2.5
+
+
+def test_the_state_only_moves_on_and_a_confirmed_one_counts_from_its_candle():
+    d, seen = _walk(4), {}
+    b, end = bars(d, 5)
+    for m in range(9 * 60 + 40, 15 * 60 + 35, 5):
+        f = E.board({"NIFTY 50": d}, datetime(2026, 12, 23, m // 60, m % 60))["rows"][0]["tf"]["5"]
+        for s in f["signals"]:
+            k = (s["day"], s["at"], s["side"])
+            if k in seen and seen[k]["state"] != "waiting":
+                assert (s["state"], s["state_at"], s["price"]) == tuple(seen[k][x] for x in ("state", "state_at", "price"))
+            seen[k] = s
+            assert s["state"] != "waiting" or s["today"]
+            assert (s["gap"] >= s["need"]) if s["state"] == "confirmed" else "sl" not in s
+            if s["state"] == "confirmed":
+                assert s["price"] == round(float(b["close"][end == pd.Timestamp(f"{s['day']} {s['state_at']}")].iloc[0]), 2)
+    assert {s["state"] for s in seen.values()} == {"confirmed", "cancelled"}  # by the close nothing waits
 
 
 def test_no_candles_is_said_not_raised():

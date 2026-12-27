@@ -2457,4 +2457,13 @@ export const HINGLISH: Record<string, string> = {
   "Buy · {0} candle": "Buy · {0} ki candle",
   "Sell · {0} candle": "Sell · {0} ki candle",
   "Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.": "Time candle ka hai, jaise chart par: 11:10–11:15 wali candle 11:10 par khuli aur signal 11:15 par aaya.",
+  "Cancelled": "Cancelled",
+  "Waiting: EMA gap {0}, needs {1}": "Waiting: EMA gap {0}, chahiye {1}",
+  "Cancelled: the lines crossed back": "Cancelled: lines wapas cross ho gayin",
+  "Cancelled: the EMA gap stayed too small": "Cancelled: EMA gap kam hi raha",
+  "Confirmed at once": "Turant confirm hua",
+  "Confirmed on the {0} candle": "{0} ki candle par confirm hua",
+  "A signal then waits until EMA 9 and 21 are at least {0} × ATR 14 apart, for up to {1} candles. Waiting: not there yet. Confirmed: act from here; the entry, SL and target count from that candle (✓ in the list). Cancelled (✕ on the chart): the lines crossed back first, or the gap stayed too small.": "Phir signal tab tak rukta hai jab tak EMA 9 aur 21 mein kam se kam {0} × ATR 14 ka gap na ho, zyada se zyada {1} candles. Waiting: abhi nahi hua. Confirmed: yahin se maanein; entry, SL aur target usi candle se gine jaate hain (list mein ✓). Cancelled (chart par ✕): lines pehle wapas cross ho gayin, ya gap kam hi raha.",
+  "On 5-minute candles in 2020–26 this cut the signals that flipped within 6 candles from 26% to 15%. It makes losses smaller; it did not make the rule profitable.": "2020–26 mein 5-minute candles par, 6 candles ke andar palatne wale signals 26% se 15% reh gaye. Isse loss kam hota hai; rule profitable nahi bana.",
+  "Confirmed signals, 2020–26: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.": "Confirmed signals, 2020–26: {0} buys ka average {1} aur {2} sells ka {3}, 15:15 tak, charges se pehle. Reliable profit nahi, isliye sirf jaankari ke liye.",
 }

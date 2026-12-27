@@ -1299,10 +1299,6 @@
     "{1} में से {0} सिग्नल मेल खाते हैं",
     "{1} mein se {0} signal match"
   ],
-  "Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), within 3 candles of each other. Sell: both cross below. Tested on 2020–26 with no reliable profit: information only.": [
-    "खरीद: EMA 9, EMA 21 के ऊपर और RSI 14 अपनी लाइन (SMA 14) के ऊपर क्रॉस करे, 3 कैंडल के भीतर। बिक्री: दोनों नीचे क्रॉस करें। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं: सिर्फ़ जानकारी के लिए।",
-    "Buy: EMA 9, EMA 21 ke upar aur RSI 14 apni line (SMA 14) ke upar cross kare, 3 candles ke andar. Sell: dono neeche cross karein. 2020–26 ke test mein reliable profit nahi: sirf jaankari ke liye."
-  ],
   "Candles with EMA 9 and EMA 21, and RSI 14 with its smoothed line": [
     "कैंडल, EMA 9 और EMA 21, और RSI 14 अपनी स्मूद लाइन के साथ",
     "Candles, EMA 9 aur EMA 21, aur RSI 14 apni smoothed line ke saath"
@@ -1354,5 +1350,9 @@
   "Never moved toward the target": [
     "टारगेट की तरफ़ गया ही नहीं",
     "Target ki taraf gaya hi nahi"
+  ],
+  "Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), within 3 candles of each other. Sell: both cross below. It is confirmed once the EMAs are 0.1 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.": [
+    "खरीद: EMA 9, EMA 21 के ऊपर और RSI 14 अपनी लाइन (SMA 14) के ऊपर क्रॉस करे, 3 कैंडल के भीतर। बिक्री: दोनों नीचे क्रॉस करें। EMA में 0.1 × ATR का अंतर आने पर पक्का, और एंट्री, SL व टारगेट वहीं से गिने जाते हैं। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं: सिर्फ़ जानकारी के लिए।",
+    "Buy: EMA 9, EMA 21 ke upar aur RSI 14 apni line (SMA 14) ke upar cross kare, 3 candles ke andar. Sell: dono neeche cross karein. EMA mein 0.1 × ATR ka gap aane par confirm, aur entry, SL aur target wahin se gine jaate hain. 2020–26 ke test mein reliable profit nahi: sirf jaankari ke liye."
   ]
 }

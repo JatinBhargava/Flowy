@@ -31,6 +31,13 @@ export interface IndexSignal {
   hit_at?: string | null;
   exit?: number | null;
   option?: IndexOption;
+  /** the EMA rule only: a cross waits for the gap between the EMAs (server: index_ema.py confirm()). `state_at`: the close of
+   *  the candle that decided it, or of the latest one; `why` cancelled: a pair crossed back, or the gap stayed too small */
+  state?: "waiting" | "confirmed" | "cancelled";
+  state_at?: string;
+  why?: "back" | "slow" | null;
+  gap?: number;
+  need?: number;
 }
 
 export const pts = (v: number) => v.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -42,8 +49,8 @@ export function outcome(s: IndexSignal, last: number) {
   const out = s.exit ?? last;
   const gain = 100 * (s.side === "buy" ? 1 : -1) * (out / s.price - 1);
   const word =
-    s.sl == null ? "—" : s.hit === "target" ? tt("Target {0}", { 0: s.hit_at! }) : s.hit === "sl" ? tt("SL {0}", { 0: s.hit_at! }) : s.hit === "out" ? tt("Neither") : tt("open");
-  return { word, gain: s.sl == null ? null : gain, cls: s.hit === "target" ? "text-gain" : s.hit === "sl" ? "text-loss" : "" };
+    s.state === "waiting" ? tt("Waiting") : s.state === "cancelled" ? tt("Cancelled") : s.sl == null ? "—" : s.hit === "target" ? tt("Target {0}", { 0: s.hit_at! }) : s.hit === "sl" ? tt("SL {0}", { 0: s.hit_at! }) : s.hit === "out" ? tt("Neither") : tt("open");
+  return { word, gain: s.sl == null ? null : gain, cls: s.hit === "target" ? "text-gain" : s.hit === "sl" ? "text-loss" : s.state === "cancelled" ? "text-muted-foreground" : "" };
 }
 
 /** The date in India now, "2026-12-25". */
@@ -57,3 +64,10 @@ export function opened(at: string, tf: string) {
 }
 /** A signal's candle, "11:10–11:15" (user, 27 Dec 2026: the closing time alone read as the next candle on their chart). */
 export const candle = (at: string, tf: string) => `${opened(at, tf)}–${at}`;
+
+/** What became of a cross, in words. */
+export function stateWords(s: IndexSignal, tf: string) {
+  if (s.state === "waiting") return tt("Waiting: EMA gap {0}, needs {1}", { 0: s.gap!.toFixed(1), 1: s.need!.toFixed(1) });
+  if (s.state === "cancelled") return s.why === "back" ? tt("Cancelled: the lines crossed back") : tt("Cancelled: the EMA gap stayed too small");
+  return s.state_at === s.at ? tt("Confirmed at once") : tt("Confirmed on the {0} candle", { 0: candle(s.state_at!, tf) });
+}
