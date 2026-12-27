@@ -3,10 +3,13 @@ giving option to opt-in for notification on current filter applied"). Every kind
 
     WHO      each user's choice is kept with their account (Supabase Auth user_metadata "push", written by the app):
              {"devices": [{"t": FCM token, "lang": "en" | "hi" | "hinglish"}], "index": ["15", ...] timeframes or null,
+              "ema": the same for the EMA + RSI signals,
               "stocks": {"r5": "60" | "55" | "50", "min": 1.5, "unit": "pct" | "rs"} or null, "orders": true | false,
               "orb": {"range": "09:30" | "09:45", "volume": 0 | 2 | 3 | 5, "sides": "mixed" | "long" | "short", "max_stop": 0-3,
               "trend": true | false} or null}
     INDEX    a cross that has just finished, at the user's own limits (user_metadata "index_rsi"); publisher
+    EMA      an EMA + RSI signal that has just been confirmed (index_ema.py; user, 27 Dec 2026: "also add notification for
+             ema+rsi"); publisher
     STOCKS   a stock that newly passes the user's filter on the RSI 60 board, once a stock a day; publisher
     BREAKOUTS a stock that leaves its range while it passes the user's Breakouts filter: orb_alerts.py; publisher
     ORDERS   the owner's own trades (aitrader/manual_trades.py): filled, closed, failed, without a stop loss. Only to a
@@ -61,6 +64,7 @@ TEXT = {
     "option": {"en": "Option: buy {o}", "hi": "ऑप्शन: {o} खरीदें", "hinglish": "Option: {o} kharido"},
     "sl": {"en": "Stop loss", "hi": "स्टॉप लॉस", "hinglish": "Stop loss"},
     "target": {"en": "Target", "hi": "टारगेट", "hinglish": "Target"},
+    "confirmed": {"en": "Confirmed on the {c} candle", "hi": "{c} की कैंडल पर पक्का हुआ", "hinglish": "{c} ki candle par confirm hua"},
     "filled": {"en": "Bought", "hi": "खरीदा गया", "hinglish": "Khareeda gaya"},
     "hit_target": {"en": "Target hit", "hi": "टारगेट पूरा", "hinglish": "Target hit"},
     "hit_sl": {"en": "Stop loss hit", "hi": "स्टॉप लॉस लगा", "hinglish": "Stop loss laga"},
@@ -150,7 +154,7 @@ def clean(user: dict) -> dict | None:
                if isinstance(d, dict) and isinstance(d.get("t"), str) and 20 < len(d["t"]) < 500][-MAX_DEVICES:]
     if not devices:
         return None
-    tfs = p.get("index")
+    tfs = lambda k: [t for t in p[k] if t in ("5", "15", "30")] if isinstance(p.get(k), list) else []  # noqa: E731
     s, stocks = p.get("stocks"), None
     if isinstance(s, dict) and s.get("r5") in ("60", "55", "50"):
         least = s.get("min")
@@ -165,7 +169,7 @@ def clean(user: dict) -> dict | None:
     lv = lv if isinstance(lv, dict) else {}
     num = lambda k: float(lv[k]) if isinstance(lv.get(k), (int, float)) and not isinstance(lv.get(k), bool) else None  # noqa: E731
     return {"id": str(user.get("id")), "email": (user.get("email") or "").lower(), "devices": devices,
-            "index": [t for t in tfs if t in ("5", "15", "30")] if isinstance(tfs, list) else [],
+            "index": tfs("index"), "ema": tfs("ema"),
             "low": num("low"), "high": num("high"), "stocks": stocks, "orb": orb, "orders": p.get("orders") is True}
 
 
@@ -262,23 +266,55 @@ def index_text(x: dict, lang: str) -> tuple[str, str]:
             " · ".join(parts) + f" · {x['at']}" + (f"\n{say('option', lang, o=o)}" if o else ""))
 
 
-def index_board(board: dict, now: datetime) -> int:
+def _signals(board: dict, now: datetime, kind: str, find, text, path, tag) -> int:
+    """``find``'s signals of ``board`` to everyone who wants them, each once. ``kind``: what they are noted under in STATE."""
     now = now.replace(tzinfo=None)
     if not ready() or not board.get("ok") or not _market(now):
         return 0
     n = 0
     with _lock:
         st, today = _load(), now.date().isoformat()
-        sent = st.get("index") if (st.get("index") or {}).get("day") == today else {"day": today, "keys": []}
+        sent = st.get(kind) if (st.get(kind) or {}).get("day") == today else {"day": today, "keys": []}
         for who in people():
-            for x in index_new(board, who, now):
+            for x in find(board, who, now):
                 k = f"{who['id']}|{x['name']}|{x['tf']}|{x['side']}|{x['at']}"
                 if k not in sent["keys"]:
                     sent["keys"].append(k)                             # noted first: rather one missed than one sent twice
-                    st["index"] = sent
+                    st[kind] = sent
                     _save(st)
-                    n += _tell(who, lambda lang, x=x: index_text(x, lang), "index", "/indexes", f"{x['name']}-{x['tf']}")
+                    n += _tell(who, lambda lang, x=x: text(x, lang), "index", path(x), tag(x))
     return n
+
+
+def index_board(board: dict, now: datetime) -> int:
+    return _signals(board, now, "index", index_new, index_text, lambda x: "/indexes", lambda x: f"{x['name']}-{x['tf']}")
+
+
+# ---------------------------------------------------------------- EMA + RSI signals on the indexes
+
+def ema_new(board: dict, who: dict, now: datetime) -> list[dict]:
+    """The EMA + RSI signals (index_ema.board) just confirmed on the timeframes this user follows. One that waits is not told,
+    nor one that is cancelled: only then are there an entry, an SL and a target."""
+    return [{"name": row["name"], "tf": tf, **{k: s.get(k) for k in ("side", "at", "price", "sl", "target", "option", "state_at")}}
+            for row in board.get("rows") or [] for tf in who["ema"] for s in (row["tf"].get(tf) or {}).get("signals") or []
+            if s["state"] == "confirmed" and s["day"] == now.date().isoformat() and 0 <= _ago(now, s["state_at"]) <= FRESH_MIN]
+
+
+def _candle(at: str, tf: str) -> str:
+    """"09:30" on 5 minutes: "09:25–09:30", as the pages show it."""
+    h, m = map(int, at.split(":"))
+    start = h * 60 + m - int(tf)
+    return f"{start // 60:02d}:{start % 60:02d}–{at}"
+
+
+def ema_text(x: dict, lang: str) -> tuple[str, str]:
+    _, text = index_text({**x, "at": _candle(x["at"], x["tf"])}, lang)
+    return (f"{x['name']} · {say(x['side'], lang)} · EMA + RSI · {x['tf']} min",
+            f"{text}\n{say('confirmed', lang, c=_candle(x['state_at'], x['tf']))}")
+
+
+def ema_board(board: dict, now: datetime) -> int:
+    return _signals(board, now, "ema", ema_new, ema_text, lambda x: f"/indexes?rule=ema&tf={x['tf']}", lambda x: f"ema-{x['name']}-{x['tf']}")
 
 
 # ---------------------------------------------------------------- stocks on the user's filter

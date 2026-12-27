@@ -285,7 +285,8 @@ def save_index_rsi(sb, indices) -> None:
 
 
 def save_index_ema(sb, indices) -> None:
-    """The website's Index EMA page (index_ema.py), after the index board on the same candles. No event, no notification."""
+    """The website's Index EMA page (index_ema.py), after the index board on the same candles, and its notifications. No event."""
+    from . import push
     try:
         from .index_ema import board, with_options
         from .index_rsi import official_close
@@ -299,6 +300,7 @@ def save_index_ema(sb, indices) -> None:
         except Exception:                                                # noqa: BLE001 - the board goes out without them
             log.info("index EMA options skipped", exc_info=True)
         sb.put(INDEX_EMA, out)
+        push.quietly(push.ema_board, out, now)
     except Exception as exc:                                             # noqa: BLE001
         log.info("index EMA skipped: %s", str(exc)[:120])
 

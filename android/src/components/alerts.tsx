@@ -51,16 +51,17 @@ function Trouble() {
 /** Greyed and untouchable where notifications cannot work, instead of a switch that ignores the tap. */
 const Able = ({ children }: { children: ReactNode }) => <View pointerEvents={CAN ? "auto" : "none"} style={{ gap: 10, opacity: CAN ? 1 : 0.45 }}>{children}</View>;
 
-function IndexSwitch() {
+/** One rule's signals on the indexes, on the timeframes picked. */
+function IndexSwitch({ kind }: { kind: "index" | "ema" }) {
   const { wants } = usePush();
-  const on = wants.index;
+  const on = wants[kind];
   const flip = (v: Tf) => {
     const next = TFS.filter((x) => (x === v) !== on!.includes(x)); // this one turned round, the others as they are
-    void want({ index: next.length ? next : null });
+    void want({ [kind]: next.length ? next : null });
   };
   return (
     <View style={{ gap: 6 }}>
-      <Toggle label={tt("Index signals")} note={tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ index: v ? [...TFS] : null })} />
+      <Toggle label={kind === "ema" ? tt("EMA + RSI signals") : tt("RSI limits signals")} note={kind === "ema" ? tt("NIFTY 50 and BANK NIFTY, once a signal is confirmed") : tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ [kind]: v ? [...TFS] : null })} />
       {on && <View style={{ flexDirection: "row", gap: 8 }}>{TFS.map((v) => <Chip key={v} text={tt("{0} min", { 0: v })} on={on.includes(v)} onPress={() => flip(v)} />)}</View>}
     </View>
   );
@@ -79,10 +80,18 @@ function Bell({ on, title, children }: { on: boolean; title: string; children: R
   );
 }
 
-/** `ema`: the page shows the EMA rule, which sends none. */
+/** On Index: both rules, the one on the page first; the bell is filled when that one is on. */
 export function IndexBell({ ema }: { ema?: boolean }) {
   const { wants } = usePush();
-  return <Bell on={!!wants.index} title={tt("Notifications")}><IndexSwitch />{ema && <T s={12} soft>{tt("These are for the RSI limits signals. The EMA + RSI signals send no notification.")}</T>}</Bell>;
+  const [first, then] = ema ? (["ema", "index"] as const) : (["index", "ema"] as const);
+  return (
+    <Bell on={!!wants[first]} title={tt("Notifications")}>
+      <IndexSwitch kind={first} />
+      <Rule />
+      <IndexSwitch kind={then} />
+      <T s={12} soft>{tt("Once for each signal, after its candle closes, in market hours. For information only.")}</T>
+    </Bell>
+  );
 }
 
 /** On Momentum: for the filter as it is set now (user, 23 Dec 2026). Another filter later does not change it by itself. */
@@ -119,7 +128,9 @@ export function AlertsPart({ now, orb }: { /** the filters on Momentum and Break
     <Block pad={false}>
       <View style={{ paddingHorizontal: EDGE, paddingVertical: 8, gap: 8 }}>
         <Able>
-        <IndexSwitch />
+        <IndexSwitch kind="index" />
+        <Rule />
+        <IndexSwitch kind="ema" />
         <Rule />
         <Toggle label={tt("Momentum stocks")} note={said(wants.stocks ?? now)} value={!!wants.stocks} onChange={(v) => void want({ stocks: v ? now : null })} />
         <Rule />

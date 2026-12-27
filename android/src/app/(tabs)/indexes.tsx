@@ -1,6 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useIsFocused } from "expo-router";
-import { type ComponentRef, memo, type RefObject, useRef, useState } from "react";
+import { useIsFocused, useLocalSearchParams } from "expo-router";
+import { type ComponentRef, memo, type RefObject, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { IndexBell } from "@/components/alerts";
@@ -20,19 +20,16 @@ function useOutcome() {
   const th = useTheme();
   return (s: Sig, last: number) => {
     const gain = 100 * (s.side === "buy" ? 1 : -1) * ((s.exit ?? last) / s.price - 1);
-    const word = s.sl == null ? "—" : s.hit === "target" ? tt("Target {0}", { 0: s.hit_at }) : s.hit === "sl" ? tt("Stopped {0}", { 0: s.hit_at }) : s.hit === "out" ? tt("Neither") : tt("open");
-    return { word, gain: s.sl == null ? null : gain, c: s.hit === "target" ? th.gain : s.hit === "sl" ? th.loss : th.ink };
+    const word = s.state === "waiting" ? tt("Waiting") : s.state === "cancelled" ? tt("Cancelled") : s.sl == null ? "—" : s.hit === "target" ? tt("Target {0}", { 0: s.hit_at }) : s.hit === "sl" ? tt("Stopped {0}", { 0: s.hit_at }) : s.hit === "out" ? tt("Neither") : tt("open");
+    return { word, gain: s.sl == null ? null : gain, c: s.hit === "target" ? th.gain : s.hit === "sl" ? th.loss : s.state === "waiting" ? th.amberInk : s.state === "cancelled" ? th.soft : th.ink };
   };
 }
 
-/** Whether the two EMAs got clearly apart after the signal: a note only, it changes nothing about the signal. */
-function gapNote(s: Sig, tf: Tf) {
-  const n = s.note!;
-  const v = { 0: n.is.toFixed(1), 1: n.need.toFixed(1) };
-  return n.gap === "clear" ? tt("Note: EMA gap is clear ({0}, needs {1})", v)
-    : n.gap === "small" ? tt("Note: EMA gap is still small ({0}, needs {1})", v)
-    : n.gap === "back" ? tt("Note: the lines crossed back on the {0} candle", { 0: candle(n.at, tf) })
-    : tt("Note: EMA gap stayed small ({0}, needs {1})", v);
+/** What became of an EMA + RSI cross, in words. */
+function stateWords(s: Sig, tf: Tf) {
+  if (s.state === "waiting") return tt("Waiting: EMA gap {0}, needs {1}", { 0: s.gap!.toFixed(1), 1: s.need!.toFixed(1) });
+  if (s.state === "cancelled") return s.why === "back" ? tt("Cancelled: the lines crossed back") : tt("Cancelled: the EMA gap stayed too small");
+  return s.state_at === s.at ? tt("Confirmed at once") : tt("Confirmed on the {0} candle", { 0: candle(s.state_at!, tf) });
 }
 
 /** The four prices of a candle in whole points, so that they stay on one line. */
@@ -74,8 +71,8 @@ function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; 
       </Pressable>
       {open && (
         <Reveal><View style={{ gap: 8, paddingHorizontal: 9, paddingTop: 4, paddingBottom: 14 }}>
-          {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} best={s.best} running /> : <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
-          {s.note && <T s={12} soft>{gapNote(s, tf)}</T>}
+          {s.state && <T s={12} b>{stateWords(s, tf)}</T>}
+          {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} best={s.best} running /> : (!s.state || s.state === "confirmed") && <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
           {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: startOf(s.ema_at, Number(tf)), 1: startOf(s.rsi_at, Number(tf)) })}</T>}
           {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
         </View></Reveal>
@@ -121,14 +118,17 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
   const odds = plan && x.odds?.[tf][plan.side];
   const today = x.day === ist().slice(0, 10); // a holiday: the last session's board
   const ema = !!f.chart.fast;
+  const dropped = now ? undefined : f.signals.find((s) => s.today); // the day had only signals that were cancelled
   const [state, dot] = forming
     ? [forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: d.low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: d.high }), th.amber]
     : now
-      ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: candle(now.at, tf) }) : tt("Sell · {0} candle", { 0: candle(now.at, tf) }), now.side === "buy" ? th.gain : th.loss]
+      ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: candle(now.at, tf) }) : tt("Sell · {0} candle", { 0: candle(now.at, tf) }), now.state === "waiting" ? th.amber : now.side === "buy" ? th.gain : th.loss]
+      : dropped
+        ? [dropped.side === "buy" ? tt("Buy · {0} candle", { 0: candle(dropped.at, tf) }) : tt("Sell · {0} candle", { 0: candle(dropped.at, tf) }), th.soft]
       : [today ? tt("No signal today") : tt("No signal on {0}", { 0: dm(x.day) }), th.soft];
   const res = plan && outcome(plan, last);
-  const latest = f.signals[0];
-  const k = signalCandle(f, 0);
+  const latest = now ?? f.signals[0];
+  const k = signalCandle(f, f.signals.indexOf(latest));
   // the chart takes all that the rest of the card leaves of `room`, so the card fills the screen down to the bar; never under
   // 240, which may need a little scroll (user, 23 Dec 2026: "use full page size but no so scroll down, little bit is okay").
   // Under it: the odds, the line and the closed "Last signals", with their gaps
@@ -139,14 +139,14 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
         <View style={{ flexDirection: "row", gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <T s={16} b accessibilityRole="header">{x.name}</T>
-            <View style={{ flexDirection: "row", gap: 6 }}><View style={{ paddingTop: 5 }}><Dot c={dot} size={6} /></View><T s={12} soft={!now && !forming} style={{ flexShrink: 1 }}>{now && !today ? `${dm(x.day)} · ` : ""}{state}</T></View>
+            <View style={{ flexDirection: "row", gap: 6 }}><View style={{ paddingTop: 5 }}><Dot c={dot} size={6} /></View><T s={12} soft={!now && !forming} style={{ flexShrink: 1 }}>{(now ?? dropped) && !today ? `${dm(x.day)} · ` : ""}{state}</T></View>
           </View>
           <View style={{ alignItems: "flex-end" }}>
             <T s={16} b>{pts(last)}</T>
             <T s={12} soft>{r.live ? pulse!.at.slice(0, 5) : `${dm(x.day)} ${f.at}`}{r.chg != null && <T s={12} c={r.chg >= 0 ? th.gain : th.loss}>{"  "}{pct(r.chg)}</T>}</T>
           </View>
         </View>
-        {now?.note && <T s={12} soft style={{ paddingLeft: 12, marginTop: -8 }}>{gapNote(now, tf)}</T>}
+        {(now ?? dropped)?.state && <T s={12} soft style={{ paddingLeft: 12, marginTop: -8 }}>{stateWords((now ?? dropped)!, tf)}</T>}
         {ema && <Halves x={x} tf={tf} />}
         {plan && res && (
           <View style={{ gap: 8 }}>
@@ -263,11 +263,20 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
   ] as const;
   const [page, setPage] = useState(0);
   const [tf, setTf, ready] = useKept<Tf>("index:tf", "5", TFS);
+  // a tapped notification opens the rule and the part its signal came from (lib/push.ts onTap)
+  const asked = useLocalSearchParams<{ rule?: string; tf?: string; at?: string }>();
+  const loaded = ready && known;
+  useEffect(() => {
+    if (!loaded || !asked.at) return;
+    if (RULES.includes(asked.rule as IndexRule)) setRule(asked.rule as IndexRule);
+    if (TFS.includes(asked.tf as Tf)) setTf(asked.tf as Tf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each tap
+  }, [loaded, asked.at]);
   const d = index.data;
   const parts = TFS.map((v) => [v, tt("{0} min", { 0: v })] as const);
   return (
     // drawn again once the saved part is read, so that the pager starts on it (else it stays on 5 while the switch says 15)
-    <Slides<Tf> key={ready && known ? "kept" : "first"} swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<IndexBell ema={ema} />}
+    <Slides<Tf> key={loaded ? "kept" : "first"} swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<IndexBell ema={ema} />}
       head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} />{!ema && <Limits />}</Chips>}>
       {(v) => (
       <View style={{ flex: 1 }} onLayout={(e) => setPage(e.nativeEvent.layout.height)}>
@@ -275,7 +284,7 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
         {d?.rows?.length ? (
           <>
             <Lights page={page} d={d} tf={v} pulse={pulse.data} failed={index.failed} />
-            {ema && <Note>{tt("Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), within 3 candles of each other. Sell: both cross below. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
+            {ema && <Note>{tt("Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), within 3 candles of each other. Sell: both cross below. It is confirmed once the EMAs are 0.05 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
             {!ema && !limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}
           </>
         ) : <Note>{index.failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note>}

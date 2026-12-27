@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-27", where: "both", app: "4.0.16",
+    en: "EMA + RSI signals on the indexes are Waiting, Confirmed or Cancelled again, with half the gap between the EMAs (0.05 × ATR). Entry, SL and target count from the candle that confirmed it. New in the app: a notification when one is confirmed; turn it on with the bell on Index",
+    hi: "इंडेक्स के EMA + RSI सिग्नल फिर से इंतज़ार, पक्का या रद्द दिखते हैं, अब EMA के आधे अंतर (0.05 × ATR) के साथ। एंट्री, SL और टारगेट पक्का करने वाली कैंडल से गिने जाते हैं। ऐप में नया: सिग्नल पक्का होने पर सूचना; इंडेक्स पर घंटी से चालू करें",
+    hl: "Index ke EMA + RSI signals phir se Waiting, Confirmed ya Cancelled dikhte hain, ab EMA ke aadhe gap (0.05 × ATR) ke saath. Entry, SL aur target confirm karne wali candle se gine jaate hain. App mein naya: signal confirm hone par notification; Index par bell se on karein",
+  },
+  {
     day: "2026-12-27", where: "both", app: "4.0.15",
     en: "EMA + RSI signals on the indexes show at once again, with entry, SL and target. How far apart the two EMAs are is now only a note on the signal; it no longer delays or cancels it",
     hi: "इंडेक्स के EMA + RSI सिग्नल फिर से तुरंत दिखते हैं, एंट्री, SL और टारगेट के साथ। दोनों EMA में कितना अंतर है, यह अब सिग्नल पर सिर्फ़ एक नोट है; इससे सिग्नल रुकता या रद्द नहीं होता",

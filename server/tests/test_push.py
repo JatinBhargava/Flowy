@@ -59,6 +59,47 @@ def test_index_uses_the_users_limits_and_timeframes(phone):
     assert P.index_board(index(level=71.0, side="sell"), NOW) == 1
 
 
+def ema(at="10:15", tf="15", side="buy", day="2026-12-23", state="confirmed", state_at=None, **kw):
+    s = {"side": side, "day": day, "at": at, "today": True, "price": 25000.0, "sl": 24900.0, "target": 25200.0,
+         "state": state, "state_at": state_at or at, **kw}
+    return {"ok": True, "rows": [{"name": "NIFTY 50", "tf": {tf: {"signals": [s]}}}]}
+
+
+def test_ema_only_to_who_asked_once_and_fresh(phone):
+    users, sent = phone
+    users += [user(index=["5", "15", "30"]), user("u2", ema=["5"])]     # the RSI switch, and another timeframe
+    assert P.ema_board(ema(), NOW) == 0
+    users.append(user("u3", ema=["15"]))
+    assert P.ema_board(ema(), NOW) == 1 and P.ema_board(ema(), NOW) == 0
+    title, body, channel, path = sent[0]
+    assert title == "NIFTY 50 · Buy signal · EMA + RSI · 15 min" and (channel, path) == ("index", "/indexes?rule=ema&tf=15")
+    assert body == "Entry 25,000.00 · Stop loss 24,900.00 · Target 25,200.00 · 10:00–10:15\nConfirmed on the 10:00–10:15 candle"
+    assert P.ema_board(ema(at="09:45"), NOW) == 0 and P.ema_board(ema(day="2026-12-22"), NOW) == 0
+    assert P.ema_board(ema(at="17:55"), datetime(2026, 12, 23, 18, 0)) == 0
+
+
+def test_ema_is_told_when_confirmed_not_while_it_waits(phone):
+    users, sent = phone
+    users.append(user(index=["15"], ema=["15", "x", 5]))
+    assert P.index_board(index(), NOW) == 1 and P.ema_board(ema(state="waiting"), NOW) == 0 and P.ema_board(ema(state="cancelled"), NOW) == 0
+    assert P.ema_board(ema(at="09:30", state_at="10:15"), NOW) == 1    # the signal is old, its confirmation is not
+    assert "09:15–09:30" in sent[-1][1] and "Confirmed on the 10:00–10:15 candle" in sent[-1][1]
+    assert P.ema_board(ema(sl=None, target=None), NOW) == 1 and "Stop loss" not in sent[-1][1]
+
+
+def test_ema_reads_the_real_board(phone):
+    from aitrader import index_ema as E
+    from tests.test_index_ema import _walk
+    users, sent = phone
+    users.append(user(ema=["5", "15", "30"]))
+    d, told = _walk(4), 0
+    for m in range(9 * 60 + 20, 15 * 60 + 35, 5):
+        now = datetime(2026, 12, 23, m // 60, m % 60, 20)
+        told += P.ema_board(E.board({"NIFTY 50": d}, now), now)
+    last = E.board({"NIFTY 50": d}, datetime(2026, 12, 23, 15, 31))["rows"][0]["tf"]
+    assert told == len(sent) == sum(s["today"] and s["state"] == "confirmed" for f in last.values() for s in f["signals"]) > 0
+
+
 def row(sym, target=102.0, since="10:15", **kw):
     return {"sym": sym, "all": True, "entry": 100.0, "sl": 99.0, "target": target, "since": since, "hit": None, **kw}
 

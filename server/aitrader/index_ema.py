@@ -9,13 +9,16 @@ The two crosses seldom land on one candle (the RSI turns first), so both must co
 and both must still hold: the signal is the candle that completes the pair (ema_rsi.py's reading of the user's earlier
 EMA 5/15 + RSI rule). The RSI line is the simple average of 14, as on the Index tab. Finished candles only.
 
-The gap note (user, 27 Dec 2026: "remove that .1 atr gap condition keep it as optional like it will just show as notification
-and use .05 not .1"): each signal says whether EMA 9 and 21 got GAP x ATR 14 apart within PATIENCE candles. Information only:
-it never delays, blocks or cancels a signal. 2020-26, 5 minutes: 26 % of all signals flip within 6 candles, 19 % of those that
-get the gap; the average trade is the same (runs/index_ema_false.py).
+Waiting / confirmed / cancelled (user, 27 Dec 2026, after a buy that flipped on the next candle: "how to save our self from
+trades like 9.25-9.30 on nifty 50"): a cross is confirmed once EMA 9 and 21 are GAP x ATR 14 apart; until then it waits, up to
+PATIENCE candles of the same day; either pair crossing back cancels it. 2020-26, 5 minutes: signals that flip within 6 candles
+26 % -> 19 %, the average trade about the same, -0.025 % after costs (runs/index_ema_false.py). The gap was 0.1 for an evening,
+then only a note, and back at 0.05 the same day ("push the waiting, cancelled confirm thing also").
 
-SL, target and result: index_rsi.plan (the last 10 candles' low / high, twice that risk, out at 15:15).
-TEST and ODDS: 2020-01-01 to 2026-12-04, runs/index_ema_odds.py, before charges: no average is reliably away from zero.
+SL, target and result: index_rsi.plan from the candle that confirmed it (the last 10 candles' low / high, twice that risk,
+out at 15:15). A signal that waits or was cancelled has none.
+TEST and ODDS: 2020-01-01 to 2026-12-04, runs/index_ema_odds.py, before charges: confirmed signals only; none is reliably
+above zero once charges are paid.
 """
 from __future__ import annotations
 
@@ -28,15 +31,15 @@ from .index_rsi import FRAMES, MA, NAMES, bars, plan
 from .srsi import _f, _lines
 
 FAST, SLOW, WINDOW = 9, 21, 3
-GAP, ATR, PATIENCE = 0.05, 14, 6                                  # the gap note only
+GAP, ATR, PATIENCE = 0.05, 14, 6
 WARM = 60                                                          # candles before EMA 21 has forgotten where it began
 CHART_BARS, SIGNALS = 100, 20
 # {index: {minutes: {side: [signals, average % from the next open to 15:15, ± 95 %]}}}
-TEST = {"NIFTY 50": {"5": {"buy": [1131, 0.0, 0.03], "sell": [1072, 0.0, 0.04]}, "15": {"buy": [320, 0.07, 0.09], "sell": [296, 0.02, 0.07]}, "30": {"buy": [145, 0.01, 0.12], "sell": [137, 0.07, 0.16]}},
-        "NIFTY BANK": {"5": {"buy": [1178, 0.02, 0.04], "sell": [1147, -0.01, 0.05]}, "15": {"buy": [295, 0.06, 0.1], "sell": [273, 0.07, 0.1]}, "30": {"buy": [151, 0.07, 0.14], "sell": [157, 0.05, 0.12]}}}
+TEST = {"NIFTY 50": {"5": {"buy": [983, 0.0, 0.03], "sell": [965, 0.01, 0.04]}, "15": {"buy": [280, 0.07, 0.09], "sell": [258, 0.01, 0.07]}, "30": {"buy": [131, -0.01, 0.13], "sell": [128, 0.05, 0.16]}},
+        "NIFTY BANK": {"5": {"buy": [1001, 0.03, 0.04], "sell": [980, 0.01, 0.05]}, "15": {"buy": [265, 0.06, 0.11], "sell": [241, 0.1, 0.1]}, "30": {"buy": [136, 0.08, 0.15], "sell": [139, 0.07, 0.13]}}}
 # the same, with plan()'s levels: [signals, % that reached the target first, % the SL first]
-ODDS = {"NIFTY 50": {"5": {"buy": [1131, 14, 41], "sell": [1072, 20, 40]}, "15": {"buy": [320, 5, 21], "sell": [296, 3, 24]}, "30": {"buy": [145, 1, 16], "sell": [137, 1, 9]}},
-        "NIFTY BANK": {"5": {"buy": [1178, 15, 39], "sell": [1147, 17, 43]}, "15": {"buy": [295, 7, 18], "sell": [273, 8, 19]}, "30": {"buy": [151, 4, 12], "sell": [157, 3, 8]}}}
+ODDS = {"NIFTY 50": {"5": {"buy": [983, 13, 38], "sell": [965, 18, 38]}, "15": {"buy": [280, 3, 19], "sell": [258, 3, 22]}, "30": {"buy": [131, 2, 15], "sell": [128, 0, 9]}},
+        "NIFTY BANK": {"5": {"buy": [1001, 13, 35], "sell": [980, 15, 40]}, "15": {"buy": [265, 5, 16], "sell": [241, 8, 15]}, "30": {"buy": [136, 4, 9], "sell": [139, 2, 4]}}}
 
 
 def _cross(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -76,22 +79,22 @@ def atr(b: pd.DataFrame) -> np.ndarray:
     return pd.Series(tr).ewm(alpha=1 / ATR, adjust=False).mean().to_numpy()
 
 
-def gap_note(x: dict, need: np.ndarray, day: np.ndarray, i: int, over: bool = False) -> tuple[str, int]:
-    """The gap after the signal on candle ``i``: (what, the candle that decided it or the latest one). "clear" it got as wide
-    as ``need``; "small" not yet; "back" a pair crossed back first; "stayed" small for PATIENCE candles or to the end of the
-    day. ``over``: the last candle's day is done."""
+def confirm(x: dict, need: np.ndarray, day: np.ndarray, i: int, over: bool = False) -> tuple[str, int, str | None]:
+    """What became of the signal on candle ``i``: (state, the candle that decided it or the latest one, why cancelled).
+    ``need``: the gap asked for on each candle; ``over``: the last candle's day is done. Why: "back" a pair crossed back,
+    "slow" the gap stayed too small, for PATIENCE candles or to the end of the day."""
     s = 1 if x["buy"][i] else -1
     gap, osc = s * (x["fast"] - x["slow"]), s * (x["rsi"] - x["ma"])
     n = len(day)
     for j in range(i, min(i + PATIENCE + 1, n)):
         if day[j] != day[i]:
-            return "stayed", j - 1
+            return "cancelled", j - 1, "slow"
         if gap[j] <= 0 or osc[j] <= 0:
-            return "back", j
+            return "cancelled", j, "back"
         if gap[j] >= need[j]:
-            return "clear", j
+            return "confirmed", j, None
     j = min(i + PATIENCE, n - 1)
-    return ("stayed" if over or j < n - 1 or j == i + PATIENCE else "small"), j
+    return ("cancelled", j, "slow") if over or j < n - 1 or j == i + PATIENCE else ("waiting", j, None)
 
 
 def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
@@ -106,7 +109,7 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     today = end[-1].date()
     done = df5[df5.index + pd.Timedelta(minutes=5) <= pd.Timestamp(now)]
     by_day = {k: g for k, g in done.groupby(done.index.normalize())}
-    need, days = GAP * atr(b), b.index.normalize().to_numpy()
+    need, day = GAP * atr(b), b.index.normalize().to_numpy()
     over_day = end[-1].strftime("%H:%M") >= "15:30" or pd.Timestamp(now).date() != today
     hits = np.flatnonzero(x["buy"] | x["sell"])[-SIGNALS:]
 
@@ -126,12 +129,13 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
         side = "buy" if x["buy"][i] else "sell"
         k = "up" if side == "buy" else "dn"
         none = np.zeros(len(b), bool)
-        what, j = gap_note(x, need, days, i, over_day)
-        return {"side": side, **when(i), "price": round(c[i], 2), "today": end[i].date() == today,
+        state, j, why = confirm(x, need, day, i, over_day)
+        levels = plan(b, j, side, end[j], by_day.get(end[j].normalize(), done.iloc[:0]), pd.Timestamp(now)) if state == "confirmed" else {}
+        return {"side": side, **when(i), "price": round(c[j] if state == "confirmed" else c[i], 2), "close": round(c[i], 2), "state": state, "state_at": end[j].strftime("%H:%M"), "why": why,
+                "gap": round(abs(float(x["fast"][j] - x["slow"][j])), 2), "need": round(float(need[j]), 2), "today": end[i].date() == today,
                 "ema_at": end[last(x[f"e_{k}"], none, i)].strftime("%H:%M"), "rsi_at": end[last(x[f"r_{k}"], none, i)].strftime("%H:%M"),
                 "rsi": _f(x["rsi"][i]),
-                "note": {"gap": what, "at": end[j].strftime("%H:%M"), "is": round(abs(float(x["fast"][j] - x["slow"][j])), 2), "need": round(float(need[j]), 2)},
-                **plan(b, i, side, end[i], by_day.get(end[i].normalize(), done.iloc[:0]), pd.Timestamp(now))}
+                **levels}
     first = max(0, len(b) - CHART_BARS)
     w = b.iloc[first:]
     return {"at": end[-1].strftime("%H:%M"), "rsi": _f(x["rsi"][-1]), "ma": _f(x["ma"][-1]),
@@ -142,7 +146,7 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
                       **{k[0]: [round(float(v), 2) for v in w[k]] for k in ("open", "high", "low", "close")},
                       "fast": [round(float(v), 2) for v in x["fast"][first:]], "slow": [round(float(v), 2) for v in x["slow"][first:]],
                       "rsi": [_f(v) for v in x["rsi"][first:]], "ma": [_f(v) for v in x["ma"][first:]],
-                      "marks": [[int(i - first), "buy" if x["buy"][i] else "sell"] for i in hits if i >= first]}}
+                      "marks": [[int(i - first), "buy" if x["buy"][i] else "sell", confirm(x, need, day, i, over_day)[0]] for i in hits if i >= first]}}
 
 
 def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float] | None = None) -> dict:
@@ -169,15 +173,16 @@ def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float]
                      "test": TEST.get(name), "odds": ODDS.get(name)})
     if not rows:
         return {"ok": False, "error": "no index candles yet"}
-    return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "window": WINDOW, "rows": rows}
+    return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "window": WINDOW, "gap": GAP, "patience": PATIENCE, "rows": rows}
 
 
 def with_options(out: dict, now: datetime, g=None, **kw) -> dict:
-    """Today's signals with the call or put each names (index_options.attach, which reads a part's "crosses")."""
+    """Today's confirmed signals with the call or put each names (index_options.attach, which reads a part's "crosses")."""
     from . import index_options
     parts = [f for r in out.get("rows") or [] for f in r["tf"].values()]
     for f in parts:
-        f["crosses"] = [[0, s["side"], s["day"], s["at"], s["price"]] for s in f["signals"] if s["today"]]
+        f["crosses"] = [[0, s["side"], s["day"], s["at"], s["price"]] for s in f["signals"]
+                        if s["today"] and s["state"] == "confirmed"]
     try:
         index_options.attach(out, now, g, **kw)
     finally:
