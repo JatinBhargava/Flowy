@@ -13,8 +13,8 @@ const FOOT = 16;
 export const RIGHT = 44;
 
 type Chart = Frame["chart"];
-/** When the candle that starts at `hm` ends. The day's last one at 30 minutes is short: 15:15 to 15:30. */
-const endOf = (hm: string, minutes: number) => (later(hm, minutes) > "15:30" ? "15:30" : later(hm, minutes));
+/** When the candle that starts at `hm` ends. The day's last one is short: 15:15 to 15:30 at 30 minutes, 13:15 to 15:30 at 4 hours. */
+const endOf = (hm: string, minutes: number) => (minutes >= 240 && hm >= "13:15" ? "15:30" : later(hm, minutes) > "15:30" ? "15:30" : later(hm, minutes));
 /** The latest signal on the chart. */
 export const lastMark = (c: Chart) => c.marks.reduce<Chart["marks"][number] | undefined>((a, m) => (!a || m[0] > a[0] ? m : a), undefined);
 /** The candle of the `i`th latest signal: sent with it, or found on the chart (its marks are the same signals, oldest first). */
@@ -25,7 +25,7 @@ export function signalCandle(f: Frame, i: number) {
   return s && o != null ? { o, h: h!, l: l!, c: s.close ?? s.price } : undefined;
 }
 /** One candle, with its start and end ("22 Dec 12:45–13:00"): a signal comes at the end. */
-export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: `${c.t[i]}–${endOf(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i], fast: c.fast?.[i], slow: c.slow?.[i] });
+export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: minutes === 1440 ? c.t[i] : `${c.t[i]}–${endOf(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i], fast: c.fast?.[i], slow: c.slow?.[i] });
 
 /**
  * Candles with the Buy / Sell marks and today's target and SL, and below them RSI 14 (blue) with its smoothed line.
@@ -55,7 +55,7 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
   const emas = [...seen(chart.fast ?? []), ...seen(chart.slow ?? [])];
   const lo = Math.min(...seen(chart.l), ...lv, ...emas);
   const hi = Math.max(...seen(chart.h), ...lv, ...emas);
-  const y = (v: number) => 14 + (1 - (v - lo) / (hi - lo || 1)) * (PRICE - 30);
+  const y = (v: number) => 20 + (1 - (v - lo) / (hi - lo || 1)) * (PRICE - 36); // 20 at the top: room for "Sell" over the highest candle
   const y0 = PRICE + GAP;
   // the SL and target names at the right, each two lines high: moved apart where the levels are close
   const yl = lv.map(y);

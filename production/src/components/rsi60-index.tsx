@@ -9,7 +9,7 @@ import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { type Levels, RANGE, useLevels } from "@/lib/index-levels";
-import { candle, dm, type IndexOption, type IndexSignal, outcome, pts, type Side, tone } from "@/lib/index-signal";
+import { current, dated, dm, FEW, type IndexOption, type IndexSignal, outcome, pts, type Side, swing, type Tf, tfName, TFS, tone } from "@/lib/index-signal";
 import ODDS from "@/lib/index-odds.json";
 import type { Pulse } from "@/lib/scanner";
 import { cn } from "@/lib/utils";
@@ -19,12 +19,13 @@ import { cn } from "@/lib/utils";
  * line and the two meet under 30, a sell when it crosses below and they meet over 60 (server: aitrader/index_rsi.py). Watch only.
  * Each user can set their own two limits (lib/index-levels.ts): withLevels() below picks the signals again from every cross.
  */
-type Tf = "5" | "15";
 type Sig = IndexSignal & { rsi: number };
-/** candles ago, side, day, at, price, level, SL, target, hit, hit at, exit */
-type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null];
+/** candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day */
+type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?, (string | null)?];
 interface Frame {
   at: string;
+  /** the day of its last finished candle: on 1 day, yesterday until the close */
+  day?: string;
   rsi: number;
   ma: number;
   /** after the last finished candle: close, average gain, average loss, RSI, smoothed line, sum of the last 13 RSIs */
@@ -46,9 +47,9 @@ interface IndexRow {
   prev?: number | null;
   tf: Partial<Record<Tf, Frame>>;
   /** the backtest: signals, average % to 15:15, ± 95 % */
-  test: Record<Tf, Record<Side, [number, number, number]>>;
+  test: Partial<Record<Tf, Record<Side, [number, number, number]>>>;
   /** signals, % that reached the target first, % the SL first (2020–26) */
-  odds?: Record<Tf, Record<Side, [number, number, number]>>;
+  odds?: Partial<Record<Tf, Record<Side, [number, number, number]>>>;
 }
 interface Answer {
   ok: boolean;
@@ -59,7 +60,6 @@ interface Answer {
 }
 
 const SHOWN = 10; // signals in the table, as the server's
-const FEW = 30; // fewer past signals than this say nothing
 
 type Past = Record<string, Record<Tf, Record<Side, Record<string, number[]>>>>;
 
@@ -80,15 +80,15 @@ function withLevels(v: Answer, { low, high }: Levels): Answer {
           const n = f.chart.t.length;
           return [k, {
             ...f,
-            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit]) => ({
-              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, exit,
+            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, , , , , hit_day]) => ({
+              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, hit_day, exit,
               option: f.options?.[`${at}:${side}`],
             })),
             chart: { ...f.chart, marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]) },
           }];
         })),
-        test: { "5": of("5", 0, 1), "15": of("15", 0, 1) },
-        odds: { "5": of("5", 3, 4), "15": of("15", 3, 4) },
+        test: Object.fromEntries(TFS.map((k) => [k, of(k, 0, 1)])),
+        odds: Object.fromEntries(TFS.map((k) => [k, of(k, 3, 4)])),
       };
     }),
   };
@@ -113,14 +113,14 @@ function read(x: IndexRow, tf: Tf, low: number, high: number, pulse?: Pulse) {
   if (!f) return undefined;
   const px = pulse && pulse.day === x.day ? pulse.px[PULSE[x.name]]?.[0] : undefined;
   // a candle is forming only until 15:30; after it the finished one stands
-  const live = px && f.st?.length === 6 && f.at < "15:30" && pulse!.at.slice(0, 5) < "15:30" ? liveRsi(f.st, px) : undefined;
+  const live = px && f.st?.length === 6 && (f.at < "15:30" || (f.day ?? x.day) < x.day) && pulse!.at.slice(0, 5) < "15:30" ? liveRsi(f.st, px) : undefined;
   const { rsi, ma } = live ?? f;
   // where the RSI and its line meet, as on the chart: the server's cross_level() (aitrader/index_rsi.py)
   const [r0, m0] = f.st ? [f.st[3], f.st[4]] : [f.rsi, f.ma];
   const meet = r0 + ((rsi - r0) * (m0 - r0)) / (m0 - r0 + (rsi - ma));
   const forming: Side | undefined =
     !live ? undefined : rsi > ma && r0 <= m0 && meet < low ? "buy" : rsi < ma && r0 >= m0 && meet > high ? "sell" : undefined;
-  return { f, px, live, rsi, ma, forming, now: f.signals.find((s) => s.today) };
+  return { f, px, live, rsi, ma, forming, now: current(f.signals, tf) };
 }
 
 const mins = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
@@ -129,8 +129,8 @@ const FRESH = 15; // minutes a new signal's light pulses
 
 /**
  * The page's signal lights, top right on both tabs (user, 23 Dec 2026: "keep signal light if single come make it green
- * ... for both nifty50 and bank"): grey none today, amber a cross under way, green a buy, red a sell, from the 5- and
- * 15-minute candles, whichever signalled last. A tap opens the Index tab on that timeframe.
+ * ... for both nifty50 and bank"): grey none today, amber a cross under way, green a buy, red a sell, from every
+ * timeframe, whichever signalled last today; 4 hours and 1 day count once their candle has finished. A tap opens the Index tab on that timeframe.
  */
 export function IndexLights({ data, pulse, onOpen }: { data?: Answer; pulse?: Pulse; onOpen: (tf?: Tf) => void }) {
   const [ist, setIst] = useState(istNow);
@@ -143,19 +143,19 @@ export function IndexLights({ data, pulse, onOpen }: { data?: Answer; pulse?: Pu
     <div className="flex flex-wrap gap-2" aria-live="polite">
       {data.rows.map((x) => {
         const today = x.day === ist.slice(0, 10); // before the first candle the board is still yesterday's
-        const all = (["5", "15"] as const).flatMap((tf) => {
+        const all = TFS.flatMap((tf) => {
           const r = today ? read(x, tf, data.low, data.high, pulse) : undefined;
           return r ? [{ tf, ...r }] : [];
         });
-        const hit = all.filter((r) => r.now).sort((a, b) => b.now!.at.localeCompare(a.now!.at))[0];
-        const soon = all.find((r) => r.forming);
+        const hit = all.filter((r) => r.now?.today).sort((a, b) => b.now!.at.localeCompare(a.now!.at))[0];
+        const soon = all.find((r) => r.forming && !swing(r.tf)) /* a day long amber says nothing */;
         const fresh = !!hit && mins(ist.slice(11, 16)) - mins(hit.now!.at) <= FRESH;
         // a new cross under way shows over an old signal, never over a fresh one
         const amber = soon && !fresh ? soon : undefined;
         const side = amber ? amber.forming : hit?.now?.side;
         const text = amber
           ? side === "buy" ? tt("Buy forming") : tt("Sell forming")
-          : hit ? `${side === "buy" ? tt("Buy") : tt("Sell")} ${candle(hit.now!.at, hit.tf)}` : tt("No signal");
+          : hit ? `${side === "buy" ? tt("Buy") : tt("Sell")} ${dated(hit.now!.day, hit.now!.at, hit.tf)}` : tt("No signal");
         const tf = (amber ?? hit)?.tf;
         const dot = amber ? "bg-amber-400" : side === "buy" ? "bg-gain" : side === "sell" ? "bg-loss" : "bg-muted-foreground/40";
         return (
@@ -173,7 +173,7 @@ export function IndexLights({ data, pulse, onOpen }: { data?: Answer; pulse?: Pu
             <span className="font-semibold">{x.name}</span>
             <span className={cn(!tf && "text-muted-foreground")}>
               {text}
-              {tf && <span className="text-muted-foreground"> · {tt("{0} min", { 0: tf })}</span>}
+              {tf && <span className="text-muted-foreground"> · {tfName(tf)}</span>}
             </span>
           </button>
         );
@@ -191,7 +191,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
   const [state, dot] = forming
     ? [forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: high }), "bg-mustard"]
     : now
-    ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: candle(now.at, tf) }) : tt("Sell · {0} candle", { 0: candle(now.at, tf) }), now.side === "buy" ? "bg-gain" : "bg-loss"]
+    ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: dated(now.day, now.at, tf) }) : tt("Sell · {0} candle", { 0: dated(now.day, now.at, tf) }), now.side === "buy" ? "bg-gain" : "bg-loss"]
     : ma < low && rsi <= ma
       ? [tt("RSI below {0}: a buy comes if it crosses above its line now", { 0: low }), "bg-mustard"]
       : ma > high && rsi >= ma
@@ -200,7 +200,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
   const c = f.chart;
   const t = x.test[tf];
   const p = now?.sl != null ? now : undefined;
-  const odds = p && x.odds?.[tf][p.side];
+  const odds = p && x.odds?.[tf]?.[p.side];
   return (
     <section data-nav="" aria-label={x.name} className="mc-card min-w-0 overflow-hidden tabular-nums">
       <div className="flex items-start justify-between gap-3 px-4 pt-4">
@@ -219,7 +219,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
       <dl className="flex gap-6 px-4 pt-3 text-xs">
         <Fact label={tt("RSI 14")} cls={rsi < low ? "text-gain" : rsi > high ? "text-loss" : ""}>{rsi.toFixed(1)}</Fact>
         <Fact label={tt("Smoothed")}>{ma.toFixed(1)}</Fact>
-        <Fact label={dm(x.day)}>{live ? tt("live {0}", { 0: pulse!.at }) : tt("candles to {0}", { 0: f.at })}</Fact>
+        <Fact label={dm(live ? x.day : f.day ?? x.day)}>{live ? tt("live {0}", { 0: pulse!.at }) : tt("candles to {0}", { 0: f.at })}</Fact>
       </dl>
       {p && (
         <div className={cn("mx-4 mt-3 rounded-lg border px-3 py-2", p.side === "buy" ? "border-gain/40 bg-gain/5" : "border-loss/40 bg-loss/5")}>
@@ -232,7 +232,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
           {odds && odds[0] >= FEW && (
             <p className="mt-2 text-xs text-muted-foreground">
               {tt("Odds")}: <span className="font-medium text-gain">{tt("target {0}%", { 0: odds[1] })}</span> · <span className="font-medium text-loss">{tt("SL {0}%", { 0: odds[2] })}</span> ·{" "}
-              {tt("neither by 15:15 {0}%", { 0: 100 - odds[1] - odds[2] })} · {tt("{0} past signals", { 0: odds[0] })}
+              {!swing(tf) && <>{tt("neither by 15:15 {0}%", { 0: 100 - odds[1] - odds[2] })} · </>}{tt("{0} past signals", { 0: odds[0] })}
             </p>
           )}
         </div>
@@ -256,8 +256,8 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
         <SignalTable tf={tf} signals={f.signals} price={x.price} sub={(s) => <span className="whitespace-nowrap">{tt("cross {0}", { 0: s.rsi.toFixed(1) })}</span>} />
       </div>
       <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-        {tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")}{" "}
-        {Math.min(t.buy[0], t.sell[0]) < FEW ? tt("Only {0} buys and {1} sells at these limits in 2020–26: too few to say how they do. Use it as information only.", { 0: t.buy[0], 1: t.sell[0] }) : tt("Tested on 2020–26 at this setting: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
+        {swing(tf) ? tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. No 15:15 exit: it stays open until one of them is reached.") : tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")}{" "}
+        {!t ? null : swing(tf) ? tt("Since {0} at these limits: {1} buys averaged {2} and {3} sells {4}, before charges. No reliable profit, so use it as information only.", { 0: tf === "240" ? 2020 : 2007, 1: t.buy[0], 2: pct(t.buy[1]), 3: t.sell[0], 4: pct(t.sell[1]) }) : Math.min(t.buy[0], t.sell[0]) < FEW ? tt("Only {0} buys and {1} sells at these limits in 2020–26: too few to say how they do. Use it as information only.", { 0: t.buy[0], 1: t.sell[0] }) : tt("Tested on 2020–26 at this setting: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
           0: t.buy[0], 1: pct(t.buy[1]), 2: t.sell[0], 3: pct(t.sell[1]),
         })}
       </p>
@@ -273,7 +273,10 @@ export function useIndexRsi() {
   // a board saved before the server sent every cross has only its own limits' signals
   const can = !!sent?.rows?.length && sent.rows.every((x) => Object.values(x.tf).every((f) => f.crosses));
   const v = useMemo(() => (sent && can ? withLevels(sent, mine ?? sent) : sent), [sent, can, mine]);
-  const [tf, setTfState] = useState<Tf>(() => (localStorage.getItem("rsi60:index-tf") === "15" ? "15" : "5"));
+  const [tf, setTfState] = useState<Tf>(() => {
+    const kept = localStorage.getItem("rsi60:index-tf") as Tf;
+    return TFS.includes(kept) ? kept : "5";
+  });
   const setTf = (x: Tf) => {
     setTfState(x);
     localStorage.setItem("rsi60:index-tf", x);
@@ -343,7 +346,7 @@ export function IndexRsi({ board: { got, v, tf, setTf, levels }, pulse }: { boar
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <Segmented<Tf> value={tf} onChange={setTf} label={tt("Candles")} options={[["5", tt("{0} min", { 0: 5 })], ["15", tt("{0} min", { 0: 15 })]]} />
+        <Segmented<Tf> value={tf} onChange={setTf} label={tt("Candles")} options={TFS.map((k) => [k, tfName(k)] as [Tf, string])} />
         {levels && <Limits {...levels} />}
         <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
           {tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below {0}. Sell: it crosses below it and they meet above {1}. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.", { 0: v?.low ?? 30, 1: v?.high ?? 60 })}

@@ -146,7 +146,7 @@ def test_every_cross_is_sent_so_a_user_can_set_their_own_limits():
     now = df.index[-1] + pd.Timedelta(minutes=5)
     for minutes in X.FRAMES:
         f = X.frame(df, minutes, now)
-        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit", "o", "h", "l", "best")
+        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit", "o", "h", "l", "best", "hit_day")
         rows = [dict(zip(keys, r, strict=True)) for r in f["crosses"]]
         assert all(r["level"] <= 50 if r["side"] == "buy" else r["level"] >= 50 for r in rows)
         # the page's filter at the usual limits gives the server's own signals and marks

@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-28", where: "both", app: "4.0.17",
+    en: "NIFTY 50 and BANK NIFTY signals on 4-hour and 1-day candles too, for RSI limits and EMA + RSI. They are rare and run for days or weeks: no 15:15 exit, a signal stays open until its target or SL. In the app you can turn on their notifications with the bell on Index",
+    hi: "NIFTY 50 और BANK NIFTY के सिग्नल अब 4 घंटे और 1 दिन की कैंडल पर भी, RSI लिमिट और EMA + RSI दोनों के लिए। ये कम आते हैं और दिनों या हफ़्तों तक चलते हैं: 15:15 पर बाहर नहीं, सिग्नल टारगेट या SL तक खुला रहता है। ऐप में इनकी सूचना इंडेक्स पर घंटी से चालू करें",
+    hl: "NIFTY 50 aur BANK NIFTY ke signals ab 4 ghante aur 1 din ki candles par bhi, RSI limits aur EMA + RSI dono ke liye. Ye kam aate hain aur dinon ya hafton tak chalte hain: 15:15 par exit nahi, signal target ya SL tak open rehta hai. App mein inki notification Index par bell se on karein",
+  },
+  {
     day: "2026-12-27", where: "both", app: "4.0.16",
     en: "EMA + RSI signals on the indexes are Waiting, Confirmed or Cancelled again, with half the gap between the EMAs (0.05 × ATR). Entry, SL and target count from the candle that confirmed it. New in the app: a notification when one is confirmed; turn it on with the bell on Index",
     hi: "इंडेक्स के EMA + RSI सिग्नल फिर से इंतज़ार, पक्का या रद्द दिखते हैं, अब EMA के आधे अंतर (0.05 × ATR) के साथ। एंट्री, SL और टारगेट पक्का करने वाली कैंडल से गिने जाते हैं। ऐप में नया: सिग्नल पक्का होने पर सूचना; इंडेक्स पर घंटी से चालू करें",

@@ -44,6 +44,7 @@ STATE = Path("runs/push_state.json")
 FRESH_MIN = 12                          # an index candle that finished longer ago is old news (a restart, a late board)
 STOCK_FRESH_MIN = 20
 OPEN, SHUT = "09:15", "15:35"
+TFS = ("5", "15", "30", "240", "1440")   # the index timeframes, in minutes
 MAX_DEVICES = 5
 SCOPE = "https://www.googleapis.com/auth/firebase.messaging"
 
@@ -59,6 +60,9 @@ TEXT = {
     "stocks": {"en": "{n} new signals", "hi": "{n} नए सिग्नल", "hinglish": "{n} naye signal"},
     "orb_buy": {"en": "Buy breakout", "hi": "खरीद का ब्रेकआउट", "hinglish": "Buy breakout"},
     "orb_sell": {"en": "Sell breakout", "hi": "बिक्री का ब्रेकआउट", "hinglish": "Sell breakout"},
+    "hours": {"en": "{n} hr", "hi": "{n} घंटे", "hinglish": "{n} ghante"},
+    "day": {"en": "1 day", "hi": "1 दिन", "hinglish": "1 din"},
+    "mins": {"en": "{n} min", "hi": "{n} min", "hinglish": "{n} min"},
     "orbs": {"en": "{n} new breakouts", "hi": "{n} नए ब्रेकआउट", "hinglish": "{n} naye breakout"},
     "entry": {"en": "Entry", "hi": "एंट्री", "hinglish": "Entry"},
     "option": {"en": "Option: buy {o}", "hi": "ऑप्शन: {o} खरीदें", "hinglish": "Option: {o} kharido"},
@@ -154,7 +158,7 @@ def clean(user: dict) -> dict | None:
                if isinstance(d, dict) and isinstance(d.get("t"), str) and 20 < len(d["t"]) < 500][-MAX_DEVICES:]
     if not devices:
         return None
-    tfs = lambda k: [t for t in p[k] if t in ("5", "15", "30")] if isinstance(p.get(k), list) else []  # noqa: E731
+    tfs = lambda k: [t for t in p[k] if t in TFS] if isinstance(p.get(k), list) else []  # noqa: E731
     s, stocks = p.get("stocks"), None
     if isinstance(s, dict) and s.get("r5") in ("60", "55", "50"):
         least = s.get("min")
@@ -256,13 +260,17 @@ def index_new(board: dict, who: dict, now: datetime) -> list[dict]:
     return out
 
 
+def frame_name(tf: str, lang: str) -> str:
+    return say("day", lang) if tf == "1440" else say("hours", lang, n=int(tf) // 60) if int(tf) >= 60 else say("mins", lang, n=tf)
+
+
 def index_text(x: dict, lang: str) -> tuple[str, str]:
     parts = [f"{say('entry', lang)} {x['price']:,.2f}"]
     if x["sl"] is not None and x["target"] is not None:
         parts += [f"{say('sl', lang)} {x['sl']:,.2f}", f"{say('target', lang)} {x['target']:,.2f}"]
     from .index_options import label
     o = label(x.get("option"))
-    return (f"{x['name']} · {say(x['side'], lang)} · {x['tf']} min",
+    return (f"{x['name']} · {say(x['side'], lang)} · {frame_name(x['tf'], lang)}",
             " · ".join(parts) + f" · {x['at']}" + (f"\n{say('option', lang, o=o)}" if o else ""))
 
 
@@ -295,22 +303,27 @@ def index_board(board: dict, now: datetime) -> int:
 def ema_new(board: dict, who: dict, now: datetime) -> list[dict]:
     """The EMA + RSI signals (index_ema.board) just confirmed on the timeframes this user follows. One that waits is not told,
     nor one that is cancelled: only then are there an entry, an SL and a target."""
-    return [{"name": row["name"], "tf": tf, **{k: s.get(k) for k in ("side", "at", "price", "sl", "target", "option", "state_at")}}
+    return [{"name": row["name"], "tf": tf, **{k: s.get(k) for k in ("side", "at", "price", "sl", "target", "option", "state_at", "day", "state_day")}}
             for row in board.get("rows") or [] for tf in who["ema"] for s in (row["tf"].get(tf) or {}).get("signals") or []
-            if s["state"] == "confirmed" and s["day"] == now.date().isoformat() and 0 <= _ago(now, s["state_at"]) <= FRESH_MIN]
+            if s["state"] == "confirmed" and s["state_day"] == now.date().isoformat() and 0 <= _ago(now, s["state_at"]) <= FRESH_MIN]
 
 
-def _candle(at: str, tf: str) -> str:
-    """"09:30" on 5 minutes: "09:25–09:30", as the pages show it."""
+def _candle(at: str, tf: str, day: str) -> str:
+    """"09:30" on 5 minutes: "09:25–09:30", as the pages show it; on 4 hours and 1 day with its date, as it can be an earlier one."""
+    d = f"{int(day[8:])} {datetime.fromisoformat(day):%b}"
+    if tf == "1440":
+        return d
+    if tf == "240":
+        return f"{d} {'09:15–13:15' if at == '13:15' else '13:15–15:30'}"
     h, m = map(int, at.split(":"))
     start = h * 60 + m - int(tf)
     return f"{start // 60:02d}:{start % 60:02d}–{at}"
 
 
 def ema_text(x: dict, lang: str) -> tuple[str, str]:
-    _, text = index_text({**x, "at": _candle(x["at"], x["tf"])}, lang)
-    return (f"{x['name']} · {say(x['side'], lang)} · EMA + RSI · {x['tf']} min",
-            f"{text}\n{say('confirmed', lang, c=_candle(x['state_at'], x['tf']))}")
+    _, text = index_text({**x, "at": _candle(x["at"], x["tf"], x["day"])}, lang)
+    return (f"{x['name']} · {say(x['side'], lang)} · EMA + RSI · {frame_name(x['tf'], lang)}",
+            f"{text}\n{say('confirmed', lang, c=_candle(x['state_at'], x['tf'], x['state_day']))}")
 
 
 def ema_board(board: dict, now: datetime) -> int:

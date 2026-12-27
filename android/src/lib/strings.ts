@@ -1,5 +1,6 @@
 // made by scripts/strings.mjs (npm run strings): do not edit
 export const HI: Record<string, string> = {
+  "1 day": "1 दिन",
   "1 stock": "1 शेयर",
   "5-min": "5-मिनट",
   "5-min RSI": "5-मिनट RSI",
@@ -240,6 +241,7 @@ export const HI: Record<string, string> = {
   "No run yet.": "अभी तक नहीं चला।",
   "No scores yet: they move after every signal.": "अभी स्कोर नहीं: हर सिग्नल के बाद बदलते हैं।",
   "No signal": "कोई सिग्नल नहीं",
+  "No signal in the candles kept here.": "यहाँ रखी कैंडल में कोई सिग्नल नहीं।",
   "No signal in the last month.": "पिछले एक महीने में कोई सिग्नल नहीं।",
   "No signal now": "अभी कोई सिग्नल नहीं",
   "No signal on {0}": "{0} को कोई सिग्नल नहीं",
@@ -365,6 +367,7 @@ export const HI: Record<string, string> = {
   "Signals": "सिग्नल",
   "Signals by": "सिग्नल किससे",
   "Signals for information only": "सिग्नल सिर्फ़ जानकारी के लिए",
+  "Signals here are rare and run for days or weeks. There is no 15:15 exit: one stays open until its target or stop loss.": "यहाँ सिग्नल कम आते हैं और दिनों या हफ़्तों तक चलते हैं। 15:15 पर बाहर नहीं निकलते: सिग्नल अपने टारगेट या स्टॉप लॉस तक खुला रहता है।",
   "Signals today": "आज के सिग्नल",
   "Signals {0}": "सिग्नल {0}",
   "Signed in as": "साइन इन:",
@@ -547,6 +550,7 @@ export const HI: Record<string, string> = {
   "{0} days": "{0} दिन",
   "{0} earlier": "{0} और पहले",
   "{0} found · filters are not used here": "{0} मिले · यहाँ फ़िल्टर लागू नहीं",
+  "{0} hr": "{0} घंटे",
   "{0} in trade": "{0} ट्रेड में",
   "{0} min": "{0} मिनट",
   "{0} of {1}": "{1} में से {0}",
@@ -580,6 +584,7 @@ export const HI: Record<string, string> = {
 };
 
 export const HINGLISH: Record<string, string> = {
+  "1 day": "1 din",
   "1 stock": "1 stock",
   "5-min": "5-min",
   "5-min RSI": "5-min RSI",
@@ -820,6 +825,7 @@ export const HINGLISH: Record<string, string> = {
   "No run yet.": "Abhi tak nahi chala.",
   "No scores yet: they move after every signal.": "Abhi score nahi: har signal ke baad badalte hain.",
   "No signal": "Koi signal nahi",
+  "No signal in the candles kept here.": "Yahan rakhi candles mein koi signal nahi.",
   "No signal in the last month.": "Pichhle ek mahine mein koi signal nahi.",
   "No signal now": "Abhi koi signal nahi",
   "No signal on {0}": "{0} ko koi signal nahi",
@@ -945,6 +951,7 @@ export const HINGLISH: Record<string, string> = {
   "Signals": "Signals",
   "Signals by": "Signals kis se",
   "Signals for information only": "Signals sirf jaankari ke liye",
+  "Signals here are rare and run for days or weeks. There is no 15:15 exit: one stays open until its target or stop loss.": "Yahan signals kam aate hain aur dinon ya hafton tak chalte hain. 15:15 par exit nahi: signal apne target ya stop loss tak open rehta hai.",
   "Signals today": "Aaj ke signals",
   "Signals {0}": "Signals {0}",
   "Signed in as": "Signed in as",
@@ -1127,6 +1134,7 @@ export const HINGLISH: Record<string, string> = {
   "{0} days": "{0} din",
   "{0} earlier": "{0} aur pehle",
   "{0} found · filters are not used here": "{0} mile · yahan filter lagu nahi",
+  "{0} hr": "{0} ghante",
   "{0} in trade": "{0} trade mein",
   "{0} min": "{0} min",
   "{0} of {1}": "{1} mein se {0}",

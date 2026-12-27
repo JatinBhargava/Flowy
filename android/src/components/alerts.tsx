@@ -4,6 +4,7 @@ import { View } from "react-native";
 
 import { Block, Button, Chip, EDGE, IconButton, Rule, Sheet, T, Toggle } from "@/components/ui";
 import { type Tf, TFS } from "@/lib/boards";
+import { tfName } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useOrders } from "@/lib/orders";
 import { CAN, type Filter, type OrbWish, onTap, openSettings, startPush, usePush, want } from "@/lib/push";
@@ -62,7 +63,7 @@ function IndexSwitch({ kind }: { kind: "index" | "ema" }) {
   return (
     <View style={{ gap: 6 }}>
       <Toggle label={kind === "ema" ? tt("EMA + RSI signals") : tt("RSI limits signals")} note={kind === "ema" ? tt("NIFTY 50 and BANK NIFTY, once a signal is confirmed") : tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ [kind]: v ? [...TFS] : null })} />
-      {on && <View style={{ flexDirection: "row", gap: 8 }}>{TFS.map((v) => <Chip key={v} text={tt("{0} min", { 0: v })} on={on.includes(v)} onPress={() => flip(v)} />)}</View>}
+      {on && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{TFS.map((v) => <Chip key={v} text={tfName(v)} on={on.includes(v)} onPress={() => flip(v)} />)}</View>}
     </View>
   );
 }

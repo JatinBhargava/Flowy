@@ -5,6 +5,7 @@ import { AppState } from "react-native";
 import { ANON, BASE } from "./auth";
 import { type Polled, usePoll } from "./data";
 import ODDS from "./index-odds.json";
+import { swing } from "./format";
 import { useKept } from "./kept";
 import { type Levels, useLevels } from "./levels";
 import { fold, type Live, listen, overlay } from "./live";
@@ -82,7 +83,8 @@ export function rowAt(row: Row, r5: R5, q: Pulse | undefined, day: string | unde
 
 // ---- NIFTY 50 / BANK NIFTY (server/aitrader/index_rsi.py; production/src/components/rsi60-index.tsx)
 export type Side = "buy" | "sell";
-export const TFS = ["5", "15", "30"] as const;
+/** in minutes: 240 and 1440 are 4 hours and 1 day (user, 28 Dec 2026) */
+export const TFS = ["5", "15", "30", "240", "1440"] as const;
 export type Tf = (typeof TFS)[number];
 /** The call or put an index signal names (server: aitrader/index_options.py), with its premium when first seen and now. */
 export interface IndexOption {
@@ -107,6 +109,8 @@ export interface Sig {
   /** the EMA rule: when each of its two crosses came */
   ema_at?: string;
   rsi_at?: string;
+  ema_day?: string;
+  rsi_day?: string;
   side: Side;
   day: string;
   at: string;
@@ -120,6 +124,8 @@ export interface Sig {
   target?: number;
   hit?: "target" | "sl" | "out" | null;
   hit_at?: string | null;
+  /** 4 hours and 1 day: the day it was reached */
+  hit_day?: string | null;
   exit?: number | null;
   /** the closest it came to the target before it ended (server: index_rsi.py plan()) */
   best?: number | null;
@@ -128,14 +134,17 @@ export interface Sig {
    *  candle that decided it; `close`: of the signal's own candle, as `price` is the confirmed entry */
   state?: "waiting" | "confirmed" | "cancelled";
   state_at?: string;
+  state_day?: string;
   why?: "back" | "slow" | null;
   gap?: number;
   need?: number;
   close?: number;
 }
-type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?];
+type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?, (string | null)?];
 export interface Frame {
   at: string;
+  /** the day of its last finished candle: on 1 day, yesterday until the close */
+  day?: string;
   rsi: number;
   ma: number;
   /** after the last finished candle: close, average gain, average loss, RSI, smoothed line, sum of the last 13 RSIs */
@@ -144,7 +153,7 @@ export interface Frame {
   /** the EMA rule (server/aitrader/index_ema.py): which way EMA 9 / 21 and RSI / its line last crossed, and when */
   ema?: Turned | null;
   osc?: Turned | null;
-  /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best */
+  /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day */
   crosses?: Cross[];
   /** today's crosses' options, by "13:30:sell" (index_options.py) */
   options?: Record<string, IndexOption>;
@@ -159,7 +168,7 @@ export interface IndexRow {
   prev?: number | null;
   tf: Partial<Record<Tf, Frame>>;
   /** signals, % that reached the target first, % the stop loss first; none when there were too few */
-  odds?: Record<Tf, Partial<Record<Side, number[]>>>;
+  odds?: Partial<Record<Tf, Partial<Record<Side, number[]>>>>;
 }
 export interface Indexes {
   ok: boolean;
@@ -170,7 +179,7 @@ export interface Indexes {
 const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY" };
 
 const SHOWN = 10; // signals in the list, as the server's
-const FEW = 30; // fewer past signals than this say nothing
+export const FEW = 30; // fewer past signals than this say nothing
 type Past = Record<string, Record<Tf, Record<Side, Record<string, number[]>>>>;
 
 /** The board as if the server's limits were the user's: signals, chart marks and odds; withLevels() of the website. */
@@ -184,15 +193,15 @@ function withLevels(v: Indexes, { low, high }: Levels): Indexes {
       }));
       return {
         ...x,
-        odds: { "5": odds("5"), "15": odds("15"), "30": odds("30") },
+        odds: Object.fromEntries(TFS.map((k) => [k, odds(k)])),
         tf: Object.fromEntries(Object.entries(x.tf).map(([k, f]) => {
           const hits = f.crosses!.filter((c) => (c[1] === "buy" ? c[5] < low : c[5] > high)).slice(0, SHOWN);
           const n = f.chart.t.length;
           return [k, {
             ...f,
-            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l, best]): Sig => ({
+            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l, best, hit_day]): Sig => ({
               option: f.options?.[`${at}:${side}`],
-              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, exit, best, ohl: o != null ? [o, h!, l!] : undefined,
+              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, hit_day, exit, best, ohl: o != null ? [o, h!, l!] : undefined,
             })),
             chart: { ...f.chart, marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]).reverse() }, // oldest first
           }];
@@ -200,6 +209,12 @@ function withLevels(v: Indexes, { low, high }: Levels): Indexes {
       };
     }),
   };
+}
+
+/** The signal a card is about: the last of the day; on 4 hours and 1 day the last one, for as long as it waits or runs. */
+function current(signals: Sig[], tf: Tf): Sig | undefined {
+  const s = signals.find((v) => v.state !== "cancelled" && (v.today || swing(tf)));
+  return s && (s.today || s.state === "waiting" || (s.sl != null && !s.hit)) ? s : undefined;
 }
 
 /** One index on one timeframe with the live price in it; the same sums as read() on the website. */
@@ -211,7 +226,7 @@ export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?
   const chg = px && x.prev ? 100 * (px / x.prev - 1) : x.chg;
   let { rsi, ma } = f;
   let forming: Side | undefined;
-  const live = !!px && f.st?.length === 6 && f.at < "15:30" && pulse!.at.slice(0, 5) < "15:30"; // a candle is forming
+  const live = !!px && f.st?.length === 6 && (f.at < "15:30" || (f.day ?? x.day) < x.day) && pulse!.at.slice(0, 5) < "15:30"; // a candle is forming
   if (live) {
     const [close, gain, loss, r0, m0, sum] = f.st!;
     const d = px! - close;
@@ -223,7 +238,7 @@ export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?
     if (rsi > ma && r0 <= m0 && meet < low) forming = "buy";
     else if (rsi < ma && r0 >= m0 && meet > high) forming = "sell";
   }
-  return { f, last, chg, rsi, ma, live, forming, now: f.signals.find((s) => s.today && s.state !== "cancelled") };
+  return { f, last, chg, rsi, ma, live, forming, now: current(f.signals, tf) };
 }
 
 /** The EMA rule's board, read only once it is chosen. It has no limits: 30 and 70 are only the chart's guide lines. */

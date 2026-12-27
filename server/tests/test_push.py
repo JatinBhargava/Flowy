@@ -61,7 +61,7 @@ def test_index_uses_the_users_limits_and_timeframes(phone):
 
 def ema(at="10:15", tf="15", side="buy", day="2026-12-23", state="confirmed", state_at=None, **kw):
     s = {"side": side, "day": day, "at": at, "today": True, "price": 25000.0, "sl": 24900.0, "target": 25200.0,
-         "state": state, "state_at": state_at or at, **kw}
+         "state": state, "state_at": state_at or at, "state_day": "2026-12-23", **kw}
     return {"ok": True, "rows": [{"name": "NIFTY 50", "tf": {tf: {"signals": [s]}}}]}
 
 

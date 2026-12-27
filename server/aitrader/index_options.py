@@ -4,6 +4,7 @@ to buy"). Information only, as the Index tab's signals themselves (tested: no re
     WHAT     a buy signal: a call (CE); a sell signal: a put (PE). At the money: the listed strike nearest the index at
              the signal. The nearest expiry, or the next one on its own expiry day (an option that ends today loses most
              of its value by the hour). NIFTY has weekly expiries, BANK NIFTY monthly only: the list says which exist.
+             On 4 hours and 1 day a signal runs for days or weeks, so there the first expiry at least HOLD days away
     LIST     Groww's instrument list, streamed once a day (row by row: the whole list is too big for the 1 GB droplet),
              keeping NIFTY / BANKNIFTY calls and puts not expired: runs/index_options-YYYYMMDD.json
     PREMIUM  the option's last price when the signal is first seen (kept for the day: runs/index_options_seen-
@@ -23,6 +24,7 @@ log = logging.getLogger("aitrader.index_options")
 
 UNDER = {"NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY"}
 DIR = Path("runs")
+HOLD = {"240": 14, "1440": 30}         # days: about what half of the past signals took to their SL or target (index_ema.py)
 
 
 def contracts(day: date, fetch=None, folder: Path = DIR) -> list[list]:
@@ -56,7 +58,7 @@ def contracts(day: date, fetch=None, folder: Path = DIR) -> list[list]:
     return rows
 
 
-def pick(name: str, side: str, price: float, day: date, rows: list[list]) -> dict | None:
+def pick(name: str, side: str, price: float, day: date, rows: list[list], hold: int = 0) -> dict | None:
     """The option for a signal: {under, kind, strike, expiry, symbol, lot}; None when the index or the list has none."""
     u = UNDER.get(name)
     kind = "CE" if side == "buy" else "PE"
@@ -65,6 +67,8 @@ def pick(name: str, side: str, price: float, day: date, rows: list[list]) -> dic
         return None
     expiries = sorted({r[1] for r in mine})
     expiry = expiries[1] if expiries[0] == day.isoformat() and len(expiries) > 1 else expiries[0]
+    if hold:
+        expiry = next((e for e in expiries if (date.fromisoformat(e) - day).days >= hold), expiries[-1])
     best = min((r for r in mine if r[1] == expiry), key=lambda r: (abs(r[2] - price), r[2]))
     return {"under": u, "kind": kind, "strike": best[2], "expiry": expiry, "symbol": best[4], "lot": best[5]}
 
@@ -89,7 +93,7 @@ def attach(board: dict, now: datetime, g=None, folder: Path = DIR) -> int:
                 _, side, cday, at, price = c[:5]
                 if cday != day.isoformat():
                     continue
-                o = pick(name, side, price, day, rows)
+                o = pick(name, side, price, day, rows, HOLD.get(tf, 0))
                 if o:
                     key = f"{name}:{tf}:{cday}:{at}:{side}"
                     o = {**o, **(seen.get(key) or {})}

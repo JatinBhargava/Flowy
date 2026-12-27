@@ -17,6 +17,9 @@ then only a note, and back at 0.05 the same day ("push the waiting, cancelled co
 
 SL, target and result: index_rsi.plan from the candle that confirmed it (the last 10 candles' low / high, twice that risk,
 out at 15:15). A signal that waits or was cancelled has none.
+4 hours and 1 day (user, 28 Dec 2026: "add 4hr and 1 day time frame also in index for all"): the same rule on index_long.py's
+candles. A signal may wait over days there, its ATR counts the overnight gaps, and index_rsi.swing_plan follows its levels
+until one is reached.
 TEST and ODDS: 2020-01-01 to 2026-12-04, runs/index_ema_odds.py, before charges: confirmed signals only; none is reliably
 above zero once charges are paid.
 """
@@ -27,7 +30,7 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from .index_rsi import FRAMES, MA, NAMES, bars, plan
+from .index_rsi import FRAMES, MA, NAMES, SWING, candles_of, planner
 from .srsi import _f, _lines
 
 FAST, SLOW, WINDOW = 9, 21, 3
@@ -40,6 +43,15 @@ TEST = {"NIFTY 50": {"5": {"buy": [983, 0.0, 0.03], "sell": [965, 0.01, 0.04]}, 
 # the same, with plan()'s levels: [signals, % that reached the target first, % the SL first]
 ODDS = {"NIFTY 50": {"5": {"buy": [983, 13, 38], "sell": [965, 18, 38]}, "15": {"buy": [280, 3, 19], "sell": [258, 3, 22]}, "30": {"buy": [131, 2, 15], "sell": [128, 0, 9]}},
         "NIFTY BANK": {"5": {"buy": [1001, 13, 35], "sell": [980, 15, 40]}, "15": {"buy": [265, 5, 16], "sell": [241, 8, 15]}, "30": {"buy": [136, 4, 9], "sell": [139, 2, 4]}}}
+# 4 hours (2020-26) and 1 day (2007-26), runs/index_swing_odds.py: from the next open to the SL or the target, whenever it came.
+# Few signals and one of the eight away from zero (BANK NIFTY's 4-hour buys, 34 in a rising market): not to be relied on; TEST's last two columns are % and its ± 95 %
+SWING_TEST = {"NIFTY 50": {"240": {"buy": [22, 0.51, 1.66], "sell": [22, -0.42, 1.32]}, "1440": {"buy": [32, 1.33, 2.3], "sell": [29, -1.08, 2.33]}},
+             "NIFTY BANK": {"240": {"buy": [34, 3.25, 2.28], "sell": [32, -0.95, 1.34]}, "1440": {"buy": [42, 1.58, 2.86], "sell": [31, 0.05, 2.67]}}}
+SWING_ODDS = {"NIFTY 50": {"240": {"buy": [22, 32, 68], "sell": [22, 32, 68]}, "1440": {"buy": [32, 47, 53], "sell": [29, 31, 69]}},
+             "NIFTY BANK": {"240": {"buy": [34, 53, 47], "sell": [32, 22, 78]}, "1440": {"buy": [42, 50, 50], "sell": [31, 39, 61]}}}
+for _n in SWING_TEST:
+    TEST[_n].update(SWING_TEST[_n])
+    ODDS[_n].update(SWING_ODDS[_n])
 
 
 def _cross(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -69,14 +81,21 @@ def lines(close: np.ndarray) -> dict:
     return {"fast": f, "slow": sl, "rsi": r, "ma": m, "e_up": e_up, "e_dn": e_dn, "r_up": r_up, "r_dn": r_dn, "buy": buy, "sell": sell}
 
 
-def atr(b: pd.DataFrame) -> np.ndarray:
-    """ATR 14 (Wilder), carried over from day to day but without the overnight gap: the first candle counts its own range."""
+def atr(b: pd.DataFrame, gaps: bool = False) -> np.ndarray:
+    """ATR 14 (Wilder), carried over from day to day but without the overnight gap: the first candle counts its own range.
+    ``gaps``: with it, as usual on candles that are held over days."""
     h, l, c = (b[k].to_numpy(float) for k in ("high", "low", "close"))
     day = b.index.normalize().to_numpy()
     before = np.r_[np.nan, c[:-1]]
-    before[np.r_[True, day[1:] != day[:-1]]] = np.nan
+    if not gaps:
+        before[np.r_[True, day[1:] != day[:-1]]] = np.nan
     tr = np.fmax(h - l, np.fmax(abs(h - before), abs(l - before)))
     return pd.Series(tr).ewm(alpha=1 / ATR, adjust=False).mean().to_numpy()
+
+
+def days(b: pd.DataFrame, swing: bool) -> np.ndarray:
+    """What confirm() takes as each candle's day: all the same on 4 hours and 1 day, where a signal may wait overnight."""
+    return np.zeros(len(b)) if swing else b.index.normalize().to_numpy()
 
 
 def confirm(x: dict, need: np.ndarray, day: np.ndarray, i: int, over: bool = False) -> tuple[str, int, str | None]:
@@ -97,20 +116,18 @@ def confirm(x: dict, need: np.ndarray, day: np.ndarray, i: int, over: bool = Fal
     return ("cancelled", j, "slow") if over or j < n - 1 or j == i + PATIENCE else ("waiting", j, None)
 
 
-def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
+def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | None = None) -> dict | None:
     """One index on one timeframe, from its finished candles only."""
-    b, end = bars(df5, minutes)
-    over = end <= pd.Timestamp(now)
-    b, end = b[over], end[over]
+    b, end = candles_of(df5, minutes, now, long)
+    swing = minutes in SWING
     if len(b) <= WARM:
         return None
     c = b["close"].to_numpy(float)
     x = lines(c)
     today = end[-1].date()
-    done = df5[df5.index + pd.Timedelta(minutes=5) <= pd.Timestamp(now)]
-    by_day = {k: g for k, g in done.groupby(done.index.normalize())}
-    need, day = GAP * atr(b), b.index.normalize().to_numpy()
-    over_day = end[-1].strftime("%H:%M") >= "15:30" or pd.Timestamp(now).date() != today
+    plan = planner(b, end, minutes, df5, now)
+    need, day = GAP * atr(b, swing), days(b, swing)
+    over_day = not swing and (end[-1].strftime("%H:%M") >= "15:30" or pd.Timestamp(now).date() != today)
     hits = np.flatnonzero(x["buy"] | x["sell"])[-SIGNALS:]
 
     def when(i: int) -> dict:
@@ -130,27 +147,29 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
         k = "up" if side == "buy" else "dn"
         none = np.zeros(len(b), bool)
         state, j, why = confirm(x, need, day, i, over_day)
-        levels = plan(b, j, side, end[j], by_day.get(end[j].normalize(), done.iloc[:0]), pd.Timestamp(now)) if state == "confirmed" else {}
-        return {"side": side, **when(i), "price": round(c[j] if state == "confirmed" else c[i], 2), "close": round(c[i], 2), "state": state, "state_at": end[j].strftime("%H:%M"), "why": why,
-                "gap": round(abs(float(x["fast"][j] - x["slow"][j])), 2), "need": round(float(need[j]), 2), "today": end[i].date() == today,
-                "ema_at": end[last(x[f"e_{k}"], none, i)].strftime("%H:%M"), "rsi_at": end[last(x[f"r_{k}"], none, i)].strftime("%H:%M"),
+        levels = plan(j, side) if state == "confirmed" else {}
+        k_ema, k_rsi = last(x[f"e_{k}"], none, i), last(x[f"r_{k}"], none, i)
+        return {"side": side, **when(i), "price": round(c[j] if state == "confirmed" else c[i], 2), "close": round(c[i], 2), "state": state, "state_at": end[j].strftime("%H:%M"), "state_day": end[j].date().isoformat(), "why": why,
+                "gap": round(abs(float(x["fast"][j] - x["slow"][j])), 2), "need": round(float(need[j]), 2), "today": end[j if state == "confirmed" else i].date() == today,
+                "ema_at": end[k_ema].strftime("%H:%M"), "rsi_at": end[k_rsi].strftime("%H:%M"),
+                "ema_day": end[k_ema].date().isoformat(), "rsi_day": end[k_rsi].date().isoformat(),
                 "rsi": _f(x["rsi"][i]),
                 **levels}
     first = max(0, len(b) - CHART_BARS)
     w = b.iloc[first:]
-    return {"at": end[-1].strftime("%H:%M"), "rsi": _f(x["rsi"][-1]), "ma": _f(x["ma"][-1]),
+    return {"at": end[-1].strftime("%H:%M"), "day": today.isoformat(), "rsi": _f(x["rsi"][-1]), "ma": _f(x["ma"][-1]),
             "fast": round(float(x["fast"][-1]), 2), "slow": round(float(x["slow"][-1]), 2),
             "ema": state("e_up", "e_dn"), "osc": state("r_up", "r_dn"),
             "signals": [signal(int(i)) for i in hits[::-1]],
-            "chart": {"t": [t.strftime("%d %b %H:%M") for t in w.index],
+            "chart": {"t": [t.strftime("%d %b" if minutes == 1440 else "%d %b %H:%M") for t in w.index],
                       **{k[0]: [round(float(v), 2) for v in w[k]] for k in ("open", "high", "low", "close")},
                       "fast": [round(float(v), 2) for v in x["fast"][first:]], "slow": [round(float(v), 2) for v in x["slow"][first:]],
                       "rsi": [_f(v) for v in x["rsi"][first:]], "ma": [_f(v) for v in x["ma"][first:]],
                       "marks": [[int(i - first), "buy" if x["buy"][i] else "sell", confirm(x, need, day, i, over_day)[0]] for i in hits if i >= first]}}
 
 
-def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float] | None = None) -> dict:
-    """The page's answer from ``IndexIntraday.get()``'s 5-minute candles (IST, no time zone)."""
+def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float] | None = None, long: dict | None = None) -> dict:
+    """The page's answer from ``IndexIntraday.get()``'s 5-minute candles (IST, no time zone); ``long``: index_long.history()."""
     now = now.replace(tzinfo=None)
     rows = []
     for name, shown in NAMES.items():
@@ -159,7 +178,8 @@ def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float]
             continue
         d = d[~d.index.duplicated()].sort_index().between_time("09:15", "15:29")
         d = d[d.index + pd.Timedelta(minutes=5) <= pd.Timestamp(now)]
-        tf = {str(n): f for n in FRAMES if (f := frame(d, n, now))}
+        more = (long or {}).get(name) or {}
+        tf = {str(n): f for n in (*FRAMES, *more) if (f := frame(d, n, now, more.get(n)))}
         if not tf:
             continue
         last, day = float(d["close"].iloc[-1]), d.index[-1].normalize()
@@ -181,7 +201,7 @@ def with_options(out: dict, now: datetime, g=None, **kw) -> dict:
     from . import index_options
     parts = [f for r in out.get("rows") or [] for f in r["tf"].values()]
     for f in parts:
-        f["crosses"] = [[0, s["side"], s["day"], s["at"], s["price"]] for s in f["signals"]
+        f["crosses"] = [[0, s["side"], s["state_day"], s["at"], s["price"]] for s in f["signals"]
                         if s["today"] and s["state"] == "confirmed"]
     try:
         index_options.attach(out, now, g, **kw)

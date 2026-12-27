@@ -1366,5 +1366,9 @@
   "NIFTY 50 and BANK NIFTY, once a signal is confirmed": [
     "NIFTY 50 और BANK NIFTY, सिग्नल पक्का होने पर",
     "NIFTY 50 aur BANK NIFTY, signal confirm hone par"
+  ],
+  "Signals here are rare and run for days or weeks. There is no 15:15 exit: one stays open until its target or stop loss.": [
+    "यहाँ सिग्नल कम आते हैं और दिनों या हफ़्तों तक चलते हैं। 15:15 पर बाहर नहीं निकलते: सिग्नल अपने टारगेट या स्टॉप लॉस तक खुला रहता है।",
+    "Yahan signals kam aate hain aur dinon ya hafton tak chalte hain. 15:15 par exit nahi: signal apne target ya stop loss tak open rehta hai."
   ]
 }

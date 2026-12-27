@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { candleOf, IndexChart, lastMark } from "@/components/chart";
 import { IconButton, T } from "@/components/ui";
 import type { Frame, Sig, Tf } from "@/lib/boards";
-import { pts } from "@/lib/format";
+import { pts, tfName } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
 
@@ -42,7 +42,7 @@ export function FullChart({ name, tf, chart, plan, low, high, open, onClose }: {
           <View style={{ position: "absolute", width: w, height: h, left: (box.w - w) / 2, top: (box.h - h) / 2, transform: [{ rotate: side ? "90deg" : "0deg" }], ...pad }}>
             <View style={{ flexDirection: "row", alignItems: "center" }}>
               <View accessibilityLiveRegion="polite" style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 8 }}><T s={16} b>{name} · {tt("{0} min", { 0: tf })}</T><T s={14} c={mark === "buy" ? th.gain : mark === "sell" ? th.loss : th.soft} style={{ alignSelf: "center" }}>{mark === "buy" ? tt("Buy signal candle") : mark === "sell" ? tt("Sell signal candle") : tt("Candle")} · {k.t}</T></View>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 8 }}><T s={16} b>{name} · {tfName(tf)}</T><T s={14} c={mark === "buy" ? th.gain : mark === "sell" ? th.loss : th.soft} style={{ alignSelf: "center" }}>{mark === "buy" ? tt("Buy signal candle") : mark === "sell" ? tt("Sell signal candle") : tt("Candle")} · {k.t}</T></View>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 16 }}>
                   {figure(tt("Open"), pts(k.o))}{figure(tt("High"), pts(k.h))}{figure(tt("Low"), pts(k.l))}{figure(tt("Close"), pts(k.c), k.c >= k.o ? th.gain : th.loss)}
                   {k.rsi != null && figure("RSI", k.rsi.toFixed(1))}

@@ -7,7 +7,7 @@ import { Hero } from "@/components/layout";
 import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { candle, dm, type IndexSignal, opened, outcome, pts, type Side, stateWords, tone } from "@/lib/index-signal";
+import { current, dated, dm, dmy, FEW, type IndexSignal, opened, outcome, pts, type Side, stateWords, swing, type Tf, tfName, TFS, tone } from "@/lib/index-signal";
 import { useLivePulse } from "@/lib/pulse";
 import { cn } from "@/lib/utils";
 
@@ -16,9 +16,7 @@ import { cn } from "@/lib/utils";
  * its SMA, a sell when both cross below (server: aitrader/index_ema.py, saved every 5 minutes). Watch only. The two
  * crosses count as one signal when they come within `window` candles of each other.
  */
-type Tf = "5" | "15" | "30";
-const TFS: Tf[] = ["5", "15", "30"];
-type Sig = IndexSignal & { rsi: number; ema_at: string; rsi_at: string };
+type Sig = IndexSignal & { rsi: number; ema_at: string; rsi_at: string; ema_day?: string; rsi_day?: string };
 /** a pair's last cross: which way, when, how many candles ago */
 interface Turn {
   side: Side;
@@ -28,6 +26,8 @@ interface Turn {
 }
 interface Frame {
   at: string;
+  /** the day of its last finished candle: on 1 day, yesterday until the close */
+  day?: string;
   rsi: number;
   ma: number;
   fast: number;
@@ -66,6 +66,9 @@ interface Answer {
 
 const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY" };
 
+/** When a line crossed, in the list: the candle's time, on 4 hours and 1 day its date. */
+const turned = (day: string | undefined, at: string, tf: Tf) => (swing(tf) && day ? dm(day) : opened(at, tf));
+
 function Card({ x, px }: { x: Row; px?: number }) {
   const wide = useWide();
   // each index has its own timeframe, kept in this browser
@@ -83,14 +86,14 @@ function Card({ x, px }: { x: Row; px?: number }) {
   const last = px ?? x.price;
   const chg = px && x.prev ? 100 * (px / x.prev - 1) : x.chg;
   // the day's last signal; a cancelled one only when there is nothing else
-  const now = f.signals.find((s) => s.today && s.state !== "cancelled") ?? f.signals.find((s) => s.today);
+  const now = current(f.signals, tf) ?? f.signals.find((s) => s.today);
   const off = now?.state === "cancelled";
   const p = now?.sl != null ? now : undefined;
   const result = p && outcome(p, last);
   const odds = p && x.odds?.[tf]?.[p.side];
   const t = x.test?.[tf];
   const c = f.chart;
-  const since = (v: Turn | null) => (v ? tt("since {0}", { 0: `${v.day === x.day ? "" : `${dm(v.day)} `}${opened(v.at, tf)}` }) : "");
+  const since = (v: Turn | null) => (v ? tt("since {0}", { 0: tf === "1440" ? dmy(v.day) : `${v.day === x.day ? "" : `${dm(v.day)} `}${opened(v.at, tf)}` }) : "");
   return (
     <section data-nav={x.name} aria-label={x.name} className="mc-card min-w-0 overflow-hidden tabular-nums">
       <div className="flex items-start justify-between gap-3 px-4 pt-4">
@@ -99,7 +102,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", !now || off ? "bg-muted-foreground/40" : now.state === "waiting" ? "bg-amber-400" : now.side === "buy" ? "bg-gain" : "bg-loss")} />
             <span className={cn(now && !off && "font-medium text-foreground")}>
-              {now ? (now.side === "buy" ? tt("Buy · {0} candle", { 0: candle(now.at, tf) }) : tt("Sell · {0} candle", { 0: candle(now.at, tf) })) : tt("No signal on {0}", { 0: dm(x.day) })}
+              {now ? (now.side === "buy" ? tt("Buy · {0} candle", { 0: dated(now.day, now.at, tf) }) : tt("Sell · {0} candle", { 0: dated(now.day, now.at, tf) })) : tt("No signal on {0}", { 0: dm(x.day) })}
             </span>
           </p>
           {now?.state && <p className="mt-0.5 pl-3 text-xs text-muted-foreground">{stateWords(now, tf)}</p>}
@@ -109,10 +112,10 @@ function Card({ x, px }: { x: Row; px?: number }) {
           {chg != null && <p className={cn("text-xs font-medium", tone(chg))}>{pct(chg)}</p>}
         </div>
       </div>
-      {/* every timeframe's last signal of the day, so one on another timeframe is not missed */}
-      <div className="flex flex-wrap gap-1.5 px-4 pt-3" role="group" aria-label={tt("Last signal of the day on each timeframe")}>
+      {/* every timeframe's last signal of the day (4 hours, 1 day: the one still running), so one on another timeframe is not missed */}
+      <div className="flex flex-wrap gap-1.5 px-4 pt-3" role="group" aria-label={tt("Last signal on each timeframe")}>
         {TFS.map((k) => {
-          const s = x.tf[k]?.signals.find((v) => v.today && v.state !== "cancelled");
+          const s = current(x.tf[k]?.signals ?? [], k);
           return (
             <button
               key={k}
@@ -124,9 +127,9 @@ function Card({ x, px }: { x: Row; px?: number }) {
                 k === tf && "border-foreground/40 bg-muted",
               )}
             >
-              {tt("{0} min", { 0: k })}{" "}
+              {tfName(k)}{" "}
               <span className={cn("font-medium", s ? (s.side === "buy" ? "text-gain" : "text-loss") : "text-muted-foreground")}>
-                {s ? `${s.side === "buy" ? tt("Buy") : tt("Sell")} ${candle(s.at, k)}${s.state === "waiting" ? ` · ${tt("Waiting")}` : ""}` : "—"}
+                {s ? `${s.side === "buy" ? tt("Buy") : tt("Sell")} ${dated(s.day, s.at, k)}${s.state === "waiting" ? ` · ${tt("Waiting")}` : ""}` : "—"}
               </span>
             </button>
           );
@@ -141,7 +144,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
           <span className={f.rsi > f.ma ? "text-gain" : "text-loss"}>{f.rsi.toFixed(1)} / {f.ma.toFixed(1)}</span>
           <span className="block font-normal text-muted-foreground">{since(f.osc)}</span>
         </Fact>
-        <Fact label={dm(x.day)}>{tt("candles to {0}", { 0: f.at })}</Fact>
+        <Fact label={dm(f.day ?? x.day)}>{tt("candles to {0}", { 0: f.at })}</Fact>
       </dl>
       {p && result && (
         <div className={cn("mx-4 mt-3 rounded-lg border px-3 py-2", p.side === "buy" ? "border-gain/40 bg-gain/5" : "border-loss/40 bg-loss/5")}>
@@ -151,10 +154,10 @@ function Card({ x, px }: { x: Row; px?: number }) {
             <Fact label={tt("Target")} cls="text-gain">{pts(p.target!)}</Fact>
             <Fact label={tt("Result")} cls={result.cls}>{result.word} {pct(result.gain!)}</Fact>
           </dl>
-          {odds && (
+          {odds && odds[0] >= FEW && (
             <p className="mt-2 text-xs text-muted-foreground">
               {tt("Odds")}: <span className="font-medium text-gain">{tt("target {0}%", { 0: odds[1] })}</span> · <span className="font-medium text-loss">{tt("SL {0}%", { 0: odds[2] })}</span> ·{" "}
-              {tt("neither by 15:15 {0}%", { 0: 100 - odds[1] - odds[2] })} · {tt("{0} past signals", { 0: odds[0] })}
+              {!swing(tf) && <>{tt("neither by 15:15 {0}%", { 0: 100 - odds[1] - odds[2] })} · </>}{tt("{0} past signals", { 0: odds[0] })}
             </p>
           )}
         </div>
@@ -179,11 +182,13 @@ function Card({ x, px }: { x: Row; px?: number }) {
       </div>
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
-        <SignalTable tf={tf} signals={f.signals} price={last} sub={(s) => <><span className="whitespace-nowrap">EMA {opened(s.ema_at, tf)}</span><span className="max-sm:hidden"> · </span><span className="whitespace-nowrap max-sm:block">RSI {opened(s.rsi_at, tf)}</span>{s.state === "confirmed" && s.state_at !== s.at && <span className="block whitespace-nowrap text-muted-foreground" title={stateWords(s, tf)}><span aria-hidden>✓ {opened(s.state_at!, tf)}</span><span className="sr-only">{stateWords(s, tf)}</span></span>}</>} />
+        <SignalTable tf={tf} signals={f.signals} price={last} sub={(s) => <><span className="whitespace-nowrap">EMA {turned(s.ema_day, s.ema_at, tf)}</span><span className="max-sm:hidden"> · </span><span className="whitespace-nowrap max-sm:block">RSI {turned(s.rsi_day, s.rsi_at, tf)}</span>{s.state === "confirmed" && (s.state_at !== s.at || (s.state_day ?? s.day) !== s.day) && <span className="block whitespace-nowrap text-muted-foreground" title={stateWords(s, tf)}><span aria-hidden>✓ {turned(s.state_day, s.state_at!, tf)}</span><span className="sr-only">{stateWords(s, tf)}</span></span>}</>} />
       </div>
       {t && (
         <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-          {tt("Confirmed signals, 2020–26: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
+          {swing(tf) ? tt("Confirmed signals since {0}: {1} buys averaged {2} and {3} sells {4} to the target or the SL, before charges. Too few to rely on, so use it as information only.", {
+            0: tf === "240" ? 2020 : 2007, 1: t.buy[0], 2: pct(t.buy[1]), 3: t.sell[0], 4: pct(t.sell[1]),
+          }) : tt("Confirmed signals, 2020–26: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
             0: t.buy[0], 1: pct(t.buy[1]), 2: t.sell[0], 3: pct(t.sell[1]),
           })}
         </p>
@@ -222,6 +227,7 @@ export function IndexEma() {
               <p>{tt("On 5-minute candles in 2020–26 this cut the signals that flipped within 6 candles from 26% to 19%. The average result stayed about the same: no reliable profit.")}</p>
               <p>{tt("RSI is 14 candles and its SMA is 14. Only finished candles count, so a signal never disappears. The board is updated every 5 minutes in market hours.")}</p>
               <p>{tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")} {tt("Watch only: nothing here is traded.")}</p>
+              <p>{tt("4 hours (09:15–13:15, 13:15–15:30) and 1 day: signals are rare, a few a year, and run for days or weeks. They have no 15:15 exit: they stay open until the target or the SL, and may wait overnight for the gap.")}</p>
             </div>
           </Notes>
         </section>

@@ -264,9 +264,12 @@ def rsi60_due(now: datetime, last: str | None, closed: bool = False, lag: float 
 def save_index_rsi(sb, indices) -> None:
     from . import push
     from .index_rsi import board, official_close
+    long: dict = {}
     try:
         now = datetime.now(IST)
-        out = board(indices.get(), now, official_close(now))
+        data = indices.get()
+        long = _long(data, now)
+        out = board(data, now, official_close(now), long)
         if out["ok"]:
             try:                                                         # which call / put each signal of today names
                 from . import index_options
@@ -281,17 +284,27 @@ def save_index_rsi(sb, indices) -> None:
             push.quietly(push.index_board, out, now)
     except Exception as exc:                                             # noqa: BLE001
         log.info("index RSI skipped: %s", str(exc)[:120])
-    save_index_ema(sb, indices)
+    save_index_ema(sb, indices, long)
 
 
-def save_index_ema(sb, indices) -> None:
+def _long(data, now) -> dict:
+    """The 4-hour and 1-day candles (index_long.py); {} when they fail: the other timeframes go out all the same."""
+    try:
+        from .index_long import history
+        return history(data, now)
+    except Exception:                                                    # noqa: BLE001
+        log.info("index 4h / 1d skipped", exc_info=True)
+        return {}
+
+
+def save_index_ema(sb, indices, long: dict | None = None) -> None:
     """The website's Index EMA page (index_ema.py), after the index board on the same candles, and its notifications. No event."""
     from . import push
     try:
         from .index_ema import board, with_options
         from .index_rsi import official_close
         now = datetime.now(IST)
-        out = board(indices.get(), now, official_close(now))
+        out = board(indices.get(), now, official_close(now), long)
         if not out["ok"]:
             return
         try:                                                             # which call / put each signal of today names
