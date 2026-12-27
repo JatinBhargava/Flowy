@@ -1350,5 +1350,9 @@
   "Candle that crossed: EMA {0} · RSI {1}": [
     "क्रॉस वाली कैंडल: EMA {0} · RSI {1}",
     "Cross wali candle: EMA {0} · RSI {1}"
+  ],
+  "Never moved toward the target": [
+    "टारगेट की तरफ़ गया ही नहीं",
+    "Target ki taraf gaya hi nahi"
   ]
 }

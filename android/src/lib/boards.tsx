@@ -121,9 +121,11 @@ export interface Sig {
   hit?: "target" | "sl" | "out" | null;
   hit_at?: string | null;
   exit?: number | null;
+  /** the closest it came to the target before it ended (server: index_rsi.py plan()) */
+  best?: number | null;
   option?: IndexOption;
 }
-type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?];
+type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?];
 export interface Frame {
   at: string;
   rsi: number;
@@ -134,7 +136,7 @@ export interface Frame {
   /** the EMA rule (server/aitrader/index_ema.py): which way EMA 9 / 21 and RSI / its line last crossed, and when */
   ema?: Turned | null;
   osc?: Turned | null;
-  /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low */
+  /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best */
   crosses?: Cross[];
   /** today's crosses' options, by "13:30:sell" (index_options.py) */
   options?: Record<string, IndexOption>;
@@ -180,9 +182,9 @@ function withLevels(v: Indexes, { low, high }: Levels): Indexes {
           const n = f.chart.t.length;
           return [k, {
             ...f,
-            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l]): Sig => ({
+            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l, best]): Sig => ({
               option: f.options?.[`${at}:${side}`],
-              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, exit, ohl: o != null ? [o, h!, l!] : undefined,
+              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, exit, best, ohl: o != null ? [o, h!, l!] : undefined,
             })),
             chart: { ...f.chart, marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]).reverse() }, // oldest first
           }];

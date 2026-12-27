@@ -64,7 +64,7 @@ function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; 
       </Pressable>
       {open && (
         <Reveal><View style={{ gap: 8, paddingHorizontal: 9, paddingTop: 4, paddingBottom: 14 }}>
-          {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} running /> : <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
+          {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} best={s.best} running /> : <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
           {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: startOf(s.ema_at, Number(tf)), 1: startOf(s.rsi_at, Number(tf)) })}</T>}
           {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
         </View></Reveal>
@@ -139,7 +139,7 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
         {plan && res && (
           <View style={{ gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><SideTag long={plan.side === "buy"} /><Pill text={res.word} mood={plan.hit === "target" ? "won" : plan.hit === "sl" ? "lost" : plan.hit === "out" ? "off" : "live"} /><T b c={(res.gain ?? 0) >= 0 ? th.gain : th.loss}>{pct(res.gain)}</T></View>
-            <LevelLine levels={{ stop: plan.sl!, entry: plan.price, target: plan.target! }} r={atR({ stop: plan.sl!, entry: plan.price, target: plan.target! }, plan.exit ?? last)} running />
+            <LevelLine levels={{ stop: plan.sl!, entry: plan.price, target: plan.target! }} r={atR({ stop: plan.sl!, entry: plan.price, target: plan.target! }, plan.exit ?? last)} best={plan.best} running />
           </View>
         )}
         {/* with the EMA rule a signal of the day is said above already: only its option is left to say, so the chart stays in sight */}

@@ -59,7 +59,9 @@ STOP_BARS, TARGET_R, OUT = 10, 2.0, time(15, 15)
 def plan(b: pd.DataFrame, i: int, side: str, end: pd.Timestamp, df5: pd.DataFrame, now: pd.Timestamp) -> dict:
     """SL and target of the signal on candle ``i`` of ``b`` (user, 23 Dec 2026: "when signal come can we add target and
     sl with odds"): the low (a sell: high) of the last 10 candles, and twice that risk the other way. Then what came
-    first on the 5-minute candles until 15:15; both in one candle counts as the SL. {} too late in the day."""
+    first on the 5-minute candles until 15:15; both in one candle counts as the SL. {} too late in the day.
+    ``best``: the closest it came to the target on the way, the entry if it never went that way. The candle that hit the
+    SL is left out: nothing says which came first in it."""
     out = end.normalize() + pd.Timedelta(hours=OUT.hour, minutes=OUT.minute)
     s, entry = (1 if side == "buy" else -1), float(b["close"].iloc[i])
     w = b.iloc[max(0, i - STOP_BARS + 1):i + 1]
@@ -69,11 +71,12 @@ def plan(b: pd.DataFrame, i: int, side: str, end: pd.Timestamp, df5: pd.DataFram
         return {}
     tgt = entry + s * TARGET_R * risk
     after = df5[(df5.index >= end) & (df5.index < out)]
-    p = {"sl": round(sl, 2), "target": round(tgt, 2), "hit": None, "hit_at": None, "exit": None}
+    p = {"sl": round(sl, 2), "target": round(tgt, 2), "hit": None, "hit_at": None, "exit": None, "best": round(entry, 2)}
     for t, lo, hi in zip(after.index, after["low"], after["high"]):
         hit = "sl" if (lo <= sl if s > 0 else hi >= sl) else "target" if (hi >= tgt if s > 0 else lo <= tgt) else None
         if hit:
-            return {**p, "hit": hit, "hit_at": t.strftime("%H:%M"), "exit": p[hit]}
+            return {**p, "hit": hit, "hit_at": t.strftime("%H:%M"), "exit": p[hit], **({"best": p["target"]} if hit == "target" else {})}
+        p["best"] = round(max(p["best"], float(hi)) if s > 0 else min(p["best"], float(lo)), 2)
     if now >= out and len(after):
         return {**p, "hit": "out", "hit_at": OUT.strftime("%H:%M"), "exit": round(float(after["close"].iloc[-1]), 2)}
     return p
@@ -129,11 +132,11 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime) -> dict | None:
     by_day = {k: g for k, g in done.groupby(done.index.normalize())}
 
     def cross(i: int) -> list:
-        """[candles ago, side, day, time, price, level, SL, target, hit, hit at, exit, open, high, low], short as there are hundreds."""
+        """[candles ago, side, day, time, price, level, SL, target, hit, hit at, exit, open, high, low, best], short as there are hundreds."""
         side = "buy" if ups[i] else "sell"
         p = plan(b, i, side, end[i], by_day.get(end[i].normalize(), done.iloc[:0]), pd.Timestamp(now))
         return [int(len(b) - 1 - i), side, end[i].date().isoformat(), end[i].strftime("%H:%M"), round(c[i], 2), round(float(lv[i]), 2),
-                *(p.get(k) for k in ("sl", "target", "hit", "hit_at", "exit")), *(round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low"))]
+                *(p.get(k) for k in ("sl", "target", "hit", "hit_at", "exit")), *(round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")), p.get("best")]
     return {"at": end[-1].strftime("%H:%M"), "rsi": _f(r[-1]), "ma": _f(m[-1]),
             "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1], r[-MA + 1:].sum())],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),

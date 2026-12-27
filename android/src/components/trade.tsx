@@ -44,7 +44,7 @@ void AccessibilityInfo.isReduceMotionEnabled().then((v) => (still = v)).catch(()
  * coloured part is what the trade has made or lost; the notch is the entry. `r` null: no dot. When the price of the same trade
  * moves, both glide there, off the JS thread; a new list or filter draws them in place at once.
  */
-export function Track({ levels, r, running, big }: { levels: Levels; r: number | null; /** false: not in the trade, the dot is only the price */ running: boolean; big?: boolean }) {
+export function Track({ levels, r, best, running, big }: { levels: Levels; r: number | null; /** the closest it came to the target, in R: light green up to there, ending in a tick */ best?: number | null; /** false: not in the trade, the dot is only the price */ running: boolean; big?: boolean }) {
   const th = useTheme();
   const risk = Math.abs(levels.entry - levels.stop);
   const all = risk > 0 ? Math.abs(levels.target - levels.stop) / risk : 3;
@@ -64,10 +64,13 @@ export function Track({ levels, r, running, big }: { levels: Levels; r: number |
   const c = !running ? th.soft : (r ?? 0) >= 0 ? th.gain : th.loss;
   const [h, dot] = big ? [8, 18] : [4, 10];
   const up = pos != null && pos >= zero;
+  const top = best == null || best <= 0 ? null : Math.min(100, (100 * (Math.max(best, r ?? 0) + 1)) / all);
   const move = { transform: [{ translateX: glide }] };
   return (
     <View onLayout={(e) => (width.current = e.nativeEvent.layout.width)} importantForAccessibility="no-hide-descendants" aria-hidden style={{ height: dot, justifyContent: "center" }}>
       <View style={{ height: h, borderRadius: h, backgroundColor: th.muted }} />
+      {top != null && <View style={{ position: "absolute", left: `${zero}%`, width: `${top - zero}%`, height: h, borderRadius: h, backgroundColor: th.gain, opacity: 0.28 }} />}
+      {top != null && top < 98 && <View style={{ position: "absolute", left: `${top}%`, marginLeft: -2, width: 2, height: h + 4, borderRadius: 1, backgroundColor: th.gain }} />}
       {running && pos != null && (
         <View style={{ position: "absolute", height: h, left: up ? `${zero}%` : 0, right: up ? 0 : `${100 - zero}%`, borderRadius: h, overflow: "hidden" }}>
           <Animated.View style={[{ position: "absolute", height: h, width: "100%", backgroundColor: c, opacity: 0.45 }, up ? { right: `${(100 * (100 - pos)) / (100 - zero)}%` } : { left: `${(100 * pos) / zero}%` }, move]} />
@@ -80,19 +83,29 @@ export function Track({ levels, r, running, big }: { levels: Levels; r: number |
 }
 
 /** The line with its three prices under their marks: the entry's column starts where its mark is. */
-export function LevelLine({ levels, r, running, delta, words, big }: { levels: Levels; r: number | null; running: boolean; delta?: string; words?: { stop: string; entry: string }; big?: boolean }) {
+export function LevelLine({ levels, r, best, running, delta, words, big }: { levels: Levels; r: number | null; /** the closest price to the target so far */ best?: number | null; running: boolean; delta?: string; words?: { stop: string; entry: string }; big?: boolean }) {
   const th = useTheme();
   const cell = (label: ReactNode, v: number, end?: boolean) => (
     <View style={{ width: "33.33%", alignItems: end ? "flex-end" : "flex-start" }}><T s={12} soft numberOfLines={1}>{label}</T><T s={big ? 16 : 14} b={big} c={big ? undefined : th.quiet}>{pts(v)}</T></View>
   );
+  const most = best == null ? null : Math.max(atR(levels, best) ?? 0, r ?? 0);
+  const goal = atR(levels, levels.target);
+  const part = most == null || !goal ? null : Math.min(100, Math.floor((100 * most) / goal));
   return (
     <View style={{ gap: big ? 8 : 6 }}>
-      <Track levels={levels} r={r} running={running} big={big} />
+      <Track levels={levels} r={r} best={most} running={running} big={big} />
       <View style={{ flexDirection: "row" }}>
         {cell(words?.stop ?? tt("Stop loss"), levels.stop)}
         {cell(words?.entry ?? tt("Entry"), levels.entry)}
         {cell(`${tt("Target")}${delta ? ` ${delta}` : ""}`, levels.target, true)}
       </View>
+      {/* the light green in words; nothing to add once the target is reached */}
+      {part != null && part < 100 && (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {part > 0 && <View style={{ width: 14, height: 4, borderRadius: 2, backgroundColor: th.gain, opacity: 0.4 }} />}
+          <T s={12} soft style={{ flexShrink: 1 }}>{part > 0 ? tt("Closest {0} · {1}% of the way", { 0: pts(levels.entry + (levels.target >= levels.entry ? 1 : -1) * most! * Math.abs(levels.entry - levels.stop)), 1: part }) : tt("Never moved toward the target")}</T>
+        </View>
+      )}
     </View>
   );
 }

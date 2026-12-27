@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-27", where: "app", app: "4.0.13",
+    en: "Index signals show in light green how close the price came to the target, with the best price and % of the way",
+    hi: "इंडेक्स के सिग्नल में हल्के हरे रंग से दिखता है कि भाव टारगेट के कितने पास पहुँचा, सबसे अच्छे भाव और % के साथ",
+    hl: "Index ke signals mein halke hare rang se dikhta hai ki price target ke kitne paas pahuncha, best price aur % ke saath",
+  },
+  {
     day: "2026-12-27", where: "both", app: "4.0.12",
     en: "Index signals show their candle, like 11:10–11:15, so they match the times on your chart. Before, only the closing time was shown. The signals are the same",
     hi: "इंडेक्स के सिग्नल अब अपनी कैंडल दिखाते हैं, जैसे 11:10–11:15, ताकि समय आपके चार्ट से मिले। पहले सिर्फ़ बंद होने का समय दिखता था। सिग्नल वही हैं",

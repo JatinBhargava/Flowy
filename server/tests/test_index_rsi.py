@@ -107,6 +107,29 @@ def test_a_signals_sl_target_and_what_came_first():
     assert X.plan(d, 64, "buy", pd.Timestamp("2026-12-22 15:15"), d, late) == {}          # too late in the day
 
 
+def test_the_best_price_on_the_way_to_the_target():
+    t = pd.date_range("2026-12-22 09:15", periods=75, freq="5min")
+    d = pd.DataFrame({"open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0}, index=t)
+    d.loc[t[8], "low"] = 98.0                                                              # SL 98, target 104
+    end, late = t[13], pd.Timestamp("2026-12-22 15:20")
+    assert X.plan(d, 12, "buy", end, d, late)["best"] == 100.5
+    d.loc[t[5], "high"] = 103.9                                                            # before the entry: not its own
+    d.loc[t[20], "high"] = 103.0
+    assert X.plan(d, 12, "buy", end, d, late)["best"] == 103.0
+    d.loc[t[30], ["high", "low"]] = [103.8, 97.0]                                          # the SL's candle: which came first is not known
+    d.loc[t[40], "high"] = 105.0                                                           # after the end
+    p = X.plan(d, 12, "buy", end, d, late)
+    assert (p["hit"], p["best"]) == ("sl", 103.0)
+    d.loc[t[25], "high"] = 107.0
+    p = X.plan(d, 12, "buy", end, d, late)
+    assert (p["hit"], p["best"]) == ("target", 104.0)                                      # out at the target, not above it
+    low = d.assign(high=100.5, low=99.5)
+    low.loc[t[20], "low"] = 99.0
+    low.loc[t[8], "high"] = 102.0
+    assert X.plan(low, 12, "sell", end, low, late)["best"] == 99.0                          # a sell: the lowest
+    assert X.plan(d.assign(high=100.0, low=99.0), 12, "buy", end, d.assign(high=100.0), late)["best"] == 100.0
+
+
 def test_each_signal_carries_its_candle():
     df = _walk(days=40)
     for minutes in X.FRAMES:
@@ -123,14 +146,14 @@ def test_every_cross_is_sent_so_a_user_can_set_their_own_limits():
     now = df.index[-1] + pd.Timedelta(minutes=5)
     for minutes in X.FRAMES:
         f = X.frame(df, minutes, now)
-        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit", "o", "h", "l")
+        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit", "o", "h", "l", "best")
         rows = [dict(zip(keys, r, strict=True)) for r in f["crosses"]]
         assert all(r["level"] <= 50 if r["side"] == "buy" else r["level"] >= 50 for r in rows)
         # the page's filter at the usual limits gives the server's own signals and marks
         mine = [r for r in rows if (r["level"] < X.LOW if r["side"] == "buy" else r["level"] > X.HIGH)][:X.SIGNALS]
         assert len(rows) > len(mine) > 0
         for r, s in zip(mine, f["signals"], strict=True):
-            assert all(r[k] == s.get(k) for k in keys[1:5] + keys[6:11]) and [r["o"], r["h"], r["l"]] == s["ohl"]
+            assert all(r[k] == s.get(k) for k in keys[1:5] + keys[6:11] + ("best",)) and [r["o"], r["h"], r["l"]] == s["ohl"]
         n = len(f["chart"]["t"])
         assert sorted([n - 1 - r["ago"], r["side"]] for r in mine if r["ago"] < n) == f["chart"]["marks"]
 
