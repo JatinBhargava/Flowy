@@ -1,11 +1,12 @@
 import { type ComponentRef, memo, useRef, useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
-import Svg, { G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
+import Svg, { Circle, G, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
 import type { Frame, Sig } from "@/lib/boards";
 import { later, pts } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
+import { trendLines } from "@/lib/trend-lines";
 
 const GAP = 12;
 const FOOT = 16;
@@ -31,9 +32,10 @@ export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: minutes 
  * Candles with the Buy / Sell marks and today's target and SL, and below them RSI 14 (blue) with its smoothed line.
  * `slide` (user, 23 Dec 2026: "make chart slidable in app"): that many candles fill the width and a finger slides back to the
  * older ones; it opens on the newest, and stays there as new candles come while it is there. The prices at the right stay put.
+ * `trend`: the RSI's falling and rising trend lines, a triangle where it broke one (lib/trend-lines.ts).
  * `onPick`: a tap on a candle reads it.
  */
-export const IndexChart = memo(function IndexChart({ chart, plan, low, high, height = 290, sel, slide, onPick }: { chart: Chart; plan?: Sig; low: number; high: number; height?: number; /** the candle being read */ sel?: number; /** candles on the screen at once */ slide?: number; onPick?: (i: number) => void }) {
+export const IndexChart = memo(function IndexChart({ chart, plan, low, high, height = 290, trend, sel, slide, onPick }: { chart: Chart; plan?: Sig; low: number; high: number; height?: number; trend?: boolean; /** the candle being read */ sel?: number; /** candles on the screen at once */ slide?: number; onPick?: (i: number) => void }) {
   const th = useTheme();
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const atEnd = useRef(true);
@@ -116,6 +118,17 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
       {[low, high].map((g) => <Line key={g} x1={0} x2={full} y1={yr(g)} y2={yr(g)} stroke={th.soft} strokeWidth={0.7} strokeDasharray="2 3" />)}
       <Path d={path(chart.ma, yr)} fill="none" stroke={th.red} strokeWidth={1.2} strokeDasharray="3 2" />
       <Path d={path(chart.rsi, yr)} fill="none" stroke={th.blue} strokeWidth={1.6} />
+      {trend && trendLines(chart.rsi).map((ln) => {
+        const up = ln.kind === "falling"; // the way it breaks
+        const by = yr(chart.rsi[ln.end] ?? ln.vEnd) + (up ? -4 : 4);
+        return (
+          <G key={ln.kind}>
+            <Line x1={x(ln.i1)} y1={yr(ln.v1)} x2={x(ln.end)} y2={yr(ln.vEnd)} stroke={th.ink} strokeWidth={1.4} strokeLinecap="round" />
+            {[[ln.i1, ln.v1], [ln.i2, ln.v2]].map(([i, v]) => <Circle key={i} cx={x(i)} cy={yr(v)} r={2.2} fill={th.ink} />)}
+            {ln.broken && <Path d={`M${x(ln.end)},${by + (up ? -7 : 7)}l-4.5,${up ? 7 : -7}h9z`} fill={up ? th.gain : th.loss} stroke={th.card} strokeWidth={1} />}
+          </G>
+        );
+      })}
       {MACD > 0 && (
         <G>
           <Rect x={0} y={mTop} width={full} height={MACD} fill={th.muted} opacity={0.6} rx={3} />

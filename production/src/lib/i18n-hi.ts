@@ -2482,4 +2482,7 @@ export const HI: Record<string, string> = {
   "MACD 9/21/9 (blue) · its signal line (red, dashed)": "MACD 9/21/9 (नीली) · इसकी सिग्नल लाइन (लाल, डैश वाली)",
   "above its signal line {0}": "अपनी सिग्नल लाइन {0} से ऊपर",
   "below its signal line {0}": "अपनी सिग्नल लाइन {0} से नीचे",
+  "Trend lines": "ट्रेंड लाइन",
+  "on the RSI": "RSI पर",
+  "Trend lines: the falling line joins the last two lower highs of the RSI, the rising line its last two higher lows. A triangle marks the candle where the RSI broke a line. A line appears 3 candles after its second point, so old charts look better than live ones. Only to look at: they change no signal.": "ट्रेंड लाइन: गिरती लाइन RSI के पिछले दो घटते शिखर जोड़ती है, और चढ़ती लाइन उसके पिछले दो बढ़ते निचले बिंदु। तिकोना वह कैंडल दिखाता है जहाँ RSI ने लाइन तोड़ी। लाइन अपने दूसरे बिंदु के 3 कैंडल बाद दिखती है, इसलिए पुराने चार्ट लाइव से बेहतर लगते हैं। सिर्फ़ देखने के लिए: इनसे कोई सिग्नल नहीं बदलता।",
 }

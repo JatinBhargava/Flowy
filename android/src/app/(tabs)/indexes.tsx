@@ -9,7 +9,7 @@ import { FullChart } from "@/components/full-chart";
 import { lightOf } from "@/components/light";
 import { Limits } from "@/components/limits";
 import { atR, LevelLine, Pill } from "@/components/trade";
-import { Block, Chips, Dot, EDGE, Fold, Note, Pick, Reveal, Rule, Scroll, SIDE, SideTag, Slides, T, Turn } from "@/components/ui";
+import { Block, Chip, Chips, Dot, EDGE, Fold, Note, Pick, Reveal, Rule, Scroll, SIDE, SideTag, Slides, T, Turn } from "@/components/ui";
 import { type Boards, FEW, type Indexes, type IndexRow, optionLabel, type Pulse, readIndex, type Rule as IndexRule, RULES, type Sig, type Tf, TFS, type Turned, useEmaBoard, useTabBoards } from "@/lib/boards";
 import { candle, dated, dayName, dm, dmy, ist, pct, pts, startOf, swing, tfName } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -114,7 +114,7 @@ function Tally({ signals, tf }: { signals: Sig[]; tf: Tf }) {
   return <T s={12} soft>{tt("Target")} <T s={12} b c={th.gain}>{n("target")}</T> · {tt("SL")} <T s={12} b c={th.loss}>{n("sl")}</T>{!swing(tf) && <> · {tt("Neither")} <T s={12} b>{n("out")}</T></>}</T>;
 }
 
-function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes; pulse?: Pulse; /** the height for the card */ room: number }) {
+function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexRow; tf: Tf; d: Indexes; pulse?: Pulse; /** the height for the card */ room: number }) {
   const th = useTheme();
   const outcome = useOutcome();
   const [full, setFull] = useState(false);
@@ -197,9 +197,9 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
             style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 28, opacity: pressed ? 0.6 : 1 })}><Ionicons name="expand" size={15} color={th.brand} /><T s={12} b c={th.brand}>{tt("Full screen")}</T></Pressable>
           </View>
           {/* inside the card's padding, so it sits in the middle (user, 23 Dec 2026: "it looks like going in left too much") */}
-          {above > 0 && room > 0 ? <IndexChart chart={f.chart} plan={plan} low={d.low} high={d.high} height={chartH} /> : <View style={{ height: 240 }} />}
+          {above > 0 && room > 0 ? <IndexChart chart={f.chart} plan={plan} low={d.low} high={d.high} height={chartH} trend={trend} /> : <View style={{ height: 240 }} />}
         </View>
-        <FullChart name={x.name} tf={tf} chart={f.chart} plan={plan} low={d.low} high={d.high} open={full} onClose={() => setFull(false)} />
+        <FullChart name={x.name} tf={tf} chart={f.chart} plan={plan} low={d.low} high={d.high} trend={trend} open={full} onClose={() => setFull(false)} />
         {odds && <T s={12} soft numberOfLines={1} accessibilityLabel={`${tt("Odds")}: ${tt("Target")} ${odds[1]}%, ${tt("Stop loss")} ${odds[2]}%, ${tt("{0} past signals", { 0: odds[0] })}`}>{tt("Odds")} ({odds[0].toLocaleString("en-IN")}): {tt("Target")} <T s={12} b c={th.gain}>{odds[1]}%</T> · {tt("Stop loss")} <T s={12} b c={th.loss}>{odds[2]}%</T></T>}
         <View style={{ marginBottom: -12 }}>
           <Rule />
@@ -221,7 +221,7 @@ const CARD_GAP = 6; // between a card and the page's edge (the cards' usual 12, 
  * the next card; each card sits in the middle, the edges of those beside it showing; the dots under them say which is open. The timeframes and the tabs
  * don't swipe (user: "stop slide to next screen"): they took this swipe. Their switch and the bar are tapped.
  */
-function Cards({ rows, tf, d, pulse, room, at, setAt, list }: { room: number; rows: IndexRow[]; tf: Tf; d: Indexes; pulse?: Pulse; at: number; setAt: (i: number) => void; list: RefObject<ComponentRef<typeof ScrollView> | null> }) {
+function Cards({ rows, tf, d, pulse, room, at, setAt, list, trend }: { trend: boolean; room: number; rows: IndexRow[]; tf: Tf; d: Indexes; pulse?: Pulse; at: number; setAt: (i: number) => void; list: RefObject<ComponentRef<typeof ScrollView> | null> }) {
   const th = useTheme();
   const page = useWindowDimensions().width - 2 * GUTTER;
   return (
@@ -229,7 +229,7 @@ function Cards({ rows, tf, d, pulse, room, at, setAt, list }: { room: number; ro
       <ScrollView ref={list} horizontal showsHorizontalScrollIndicator={false} snapToInterval={page} decelerationRate="fast" disableIntervalMomentum
         contentContainerStyle={{ paddingHorizontal: GUTTER, alignItems: "flex-start" }}
         onMomentumScrollEnd={(e) => setAt(Math.round(e.nativeEvent.contentOffset.x / page))}>
-        {rows.map((x) => <View key={x.name} style={{ width: page }}><View style={{ marginHorizontal: CARD_GAP - SIDE }}><IndexCard x={x} tf={tf} d={d} pulse={pulse} room={room} /></View></View>)}
+        {rows.map((x) => <View key={x.name} style={{ width: page }}><View style={{ marginHorizontal: CARD_GAP - SIDE }}><IndexCard x={x} tf={tf} d={d} pulse={pulse} room={room} trend={trend} /></View></View>)}
       </ScrollView>
       {rows.length > 1 && (
         <View accessibilityRole="tablist" style={{ flexDirection: "row", justifyContent: "center", gap: 6, paddingTop: 8 }}>
@@ -241,7 +241,7 @@ function Cards({ rows, tf, d, pulse, room, at, setAt, list }: { room: number; ro
 }
 
 /** One part (a timeframe): the lights, which jump to their card, and the cards. Each part keeps its own place. */
-function Lights({ d, tf, pulse, failed, page }: { /** the height between the head and the bar */ page: number; d: Indexes; tf: Tf; pulse?: Pulse; failed: boolean }) {
+function Lights({ d, tf, pulse, failed, page, trend }: { trend: boolean; /** the height between the head and the bar */ page: number; d: Indexes; tf: Tf; pulse?: Pulse; failed: boolean }) {
   const { width } = useWindowDimensions();
   const cards = useRef<ComponentRef<typeof ScrollView>>(null);
   const [at, setAt] = useState(0);
@@ -251,7 +251,7 @@ function Lights({ d, tf, pulse, failed, page }: { /** the height between the hea
     <>
       <View onLayout={(e) => setLights(e.nativeEvent.layout.height)} style={{ flexDirection: "row", gap: 8, paddingHorizontal: SIDE, paddingTop: SIDE }}>{rows.map((x, i) => <Light key={x.name} x={x} d={d} pulse={pulse} onPress={() => cards.current?.scrollTo({ x: i * (width - 2 * GUTTER), animated: true })} />)}</View>
       {failed && <Note>{tt("Could not update. Showing the last saved board.")}</Note>}
-      <Cards room={page && lights ? page - lights - 10 - 27 : 0} rows={rows} tf={tf} d={d} pulse={pulse} at={at} setAt={setAt} list={cards} />
+      <Cards room={page && lights ? page - lights - 10 - 27 : 0} rows={rows} tf={tf} d={d} pulse={pulse} at={at} setAt={setAt} list={cards} trend={trend} />
     </>
   );
 }
@@ -273,6 +273,8 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
     ["ema", tt("EMA + RSI"), tt("EMA 9 crosses EMA 21 and RSI crosses its line, both the same way.")],
   ] as const;
   const [page, setPage] = useState(0);
+  const [lines, setLines] = useKept<"on" | "off">("index:trend-lines", "off", ["on", "off"]); // on the RSI, only to look at
+  const trend = lines === "on";
   const [tf, setTf, ready] = useKept<Tf>("index:tf", "5", TFS);
   // a tapped notification opens the rule and the part its signal came from (lib/push.ts onTap)
   const asked = useLocalSearchParams<{ rule?: string; tf?: string; at?: string }>();
@@ -288,13 +290,14 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
   return (
     // drawn again once the saved part is read, so that the pager starts on it (else it stays on 5 while the switch says 15)
     <Slides<Tf> key={loaded ? "kept" : "first"} swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<IndexBell ema={ema} />}
-      head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} />{!ema && <Limits />}</Chips>}>
+      head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} />{!ema && <Limits />}<Chip role="checkbox" icon="trending-up-outline" text={tt("Trend lines")} label={tt("Trend lines on the RSI")} on={trend} onPress={() => setLines(trend ? "off" : "on")} /></Chips>}>
       {(v) => (
       <View style={{ flex: 1 }} onLayout={(e) => setPage(e.nativeEvent.layout.height)}>
       <Scroll refresh={() => Promise.all([index.refresh(), pulse.refresh()])}>
         {d?.rows?.length ? (
           <>
-            <Lights page={page} d={d} tf={v} pulse={pulse.data} failed={index.failed} />
+            <Lights page={page} d={d} tf={v} pulse={pulse.data} failed={index.failed} trend={trend} />
+            {trend && <Note>{tt("Trend lines: the falling line joins the last two lower highs of the RSI, the rising line its last two higher lows. A triangle marks the candle where the RSI broke a line. A line appears 3 candles after its second point, so old charts look better than live ones. Only to look at: they change no signal.")}</Note>}
             {swing(v) && <Note>{tt("Signals here are rare and run for days or weeks. There is no 15:15 exit: one stays open until its target or stop loss.")}</Note>}
             {ema && <Note>{tt("Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), however many candles apart, while both still hold. Sell: both cross below. Each EMA cross gives one signal at most. It is confirmed once the EMAs are 0.05 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
             {!ema && !limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}

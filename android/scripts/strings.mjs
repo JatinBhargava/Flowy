@@ -26,6 +26,8 @@ fs.writeFileSync(path.join(root, "src/lib/orb-second.ts"), `// copied from the w
 for (const f of ["index-odds.json", "index-odds-macd.json"]) fs.copyFileSync(path.join(root, "../production/src/lib", f), path.join(root, "src/lib", f)); // and the past results at every index limit
 // and where each saved answer is kept (the table split), the same on both
 fs.writeFileSync(path.join(root, "src/lib/tables.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${fs.readFileSync(path.join(root, "../production/src/lib/tables.ts"), "utf8")}`);
+// and the RSI's trend lines, so both draw the same ones
+fs.writeFileSync(path.join(root, "src/lib/trend-lines.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${fs.readFileSync(path.join(root, "../production/src/lib/trend-lines.ts"), "utf8")}`);
 // and the live prices' listener (Supabase Realtime), the same on both
 const live = fs.readFileSync(path.join(root, "../production/src/lib/live.ts"), "utf8");
 fs.writeFileSync(path.join(root, "src/lib/live.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${live}`);

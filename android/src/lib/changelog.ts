@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-28", where: "both", app: "4.0.20",
+    en: "Trend lines on the RSI of the index charts, off until you turn them on. A falling line joins the last two lower highs, a rising line the last two higher lows, and a triangle marks where the RSI broke one. Only to look at: they change no signal",
+    hi: "इंडेक्स चार्ट के RSI पर ट्रेंड लाइन, जब तक आप चालू न करें तब तक बंद। गिरती लाइन पिछले दो घटते शिखर जोड़ती है, चढ़ती लाइन पिछले दो बढ़ते निचले बिंदु, और तिकोना दिखाता है कि RSI ने लाइन कहाँ तोड़ी। सिर्फ़ देखने के लिए: इनसे कोई सिग्नल नहीं बदलता",
+    hl: "Index charts ke RSI par trend lines, jab tak aap on na karein tab tak off. Girti line pichle do ghatte highs ko jodti hai, chadhti line pichle do badhte lows ko, aur triangle dikhata hai ki RSI ne line kahan todi. Sirf dekhne ke liye: inse koi signal nahi badalta",
+  },
+  {
     day: "2026-12-28", where: "both", app: "4.0.19",
     en: "MACD 9/21/9 as a switch beside your RSI limits on the indexes, off until you turn it on. A signal then comes only once MACD agrees with the RSI, and the chart shows MACD too. In the 2020–26 test it did no better than RSI alone",
     hi: "इंडेक्स पर आपकी RSI सीमाओं के साथ MACD 9/21/9 का स्विच, जब तक आप चालू न करें तब तक बंद। चालू हो तो सिग्नल तभी आता है जब MACD भी RSI के साथ हो, और चार्ट पर MACD भी दिखता है। 2020–26 की जाँच में यह सिर्फ़ RSI से बेहतर नहीं रहा",

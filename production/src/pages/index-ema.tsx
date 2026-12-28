@@ -4,6 +4,7 @@ import { Fact, Notes, useWide } from "@/components/board";
 import { Ohlc } from "@/components/charts/ohlc";
 import { SignalTable } from "@/components/index-signals";
 import { Hero } from "@/components/layout";
+import { TrendSwitch, trendWords, useTrendLines } from "@/components/trend-switch";
 import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
@@ -68,7 +69,7 @@ const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANK
 /** When a line crossed, in the list: the candle's time, with its date on 4 hours and 1 day, and when it was another day than the signal's. */
 const turned = (day: string | undefined, at: string, tf: Tf, of?: string) => (swing(tf) && day ? dm(day) : day && of && day !== of ? `${dm(day)} ${opened(at, tf)}` : opened(at, tf));
 
-function Card({ x, px }: { x: Row; px?: number }) {
+function Card({ x, px, trend }: { x: Row; px?: number; trend: boolean }) {
   const wide = useWide();
   // each index has its own timeframe, kept in this browser
   const key = `index-ema:tf:${x.name}`;
@@ -174,7 +175,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
           ]}
           marks={c.marks.map(([i, side, state]) => ({ i, label: state === "cancelled" ? "✕" : `${side === "buy" ? tt("Buy") : tt("Sell")}${state === "waiting" ? " …" : ""}`, at: side === "buy" ? "low" : "high" }))}
           levels={p ? [{ label: tt("Target"), value: p.target!, stroke: "var(--gain)" }, { label: tt("SL"), value: p.sl!, stroke: "var(--loss)" }] : undefined}
-          rsi={{ values: c.rsi, ma: c.ma, guides: [30, 50, 70], share: 0.36 }}
+          rsi={{ values: c.rsi, ma: c.ma, guides: [30, 50, 70], share: 0.36, trend }}
           height={350}
           width={wide ? 640 : 400}
         />
@@ -200,16 +201,21 @@ export function IndexEma() {
   const got = usePoll<Answer>("/api/index/ema", 60_000);
   const v = dataOf(got);
   const pulse = useLivePulse();
+  const [trend, setTrend] = useTrendLines();
   return (
     <>
       <Hero bold={tt("Index EMA,")} light={tt("with RSI agreeing.")}>
         {tt("NIFTY 50 and BANK NIFTY. Buy: EMA 9 crosses above EMA 21 and RSI crosses above its SMA. Sell: both cross below.")}
       </Hero>
       <div className="space-y-5">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-1">
+          <TrendSwitch on={trend} set={setTrend} />
+          {trend && <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">{trendWords()}</p>}
+        </div>
         {v?.rows?.length ? (
           <div className="grid items-start gap-5 lg:grid-cols-2">
             {v.rows.map((x) => (
-              <Card key={x.name} x={x} px={pulse && pulse.day === x.day ? pulse.px[PULSE[x.name]]?.[0] : undefined} />
+              <Card key={x.name} x={x} px={pulse && pulse.day === x.day ? pulse.px[PULSE[x.name]]?.[0] : undefined} trend={trend} />
             ))}
           </div>
         ) : (

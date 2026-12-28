@@ -5,6 +5,7 @@ import { Fact, useWide } from "@/components/board";
 import { Ohlc } from "@/components/charts/ohlc";
 import { SignalTable } from "@/components/index-signals";
 import { Segmented } from "@/components/mc";
+import { TrendSwitch, trendWords, useTrendLines } from "@/components/trend-switch";
 import { Switch } from "@/components/ui/switch";
 import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
@@ -210,7 +211,7 @@ export function IndexLights({ data, pulse, onOpen }: { data?: Answer; pulse?: Pu
   );
 }
 
-function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; low: number; high: number; pulse?: Pulse }) {
+function IndexCard({ x: saved, tf, low, high, pulse, trend }: { x: IndexRow; tf: Tf; low: number; high: number; pulse?: Pulse; trend: boolean }) {
   const wide = useWide();
   const got = read(saved, tf, low, high, pulse);
   if (!got) return null;
@@ -276,7 +277,7 @@ function IndexCard({ x: saved, tf, low, high, pulse }: { x: IndexRow; tf: Tf; lo
           c={c.c}
           marks={c.marks.map(([i, side]) => ({ i, label: side === "buy" ? tt("Buy") : tt("Sell"), at: side === "buy" ? "low" : "high" }))}
           levels={p ? [{ label: tt("Target"), value: p.target!, stroke: "var(--gain)" }, { label: tt("SL"), value: p.sl!, stroke: "var(--loss)" }] : undefined}
-          rsi={{ values: c.rsi, ma: c.ma, guides: [low, high], share: 0.45 }}
+          rsi={{ values: c.rsi, ma: c.ma, guides: [low, high], share: 0.45, trend }}
           macd={c.macd && { values: c.macd, signal: c.macd_sig! }}
           height={c.macd ? 420 : 330}
           width={wide ? 640 : 400}
@@ -385,20 +386,23 @@ function Limits({ usual, mine, set, state, canMacd }: NonNullable<ReturnType<typ
 }
 
 export function IndexRsi({ board: { got, v, tf, setTf, levels }, pulse }: { board: ReturnType<typeof useIndexRsi>; pulse?: Pulse }) {
+  const [trend, setTrend] = useTrendLines();
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
         <Segmented<Tf> value={tf} onChange={setTf} label={tt("Candles")} options={TFS.map((k) => [k, tfName(k)] as [Tf, string])} />
         {levels && <Limits {...levels} />}
+        <TrendSwitch on={trend} set={setTrend} />
         <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
           {tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below {0}. Sell: it crosses below it and they meet above {1}. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.", { 0: v?.low ?? 30, 1: v?.high ?? 60 })}
           {v?.rows?.some((x) => x.tf[tf]?.macd_on) && <> {tt("With MACD on, a signal comes on the first candle where MACD 9/21/9 is on the same side of its signal line, while the RSI stays on its own. Entry, SL and target count from that candle. In the 2020–26 test this did no better than RSI alone.")}</>}
           {levels && <> {tt("The limits are yours: the signals, chart, lights and past results here follow them.")}</>}
+          {trend && <> {trendWords()}</>}
         </p>
       </div>
       {v?.rows?.length ? (
         <div className="grid items-start gap-5 lg:grid-cols-2">
-          {v.rows.map((x) => <IndexCard key={x.name} x={x} tf={tf} low={v.low} high={v.high} pulse={pulse} />)}
+          {v.rows.map((x) => <IndexCard key={x.name} x={x} tf={tf} low={v.low} high={v.high} pulse={pulse} trend={trend} />)}
         </div>
       ) : (
         <p role="status" className="mc-card px-4 py-6 text-sm text-muted-foreground">

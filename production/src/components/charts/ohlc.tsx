@@ -1,6 +1,7 @@
 import { useState } from "react"
 
 import { fromLow, rsiWords, type RiseRule } from "@/lib/rsi"
+import { trendLines } from "@/lib/trend-lines"
 
 import { tt } from "@/lib/i18n"
 /**
@@ -20,7 +21,7 @@ export interface OhlcProps {
   trends?: { i1: number; v1: number; i2: number; v2: number; color: string; label?: string; pane?: "price" | "rsi" }[]
   /** `fromLow`: mark the last RSI low in the window and draw the move up from it */
   /** `share`: the RSI pane's part of the height (default 0.3); `range`: the RSI values shown, e.g. [20, 80] to spread them out */
-  rsi?: { values: (number | null)[]; ma?: (number | null)[]; guides?: number[]; fromLow?: RiseRule; share?: number; range?: [number, number] }
+  rsi?: { values: (number | null)[]; ma?: (number | null)[]; guides?: number[]; fromLow?: RiseRule; share?: number; range?: [number, number]; /** its falling and rising trend lines (lib/trend-lines.ts) */ trend?: boolean }
   /** MACD and its signal line, in a pane of their own under the RSI's; the bars are the first less the second */
   macd?: { values: number[]; signal: number[] }
   height?: number
@@ -187,6 +188,17 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
             ))}
             {rsi.ma && <path d={path(rsi.ma, yr)} fill="none" stroke="var(--line-red)" strokeWidth={1.25} strokeDasharray="3 2" />}
             <path d={path(rsi.values, yr)} fill="none" stroke="var(--line-blue)" strokeWidth={1.6} />
+            {rsi.trend && trendLines(rsi.values).map((ln) => {
+              const up = ln.kind === "falling" // the way it breaks
+              const by = yr(rsi.values[ln.end] ?? ln.vEnd) + (up ? -5 : 5)
+              return (
+                <g key={ln.kind}>
+                  <line x1={x(ln.i1)} y1={yr(ln.v1)} x2={x(ln.end)} y2={yr(ln.vEnd)} stroke="var(--foreground)" strokeWidth={1.5} strokeLinecap="round" />
+                  {[[ln.i1, ln.v1], [ln.i2, ln.v2]].map(([i, v]) => <circle key={i} cx={x(i)} cy={yr(v)} r={2.5} fill="var(--foreground)" />)}
+                  {ln.broken && <path d={`M${x(ln.end)},${by + (up ? -7 : 7)}l-4.5,${up ? 7 : -7}h9z`} fill={up ? "var(--gain)" : "var(--loss)"} stroke="var(--card)" strokeWidth={1} />}
+                </g>
+              )
+            })}
             {trends
               .filter((tr) => (tr.pane ?? "price") === "rsi" && tr.i1 >= 0 && tr.i2 >= 0)
               .map((tr, k) => {

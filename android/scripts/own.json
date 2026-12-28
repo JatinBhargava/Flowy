@@ -1394,5 +1394,9 @@
   "RSI crossed on the {0} candle, MACD agreed on this one": [
     "RSI का क्रॉस {0} की कैंडल पर, MACD इस कैंडल पर साथ आया",
     "RSI ka cross {0} ki candle par, MACD is candle par saath aaya"
+  ],
+  "Trend lines on the RSI": [
+    "RSI पर ट्रेंड लाइन",
+    "RSI par trend lines"
   ]
 }

@@ -17,7 +17,7 @@ const SLIDE = 70; // candles across the screen at once
  * keep their place). It opens on the latest signal's candle with the newest 70 candles; a finger slides back to older ones, and a
  * tap on a candle reads it.
  */
-export function FullChart({ name, tf, chart, plan, low, high, open, onClose }: { name: string; tf: Tf; chart: Frame["chart"]; plan?: Sig; low: number; high: number; open: boolean; onClose: () => void }) {
+export function FullChart({ name, tf, chart, plan, low, high, trend, open, onClose }: { name: string; tf: Tf; chart: Frame["chart"]; plan?: Sig; low: number; high: number; trend?: boolean; open: boolean; onClose: () => void }) {
   const th = useTheme();
   const inset = useSafeAreaInsets();
   const [box, setBox] = useState<{ w: number; h: number }>();
@@ -54,7 +54,7 @@ export function FullChart({ name, tf, chart, plan, low, high, open, onClose }: {
               <IconButton icon="close" label={tt("Close")} onPress={close} />
             </View>
             <View onLayout={(e) => setRoom(e.nativeEvent.layout.height)} style={{ flex: 1, marginTop: 4, overflow: "hidden" }}>
-              {room > 0 && <IndexChart chart={chart} plan={plan} low={low} high={high} height={room} sel={at} slide={SLIDE} onPick={setSel} />}
+              {room > 0 && <IndexChart chart={chart} plan={plan} low={low} high={high} height={room} trend={trend} sel={at} slide={SLIDE} onPick={setSel} />}
             </View>
           </View>
         )}

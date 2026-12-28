@@ -2482,4 +2482,7 @@ export const HINGLISH: Record<string, string> = {
   "MACD 9/21/9 (blue) · its signal line (red, dashed)": "MACD 9/21/9 (blue) · iski signal line (red, dashed)",
   "above its signal line {0}": "apni signal line {0} se upar",
   "below its signal line {0}": "apni signal line {0} se neeche",
+  "Trend lines": "Trend lines",
+  "on the RSI": "RSI par",
+  "Trend lines: the falling line joins the last two lower highs of the RSI, the rising line its last two higher lows. A triangle marks the candle where the RSI broke a line. A line appears 3 candles after its second point, so old charts look better than live ones. Only to look at: they change no signal.": "Trend lines: girti line RSI ke pichle do ghatte highs ko jodti hai, aur chadhti line uske pichle do badhte lows ko. Triangle woh candle dikhata hai jahan RSI ne line todi. Line apne doosre point ke 3 candle baad dikhti hai, isliye purane chart live se behtar lagte hain. Sirf dekhne ke liye: inse koi signal nahi badalta.",
 }
