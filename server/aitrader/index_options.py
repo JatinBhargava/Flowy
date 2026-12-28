@@ -89,9 +89,9 @@ def attach(board: dict, now: datetime, g=None, folder: Path = DIR) -> int:
         name = row.get("name")
         for tf, f in (row.get("tf") or {}).items():
             opts: dict[str, dict] = {}
-            for c in f.get("crosses") or []:
+            for c in [*(f.get("crosses") or []), *(f.get("macd") or [])]:   # with MACD: often a later candle
                 _, side, cday, at, price = c[:5]
-                if cday != day.isoformat():
+                if cday != day.isoformat() or f"{at}:{side}" in opts:
                     continue
                 o = pick(name, side, price, day, rows, HOLD.get(tf, 0))
                 if o:

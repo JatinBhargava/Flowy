@@ -2473,4 +2473,13 @@ export const HINGLISH: Record<string, string> = {
   "4 hours (09:15–13:15, 13:15–15:30) and 1 day: signals are rare, about 10 to 20 a year, and run for days or weeks. They have no 15:15 exit: they stay open until the target or the SL, and may wait overnight for the gap.": "4 ghante (09:15–13:15, 13:15–15:30) aur 1 din: signals kam aate hain, saal mein kareeb 10 se 20, aur dinon ya hafton tak chalte hain. Inmein 15:15 par exit nahi hota: target ya SL tak open rehte hain, aur gap ke liye agle din tak bhi ruk sakte hain.",
   "SL: the low (sell: high) of the last 10 candles. Target: twice that risk. No 15:15 exit: it stays open until one of them is reached.": "SL: pichhli 10 candles ka low (sell mein high). Target: us risk ka dugna. 15:15 par exit nahi: dono mein se ek tak pahunchne tak open rehta hai.",
   "Since {0} at these limits: {1} buys averaged {2} and {3} sells {4}, before charges. No reliable profit, so use it as information only.": "{0} se in limits par: {1} buys ka average {2} aur {3} sells ka {4}, charges se pehle. Reliable profit nahi, isliye sirf jaankari ke liye.",
+  "RSI and MACD both point up now: a buy if this candle ends so": "RSI aur MACD dono abhi upar ki taraf hain: candle aise hi band hui to buy",
+  "RSI and MACD both point down now: a sell if this candle ends so": "RSI aur MACD dono abhi neeche ki taraf hain: candle aise hi band hui to sell",
+  "RSI crossed up on the {0} candle, waiting for MACD": "RSI {0} ki candle par upar gaya, MACD ka intezaar",
+  "RSI crossed down on the {0} candle, waiting for MACD": "RSI {0} ki candle par neeche gaya, MACD ka intezaar",
+  "must agree": "bhi saath ho",
+  "With MACD on, a signal comes on the first candle where MACD 9/21/9 is on the same side of its signal line, while the RSI stays on its own. Entry, SL and target count from that candle. In the 2020–26 test this did no better than RSI alone.": "MACD on ho to signal us pehli candle par aata hai jahan MACD 9/21/9 bhi apni signal line ki usi taraf ho aur RSI apni taraf bana rahe. Entry, SL aur target usi candle se gine jaate hain. 2020–26 ke test mein yeh sirf RSI se behtar nahi raha.",
+  "MACD 9/21/9 (blue) · its signal line (red, dashed)": "MACD 9/21/9 (blue) · iski signal line (red, dashed)",
+  "above its signal line {0}": "apni signal line {0} se upar",
+  "below its signal line {0}": "apni signal line {0} se neeche",
 }

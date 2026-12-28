@@ -21,19 +21,23 @@ export interface OhlcProps {
   /** `fromLow`: mark the last RSI low in the window and draw the move up from it */
   /** `share`: the RSI pane's part of the height (default 0.3); `range`: the RSI values shown, e.g. [20, 80] to spread them out */
   rsi?: { values: (number | null)[]; ma?: (number | null)[]; guides?: number[]; fromLow?: RiseRule; share?: number; range?: [number, number] }
+  /** MACD and its signal line, in a pane of their own under the RSI's; the bars are the first less the second */
+  macd?: { values: number[]; signal: number[] }
   height?: number
   /** viewBox width: raise it for full-width charts so they keep a wide, short shape */
   width?: number
 }
 
 const PAD = { l: 6, r: 84, t: 8, b: 18 }
+const MACD_H = 84 // the MACD pane, 14 of it for its name; and 6 between it and the RSI's
 
-export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trends = [], rsi, height = 210, width: W = 640 }: OhlcProps) {
+export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trends = [], rsi, macd, height = 210, width: W = 640 }: OhlcProps) {
   const [hover, setHover] = useState<number | null>(null)
   const n = c.length
   if (!n) return <p className="py-6 text-center text-xs text-muted-foreground">{tt("No candles.")}</p>
 
-  const priceH = rsi ? height * (1 - (rsi.share ?? (rsi.fromLow ? 0.45 : 0.3))) : height - PAD.b + 2 // without an RSI pane the dates keep their own strip
+  const bottom = macd ? height - MACD_H - 6 : height // of what is above the MACD pane
+  const priceH = rsi ? bottom * (1 - (rsi.share ?? (rsi.fromLow ? 0.45 : 0.3))) : bottom - PAD.b + 2 // without an RSI pane the dates keep their own strip
   const fl = rsi?.fromLow ? fromLow(rsi.values, rsi.fromLow) : null
   const rsiTop = priceH + 6
   const vals = [...h, ...l, ...levels.map((x) => x.value), ...lines.flatMap((x) => x.values.filter((v): v is number => v != null))]
@@ -45,7 +49,10 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
   let room = { t: PAD.t, b: 4 }
   let y = (v: number) => room.t + (1 - (v - lo) / span) * (priceH - room.t - room.b)
   const [rLo, rHi] = rsi?.range ?? [0, 100]
-  const yr = (v: number) => rsiTop + (1 - (Math.min(rHi, Math.max(rLo, v)) - rLo) / (rHi - rLo)) * (height - rsiTop - PAD.b)
+  const yr = (v: number) => rsiTop + (1 - (Math.min(rHi, Math.max(rLo, v)) - rLo) / (rHi - rLo)) * (bottom - rsiTop - PAD.b)
+  const mTop = bottom - PAD.b + 6
+  const mMax = macd ? Math.max(...macd.values.map(Math.abs), ...macd.signal.map(Math.abs)) || 1 : 1
+  const ym = (v: number) => mTop + 14 + (MACD_H - 14) / 2 - (v / mMax) * ((MACD_H - 14) / 2 - 3) // 0 in the middle, under the name
   const step = (W - PAD.l - PAD.r) / n
   const x = (i: number) => PAD.l + i * step + step / 2
   const body = Math.max(1.2, Math.min(8, step * 0.62))
@@ -169,7 +176,7 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
           })}
         {rsi && (
           <g>
-            <rect x={PAD.l} y={rsiTop} width={W - PAD.l - PAD.r} height={height - rsiTop - PAD.b} fill="var(--muted)" opacity={0.5} rx={3} />
+            <rect x={PAD.l} y={rsiTop} width={W - PAD.l - PAD.r} height={bottom - rsiTop - PAD.b} fill="var(--muted)" opacity={0.5} rx={3} />
             {(rsi.guides ?? [30, 50, 70]).map((g) => (
               <g key={g}>
                 <line x1={PAD.l} x2={W - PAD.r} y1={yr(g)} y2={yr(g)} stroke="var(--muted-foreground)" strokeWidth={0.75} strokeDasharray="2 3" />
@@ -216,7 +223,7 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
                   x={x(Math.max(0, fl.e - rsi.fromLow!.lookback)) - step / 2}
                   y={rsiTop}
                   width={x(fl.e) - x(Math.max(0, fl.e - rsi.fromLow!.lookback)) + step}
-                  height={height - rsiTop - PAD.b}
+                  height={bottom - rsiTop - PAD.b}
                   fill="var(--mustard)"
                   opacity={0.1}
                 />
@@ -334,6 +341,22 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
             </text>
           </g>
         )}
+        {macd && (
+          <g>
+            <rect x={PAD.l} y={mTop} width={W - PAD.l - PAD.r} height={MACD_H} fill="var(--muted)" opacity={0.5} rx={3} />
+            <line x1={PAD.l} x2={W - PAD.r} y1={ym(0)} y2={ym(0)} stroke="var(--muted-foreground)" strokeWidth={0.75} strokeDasharray="2 3" />
+            <text x={W - PAD.r + 5} y={ym(0)} dy="0.35em" fontSize={9} fill="var(--muted-foreground)">0</text>
+            {macd.values.map((v, i) => {
+              const d = v - macd.signal[i]
+              return <rect key={i} x={x(i) - body / 2} width={body} y={Math.min(ym(0), ym(d))} height={Math.abs(ym(d) - ym(0))} fill={d >= 0 ? "var(--gain)" : "var(--loss)"} opacity={0.45} />
+            })}
+            <path d={path(macd.signal, ym)} fill="none" stroke="var(--line-red)" strokeWidth={1.25} strokeDasharray="3 2" />
+            <path d={path(macd.values, ym)} fill="none" stroke="var(--line-blue)" strokeWidth={1.6} />
+            <text x={PAD.l + 4} y={mTop + 10} fontSize={9} fill="var(--muted-foreground)" stroke="var(--card)" strokeWidth={2.5} paintOrder="stroke">
+              {tt("MACD 9/21/9 (blue) · its signal line (red, dashed)")}
+            </text>
+          </g>
+        )}
         {/* after the RSI pane: a label under the lowest candle would sit half behind it */}
         {placed.map((m, k) => {
           const { low, yy } = m
@@ -390,6 +413,7 @@ export function Ohlc({ t, o, h, l, c, lines = [], levels = [], marks = [], trend
           lines={lines}
           levels={levels}
           rsi={rsi}
+          macd={macd}
           fl={fl}
         />
       )}
@@ -413,6 +437,7 @@ function Explain({
   lines,
   levels,
   rsi,
+  macd,
   fl,
 }: {
   i: number
@@ -426,6 +451,7 @@ function Explain({
   lines: NonNullable<OhlcProps["lines"]>
   levels: NonNullable<OhlcProps["levels"]>
   rsi: OhlcProps["rsi"]
+  macd: OhlcProps["macd"]
   fl: ReturnType<typeof fromLow>
 }) {
   const prev = i > 0 ? c[i - 1] : null
@@ -525,6 +551,14 @@ function Explain({
             </p>
           )}
         </div>
+      )}
+      {macd && (
+        <p className="mt-1.5 border-t border-border pt-1.5">
+          <b>MACD {macd.values[i].toFixed(1)}</b>{" "}
+          <span className="text-muted-foreground">
+            {macd.values[i] >= macd.signal[i] ? tt("above its signal line {0}", { 0: macd.signal[i].toFixed(1) }) : tt("below its signal line {0}", { 0: macd.signal[i].toFixed(1) })}
+          </span>
+        </p>
       )}
     </div>
   )

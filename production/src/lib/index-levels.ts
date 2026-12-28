@@ -11,6 +11,8 @@ import { ANON, BASE, CLOUD } from "@/lib/cloud";
 export interface Levels {
   low: number;
   high: number;
+  /** a signal also needs MACD 9/21/9 on its side (server: index_rsi.py agree()) */
+  macd?: boolean;
 }
 /** The server sends crosses up below 50 and down above 50 (aitrader/index_rsi.py MID); index-odds.json covers these. */
 export const RANGE = { low: [10, 50], high: [50, 90] } as const;
@@ -23,7 +25,7 @@ const fit = (v: number, [a, b]: readonly [number, number]) => Math.min(b, Math.m
 function clean(v: unknown): Levels | null {
   const x = v as Partial<Levels> | null | undefined;
   if (typeof x?.low !== "number" || typeof x.high !== "number" || !Number.isFinite(x.low + x.high)) return null;
-  return { low: fit(x.low, RANGE.low), high: fit(x.high, RANGE.high) };
+  return { low: fit(x.low, RANGE.low), high: fit(x.high, RANGE.high), ...(x.macd === true && { macd: true }) };
 }
 
 interface Local {

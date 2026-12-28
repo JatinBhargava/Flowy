@@ -36,6 +36,9 @@ function stateWords(s: Sig, tf: Tf) {
 /** When a line crossed: the candle's time, with its date on 4 hours and 1 day, and when it was another day than the signal's. */
 const turned = (day: string | undefined, at: string, tf: Tf, of: string) => (swing(tf) && day ? dmy(day) : `${day && day !== of ? `${dm(day)} ` : ""}${startOf(at, Number(tf))}`);
 
+/** A MACD value, short enough for a narrow phone. */
+const short = (v: number) => v.toFixed(Math.abs(v) < 10 ? 1 : 0);
+
 /** The four prices of a candle in whole points, so that they stay on one line. */
 function Ohlc({ c }: { c: { o: number; h: number; l: number; c: number } }) {
   const th = useTheme();
@@ -78,6 +81,7 @@ function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; 
           {s.state && <T s={12} b>{stateWords(s, tf)}</T>}
           {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} best={s.best} running /> : !swing(tf) && (!s.state || s.state === "confirmed") && <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
           {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: turned(s.ema_day, s.ema_at, tf, s.day), 1: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
+          {!s.ema_at && s.rsi_at && <T s={12} soft>{s.rsi_at === s.at && s.rsi_day === s.day ? tt("RSI crossed and MACD agreed on this candle") : tt("RSI crossed on the {0} candle, MACD agreed on this one", { 0: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
           {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
         </View></Reveal>
       )}
@@ -117,7 +121,7 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
   const [above, setAbove] = useState(0); // where the chart starts in the card
   const r = readIndex(x, tf, d.low, d.high, pulse);
   if (!r) return <View style={{ marginTop: 10 }}><Block><T s={16} b>{x.name}</T><T s={12} soft>{tt("Not here yet: it comes with the next update of the prices.")}</T></Block></View>;
-  const { f, last, rsi, ma, forming, now } = r;
+  const { f, last, rsi, ma, forming, wait, now } = r;
   const plan = now?.sl != null ? now : undefined;
   const past = plan && x.odds?.[tf]?.[plan.side];
   const odds = past && past[0] >= FEW ? past : undefined;
@@ -125,7 +129,9 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
   const ema = !!f.chart.fast;
   const dropped = now ? undefined : f.signals.find((s) => s.today); // the day had only signals that were cancelled
   const [state, dot] = forming
-    ? [forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: d.low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: d.high }), th.amber]
+    ? [f.macd_on ? (forming === "buy" ? tt("RSI and MACD both point up now: a buy if this candle ends so") : tt("RSI and MACD both point down now: a sell if this candle ends so")) : forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: d.low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: d.high }), th.amber]
+    : wait
+      ? [wait[0] === "buy" ? tt("RSI crossed up on the {0} candle, waiting for MACD", { 0: dated(wait[1], wait[2], tf) }) : tt("RSI crossed down on the {0} candle, waiting for MACD", { 0: dated(wait[1], wait[2], tf) }), th.amber]
     : now
       ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: dated(now.day, now.at, tf) }) : tt("Sell · {0} candle", { 0: dated(now.day, now.at, tf) }), now.state === "waiting" ? th.amber : now.side === "buy" ? th.gain : th.loss]
       : dropped
@@ -137,14 +143,14 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
   // the chart takes all that the rest of the card leaves of `room`, so the card fills the screen down to the bar; never under
   // 240, which may need a little scroll (user, 23 Dec 2026: "use full page size but no so scroll down, little bit is okay").
   // Under it: the odds, the line and the closed "Last signals", with their gaps
-  const chartH = Math.max(240, Math.floor(room - above - (odds ? 28 : 0) - 63));
+  const chartH = Math.max(f.chart.macd ? 300 : 240, Math.floor(room - above - (odds ? 28 : 0) - 63));
   return (
     <View style={{ marginTop: 10 }}>
       <Block gap={10}>
         <View style={{ flexDirection: "row", gap: 12 }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <T s={16} b accessibilityRole="header">{x.name}</T>
-            <View style={{ flexDirection: "row", gap: 6 }}><View style={{ paddingTop: 5 }}><Dot c={dot} size={6} /></View><T s={12} soft={!now && !forming} style={{ flexShrink: 1 }}>{(now ?? dropped) && !today && !swing(tf) ? `${dm(x.day)} · ` : ""}{state}</T></View>
+            <View style={{ flexDirection: "row", gap: 6 }}><View style={{ paddingTop: 5 }}><Dot c={dot} size={6} /></View><T s={12} soft={!now && !forming && !wait} style={{ flexShrink: 1 }}>{(now ?? dropped) && !wait && !today && !swing(tf) ? `${dm(x.day)} · ` : ""}{state}</T></View>
           </View>
           <View style={{ alignItems: "flex-end" }}>
             <T s={16} b>{pts(last)}</T>
@@ -186,7 +192,7 @@ function IndexCard({ x, tf, d, pulse, room }: { x: IndexRow; tf: Tf; d: Indexes;
                 <View style={{ flexDirection: "row", gap: 2, marginLeft: 5 }}>{[0, 1, 2].map((i) => <View key={i} style={{ width: 4, height: 2, backgroundColor: th.ink }} />)}</View><T s={12} b>21</T>
               </View>
             )}
-            <T s={12} soft numberOfLines={1} style={{ flex: 1 }}>RSI <T s={12} b c={ema ? undefined : rsi < d.low ? th.gain : rsi > d.high ? th.loss : undefined}>{rsi.toFixed(1)}</T>{ema ? " / " : ` · ${tt("Smoothed")} `}<T s={12} b>{ma.toFixed(1)}</T></T>
+            <T s={12} soft numberOfLines={1} style={{ flex: 1 }}>RSI <T s={12} b c={ema ? undefined : rsi < d.low ? th.gain : rsi > d.high ? th.loss : undefined}>{rsi.toFixed(1)}</T>{ema || f.chart.macd ? " / " : ` · ${tt("Smoothed")} `}<T s={12} b>{ma.toFixed(1)}</T>{f.chart.macd && <> · MACD <T s={12} b>{short(f.chart.macd.at(-1)!)}</T> / <T s={12} b>{short(f.chart.macd_sig!.at(-1)!)}</T></>}</T>
             <Pressable accessibilityRole="button" accessibilityLabel={`${tt("Full screen")}: ${x.name}`} onPress={() => setFull(true)} hitSlop={8}
             style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 28, opacity: pressed ? 0.6 : 1 })}><Ionicons name="expand" size={15} color={th.brand} /><T s={12} b c={th.brand}>{tt("Full screen")}</T></Pressable>
           </View>

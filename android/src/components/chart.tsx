@@ -25,7 +25,7 @@ export function signalCandle(f: Frame, i: number) {
   return s && o != null ? { o, h: h!, l: l!, c: s.close ?? s.price } : undefined;
 }
 /** One candle, with its start and end ("22 Dec 12:45–13:00"): a signal comes at the end. */
-export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: minutes === 1440 ? c.t[i] : `${c.t[i]}–${endOf(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i], fast: c.fast?.[i], slow: c.slow?.[i] });
+export const candleOf = (c: Chart, i: number, minutes: number) => ({ t: minutes === 1440 ? c.t[i] : `${c.t[i]}–${endOf(c.t[i].slice(-5), minutes)}`, o: c.o[i], h: c.h[i], l: c.l[i], c: c.c[i], rsi: c.rsi[i], fast: c.fast?.[i], slow: c.slow?.[i], macd: c.macd?.[i], sig: c.macd_sig?.[i] });
 
 /**
  * Candles with the Buy / Sell marks and today's target and SL, and below them RSI 14 (blue) with its smoothed line.
@@ -37,8 +37,9 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
   const th = useTheme();
   const list = useRef<ComponentRef<typeof ScrollView>>(null);
   const atEnd = useRef(true);
-  const RSI = Math.round((height - GAP - FOOT) * 0.35);
-  const PRICE = height - GAP - FOOT - RSI;
+  const MACD = chart.macd ? Math.round((height - GAP - FOOT) * 0.2) : 0; // its own strip under the RSI's, 6 apart
+  const RSI = Math.round((height - GAP - FOOT) * (MACD ? 0.26 : 0.35));
+  const PRICE = height - GAP - FOOT - RSI - (MACD ? MACD + 6 : 0);
   const [w, setW] = useState(0);
   const [from, setFrom] = useState<number>(); // the first candle in sight; none: the newest are
   const n = chart.c.length;
@@ -66,6 +67,15 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
     yl[1 - up] = yl[up] + 23;
   }
   const yr = (v: number) => y0 + (1 - v / 100) * RSI;
+  const mTop = y0 + RSI + 6;
+  const base = MACD ? mTop + MACD : y0 + RSI;
+  const mMax = MACD ? Math.max(...seen(chart.macd!).map(Math.abs), ...seen(chart.macd_sig!).map(Math.abs)) || 1 : 1;
+  const ym = (v: number) => mTop + MACD / 2 - (v / mMax) * (MACD / 2 - 3); // 0 in the middle
+  const bars = (up: boolean) => (chart.macd ?? []).map((v, i) => {
+    const d = v - chart.macd_sig![i];
+    const b = Math.max(step * 0.33, 0.6);
+    return d >= 0 === up ? `M${x(i) - b},${ym(0)}h${2 * b}V${ym(d)}h${-2 * b}Z` : "";
+  }).join("");
   const path = (a: (number | null)[], yr: (v: number) => number) => a.map((v, i) => (v == null ? "" : `${i === 0 || a[i - 1] == null ? "M" : "L"}${x(i).toFixed(1)},${yr(v).toFixed(1)}`)).join("");
   const candles = (up: boolean) =>
     chart.c.map((c, i) => {
@@ -86,7 +96,7 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
   }
   const plot = (
     <Svg width={full} height={height}>
-      {sel != null && <Rect x={x(sel) - Math.max(step, 6) / 2} y={0} width={Math.max(step, 6)} height={y0 + RSI} fill={th.brand} opacity={0.18} rx={3} />}
+      {sel != null && <Rect x={x(sel) - Math.max(step, 6) / 2} y={0} width={Math.max(step, 6)} height={base} fill={th.brand} opacity={0.18} rx={3} />}
       {(["gain", "loss"] as const).map((k) => <Path key={k} d={candles(k === "gain")} fill={th[k]} stroke={th[k]} strokeWidth={0.8} />)}
       {chart.slow && <Path d={path(chart.slow, y)} fill="none" stroke={th.ink} strokeWidth={1.2} strokeDasharray="4 3" />}
       {chart.fast && <Path d={path(chart.fast, y)} fill="none" stroke={th.blue} strokeWidth={1.5} />}
@@ -98,7 +108,7 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
         return (
           <G key={`${i}${side}`} opacity={state === "cancelled" ? 0.6 : 1}>
             <Path d={`M${x(i)},${at}l-4,${buy ? 6 : -6}h8z`} fill={th.ink} />
-            <SvgText x={x(i)} y={buy ? at + 15 : at - 8} fontSize={9} fontWeight="600" fill={th.ink} textAnchor={x(i) > full - 24 ? "end" : "middle"}>{state === "cancelled" ? "✕" : `${buy ? tt("Buy") : tt("Sell")}${state === "waiting" ? " …" : ""}`}</SvgText>
+            <SvgText x={x(i)} y={buy ? at + 15 : at - 8} fontSize={9} fontWeight="600" fill={th.ink} textAnchor={x(i) > full - 24 ? "end" : x(i) < 12 ? "start" : "middle"}>{state === "cancelled" ? "✕" : `${buy ? tt("Buy") : tt("Sell")}${state === "waiting" ? " …" : ""}`}</SvgText>
           </G>
         );
       })}
@@ -106,12 +116,21 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
       {[low, high].map((g) => <Line key={g} x1={0} x2={full} y1={yr(g)} y2={yr(g)} stroke={th.soft} strokeWidth={0.7} strokeDasharray="2 3" />)}
       <Path d={path(chart.ma, yr)} fill="none" stroke={th.red} strokeWidth={1.2} strokeDasharray="3 2" />
       <Path d={path(chart.rsi, yr)} fill="none" stroke={th.blue} strokeWidth={1.6} />
-      {ticks.map(([i, label]) => <SvgText key={i} {...text} x={i === 0 ? 0 : x(i)} y={y0 + RSI + 12} textAnchor={i === 0 ? "start" : "middle"}>{label}</SvgText>)}
+      {MACD > 0 && (
+        <G>
+          <Rect x={0} y={mTop} width={full} height={MACD} fill={th.muted} opacity={0.6} rx={3} />
+          <Line x1={0} x2={full} y1={ym(0)} y2={ym(0)} stroke={th.soft} strokeWidth={0.7} strokeDasharray="2 3" />
+          {(["gain", "loss"] as const).map((k) => <Path key={k} d={bars(k === "gain")} fill={th[k]} opacity={0.45} />)}
+          <Path d={path(chart.macd_sig!, ym)} fill="none" stroke={th.red} strokeWidth={1.2} strokeDasharray="3 2" />
+          <Path d={path(chart.macd!, ym)} fill="none" stroke={th.blue} strokeWidth={1.6} />
+        </G>
+      )}
+      {ticks.map(([i, label]) => <SvgText key={i} {...text} x={i === 0 ? 0 : x(i)} y={base + 12} textAnchor={i === 0 ? "start" : "middle"}>{label}</SvgText>)}
     </Svg>
   );
   const picked = onPick ? <Pressable onPress={(e) => onPick(Math.max(0, Math.min(n - 1, Math.floor(e.nativeEvent.locationX / step))))}>{plot}</Pressable> : plot;
   return (
-    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={chart.fast ? tt("Candles with EMA 9 and EMA 21, and RSI 14 with its smoothed line") : tt("Candles with RSI 14 and its smoothed line")}>
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} accessible accessibilityRole="image" accessibilityLabel={chart.fast ? tt("Candles with EMA 9 and EMA 21, and RSI 14 with its smoothed line") : chart.macd ? tt("Candles with RSI 14 and its smoothed line, and MACD 9/21/9 with its signal line") : tt("Candles with RSI 14 and its smoothed line")}>
       {w > 0 && (
         <View style={{ flexDirection: "row" }}>
           {sliding ? (
@@ -132,6 +151,7 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
                 <SvgText {...text} x={4} y={yl[k] + 9}>{pts(v).slice(0, -3)}</SvgText>
               </G>
             ))}
+            {MACD > 0 && <SvgText {...text} x={4} y={ym(0) + 3}>0</SvgText>}
             {[low, high].map((g) => <SvgText key={g} {...text} x={4} y={yr(g) + 3}>{g}</SvgText>)}
           </Svg>
         </View>

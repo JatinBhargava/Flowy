@@ -47,6 +47,7 @@ export function FullChart({ name, tf, chart, plan, low, high, open, onClose }: {
                   {figure(tt("Open"), pts(k.o))}{figure(tt("High"), pts(k.h))}{figure(tt("Low"), pts(k.l))}{figure(tt("Close"), pts(k.c), k.c >= k.o ? th.gain : th.loss)}
                   {k.rsi != null && figure("RSI", k.rsi.toFixed(1))}
                   {k.fast != null && k.slow != null && figure("EMA 9 / 21", `${Math.round(k.fast)} / ${Math.round(k.slow)}`)}
+                  {k.macd != null && k.sig != null && figure("MACD", `${k.macd.toFixed(1)} / ${k.sig.toFixed(1)}`, k.macd >= k.sig ? th.gain : th.loss)}
                 </View>
               </View>
               <IconButton icon="phone-landscape-outline" label={tt("Turn the chart")} onPress={() => setSide(!side)} />

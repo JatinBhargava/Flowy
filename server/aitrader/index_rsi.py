@@ -19,6 +19,11 @@ Each user can set their own limits on the page (user, 23 Dec 2026: "add customiz
 user"): "crosses" has every cross up below 50 and down above 50, and the page keeps those beyond the user's limits
 (production/src/lib/index-levels.ts). "signals", "test" and "odds" stay at LOW / HIGH.
 
+With MACD (user, 28 Dec 2026: "in index tab, add macd 9 21 9 combo also as toggle in rsi one"): a switch beside those limits, off
+unless the user turns it on. A cross then counts on the first candle on which MACD 9/21/9 is on its side of its signal line too
+(agree()), while the RSI stays on its own; entry, SL and target are from that candle. "macd" has these for every cross in
+"crosses". Tested at every limit (runs/index_macd_odds.py): no reliable profit, and no better than without it.
+
 Between boards the page moves the price and the RSI itself with the 20-second prices (user, 23 Dec 2026: "these values
 also can be update 20sec"): "st" is the state after the last finished candle, [close, average gain, average loss,
 RSI, smoothed line, sum of the last 13 RSIs].
@@ -46,6 +51,7 @@ FRAMES = (5, 15, 30)
 SWING = (240, 1440)                                                # held over days; their candles: index_long.py
 CLOSE = pd.Timedelta(hours=15, minutes=30)
 CHART_BARS, SIGNALS = 100, 10
+FAST, SLOW, SIGNAL = 9, 21, 9                                      # MACD
 MID = 50.0                                                         # a user's limits: lower up to it, upper from it
 # (index, minutes, side) → signals, average % to 15:15, ± 95 %
 TEST = {"NIFTY 50": {"5": {"buy": [489, -0.10, 0.07], "sell": [2872, -0.01, 0.02]}, "15": {"buy": [223, 0.01, 0.12], "sell": [1067, 0.02, 0.03]}, "30": {"buy": [93, 0.12, 0.16], "sell": [502, 0.02, 0.04]}},
@@ -153,6 +159,28 @@ def crosses(close: np.ndarray, low: float | None = None, high: float | None = No
         return r, m, up & (at < low), dn & (at > high), at
 
 
+def macd(close: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """EMA 9, EMA 21, MACD (the first less the second) and its signal line (EMA 9 of it)."""
+    ema = lambda v, n: pd.Series(v).ewm(span=n, adjust=False).mean().to_numpy()  # noqa: E731
+    f, s = ema(close, FAST), ema(close, SLOW)
+    return f, s, f - s, ema(f - s, SIGNAL)
+
+
+def agree(i: int, side: str, osc: np.ndarray, hist: np.ndarray, day: np.ndarray) -> tuple[str, int]:
+    """What MACD makes of the RSI's cross on candle ``i``: ("yes", the first candle on which it is on the same side),
+    ("no", the candle on which the RSI crossed back, or the day's last), or ("waiting", the latest candle). ``osc``: RSI less
+    its line; ``hist``: MACD less its signal line; ``day``: each candle's day, all the same where a signal may wait overnight."""
+    s = 1 if side == "buy" else -1
+    for j in range(i, len(osc)):
+        if day[j] != day[i]:
+            return "no", j - 1
+        if not s * osc[j] > 0:
+            return "no", j
+        if s * hist[j] > 0:
+            return "yes", j
+    return "waiting", len(osc) - 1
+
+
 def bars(df5: pd.DataFrame, minutes: int) -> tuple[pd.DataFrame, pd.DatetimeIndex]:
     """Candles of ``minutes`` and when each ends. They count from 09:15, as on Groww's and TradingView's charts, so the
     last one at 30 minutes is short: 15:15 to 15:30. 4 hours: 09:15 to 13:15 and 13:15 to 15:30."""
@@ -190,12 +218,22 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | N
     w = b.iloc[first:]
     levels = planner(b, end, minutes, df5, now)
 
-    def cross(i: int) -> list:
-        """[candles ago, side, day, time, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day], short as there are hundreds."""
-        side = "buy" if ups[i] else "sell"
+    fast, slow, line, signal = macd(c)
+    swing = minutes in SWING
+    day = np.zeros(len(b)) if swing else b.index.normalize().to_numpy()
+    both = {int(i): agree(int(i), "buy" if ups[i] else "sell", r - m, line - signal, day) for i in np.flatnonzero(ups | downs)}
+    at_cross = {j: i for i, (state, j) in both.items() if state == "yes"}
+    over_day = not swing and (end[-1].strftime("%H:%M") >= "15:30" or pd.Timestamp(now).date() != today)
+    wait = next((i for i, (state, _) in both.items() if state == "waiting"), None) if not over_day else None
+
+    def cross(i: int, at: int | None = None) -> list:
+        """[candles ago, side, day, time, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day], short as
+        there are hundreds. ``at``: the RSI's cross, when MACD agreed on candle ``i``; its day and time are then added."""
+        side, i0 = "buy" if ups[i if at is None else at] else "sell", i if at is None else at
         p = levels(i, side)
-        return [int(len(b) - 1 - i), side, end[i].date().isoformat(), end[i].strftime("%H:%M"), round(c[i], 2), round(float(lv[i]), 2),
-                *(p.get(k) for k in ("sl", "target", "hit", "hit_at", "exit")), *(round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")), p.get("best"), p.get("hit_day")]
+        return [int(len(b) - 1 - i), side, end[i].date().isoformat(), end[i].strftime("%H:%M"), round(c[i], 2), round(float(lv[i0]), 2),
+                *(p.get(k) for k in ("sl", "target", "hit", "hit_at", "exit")), *(round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")), p.get("best"), p.get("hit_day"),
+                *([] if at is None else [end[at].date().isoformat(), end[at].strftime("%H:%M")])]
     return {"at": end[-1].strftime("%H:%M"), "day": today.isoformat(), "rsi": _f(r[-1]), "ma": _f(m[-1]),
             "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1], r[-MA + 1:].sum())],
             "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
@@ -203,9 +241,14 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | N
                          "ohl": [round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")],  # its candle; the close is the price
                          **levels(i, "buy" if buy[i] else "sell")} for i in reversed(hits)],
             "crosses": [cross(i) for i in np.flatnonzero(ups | downs)[::-1]],
+            "macd": [cross(j, i) for j, i in sorted(at_cross.items(), reverse=True)],
+            # a cross MACD has not agreed with yet: [side, day, time, level]
+            "macd_wait": None if wait is None else ["buy" if ups[wait] else "sell", end[wait].date().isoformat(), end[wait].strftime("%H:%M"), round(float(lv[wait]), 2)],
+            "macd_st": [round(float(v[-1]), 6) for v in (fast, slow, signal)],
             "chart": {"t": [t.strftime("%d %b" if minutes == 1440 else "%d %b %H:%M") for t in w.index],
                       **{k[0]: [round(float(x), 2) for x in w[k]] for k in ("open", "high", "low", "close")},
                       "rsi": [_f(x) for x in r[first:]], "ma": [_f(x) for x in m[first:]],
+                      "macd": [round(float(x), 2) for x in line[first:]], "macd_sig": [round(float(x), 2) for x in signal[first:]],
                       "marks": [[int(i - first), "buy" if buy[i] else "sell"] for i in hits if i >= first]}}
 
 

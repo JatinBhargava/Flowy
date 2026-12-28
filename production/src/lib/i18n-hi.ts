@@ -2473,4 +2473,13 @@ export const HI: Record<string, string> = {
   "4 hours (09:15–13:15, 13:15–15:30) and 1 day: signals are rare, about 10 to 20 a year, and run for days or weeks. They have no 15:15 exit: they stay open until the target or the SL, and may wait overnight for the gap.": "4 घंटे (09:15–13:15, 13:15–15:30) और 1 दिन: सिग्नल कम आते हैं, साल में क़रीब 10 से 20, और दिनों या हफ़्तों तक चलते हैं। इनमें 15:15 पर बाहर नहीं निकलते: टारगेट या SL तक खुले रहते हैं, और अंतर के लिए अगले दिन तक भी रुक सकते हैं।",
   "SL: the low (sell: high) of the last 10 candles. Target: twice that risk. No 15:15 exit: it stays open until one of them is reached.": "SL: पिछली 10 कैंडल का लो (बिक्री में हाई)। टारगेट: उस रिस्क का दोगुना। 15:15 पर बाहर नहीं: दोनों में से एक तक पहुँचने तक खुला रहता है।",
   "Since {0} at these limits: {1} buys averaged {2} and {3} sells {4}, before charges. No reliable profit, so use it as information only.": "{0} से इन लिमिट पर: {1} खरीद का औसत {2} और {3} बिक्री का {4}, चार्ज से पहले। भरोसेमंद मुनाफ़ा नहीं, इसलिए सिर्फ़ जानकारी के लिए।",
+  "RSI and MACD both point up now: a buy if this candle ends so": "RSI और MACD दोनों अभी ऊपर की ओर हैं: कैंडल ऐसे ही बंद हुई तो खरीद",
+  "RSI and MACD both point down now: a sell if this candle ends so": "RSI और MACD दोनों अभी नीचे की ओर हैं: कैंडल ऐसे ही बंद हुई तो बिक्री",
+  "RSI crossed up on the {0} candle, waiting for MACD": "RSI {0} की कैंडल पर ऊपर गया, MACD का इंतज़ार",
+  "RSI crossed down on the {0} candle, waiting for MACD": "RSI {0} की कैंडल पर नीचे गया, MACD का इंतज़ार",
+  "must agree": "भी साथ हो",
+  "With MACD on, a signal comes on the first candle where MACD 9/21/9 is on the same side of its signal line, while the RSI stays on its own. Entry, SL and target count from that candle. In the 2020–26 test this did no better than RSI alone.": "MACD चालू हो तो सिग्नल उस पहली कैंडल पर आता है जहाँ MACD 9/21/9 भी अपनी सिग्नल लाइन की उसी तरफ़ हो और RSI अपनी तरफ़ बना रहे। एंट्री, SL और टारगेट उसी कैंडल से गिने जाते हैं। 2020–26 की जाँच में यह सिर्फ़ RSI से बेहतर नहीं रहा।",
+  "MACD 9/21/9 (blue) · its signal line (red, dashed)": "MACD 9/21/9 (नीली) · इसकी सिग्नल लाइन (लाल, डैश वाली)",
+  "above its signal line {0}": "अपनी सिग्नल लाइन {0} से ऊपर",
+  "below its signal line {0}": "अपनी सिग्नल लाइन {0} से नीचे",
 }

@@ -40,6 +40,9 @@ export interface IndexSignal {
   /** 4 hours and 1 day: the day it was reached */
   hit_day?: string | null;
   exit?: number | null;
+  /** RSI limits with MACD on: the candle on which the RSI itself crossed */
+  rsi_day?: string;
+  rsi_at?: string;
   option?: IndexOption;
   /** the EMA rule only: a cross waits for the gap between the EMAs (server: index_ema.py confirm()). `state_at`: the close of
    *  the candle that decided it, or of the latest one; `why` cancelled: a pair crossed back, or the gap stayed too small */

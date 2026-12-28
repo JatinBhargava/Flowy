@@ -59,6 +59,21 @@ def test_index_uses_the_users_limits_and_timeframes(phone):
     assert P.index_board(index(level=71.0, side="sell"), NOW) == 1
 
 
+def test_index_with_macd_is_told_once_macd_agrees(phone):
+    users, sent = phone
+    on, off = user(index=["15"]), user("u2", index=["15"])
+    on["user_metadata"]["index_rsi"] = {"low": 30, "high": 60, "macd": True}
+    users += [on, off]
+    b = index(at="10:00")                                              # the RSI's cross; MACD agreed a candle later
+    f = b["rows"][0]["tf"]["15"]
+    f["macd"] = []
+    assert P.index_board(b, datetime(2026, 12, 23, 10, 5)) == 1 and "MACD" not in sent[0][0]      # only who has it off
+    f["macd"] = [[0, "buy", "2026-12-23", "10:15", 25010.0, 25.0, 24900.0, 25230.0, None, None, None, 1, 2, 3, None, None, "2026-12-23", "10:00"]]
+    assert P.index_board(b, NOW) == 1
+    assert sent[1][0] == "NIFTY 50 · Buy signal · RSI + MACD · 15 min" and "25,010.00" in sent[1][1] and "10:15" in sent[1][1]
+    assert P.index_board(b, NOW) == 0
+
+
 def ema(at="10:15", tf="15", side="buy", day="2026-12-23", state="confirmed", state_at=None, **kw):
     s = {"side": side, "day": day, "at": at, "today": True, "price": 25000.0, "sl": 24900.0, "target": 25200.0,
          "state": state, "state_at": state_at or at, "state_day": "2026-12-23", **kw}

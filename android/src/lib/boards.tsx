@@ -5,6 +5,7 @@ import { AppState } from "react-native";
 import { ANON, BASE } from "./auth";
 import { type Polled, usePoll } from "./data";
 import ODDS from "./index-odds.json";
+import MACD_ODDS from "./index-odds-macd.json";
 import { swing } from "./format";
 import { useKept } from "./kept";
 import { type Levels, useLevels } from "./levels";
@@ -106,7 +107,7 @@ export const optionLabel = (o: IndexOption) => `${o.under} ${o.strike} ${o.kind}
 export const RULES = ["rsi", "ema"] as const;
 export type Rule = (typeof RULES)[number];
 export interface Sig {
-  /** the EMA rule: when each of its two crosses came */
+  /** the EMA rule: when each of its two crosses came; RSI limits with MACD on: when the RSI crossed */
   ema_at?: string;
   rsi_at?: string;
   ema_day?: string;
@@ -140,7 +141,7 @@ export interface Sig {
   need?: number;
   close?: number;
 }
-type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?, (string | null)?];
+type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?, (string | null)?, string?, string?];
 export interface Frame {
   at: string;
   /** the day of its last finished candle: on 1 day, yesterday until the close */
@@ -155,9 +156,17 @@ export interface Frame {
   osc?: Turned | null;
   /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day */
   crosses?: Cross[];
+  /** the same crosses on the candle MACD 9/21/9 agreed on (index_rsi.py agree()), then the RSI cross's own day and time */
+  macd?: Cross[];
+  /** a cross MACD has not agreed with yet: side, day, at, level */
+  macd_wait?: [Side, string, string, number] | null;
+  /** after the last finished candle: EMA 9, EMA 21, MACD's signal line */
+  macd_st?: number[];
+  /** the user has MACD on (withLevels) */
+  macd_on?: boolean;
   /** today's crosses' options, by "13:30:sell" (index_options.py) */
   options?: Record<string, IndexOption>;
-  chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side, Sig["state"]?][]; /** EMA 9 and EMA 21 */ fast?: number[]; slow?: number[] };
+  chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side, Sig["state"]?][]; /** EMA 9 and EMA 21 */ fast?: number[]; slow?: number[]; macd?: number[]; macd_sig?: number[] };
 }
 export interface Turned { side: Side; day: string; at: string }
 export interface IndexRow {
@@ -183,27 +192,30 @@ export const FEW = 30; // fewer past signals than this say nothing
 type Past = Record<string, Record<Tf, Record<Side, Record<string, number[]>>>>;
 
 /** The board as if the server's limits were the user's: signals, chart marks and odds; withLevels() of the website. */
-function withLevels(v: Indexes, { low, high }: Levels): Indexes {
+function withLevels(v: Indexes, { low, high, macd }: Levels): Indexes {
   return {
     ...v, low, high,
     rows: v.rows?.map((x) => {
       const odds = (tf: Tf) => Object.fromEntries((["buy", "sell"] as const).flatMap((s) => {
-        const p = (ODDS as unknown as Past)[x.name]?.[tf]?.[s][s === "buy" ? low : high];
+        const p = ((macd ? MACD_ODDS : ODDS) as unknown as Past)[x.name]?.[tf]?.[s][s === "buy" ? low : high];
         return p && p[3] >= FEW ? [[s, p.slice(3)]] : [];
       }));
       return {
         ...x,
         odds: Object.fromEntries(TFS.map((k) => [k, odds(k)])),
         tf: Object.fromEntries(Object.entries(x.tf).map(([k, f]) => {
-          const hits = f.crosses!.filter((c) => (c[1] === "buy" ? c[5] < low : c[5] > high)).slice(0, SHOWN);
+          const beyond = (side: Side, at: number) => (side === "buy" ? at < low : at > high);
+          const hits = (macd ? f.macd! : f.crosses!).filter((c) => beyond(c[1], c[5])).slice(0, SHOWN);
           const n = f.chart.t.length;
           return [k, {
             ...f,
-            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l, best, hit_day]): Sig => ({
+            macd_on: macd,
+            macd_wait: macd && f.macd_wait && beyond(f.macd_wait[0], f.macd_wait[3]) ? f.macd_wait : null,
+            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l, best, hit_day, rsi_day, rsi_at]): Sig => ({
               option: f.options?.[`${at}:${side}`],
-              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, hit_day, exit, best, ohl: o != null ? [o, h!, l!] : undefined,
+              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, hit_day, exit, best, rsi_day, rsi_at, ohl: o != null ? [o, h!, l!] : undefined,
             })),
-            chart: { ...f.chart, marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]).reverse() }, // oldest first
+            chart: { ...f.chart, ...(!macd && { macd: undefined, macd_sig: undefined }), marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]).reverse() }, // oldest first
           }];
         })),
       };
@@ -238,7 +250,16 @@ export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?
     if (rsi > ma && r0 <= m0 && meet < low) forming = "buy";
     else if (rsi < ma && r0 >= m0 && meet > high) forming = "sell";
   }
-  return { f, last, chg, rsi, ma, live, forming, now: current(f.signals, tf) };
+  const wait = f.macd_wait ?? undefined;
+  if (f.macd_on && live) {
+    // a cross now, or one that waits and still holds; and MACD on that side with this price
+    const side = forming ?? (wait && (wait[0] === "buy" ? rsi > ma : rsi < ma) ? wait[0] : undefined);
+    const [fast, slow, signal] = f.macd_st!;
+    const m = fast + (px! - fast) / 5 - (slow + (px! - slow) / 11);
+    const h = m - (signal + (m - signal) / 5);
+    forming = side && (side === "buy" ? h > 0 : h < 0) ? side : undefined;
+  }
+  return { f, last, chg, rsi, ma, live, forming, wait, now: current(f.signals, tf) };
 }
 
 /** The EMA rule's board, read only once it is chosen. It has no limits: 30 and 70 are only the chart's guide lines. */
@@ -253,7 +274,7 @@ export interface Boards {
   /** with the user's own limits in it */
   index: Polled<Indexes>;
   /** the user's own limits and the usual ones; none while the board is an old one that can't follow them */
-  limits?: ReturnType<typeof useLevels> & { usual: Levels };
+  limits?: ReturnType<typeof useLevels> & { usual: Levels; /** the board has the MACD signals too */ canMacd: boolean };
   pulse: Polled<Pulse>;
   claude: Polled<ClaudeBook>;
   /** the 5-minute RSI level of the lists, the same in RSI 60 and in My bucket; it follows the button (useR5) a moment later */
@@ -267,10 +288,15 @@ export function BoardsProvider({ children }: { children: ReactNode }) {
   const own = useLevels();
   const mine = useDeferredValue(own.mine); // − and + answer at once, the board is drawn after them
   const can = !!sent.data?.rows?.length && sent.data.rows.every((x) => Object.values(x.tf).every((f) => f.crosses));
-  const index = useMemo(() => (can ? { ...sent, data: withLevels(sent.data!, mine ?? sent.data!) } : sent), [sent, can, mine]);
+  const canMacd = can && sent.data!.rows!.every((x) => Object.values(x.tf).every((f) => f.macd));
+  const index = useMemo(() => {
+    if (!can) return sent;
+    const { low, high, macd } = mine ?? { low: sent.data!.low, high: sent.data!.high, macd: false };
+    return { ...sent, data: withLevels(sent.data!, { low, high, macd: macd && canMacd }) };
+  }, [sent, can, canMacd, mine]);
   const [low, high] = [sent.data?.low, sent.data?.high];
   const { mine: chosen, set, state } = own;
-  const limits = useMemo(() => (can ? { mine: chosen, set, state, usual: { low: low!, high: high! } } : undefined), [can, chosen, set, state, low, high]);
+  const limits = useMemo(() => (can ? { mine: chosen, set, state, canMacd, usual: { low: low!, high: high! } } : undefined), [can, canMacd, chosen, set, state, low, high]);
   const snap = usePoll<Pulse>("/api/orb/pulse", 20_000, false);
   const live = useLive();
   const pulse = useMemo(() => ({ ...snap, data: overlay(snap.data, live) }), [snap, live]);

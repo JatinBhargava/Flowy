@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { Block, Button, Chip, EDGE, IconButton, Rule, Sheet, T, Toggle } from "@/components/ui";
-import { type Tf, TFS } from "@/lib/boards";
+import { type Tf, TFS, useBoards } from "@/lib/boards";
 import { tfName } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useOrders } from "@/lib/orders";
@@ -55,6 +55,8 @@ const Able = ({ children }: { children: ReactNode }) => <View pointerEvents={CAN
 /** One rule's signals on the indexes, on the timeframes picked. */
 function IndexSwitch({ kind }: { kind: "index" | "ema" }) {
   const { wants } = usePush();
+  const { limits } = useBoards();
+  const macd = !!limits?.canMacd && !!limits.mine?.macd;
   const on = wants[kind];
   const flip = (v: Tf) => {
     const next = TFS.filter((x) => (x === v) !== on!.includes(x)); // this one turned round, the others as they are
@@ -62,7 +64,7 @@ function IndexSwitch({ kind }: { kind: "index" | "ema" }) {
   };
   return (
     <View style={{ gap: 6 }}>
-      <Toggle label={kind === "ema" ? tt("EMA + RSI signals") : tt("RSI limits signals")} note={kind === "ema" ? tt("NIFTY 50 and BANK NIFTY, once a signal is confirmed") : tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ [kind]: v ? [...TFS] : null })} />
+      <Toggle label={kind === "ema" ? tt("EMA + RSI signals") : tt("RSI limits signals")} note={kind === "ema" ? tt("NIFTY 50 and BANK NIFTY, once a signal is confirmed") : macd ? tt("NIFTY 50 and BANK NIFTY, at your RSI limits, once MACD agrees") : tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ [kind]: v ? [...TFS] : null })} />
       {on && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{TFS.map((v) => <Chip key={v} text={tfName(v)} on={on.includes(v)} onPress={() => flip(v)} />)}</View>}
     </View>
   );

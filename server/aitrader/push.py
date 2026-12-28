@@ -173,7 +173,7 @@ def clean(user: dict) -> dict | None:
     lv = lv if isinstance(lv, dict) else {}
     num = lambda k: float(lv[k]) if isinstance(lv.get(k), (int, float)) and not isinstance(lv.get(k), bool) else None  # noqa: E731
     return {"id": str(user.get("id")), "email": (user.get("email") or "").lower(), "devices": devices,
-            "index": tfs("index"), "ema": tfs("ema"),
+            "index": tfs("index"), "ema": tfs("ema"), "macd": lv.get("macd") is True,
             "low": num("low"), "high": num("high"), "stocks": stocks, "orb": orb, "orders": p.get("orders") is True}
 
 
@@ -244,19 +244,21 @@ def _market(now: datetime) -> bool:
 # ---------------------------------------------------------------- index signals
 
 def index_new(board: dict, who: dict, now: datetime) -> list[dict]:
-    """The crosses that have just finished on the timeframes this user follows, at their own limits."""
+    """The crosses that have just finished on the timeframes this user follows, at their own limits; with MACD on, once it agrees
+    (index_rsi.agree())."""
     low = who["low"] if who["low"] is not None else board["low"]
     high = who["high"] if who["high"] is not None else board["high"]
     out = []
     for row in board.get("rows") or []:
         for tf in who["index"]:
-            for c in ((row["tf"].get(tf) or {}).get("crosses") or [])[:2]:
+            f = row["tf"].get(tf) or {}
+            macd = who["macd"] and "macd" in f
+            for c in (f.get("macd" if macd else "crosses") or [])[:2]:
                 _, side, day, at, price, level, sl, target = c[:8]
                 if day == now.date().isoformat() and 0 <= _ago(now, at) <= FRESH_MIN and (level < low if side == "buy" else level > high):
-                    opt = next((s.get("option") for s in (row["tf"].get(tf) or {}).get("signals") or []
-                                if s.get("at") == at and s.get("side") == side and s.get("today")), None)   # index_options.py
+                    opt = (f.get("options") or {}).get(f"{at}:{side}")                                      # index_options.py
                     out.append({"name": row["name"], "tf": tf, "side": side, "at": at, "price": price, "sl": sl, "target": target,
-                                "option": opt})
+                                "option": opt, "macd": macd})
     return out
 
 
@@ -270,7 +272,7 @@ def index_text(x: dict, lang: str) -> tuple[str, str]:
         parts += [f"{say('sl', lang)} {x['sl']:,.2f}", f"{say('target', lang)} {x['target']:,.2f}"]
     from .index_options import label
     o = label(x.get("option"))
-    return (f"{x['name']} · {say(x['side'], lang)} · {frame_name(x['tf'], lang)}",
+    return (f"{x['name']} · {say(x['side'], lang)}{' · RSI + MACD' if x.get('macd') else ''} · {frame_name(x['tf'], lang)}",
             " · ".join(parts) + f" · {x['at']}" + (f"\n{say('option', lang, o=o)}" if o else ""))
 
 

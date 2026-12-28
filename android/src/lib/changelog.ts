@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-28", where: "both", app: "4.0.19",
+    en: "MACD 9/21/9 as a switch beside your RSI limits on the indexes, off until you turn it on. A signal then comes only once MACD agrees with the RSI, and the chart shows MACD too. In the 2020–26 test it did no better than RSI alone",
+    hi: "इंडेक्स पर आपकी RSI सीमाओं के साथ MACD 9/21/9 का स्विच, जब तक आप चालू न करें तब तक बंद। चालू हो तो सिग्नल तभी आता है जब MACD भी RSI के साथ हो, और चार्ट पर MACD भी दिखता है। 2020–26 की जाँच में यह सिर्फ़ RSI से बेहतर नहीं रहा",
+    hl: "Index par aapki RSI limits ke saath MACD 9/21/9 ka switch, jab tak aap on na karein tab tak off. On ho to signal tabhi aata hai jab MACD bhi RSI ke saath ho, aur chart par MACD bhi dikhta hai. 2020–26 ke test mein yeh sirf RSI se behtar nahi raha",
+  },
+  {
     day: "2026-12-28", where: "both", app: "4.0.18",
     en: "EMA + RSI signals on the indexes no longer need both crosses within 3 candles. They can be any distance apart while both still hold, with one signal at most for each EMA cross. Expect about twice as many signals; past results stay about the same",
     hi: "इंडेक्स के EMA + RSI सिग्नल में अब दोनों क्रॉस 3 कैंडल के भीतर होना ज़रूरी नहीं। जब तक दोनों बने रहें, बीच में कितनी भी कैंडल हो सकती हैं, और हर EMA क्रॉस पर ज़्यादा से ज़्यादा एक सिग्नल। सिग्नल क़रीब दोगुने आएँगे; पुराने नतीजे लगभग वही हैं",

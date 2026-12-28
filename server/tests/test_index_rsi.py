@@ -170,3 +170,54 @@ def test_thirty_minute_candles_count_from_the_open():
     assert np.array_equal(X.bars(d, 15)[0], old) and X.bars(d, 15)[0].index.equals(old.index)  # 15 minutes: as before
     at = lambda h, m: X.board({"NIFTY 50": d}, datetime(2026, 12, 22, h, m))["rows"][0]["tf"]["30"]["at"]  # noqa: E731
     assert (at(10, 14), at(10, 15), at(15, 29), at(15, 30)) == ("09:45", "10:15", "15:15", "15:30")
+
+
+def test_macd_agrees_on_the_first_candle_on_its_side_while_the_rsi_holds():
+    one = np.zeros(5)
+    osc, hist = np.array([-1, 2, 2, 2, 2.0]), np.array([-1, -1, -1, 1, 1.0])
+    assert X.agree(1, "buy", osc, hist, one) == ("yes", 3)
+    assert X.agree(1, "buy", osc, abs(hist), one) == ("yes", 1)                            # at once
+    assert X.agree(1, "buy", np.array([-1, 2, -1, 2, 2.0]), hist, one) == ("no", 2)        # the RSI crossed back first
+    assert X.agree(1, "buy", osc, hist, np.array([0, 0, 0, 1, 1])) == ("no", 2)            # the day ended
+    assert X.agree(1, "buy", osc, -abs(hist), one) == ("waiting", 4)
+    assert X.agree(1, "sell", -osc, -hist, one) == ("yes", 3)
+
+
+def test_the_macd_rows_are_the_same_crosses_once_macd_agrees():
+    d, now = _walk(days=30), datetime(2026, 12, 23, 11, 7)
+    f = X.frame(d[d.index < "2026-12-23 11:05"], 5, now)
+    c = d[d.index < "2026-12-23 11:05"]["close"]
+    e = lambda v, n: v.ewm(span=n, adjust=False).mean()                                    # noqa: E731
+    line = e(c, 9) - e(c, 21)
+    hist = line - e(line, 9)
+    ends = c.index + pd.Timedelta(minutes=5)
+    assert f["macd"] and len(f["macd"]) <= len(f["crosses"])
+    rsi = {(x[1], x[2], x[3]): x for x in f["crosses"]}
+    assert [x[0] for x in f["macd"]] == sorted(x[0] for x in f["macd"])                    # newest first
+    for x in f["macd"]:
+        k, side = len(c) - 1 - x[0], x[1]
+        first = rsi[side, x[16], x[17]]                                                    # the RSI's own cross
+        assert len(x) == 18 and x[5] == first[5] and x[2] == x[16] and first[0] >= x[0]
+        assert x[3] == ends[k].strftime("%H:%M") and x[4] == round(c.iloc[k], 2)
+        s = 1 if side == "buy" else -1
+        assert s * hist.iloc[k] > 0 and not (s * hist.iloc[len(c) - 1 - first[0]:k] > 0).any()
+        if first[0] == x[0]:
+            assert first[4:16] == x[4:16]                                                  # at once: the same signal
+    fast, slow, signal = f["macd_st"]
+    assert abs((fast - slow - signal) - hist.iloc[-1]) < 1e-3
+    assert f["chart"]["macd"][-1] == round(line.iloc[-1], 2) and len(f["chart"]["macd_sig"]) == X.CHART_BARS
+
+
+def test_a_cross_that_waits_for_macd_is_said_until_the_day_ends():
+    waits = 0
+    for seed in range(4):
+        d = _walk(seed)
+        for hm in pd.date_range("2026-12-23 10:00", "2026-12-23 15:25", freq="5min"):
+            f = X.frame(d[d.index < hm], 5, hm.to_pydatetime())
+            if f["macd_wait"]:
+                waits += 1
+                side, day, at, level = f["macd_wait"]
+                x = f["crosses"][0]
+                assert [side, day, at, level] == [x[1], x[2], x[3], x[5]] and not any(y[16:] == [day, at] for y in f["macd"])
+        assert X.frame(d[d.index < "2026-12-23 15:30"], 5, datetime(2026, 12, 23, 15, 31))["macd_wait"] is None
+    assert waits

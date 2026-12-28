@@ -2,10 +2,10 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { useState } from "react";
 import { Pressable, TextInput, View } from "react-native";
 
-import { Chip, Sheet, T } from "@/components/ui";
+import { Chip, Rule, Sheet, T, Toggle } from "@/components/ui";
 import { useBoards } from "@/lib/boards";
 import { tt } from "@/lib/i18n";
-import { RANGE } from "@/lib/levels";
+import { type Levels, RANGE } from "@/lib/levels";
 import { useTheme } from "@/lib/theme";
 
 function Step({ icon, label, off, onPress }: { icon: "remove" | "add"; label: string; off: boolean; onPress: () => void }) {
@@ -45,17 +45,22 @@ export function Limits() {
   const { limits } = useBoards();
   const [open, setOpen] = useState(false);
   if (!limits) return null; // a board saved before the server sent every cross
-  const { usual, mine, set, state } = limits;
-  const now = mine ?? usual;
-  const own = now.low !== usual.low || now.high !== usual.high;
+  const { usual, mine, set, state, canMacd } = limits;
+  const now: Levels = mine ?? usual;
+  const macd = canMacd && !!now.macd;
+  const own = now.low !== usual.low || now.high !== usual.high || macd;
   return (
     <>
-      <Chip icon="options-outline" end="chevron-down" on={own} text={`${now.low} / ${now.high}`} label={`${tt("Your RSI limits")}: ${tt("Buy below {0} · Sell above {1}", { 0: now.low, 1: now.high })}`} onPress={() => setOpen(true)} />
+      <Chip icon="options-outline" end="chevron-down" on={own} text={`${now.low} / ${now.high}${macd ? " · MACD" : ""}`} label={`${tt("Your RSI limits")}: ${tt("Buy below {0} · Sell above {1}", { 0: now.low, 1: now.high })}${macd ? " · MACD" : ""}`} onPress={() => setOpen(true)} />
       <Sheet open={open} title={tt("Your RSI limits")} sub={!own ? tt("The usual limits") : state === "saved" ? tt("Saved to your account") : state === "saving" ? tt("Saving…") : tt("Saved on this phone only")}
         onClose={() => setOpen(false)} onReset={own ? () => set(null) : undefined} done={tt("Done")}>
         <View style={{ gap: 20 }}>
           <Limit title={tt("Lower limit")} note={tt("buy below")} c={th.gain} value={now.low} range={RANGE.low} onChange={(low) => set({ ...now, low })} />
           <Limit title={tt("Upper limit")} note={tt("sell above")} c={th.loss} value={now.high} range={RANGE.high} onChange={(high) => set({ ...now, high })} />
+          {canMacd && <>
+            <Rule />
+            <Toggle label={tt("MACD 9 / 21 / 9 must agree")} note={tt("A signal comes on the first candle where MACD is on the same side of its signal line, while the RSI stays on its own. In the 2020–26 test this did no better than RSI alone.")} value={macd} onChange={(on) => set({ low: now.low, high: now.high, ...(on && { macd: true }) })} />
+          </>}
           <T s={12} soft>{tt("Only for you, here and on the website. The signals, chart, lights and odds follow them. The usual limits are {0} and {1}.", { 0: usual.low, 1: usual.high })}</T>
           <T s={12} soft>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: now.low, 1: now.high })}</T>
         </View>
