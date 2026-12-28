@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
 /*
  * Index EMA (user, 25 Dec 2026): NIFTY 50 and BANK NIFTY, a buy when EMA 9 crosses above EMA 21 and RSI 14 crosses above
  * its SMA, a sell when both cross below (server: aitrader/index_ema.py, saved every 5 minutes). Watch only. The two
- * crosses count as one signal when they come within `window` candles of each other.
+ * crosses may be any number of candles apart; each EMA cross gives one signal at most (user, 28 Dec 2026).
  */
 type Sig = IndexSignal & { rsi: number; ema_at: string; rsi_at: string; ema_day?: string; rsi_day?: string };
 /** a pair's last cross: which way, when, how many candles ago */
@@ -57,7 +57,6 @@ interface Answer {
   error?: string;
   session?: string;
   computed?: string;
-  window?: number;
   /** the gap asked for, in ATRs, and the candles a signal may wait */
   gap?: number;
   patience?: number;
@@ -66,8 +65,8 @@ interface Answer {
 
 const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY" };
 
-/** When a line crossed, in the list: the candle's time, on 4 hours and 1 day its date. */
-const turned = (day: string | undefined, at: string, tf: Tf) => (swing(tf) && day ? dm(day) : opened(at, tf));
+/** When a line crossed, in the list: the candle's time, with its date on 4 hours and 1 day, and when it was another day than the signal's. */
+const turned = (day: string | undefined, at: string, tf: Tf, of?: string) => (swing(tf) && day ? dm(day) : day && of && day !== of ? `${dm(day)} ${opened(at, tf)}` : opened(at, tf));
 
 function Card({ x, px }: { x: Row; px?: number }) {
   const wide = useWide();
@@ -182,7 +181,7 @@ function Card({ x, px }: { x: Row; px?: number }) {
       </div>
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
-        <SignalTable tf={tf} signals={f.signals} price={last} sub={(s) => <><span className="whitespace-nowrap">EMA {turned(s.ema_day, s.ema_at, tf)}</span><span className="max-sm:hidden"> · </span><span className="whitespace-nowrap max-sm:block">RSI {turned(s.rsi_day, s.rsi_at, tf)}</span>{s.state === "confirmed" && (s.state_at !== s.at || (s.state_day ?? s.day) !== s.day) && <span className="block whitespace-nowrap text-muted-foreground" title={stateWords(s, tf)}><span aria-hidden>✓ {turned(s.state_day, s.state_at!, tf)}</span><span className="sr-only">{stateWords(s, tf)}</span></span>}</>} />
+        <SignalTable tf={tf} signals={f.signals} price={last} sub={(s) => <><span className="whitespace-nowrap">EMA {turned(s.ema_day, s.ema_at, tf, s.day)}</span><span className="max-sm:hidden"> · </span><span className="whitespace-nowrap max-sm:block">RSI {turned(s.rsi_day, s.rsi_at, tf, s.day)}</span>{s.state === "confirmed" && (s.state_at !== s.at || (s.state_day ?? s.day) !== s.day) && <span className="block whitespace-nowrap text-muted-foreground" title={stateWords(s, tf)}><span aria-hidden>✓ {turned(s.state_day, s.state_at!, tf)}</span><span className="sr-only">{stateWords(s, tf)}</span></span>}</>} />
       </div>
       {t && (
         <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
@@ -201,7 +200,6 @@ export function IndexEma() {
   const got = usePoll<Answer>("/api/index/ema", 60_000);
   const v = dataOf(got);
   const pulse = useLivePulse();
-  const window = v?.window ?? 3;
   return (
     <>
       <Hero bold={tt("Index EMA,")} light={tt("with RSI agreeing.")}>
@@ -222,12 +220,12 @@ export function IndexEma() {
         <section data-nav="" className="mc-card overflow-hidden">
           <Notes>
             <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
-              <p>{tt("The two crosses seldom land on the same candle, so they make one signal when they come within {0} candles of each other, in either order. Both must still hold when the second one comes. The signal is the candle that completes the pair.", { 0: window })} {tt("Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.")}</p>
+              <p>{tt("The two crosses seldom land on the same candle. They may be any number of candles apart, in either order, as long as both still hold: the signal is the candle that completes the pair. Each EMA cross gives one signal at most.")} {tt("Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.")}</p>
               <p>{tt("A signal then waits until EMA 9 and 21 are at least {0} × ATR 14 apart, for up to {1} candles. Waiting: not there yet. Confirmed: act from here; the entry, SL and target count from that candle (✓ in the list). Cancelled (✕ on the chart): the lines crossed back first, or the gap stayed too small.", { 0: v?.gap ?? 0.05, 1: v?.patience ?? 6 })}</p>
-              <p>{tt("On 5-minute candles in 2020–26 this cut the signals that flipped within 6 candles from 26% to 19%. The average result stayed about the same: no reliable profit.")}</p>
+              <p>{tt("On 5-minute candles in 2020–26 this cut the signals that flipped within 6 candles from 25% to 19%. The average result stayed about the same: no reliable profit.")}</p>
               <p>{tt("RSI is 14 candles and its SMA is 14. Only finished candles count, so a signal never disappears. The board is updated every 5 minutes in market hours.")}</p>
               <p>{tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")} {tt("Watch only: nothing here is traded.")}</p>
-              <p>{tt("4 hours (09:15–13:15, 13:15–15:30) and 1 day: signals are rare, a few a year, and run for days or weeks. They have no 15:15 exit: they stay open until the target or the SL, and may wait overnight for the gap.")}</p>
+              <p>{tt("4 hours (09:15–13:15, 13:15–15:30) and 1 day: signals are rare, about 10 to 20 a year, and run for days or weeks. They have no 15:15 exit: they stay open until the target or the SL, and may wait overnight for the gap.")}</p>
             </div>
           </Notes>
         </section>

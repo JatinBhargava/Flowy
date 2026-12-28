@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-28", where: "both", app: "4.0.18",
+    en: "EMA + RSI signals on the indexes no longer need both crosses within 3 candles. They can be any distance apart while both still hold, with one signal at most for each EMA cross. Expect about twice as many signals; past results stay about the same",
+    hi: "इंडेक्स के EMA + RSI सिग्नल में अब दोनों क्रॉस 3 कैंडल के भीतर होना ज़रूरी नहीं। जब तक दोनों बने रहें, बीच में कितनी भी कैंडल हो सकती हैं, और हर EMA क्रॉस पर ज़्यादा से ज़्यादा एक सिग्नल। सिग्नल क़रीब दोगुने आएँगे; पुराने नतीजे लगभग वही हैं",
+    hl: "Index ke EMA + RSI signals mein ab dono cross 3 candles ke andar hona zaroori nahi. Jab tak dono bane rahein, beech mein kitni bhi candles ho sakti hain, aur har EMA cross par zyada se zyada ek signal. Signals kareeb dugne aayenge; purane results lagbhag wahi hain",
+  },
+  {
     day: "2026-12-28", where: "both", app: "4.0.17",
     en: "NIFTY 50 and BANK NIFTY signals on 4-hour and 1-day candles too, for RSI limits and EMA + RSI. They are rare and run for days or weeks: no 15:15 exit, a signal stays open until its target or SL. In the app you can turn on their notifications with the bell on Index",
     hi: "NIFTY 50 और BANK NIFTY के सिग्नल अब 4 घंटे और 1 दिन की कैंडल पर भी, RSI लिमिट और EMA + RSI दोनों के लिए। ये कम आते हैं और दिनों या हफ़्तों तक चलते हैं: 15:15 पर बाहर नहीं, सिग्नल टारगेट या SL तक खुला रहता है। ऐप में इनकी सूचना इंडेक्स पर घंटी से चालू करें",

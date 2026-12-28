@@ -1359,9 +1359,9 @@
     "हर सिग्नल पर एक बार, उसकी कैंडल बंद होने के बाद, बाज़ार के समय में। सिर्फ़ जानकारी के लिए।",
     "Har signal par ek baar, uski candle close hone ke baad, market hours mein. Sirf jaankari ke liye."
   ],
-  "Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), within 3 candles of each other. Sell: both cross below. It is confirmed once the EMAs are 0.05 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.": [
-    "खरीद: EMA 9, EMA 21 के ऊपर और RSI 14 अपनी लाइन (SMA 14) के ऊपर क्रॉस करे, 3 कैंडल के भीतर। बिक्री: दोनों नीचे क्रॉस करें। EMA में 0.05 × ATR का अंतर आने पर पक्का, और एंट्री, SL व टारगेट वहीं से गिने जाते हैं। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं: सिर्फ़ जानकारी के लिए।",
-    "Buy: EMA 9, EMA 21 ke upar aur RSI 14 apni line (SMA 14) ke upar cross kare, 3 candles ke andar. Sell: dono neeche cross karein. EMA mein 0.05 × ATR ka gap aane par confirm, aur entry, SL aur target wahin se gine jaate hain. 2020–26 ke test mein reliable profit nahi: sirf jaankari ke liye."
+  "Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), however many candles apart, while both still hold. Sell: both cross below. Each EMA cross gives one signal at most. It is confirmed once the EMAs are 0.05 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.": [
+    "खरीद: EMA 9, EMA 21 के ऊपर और RSI 14 अपनी लाइन (SMA 14) के ऊपर क्रॉस करे, बीच में कितनी भी कैंडल हों, जब तक दोनों बने रहें। बिक्री: दोनों नीचे क्रॉस करें। हर EMA क्रॉस पर ज़्यादा से ज़्यादा एक सिग्नल। EMA में 0.05 × ATR का अंतर आने पर पक्का, और एंट्री, SL व टारगेट वहीं से गिने जाते हैं। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं: सिर्फ़ जानकारी के लिए।",
+    "Buy: EMA 9, EMA 21 ke upar aur RSI 14 apni line (SMA 14) ke upar cross kare, beech mein kitni bhi candles hon, jab tak dono bane rahein. Sell: dono neeche cross karein. Har EMA cross par zyada se zyada ek signal. EMA mein 0.05 × ATR ka gap aane par confirm, aur entry, SL aur target wahin se gine jaate hain. 2020–26 ke test mein reliable profit nahi: sirf jaankari ke liye."
   ],
   "NIFTY 50 and BANK NIFTY, once a signal is confirmed": [
     "NIFTY 50 और BANK NIFTY, सिग्नल पक्का होने पर",

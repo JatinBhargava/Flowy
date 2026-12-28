@@ -15,21 +15,27 @@ def _walk(seed=3, days=20):
     return pd.DataFrame({"open": c, "high": c + 5, "low": c - 5, "close": c}, index=pd.DatetimeIndex(t))
 
 
-def test_a_signal_needs_both_crosses_the_same_way_within_the_window_and_still_holding():
-    seen = {"buy": 0, "sell": 0}
+def test_a_signal_needs_both_crosses_the_same_way_still_holding_once_for_each_ema_cross():
+    apart = []
     for s in range(6):
         x = E.lines(_walk(s)["close"].to_numpy())
         for side, k, sign in (("buy", "up", 1), ("sell", "dn", -1)):
-            e, r = x[f"e_{k}"], x[f"r_{k}"]
-            for i in np.flatnonzero(x[side]):
-                w = slice(i - E.WINDOW + 1, i + 1)
-                assert e[w].any() and r[w].any()
-                assert e[i] or r[i]                                     # the candle that completes the pair
-                assert sign * (x["fast"][i] - x["slow"][i]) > 0 and sign * (x["rsi"][i] - x["ma"][i]) > 0
-                seen[side] += 1
+            e, r = np.flatnonzero(x[f"e_{k}"]), np.flatnonzero(x[f"r_{k}"])
+            both = (sign * (x["fast"] - x["slow"]) > 0) & (sign * (x["rsi"] - x["ma"]) > 0)
+            hits = np.flatnonzero(x[side])
+            for i in hits:
+                last_e, last_r = e[e <= i][-1], r[r <= i][-1]
+                assert i in (last_e, last_r) and both[i]                 # the candle that completes the pair
+                assert not both[last_e:i].any()                          # the first one since that EMA cross
+                apart.append(i - min(last_e, last_r))
+            mine = [e[e <= i][-1] for i in hits]
+            assert len(set(mine)) == len(mine)                           # one signal for each EMA cross
+            ends = [*e[1:], len(both)]
+            for a, z in zip(e, ends):
+                if a >= E.WARM and both[a:z].any():
+                    assert a in mine                                     # and none left out, however far apart
         assert not (x["buy"] & x["sell"]).any() and not (x["buy"] | x["sell"])[:E.WARM].any()
-        assert x["buy"].sum() < x["e_up"].sum()                          # an EMA cross alone gives nothing
-    assert min(seen.values()) > 10
+    assert len(apart) > 40 and max(apart) > 10
 
 
 def test_only_finished_candles_count_and_the_answer_is_plain_json():

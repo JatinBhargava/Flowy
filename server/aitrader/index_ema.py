@@ -5,14 +5,15 @@ The user's rule (25 Dec 2026: "ema 9 cross ema 21 upward and rsi cross sma upwar
 cross sma downwards - sell, new page also show signals"):
     BUY    EMA 9 crosses above EMA 21 and RSI 14 crosses above its SMA 14
     SELL   EMA 9 crosses below EMA 21 and RSI 14 crosses below its SMA 14
-The two crosses seldom land on one candle (the RSI turns first), so both must come within WINDOW candles, in either order,
-and both must still hold: the signal is the candle that completes the pair (ema_rsi.py's reading of the user's earlier
-EMA 5/15 + RSI rule). The RSI line is the simple average of 14, as on the Index tab. Finished candles only.
+The two crosses seldom land on one candle (the RSI turns first), so they may be any number of candles apart, in either order
+(user, 28 Dec 2026: "no need to limit candle", after a buy missed as they came 5 candles apart; it was 3 before). Both must
+still hold: the signal is the candle that completes the pair. One signal for each EMA cross: the RSI crosses its line again and
+again while the EMAs stay crossed, and counting each gave 8 signals a day instead of 3 on 5 minutes, with a worse average. The RSI line is the simple average of 14, as on the Index tab. Finished candles only.
 
 Waiting / confirmed / cancelled (user, 27 Dec 2026, after a buy that flipped on the next candle: "how to save our self from
 trades like 9.25-9.30 on nifty 50"): a cross is confirmed once EMA 9 and 21 are GAP x ATR 14 apart; until then it waits, up to
 PATIENCE candles of the same day; either pair crossing back cancels it. 2020-26, 5 minutes: signals that flip within 6 candles
-26 % -> 19 %, the average trade about the same, -0.025 % after costs (runs/index_ema_false.py). The gap was 0.1 for an evening,
+25 % -> 19 %, the average trade about the same, -0.014 % after costs (runs/index_ema_false.py). The gap was 0.1 for an evening,
 then only a note, and back at 0.05 the same day ("push the waiting, cancelled confirm thing also").
 
 SL, target and result: index_rsi.plan from the candle that confirmed it (the last 10 candles' low / high, twice that risk,
@@ -33,22 +34,22 @@ import pandas as pd
 from .index_rsi import FRAMES, MA, NAMES, SWING, candles_of, planner
 from .srsi import _f, _lines
 
-FAST, SLOW, WINDOW = 9, 21, 3
+FAST, SLOW = 9, 21
 GAP, ATR, PATIENCE = 0.05, 14, 6
 WARM = 60                                                          # candles before EMA 21 has forgotten where it began
 CHART_BARS, SIGNALS = 100, 20
 # {index: {minutes: {side: [signals, average % from the next open to 15:15, ± 95 %]}}}
-TEST = {"NIFTY 50": {"5": {"buy": [983, 0.0, 0.03], "sell": [965, 0.01, 0.04]}, "15": {"buy": [280, 0.07, 0.09], "sell": [258, 0.01, 0.07]}, "30": {"buy": [131, -0.01, 0.13], "sell": [128, 0.05, 0.16]}},
-        "NIFTY BANK": {"5": {"buy": [1001, 0.03, 0.04], "sell": [980, 0.01, 0.05]}, "15": {"buy": [265, 0.06, 0.11], "sell": [241, 0.1, 0.1]}, "30": {"buy": [136, 0.08, 0.15], "sell": [139, 0.07, 0.13]}}}
+TEST = {"NIFTY 50": {"5": {"buy": [2196, 0.01, 0.02], "sell": [2200, 0.02, 0.02]}, "15": {"buy": [651, 0.02, 0.05], "sell": [654, 0.04, 0.05]}, "30": {"buy": [334, 0.03, 0.07], "sell": [336, 0.07, 0.08]}},
+        "NIFTY BANK": {"5": {"buy": [2212, 0.02, 0.03], "sell": [2240, 0.02, 0.03]}, "15": {"buy": [658, 0.03, 0.07], "sell": [650, 0.04, 0.07]}, "30": {"buy": [351, 0.06, 0.09], "sell": [352, 0.04, 0.07]}}}
 # the same, with plan()'s levels: [signals, % that reached the target first, % the SL first]
-ODDS = {"NIFTY 50": {"5": {"buy": [983, 13, 38], "sell": [965, 18, 38]}, "15": {"buy": [280, 3, 19], "sell": [258, 3, 22]}, "30": {"buy": [131, 2, 15], "sell": [128, 0, 9]}},
-        "NIFTY BANK": {"5": {"buy": [1001, 13, 35], "sell": [980, 15, 40]}, "15": {"buy": [265, 5, 16], "sell": [241, 8, 15]}, "30": {"buy": [136, 4, 9], "sell": [139, 2, 4]}}}
+ODDS = {"NIFTY 50": {"5": {"buy": [2196, 11, 35], "sell": [2200, 16, 35]}, "15": {"buy": [651, 3, 16], "sell": [654, 3, 16]}, "30": {"buy": [334, 1, 8], "sell": [336, 1, 7]}},
+        "NIFTY BANK": {"5": {"buy": [2212, 12, 35], "sell": [2240, 14, 35]}, "15": {"buy": [658, 3, 15], "sell": [650, 4, 12]}, "30": {"buy": [351, 2, 8], "sell": [352, 1, 6]}}}
 # 4 hours (2020-26) and 1 day (2007-26), runs/index_swing_odds.py: from the next open to the SL or the target, whenever it came.
-# Few signals and one of the eight away from zero (BANK NIFTY's 4-hour buys, 34 in a rising market): not to be relied on; TEST's last two columns are % and its ± 95 %
-SWING_TEST = {"NIFTY 50": {"240": {"buy": [22, 0.51, 1.66], "sell": [22, -0.42, 1.32]}, "1440": {"buy": [32, 1.33, 2.3], "sell": [29, -1.08, 2.33]}},
-             "NIFTY BANK": {"240": {"buy": [34, 3.25, 2.28], "sell": [32, -0.95, 1.34]}, "1440": {"buy": [42, 1.58, 2.86], "sell": [31, 0.05, 2.67]}}}
-SWING_ODDS = {"NIFTY 50": {"240": {"buy": [22, 32, 68], "sell": [22, 32, 68]}, "1440": {"buy": [32, 47, 53], "sell": [29, 31, 69]}},
-             "NIFTY BANK": {"240": {"buy": [34, 53, 47], "sell": [32, 22, 78]}, "1440": {"buy": [42, 50, 50], "sell": [31, 39, 61]}}}
+# Few signals; only BANK NIFTY's buys are above zero, in a market that rose: not to be relied on. TEST: [n, %, ± 95 %]
+SWING_TEST = {"NIFTY 50": {"240": {"buy": [58, 0.69, 1.4], "sell": [61, -0.56, 0.91]}, "1440": {"buy": [86, 1.15, 1.79], "sell": [87, -0.05, 1.47]}},
+              "NIFTY BANK": {"240": {"buy": [70, 2.45, 1.57], "sell": [72, -1.02, 1.06]}, "1440": {"buy": [86, 2.91, 2.56], "sell": [86, -0.29, 2.16]}}}
+SWING_ODDS = {"NIFTY 50": {"240": {"buy": [58, 36, 64], "sell": [61, 28, 72]}, "1440": {"buy": [86, 43, 57], "sell": [87, 33, 67]}},
+              "NIFTY BANK": {"240": {"buy": [70, 49, 51], "sell": [72, 26, 74]}, "1440": {"buy": [86, 51, 49], "sell": [86, 33, 67]}}}
 for _n in SWING_TEST:
     TEST[_n].update(SWING_TEST[_n])
     ODDS[_n].update(SWING_ODDS[_n])
@@ -61,8 +62,13 @@ def _cross(a: np.ndarray, b: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return (p > 0) & (q <= 0), (p < 0) & (q >= 0)
 
 
-def _recent(x: np.ndarray, n: int) -> np.ndarray:
-    return pd.Series(x.astype(float)).rolling(n, min_periods=1).max().to_numpy() > 0
+def _first(both: np.ndarray, e_cross: np.ndarray, r_cross: np.ndarray) -> np.ndarray:
+    """The first candle after each EMA cross on which ``both`` pairs are on that side; the RSI's cross may be older or newer."""
+    run = np.cumsum(e_cross)                                             # which EMA cross each candle belongs to
+    at = np.flatnonzero(both & (run > 0) & (np.cumsum(r_cross) > 0))
+    out = np.zeros(len(both), bool)
+    out[at[np.unique(run[at], return_index=True)[1]]] = True
+    return out
 
 
 def lines(close: np.ndarray) -> dict:
@@ -74,10 +80,10 @@ def lines(close: np.ndarray) -> dict:
     e_up, e_dn = _cross(f, sl)
     r_up, r_dn = _cross(r, m)
     with np.errstate(invalid="ignore"):
-        buy = _recent(e_up, WINDOW) & _recent(r_up, WINDOW) & (f > sl) & (r > m)
-        sell = _recent(e_dn, WINDOW) & _recent(r_dn, WINDOW) & (f < sl) & (r < m)
+        buy = _first((f > sl) & (r > m), e_up, r_up)
+        sell = _first((f < sl) & (r < m), e_dn, r_dn)
     ready = np.arange(len(close)) >= WARM
-    buy, sell = (x & ~np.r_[False, x[:-1]] & ready for x in (buy, sell))
+    buy, sell = buy & ready, sell & ready
     return {"fast": f, "slow": sl, "rsi": r, "ma": m, "e_up": e_up, "e_dn": e_dn, "r_up": r_up, "r_dn": r_dn, "buy": buy, "sell": sell}
 
 
@@ -193,7 +199,7 @@ def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float]
                      "test": TEST.get(name), "odds": ODDS.get(name)})
     if not rows:
         return {"ok": False, "error": "no index candles yet"}
-    return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "window": WINDOW, "gap": GAP, "patience": PATIENCE, "rows": rows}
+    return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "gap": GAP, "patience": PATIENCE, "rows": rows}
 
 
 def with_options(out: dict, now: datetime, g=None, **kw) -> dict:

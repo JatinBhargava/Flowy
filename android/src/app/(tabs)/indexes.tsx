@@ -33,8 +33,8 @@ function stateWords(s: Sig, tf: Tf) {
   return s.state_at === s.at && (s.state_day ?? s.day) === s.day ? tt("Confirmed at once") : tt("Confirmed on the {0} candle", { 0: dated(s.state_day ?? s.day, s.state_at!, tf) });
 }
 
-/** When a line crossed: the candle's time, on 4 hours and 1 day its date. */
-const turned = (day: string | undefined, at: string, tf: Tf) => (swing(tf) && day ? dmy(day) : startOf(at, Number(tf)));
+/** When a line crossed: the candle's time, with its date on 4 hours and 1 day, and when it was another day than the signal's. */
+const turned = (day: string | undefined, at: string, tf: Tf, of: string) => (swing(tf) && day ? dmy(day) : `${day && day !== of ? `${dm(day)} ` : ""}${startOf(at, Number(tf))}`);
 
 /** The four prices of a candle in whole points, so that they stay on one line. */
 function Ohlc({ c }: { c: { o: number; h: number; l: number; c: number } }) {
@@ -77,7 +77,7 @@ function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; 
         <Reveal><View style={{ gap: 8, paddingHorizontal: 9, paddingTop: 4, paddingBottom: 14 }}>
           {s.state && <T s={12} b>{stateWords(s, tf)}</T>}
           {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} best={s.best} running /> : !swing(tf) && (!s.state || s.state === "confirmed") && <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
-          {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: turned(s.ema_day, s.ema_at, tf), 1: turned(s.rsi_day, s.rsi_at, tf) })}</T>}
+          {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: turned(s.ema_day, s.ema_at, tf, s.day), 1: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
           {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
         </View></Reveal>
       )}
@@ -290,7 +290,7 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
           <>
             <Lights page={page} d={d} tf={v} pulse={pulse.data} failed={index.failed} />
             {swing(v) && <Note>{tt("Signals here are rare and run for days or weeks. There is no 15:15 exit: one stays open until its target or stop loss.")}</Note>}
-            {ema && <Note>{tt("Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), within 3 candles of each other. Sell: both cross below. It is confirmed once the EMAs are 0.05 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
+            {ema && <Note>{tt("Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), however many candles apart, while both still hold. Sell: both cross below. Each EMA cross gives one signal at most. It is confirmed once the EMAs are 0.05 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
             {!ema && !limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}
           </>
         ) : <Note>{index.failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note>}
