@@ -45,6 +45,9 @@ WORLD = [
 ]
 
 
+LAST: dict = {}                                        # the newest answer, for the outlook (outlook.py)
+
+
 # ---- NSE
 
 def _nse(path: str):
@@ -232,7 +235,8 @@ def loop(sb, stop: threading.Event) -> None:
                     rows, rest = r.rows, t + 1800
                     log.info("world: %s: half an hour's rest", r)
             if ind or rows:
-                sb.put(KEY, {"at": now.strftime("%Y-%m-%d %H:%M"), "india": ind, "world": rows})
+                LAST.update({"at": now.strftime("%Y-%m-%d %H:%M"), "india": ind, "world": rows})
+                sb.put(KEY, dict(LAST))
         except Exception as exc:                                       # noqa: BLE001
             log.info("world skipped: %s", str(exc)[:120])
 

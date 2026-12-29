@@ -471,6 +471,8 @@ def main() -> None:
     news.start(Supabase())                                             # Claude's morning and evening briefs
     from . import world                                                # global market status: GIFT Nifty, India VIX,
     world.start(Supabase())                                            # FII / DII, the world's markets
+    from . import outlook                                              # Claude's view of the next session, twice a day
+    outlook.start(Supabase())
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()

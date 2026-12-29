@@ -2,6 +2,7 @@ import { type ReactNode } from "react"
 
 import { Notes } from "@/components/board"
 import { Hero } from "@/components/layout"
+import { OutlookCard } from "@/components/outlook"
 import { dataOf, usePoll } from "@/lib/api"
 import { pct } from "@/lib/format"
 import { tt } from "@/lib/i18n"
@@ -124,6 +125,7 @@ export function WorldPage() {
               </Figure>
             ))}
           </section>
+          <OutlookCard />
           {b.of > 0 && (
             <p className="text-sm">
               {tt("World share markets on their last day:")} <span className="font-medium text-gain">{tt("{0} up", { 0: b.up })}</span>, <span className="font-medium text-loss">{tt("{0} down", { 0: b.down })}</span>. {b.open ? tt("{0} open now.", { 0: b.open }) : tt("All closed now.")} <span className="text-muted-foreground">{tt("Updated {0}", { 0: when(d.at) })}</span>
@@ -148,6 +150,7 @@ export function WorldPage() {
                 <p>{tt("India VIX is how much NIFTY is expected to move, read from option prices. When it rises, options cost more. It says how much, not which way.")}</p>
                 <p>{tt("FII are foreign institutions, DII are Indian ones such as mutual funds and insurers. The figures are what they bought less what they sold in shares, not in futures and options. NSE publishes them once a day, in the evening, and they are provisional. Earlier days collect here from 29 Dec 2026.")}</p>
                 <p>{tt("World prices come from Yahoo and can be about 15 minutes late. US futures count from their last price before the evening session, so in our morning they show what happened overnight.")}</p>
+                <p>{tt("Claude's view is made at about 19:45 for the next trading day, and again at about 08:50 with the night's news. Claude chooses the direction and the two levels; the levels themselves are counted from recent highs and lows, the pivot and the strikes with the most open options. The strike is the listed one nearest the level.")}</p>
                 <p>{tt("Information only. We have not tested whether any of this predicts NIFTY.")}</p>
               </div>
             </Notes>

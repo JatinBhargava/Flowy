@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-30", where: "both", app: "4.0.25",
+    en: "Claude's view in Global markets: up, down or sideways for the next session of NIFTY and BANK NIFTY, with the support, the resistance and the strike if one breaks. Made at about 19:45 and again at about 08:50, and scored after every close. It can be wrong, and the strikes are not tested",
+    hi: "ग्लोबल बाज़ार में Claude की राय: NIFTY और BANK NIFTY के अगले सत्र के लिए ऊपर, नीचे या एक दायरे में, साथ में सपोर्ट, रेज़िस्टेंस और टूटने पर कौन-सा स्ट्राइक। लगभग 19:45 पर और फिर लगभग 08:50 पर बनती है, और हर दिन बंद होने के बाद जाँची जाती है। यह गलत हो सकती है, और स्ट्राइक जाँचे हुए नहीं हैं",
+    hl: "Global markets mein Claude ki raay: NIFTY aur BANK NIFTY ke agle session ke liye upar, neeche ya sideways, saath mein support, resistance aur tootne par kaunsa strike. Lagbhag 19:45 par aur phir lagbhag 08:50 par banti hai, aur har close ke baad check hoti hai. Yeh galat ho sakti hai, aur strikes tested nahi hain",
+  },
+  {
     day: "2026-12-30", where: "both", app: "4.0.24",
     en: "Global markets: GIFT Nifty (the old SGX Nifty of Singapore), India VIX, what FIIs and DIIs bought or sold, and the US, Asian and European markets with crude, gold and the dollar. On the website it is the Global page; in the app, open it from Home. Information only",
     hi: "ग्लोबल बाज़ार: GIFT Nifty (सिंगापुर का पुराना SGX Nifty), India VIX, FII और DII ने कितना खरीदा या बेचा, और अमेरिका, एशिया और यूरोप के बाज़ार, साथ में कच्चा तेल, सोना और डॉलर। वेबसाइट पर यह ग्लोबल पेज है; ऐप में होम से खोलें। सिर्फ़ जानकारी के लिए",

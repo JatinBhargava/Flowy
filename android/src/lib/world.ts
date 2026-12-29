@@ -46,3 +46,37 @@ export const vixLevel = (v: number): "low" | "normal" | "high" => (v < 12 ? "low
 export const crore = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}\u00a0cr`
 export const signed = (v: number, digits: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(digits)}`
 export const isYield = (q: Quote) => q.sym === "^TNX"
+
+/*
+ * Claude's view of the next session (user, 30 Dec 2026: "can we add one claude prediction for future in this global market
+ * section"; server: aitrader/outlook.py, "/api/outlook"). Claude picks the direction and the two levels; the levels
+ * themselves, the strikes and the targets are counted by the server.
+ */
+export type Lean = "up" | "down" | "sideways"
+export interface Break {
+  kind: "CE" | "PE"
+  /** the resistance (CE) or the support (PE) */
+  level: number
+  strike: number
+  /** null: no level is known beyond */
+  target: number | null
+}
+export interface Outlook {
+  view: {
+    day: string
+    /** IST, "2026-12-29 19:46" */
+    at: string
+    summary: string
+    risk: string
+    reasons: { text: string; side: "up" | "down" | "both"; refs: { title: string; url: string }[] }[]
+    headlines: number
+    idx: Record<"NIFTY" | "BANKNIFTY", { lean: Lean; confidence: "low" | "medium" | "high"; close: number; expiry: string; up: Break; down: Break }>
+    score?: Record<string, { chg: number; was: Lean; right: boolean }>
+  } | null
+  /** %: a close this near the last one is sideways */
+  flat: number
+  past: { day: string; idx: Record<string, { lean: Lean; was: Lean; right: boolean; chg: number; support: boolean; resistance: boolean }> }[]
+  tally: { n: number; right: number; sideways: number }
+}
+/** The option planner's address for a break: `u,k,s,x`, read by both planners. */
+export const planFor = (under: string, b: Break, expiry: string) => ({ u: under, k: b.kind, s: String(b.strike), x: expiry })
