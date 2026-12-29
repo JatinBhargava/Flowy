@@ -138,7 +138,7 @@ def test_each_signal_carries_its_candle():
         assert f["signals"]
         for s in f["signals"]:
             k = b[end == pd.Timestamp(f"{s['day']} {s['at']}")].iloc[0]  # the candle that ends at the signal
-            assert [*s["ohl"], s["price"]] == [round(float(k[c]), 2) for c in ("open", "high", "low", "close")]
+            assert [*s["ohl"], s["close"]] == [round(float(k[c]), 2) for c in ("open", "high", "low", "close")]
 
 
 def test_every_cross_is_sent_so_a_user_can_set_their_own_limits():
@@ -146,16 +146,16 @@ def test_every_cross_is_sent_so_a_user_can_set_their_own_limits():
     now = df.index[-1] + pd.Timedelta(minutes=5)
     for minutes in X.FRAMES:
         f = X.frame(df, minutes, now)
-        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit", "o", "h", "l", "best", "hit_day")
+        keys = ("ago", "side", "day", "at", "price", "level", "sl", "target", "hit", "hit_at", "exit", "o", "h", "l", "best", "hit_day", "_", "_", "state", "state_day", "state_at", "why", "gap")
         rows = [dict(zip(keys, r, strict=True)) for r in f["crosses"]]
         assert all(r["level"] <= 50 if r["side"] == "buy" else r["level"] >= 50 for r in rows)
         # the page's filter at the usual limits gives the server's own signals and marks
         mine = [r for r in rows if (r["level"] < X.LOW if r["side"] == "buy" else r["level"] > X.HIGH)][:X.SIGNALS]
         assert len(rows) > len(mine) > 0
         for r, s in zip(mine, f["signals"], strict=True):
-            assert all(r[k] == s.get(k) for k in keys[1:5] + keys[6:11] + ("best",)) and [r["o"], r["h"], r["l"]] == s["ohl"]
+            assert all(r[k] == s.get(k) for k in keys[1:5] + keys[6:11] + ("best",) + keys[18:]) and [r["o"], r["h"], r["l"]] == s["ohl"]
         n = len(f["chart"]["t"])
-        assert sorted([n - 1 - r["ago"], r["side"]] for r in mine if r["ago"] < n) == f["chart"]["marks"]
+        assert sorted([n - 1 - r["ago"], r["side"], r["state"]] for r in mine if r["ago"] < n) == f["chart"]["marks"]
 
 
 def test_thirty_minute_candles_count_from_the_open():
@@ -202,7 +202,7 @@ def test_the_macd_rows_are_the_same_crosses_once_macd_agrees():
         s = 1 if side == "buy" else -1
         assert s * hist.iloc[k] > 0 and not (s * hist.iloc[len(c) - 1 - first[0]:k] > 0).any()
         if first[0] == x[0]:
-            assert first[4:16] == x[4:16]                                                  # at once: the same signal
+            assert first[11:14] == x[11:14] and (first[20] != first[3] or first[18] != "confirmed" or first[4:16] == x[4:16])   # at once: the same signal
     fast, slow, signal = f["macd_st"]
     assert abs((fast - slow - signal) - hist.iloc[-1]) < 1e-3
     assert f["chart"]["macd"][-1] == round(line.iloc[-1], 2) and len(f["chart"]["macd_sig"]) == X.CHART_BARS
@@ -221,3 +221,53 @@ def test_a_cross_that_waits_for_macd_is_said_until_the_day_ends():
                 assert [side, day, at, level] == [x[1], x[2], x[3], x[5]] and not any(y[16:] == [day, at] for y in f["macd"])
         assert X.frame(d[d.index < "2026-12-23 15:30"], 5, datetime(2026, 12, 23, 15, 31))["macd_wait"] is None
     assert waits
+
+
+def test_a_cross_waits_until_the_rsi_is_two_points_from_its_line():
+    seen = set()
+    for seed in range(4):
+        d = _walk(seed, days=30)
+        c = d["close"].to_numpy()
+        r, m, *_ = X.crosses(c)
+        ends = d.index + pd.Timedelta(minutes=5)
+        f = X.frame(d, 5, d.index[-1] + pd.Timedelta(minutes=5))
+        for x in f["crosses"]:
+            i, s = len(c) - 1 - x[0], 1 if x[1] == "buy" else -1
+            state, day, at, why, gap = x[18:]
+            j = ends.get_loc(pd.Timestamp(f"{day} {at}"))
+            osc = s * (r - m)
+            seen.add((state, why))
+            assert i <= j <= i + X.PATIENCE and day == x[2] and gap == round(abs(osc[j]), 1)
+            assert (osc[i:j] > 0).all() and (osc[i:j] < X.GAP).all()                       # until then it only waited
+            if state == "confirmed":
+                assert osc[j] >= X.GAP and x[4] == round(c[j], 2)
+                if x[6] is not None:                                                       # levels from the confirming candle
+                    w = d.iloc[max(0, j - X.STOP_BARS + 1):j + 1]
+                    assert x[6] == round(w["low"].min() if s > 0 else w["high"].max(), 2)
+            else:
+                assert x[6:11] == [None] * 5 and x[4] == round(c[i], 2) and (osc[j] <= 0 if why == "back" else 0 < osc[j] < X.GAP)
+    assert seen == {("confirmed", None), ("cancelled", "back"), ("cancelled", "slow")}
+
+
+def test_every_cross_is_either_agreed_with_by_macd_or_off():
+    for seed in range(3):
+        d = _walk(seed, days=30)
+        for hm in ("11:05", "13:00", "15:30"):
+            now = pd.Timestamp(f"2026-12-23 {hm}")
+            f = X.frame(d[d.index < now], 5, now.to_pydatetime())
+            off = f["macd_off"]
+            assert sorted([x[2:4] for x in off] + [x[16:18] for x in f["macd"]]) == sorted(x[2:4] for x in f["crosses"])
+            assert all(len(x) == 23 and x[6:11] == [None] * 5 for x in off) and [x[0] for x in off] == sorted(x[0] for x in off)
+            waits = [x for x in off if x[18] == "waiting"]
+            assert ([[x[1], x[2], x[3], x[5]] for x in waits] == ([f["macd_wait"]] if f["macd_wait"] else []))
+            assert all(x[21] in ("back", "slow") for x in off if x[18] == "cancelled")
+
+
+def test_a_signal_never_changes_once_it_is_confirmed_or_cancelled():
+    d, held = _walk(2), {}
+    for hm in pd.date_range("2026-12-23 09:30", "2026-12-23 15:30", freq="5min"):
+        for x in X.frame(d[d.index < hm], 5, hm.to_pydatetime())["crosses"]:
+            was = held.get((x[2], x[3]))
+            assert was in (None, "waiting") or was == x[4:8] + x[18:]
+            held[x[2], x[3]] = "waiting" if x[18] == "waiting" else x[4:8] + x[18:]
+    assert "waiting" not in held.values()

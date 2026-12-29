@@ -65,7 +65,7 @@ function IndexSwitch({ kind }: { kind: Kind }) {
   };
   return (
     <View style={{ gap: 6 }}>
-      <Toggle label={kind === "ema" ? tt("EMA + RSI signals") : kind === "macdrsi" ? tt("MACD + RSI signals") : tt("RSI limits signals")} note={kind === "ema" ? tt("NIFTY 50 and BANK NIFTY, once a signal is confirmed") : kind === "macdrsi" ? tt("NIFTY 50 and BANK NIFTY, when both have crossed the same way") : macd ? tt("NIFTY 50 and BANK NIFTY, at your RSI limits, once MACD agrees") : tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ [kind]: v ? [...TFS] : null })} />
+      <Toggle label={kind === "ema" ? tt("EMA + RSI signals") : kind === "macdrsi" ? tt("MACD + RSI signals") : tt("RSI limits signals")} note={kind !== "index" ? tt("NIFTY 50 and BANK NIFTY, once a signal is confirmed") : macd ? tt("NIFTY 50 and BANK NIFTY, at your RSI limits, once MACD agrees") : tt("NIFTY 50 and BANK NIFTY, at your RSI limits, once confirmed")} value={!!on} onChange={(v) => void want({ [kind]: v ? [...TFS] : null })} />
       {on && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{TFS.map((v) => <Chip key={v} text={tfName(v)} on={on.includes(v)} onPress={() => flip(v)} />)}</View>}
     </View>
   );

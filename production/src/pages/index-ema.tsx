@@ -18,9 +18,9 @@ import { cn } from "@/lib/utils";
  * its SMA, a sell when both cross below (server: aitrader/index_ema.py, saved every 5 minutes). Watch only. The two
  * crosses may be any number of candles apart; each EMA cross gives one signal at most (user, 28 Dec 2026).
  * A switch shows the same with MACD 9/21/9 and its signal line in place of the EMAs (user, 29 Dec 2026: "one more combo in
- * index tab, rsi with its sma and macd(9,21,9)"; server: aitrader/index_macd.py): its signals count at once, none waits.
+ * index tab, rsi with its sma and macd(9,21,9)"; server: aitrader/index_macd.py): its signals wait for a gap in the same way.
  */
-type Sig = IndexSignal & { rsi: number; ema_at?: string; rsi_at: string; ema_day?: string; rsi_day?: string };
+type Sig = IndexSignal & { rsi: number; rsi_at: string };
 /** a pair's last cross: which way, when, how many candles ago */
 interface Turn {
   side: Side;
@@ -201,9 +201,9 @@ function Card({ x, px, trend }: { x: Row; px?: number; trend: boolean }) {
       </div>
       {t && (
         <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
-          {c.macd ? (swing(tf) ? tt("Signals since {0}: {1} buys averaged {2} and {3} sells {4} to the target or the SL, before charges. The market rose in these years, which helps buys. Use it as information only.", {
+          {c.macd ? (swing(tf) ? tt("Confirmed signals since {0}: {1} buys averaged {2} and {3} sells {4} to the target or the SL, before charges. The market rose in these years, which helps buys. Use it as information only.", {
             0: tf === "240" ? 2020 : 2007, 1: t.buy[0], 2: pct(t.buy[1]), 3: t.sell[0], 4: pct(t.sell[1]),
-          }) : tt("Signals, 2020–26: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
+          }) : tt("Confirmed signals, 2020–26: {0} buys averaged {1} and {2} sells {3} by 15:15, before charges. No reliable profit, so use it as information only.", {
             0: t.buy[0], 1: pct(t.buy[1]), 2: t.sell[0], 3: pct(t.sell[1]),
           })) : swing(tf) ? tt("Confirmed signals since {0}: {1} buys averaged {2} and {3} sells {4} to the target or the SL, before charges. Too few to rely on, so use it as information only.", {
             0: tf === "240" ? 2020 : 2007, 1: t.buy[0], 2: pct(t.buy[1]), 3: t.sell[0], 4: pct(t.sell[1]),
@@ -266,6 +266,8 @@ function Board({ rule, pick }: { rule: Rule; pick: ReactNode }) {
               {macd ? (
                 <>
                   <p>{tt("The two crosses seldom land on the same candle. They may be any number of candles apart, in either order, as long as both still hold: the signal is the candle that completes the pair. Each MACD cross gives one signal at most, at any RSI level.")} {tt("Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.")}</p>
+                  <p>{tt("A signal then waits until MACD is at least {0} × ATR 14 from its signal line, for up to {1} candles. Waiting: not there yet. Confirmed: act from here; the entry, SL and target count from that candle (✓ in the list). Cancelled (✕ on the chart): the lines crossed back first, or the gap stayed too small.", { 0: v?.gap ?? 0.05, 1: v?.patience ?? 6 })}</p>
+                  <p>{tt("On 5-minute candles in 2020–26 this cut the signals that flipped within 6 candles from 35% to 27%. The average result stayed about the same: no reliable profit.")}</p>
                   <p>{tt("MACD 9/21/9 is EMA 9 less EMA 21, and its signal line is the EMA 9 of that. The bars on the chart are the gap between the two.")}</p>
                 </>
               ) : (

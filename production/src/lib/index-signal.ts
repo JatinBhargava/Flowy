@@ -47,7 +47,12 @@ export interface IndexSignal {
   macd_day?: string;
   macd_at?: string;
   option?: IndexOption;
-  /** the EMA rule only: a cross waits for the gap between the EMAs (server: index_ema.py confirm()). `state_at`: the close of
+  /** the EMA rule: the candle on which EMA 9 crossed EMA 21 */
+  ema_day?: string;
+  ema_at?: string;
+  /** RSI limits with MACD on: MACD agreeing is what confirms it */
+  agree?: boolean;
+  /** a cross waits for a gap between its two lines: the EMAs, MACD and its signal line, or RSI and its own (server: index_rsi.py hold()). `state_at`: the close of
    *  the candle that decided it, or of the latest one; `why` cancelled: a pair crossed back, or the gap stayed too small */
   state?: "waiting" | "confirmed" | "cancelled";
   state_at?: string;
@@ -95,7 +100,11 @@ export const dated = (day: string, at: string, tf: string) => (tf === "1440" ? d
 
 /** What became of a cross, in words. */
 export function stateWords(s: IndexSignal, tf: string) {
-  if (s.state === "waiting") return tt("Waiting: EMA gap {0}, needs {1}", { 0: s.gap!.toFixed(1), 1: s.need!.toFixed(1) });
-  if (s.state === "cancelled") return s.why === "back" ? tt("Cancelled: the lines crossed back") : tt("Cancelled: the EMA gap stayed too small");
+  if (s.state === "waiting") return s.agree ? tt("Waiting for MACD to agree") : s.macd_at ? tt("Waiting: MACD gap {0}, needs {1}", { 0: s.gap!.toFixed(2), 1: s.need!.toFixed(2) }) : s.ema_at ? tt("Waiting: EMA gap {0}, needs {1}", { 0: s.gap!.toFixed(1), 1: s.need!.toFixed(1) }) : tt("Waiting: RSI gap {0}, needs {1}", { 0: s.gap!.toFixed(1), 1: s.need!.toFixed(1) });
+  if (s.state === "cancelled") {
+    if (s.agree) return s.why === "back" ? tt("Cancelled: RSI crossed back before MACD agreed") : tt("Cancelled: the day ended before MACD agreed");
+    return s.why === "back" ? tt("Cancelled: the lines crossed back") : s.ema_at ? tt("Cancelled: the EMA gap stayed too small") : tt("Cancelled: the gap stayed too small");
+  }
+  if (s.agree) return tt("Confirmed: MACD agreed");
   return s.state_at === s.at && (s.state_day ?? s.day) === s.day ? tt("Confirmed at once") : tt("Confirmed on the {0} candle", { 0: dated(s.state_day ?? s.day, s.state_at!, tf) });
 }

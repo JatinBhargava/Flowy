@@ -31,11 +31,11 @@ from datetime import datetime
 import numpy as np
 import pandas as pd
 
-from .index_rsi import FRAMES, MA, NAMES, SWING, candles_of, planner
+from .index_rsi import FRAMES, MA, NAMES, PATIENCE, SWING, candles_of, hold, planner
 from .srsi import _f, _lines
 
 FAST, SLOW = 9, 21
-GAP, ATR, PATIENCE = 0.05, 14, 6
+GAP, ATR = 0.05, 14
 WARM = 60                                                          # candles before EMA 21 has forgotten where it began
 CHART_BARS, SIGNALS = 100, 20
 # {index: {minutes: {side: [signals, average % from the next open to 15:15, ± 95 %]}}}
@@ -105,21 +105,8 @@ def days(b: pd.DataFrame, swing: bool) -> np.ndarray:
 
 
 def confirm(x: dict, need: np.ndarray, day: np.ndarray, i: int, over: bool = False) -> tuple[str, int, str | None]:
-    """What became of the signal on candle ``i``: (state, the candle that decided it or the latest one, why cancelled).
-    ``need``: the gap asked for on each candle; ``over``: the last candle's day is done. Why: "back" a pair crossed back,
-    "slow" the gap stayed too small, for PATIENCE candles or to the end of the day."""
-    s = 1 if x["buy"][i] else -1
-    gap, osc = s * (x["fast"] - x["slow"]), s * (x["rsi"] - x["ma"])
-    n = len(day)
-    for j in range(i, min(i + PATIENCE + 1, n)):
-        if day[j] != day[i]:
-            return "cancelled", j - 1, "slow"
-        if gap[j] <= 0 or osc[j] <= 0:
-            return "cancelled", j, "back"
-        if gap[j] >= need[j]:
-            return "confirmed", j, None
-    j = min(i + PATIENCE, n - 1)
-    return ("cancelled", j, "slow") if over or j < n - 1 or j == i + PATIENCE else ("waiting", j, None)
+    """index_rsi.hold() for this rule: the gap is EMA 9's from EMA 21; ``need``: the one asked for on each candle."""
+    return hold("buy" if x["buy"][i] else "sell", x["fast"] - x["slow"], x["rsi"] - x["ma"], need, day, i, over)
 
 
 def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | None = None) -> dict | None:

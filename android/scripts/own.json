@@ -1430,5 +1430,17 @@
   "MACD + RSI": [
     "MACD + RSI",
     "MACD + RSI"
+  ],
+  "Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. A cross waits until RSI is 2 points from its line, for up to 6 candles, and is then confirmed. Tested on 2020–26 with no reliable profit: information only.": [
+    "खरीद: RSI 14, {0} से नीचे अपनी स्मूद लाइन (SMA 14) के ऊपर जाए। बिक्री: {1} से ऊपर लाइन के नीचे जाए। क्रॉस तब तक रुकता है जब तक RSI अपनी लाइन से 2 अंक दूर न हो, ज़्यादा से ज़्यादा 6 कैंडल, और तब पक्का होता है। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं: सिर्फ़ जानकारी के लिए।",
+    "Buy: RSI 14, {0} se neeche apni smoothed line (SMA 14) ke upar jaye. Sell: {1} se upar line ke neeche jaye. Cross tab tak rukta hai jab tak RSI apni line se 2 point door na ho, zyada se zyada 6 candles, aur tab confirm hota hai. 2020–26 ke test mein reliable profit nahi: sirf jaankari ke liye."
+  ],
+  "Buy: MACD 9/21/9 crosses above its signal line and RSI 14 crosses above its line (SMA 14), at any RSI level and however many candles apart, while both still hold. Sell: both cross below. Each MACD cross gives one signal at most. It is confirmed once MACD is 0.05 × ATR from its signal line, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.": [
+    "खरीद: MACD 9/21/9 अपनी सिग्नल लाइन के ऊपर और RSI 14 अपनी लाइन (SMA 14) के ऊपर क्रॉस करे, RSI किसी भी स्तर पर हो और बीच में कितनी भी कैंडल हों, जब तक दोनों बने रहें। बिक्री: दोनों नीचे क्रॉस करें। हर MACD क्रॉस पर ज़्यादा से ज़्यादा एक सिग्नल। MACD अपनी सिग्नल लाइन से 0.05 × ATR दूर हो तो सिग्नल पक्का होता है, और एंट्री, SL और टारगेट वहीं से गिने जाते हैं। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं मिला: सिर्फ़ जानकारी के लिए।",
+    "Buy: MACD 9/21/9 apni signal line ke upar aur RSI 14 apni line (SMA 14) ke upar cross kare, RSI kisi bhi level par ho aur beech mein kitni bhi candles hon, jab tak dono bane rahein. Sell: dono neeche cross karein. Har MACD cross par zyada se zyada ek signal. MACD apni signal line se 0.05 × ATR door ho to signal confirm hota hai, aur entry, SL aur target wahin se gine jaate hain. 2020–26 ke test mein bharosemand munafa nahi mila: sirf jaankari ke liye."
+  ],
+  "NIFTY 50 and BANK NIFTY, at your RSI limits, once confirmed": [
+    "NIFTY 50 और BANK NIFTY, आपकी RSI सीमाओं पर, पक्का होने पर",
+    "NIFTY 50 aur BANK NIFTY, aapki RSI limits par, confirm hone par"
   ]
 }

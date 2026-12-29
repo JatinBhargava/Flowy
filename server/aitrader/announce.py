@@ -38,7 +38,7 @@ def index(out: dict) -> list[tuple[str, str, dict]]:
         name = r.get("name")
         for tf, f in (r.get("tf") or {}).items():
             for s in f.get("signals") or []:
-                if not s.get("today"):
+                if not s.get("today") or s.get("state", "confirmed") != "confirmed":   # one that waits has no levels yet
                     continue
                 key = f"{name}:{tf}:{s.get('day')}:{s.get('at')}:{s.get('side')}"
                 data = {"sym": name, "board": "index", "tf": tf, "side": s.get("side"), "at": s.get("at"), "price": s.get("price"),

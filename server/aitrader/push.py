@@ -254,12 +254,13 @@ def index_new(board: dict, who: dict, now: datetime) -> list[dict]:
         for tf in who["index"]:
             f = row["tf"].get(tf) or {}
             macd = who["macd"] and "macd" in f
-            for c in (f.get("macd" if macd else "crosses") or [])[:2]:
+            for c in (f.get("macd" if macd else "crosses") or [])[:3]:
                 _, side, day, at, price, level, sl, target = c[:8]
-                if day == now.date().isoformat() and 0 <= _ago(now, at) <= FRESH_MIN and (level < low if side == "buy" else level > high):
+                state, sday, sat = c[18:21] or ("confirmed", day, at)         # one that waits or was cancelled is not told
+                if state == "confirmed" and sday == now.date().isoformat() and 0 <= _ago(now, sat) <= FRESH_MIN and (level < low if side == "buy" else level > high):
                     opt = (f.get("options") or {}).get(f"{at}:{side}")                                      # index_options.py
                     out.append({"name": row["name"], "tf": tf, "side": side, "at": at, "price": price, "sl": sl, "target": target,
-                                "option": opt, "macd": macd})
+                                "option": opt, "macd": macd, "day": day, **({} if macd else {"state_at": sat, "state_day": sday})})
     return out
 
 
@@ -275,6 +276,17 @@ def index_text(x: dict, lang: str) -> tuple[str, str]:
     o = label(x.get("option"))
     return (f"{x['name']} · {say(x['side'], lang)}{' · RSI limits + MACD' if x.get('macd') else ''} · {frame_name(x['tf'], lang)}",
             " · ".join(parts) + f" · {x['at']}" + (f"\n{say('option', lang, o=o)}" if o else ""))
+
+
+def _confirmed(text: str, x: dict, lang: str) -> str:
+    """With the candle that confirmed it, when that was a later one than its cross."""
+    late = x.get("state_at") and (x["state_at"], x["state_day"]) != (x["at"], x["day"])
+    return f"{text}\n{say('confirmed', lang, c=_candle(x['state_at'], x['tf'], x['state_day']))}" if late else text
+
+
+def limits_text(x: dict, lang: str) -> tuple[str, str]:
+    head, text = index_text(x, lang)
+    return head, _confirmed(text, x, lang)
 
 
 def _signals(board: dict, now: datetime, kind: str, find, text, path, tag) -> int:
@@ -298,7 +310,7 @@ def _signals(board: dict, now: datetime, kind: str, find, text, path, tag) -> in
 
 
 def index_board(board: dict, now: datetime) -> int:
-    return _signals(board, now, "index", index_new, index_text, lambda x: "/indexes", lambda x: f"{x['name']}-{x['tf']}")
+    return _signals(board, now, "index", index_new, limits_text, lambda x: "/indexes", lambda x: f"{x['name']}-{x['tf']}")
 
 
 # ---------------------------------------------------------------- EMA + RSI signals on the indexes
@@ -336,15 +348,15 @@ def ema_board(board: dict, now: datetime) -> int:
 # ---------------------------------------------------------------- MACD + RSI signals on the indexes
 
 def macd_new(board: dict, who: dict, now: datetime) -> list[dict]:
-    """The MACD + RSI signals (index_macd.board) whose candle has just finished on the timeframes this user follows."""
-    return [{"name": row["name"], "tf": tf, **{k: s.get(k) for k in ("side", "at", "price", "sl", "target", "option", "day")}}
+    """The MACD + RSI signals (index_macd.board) just confirmed on the timeframes this user follows, as ema_new()."""
+    return [{"name": row["name"], "tf": tf, **{k: s.get(k) for k in ("side", "at", "price", "sl", "target", "option", "state_at", "day", "state_day")}}
             for row in board.get("rows") or [] for tf in who["macdrsi"] for s in (row["tf"].get(tf) or {}).get("signals") or []
-            if s["day"] == now.date().isoformat() and 0 <= _ago(now, s["at"]) <= FRESH_MIN]
+            if s["state"] == "confirmed" and s["state_day"] == now.date().isoformat() and 0 <= _ago(now, s["state_at"]) <= FRESH_MIN]
 
 
 def macd_text(x: dict, lang: str) -> tuple[str, str]:
     _, text = index_text({**x, "at": _candle(x["at"], x["tf"], x["day"])}, lang)
-    return f"{x['name']} · {say(x['side'], lang)} · MACD + RSI · {frame_name(x['tf'], lang)}", text
+    return f"{x['name']} · {say(x['side'], lang)} · MACD + RSI · {frame_name(x['tf'], lang)}", _confirmed(text, x, lang)
 
 
 def macd_board(board: dict, now: datetime) -> int:

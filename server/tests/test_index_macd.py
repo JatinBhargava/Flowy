@@ -40,7 +40,7 @@ def test_finished_candles_only_plain_json_and_signals_stay():
     d, now = _walk(), datetime(2026, 12, 23, 11, 7)
     out = M.board({"NIFTY 50": d, "NIFTY BANK": d * 2}, now)
     json.dumps(out)
-    assert out["ok"] and "gap" not in out and [r["name"] for r in out["rows"]] == ["NIFTY 50", "BANK NIFTY"]
+    assert out["ok"] and out["gap"] == M.GAP and [r["name"] for r in out["rows"]] == ["NIFTY 50", "BANK NIFTY"]
     later = d.copy()
     later.loc[later.index >= "2026-12-23 11:05", ["open", "high", "low", "close"]] = 1.0
     assert M.board({"NIFTY 50": later, "NIFTY BANK": later * 2}, now) == out
@@ -65,12 +65,15 @@ def test_signals_have_their_crosses_levels_and_option(tmp_path):
         assert whens == sorted(whens, reverse=True) and "crosses" not in f
         for s in f["signals"]:
             i = [f"{e:%Y-%m-%d%H:%M}" for e in end].index(s["day"] + s["at"])
-            assert s["price"] == round(float(b["close"].iloc[i]), 2) and "state" not in s
+            j = [f"{e:%Y-%m-%d%H:%M}" for e in end].index(s["state_day"] + s["state_at"])
+            ok = s["state"] == "confirmed"
+            assert s["price"] == round(float(b["close"].iloc[j if ok else i]), 2) and i <= j <= i + E.PATIENCE
+            assert s["gap"] >= s["need"] - 0.01 if ok else "sl" not in s and "option" not in s
             assert (s["day"], s["at"]) in ((s["macd_day"], s["macd_at"]), (s["rsi_day"], s["rsi_at"]))
             if s.get("sl"):
                 assert (s["sl"] < s["price"] < s["target"]) if s["side"] == "buy" else (s["sl"] > s["price"] > s["target"])
-            assert ("option" in s) == s["today"]
-            if s["today"]:
+            assert ("option" in s) == (s["today"] and ok)
+            if s["today"] and ok:
                 named += 1
                 assert s["option"]["kind"] == ("CE" if s["side"] == "buy" else "PE")
     assert named
@@ -78,3 +81,19 @@ def test_signals_have_their_crosses_levels_and_option(tmp_path):
 
 def test_no_candles_is_said_not_raised():
     assert M.board({}, NOW)["ok"] is False
+
+
+def test_a_signal_waits_for_the_gap_between_macd_and_its_signal_line():
+    seen = set()
+    for seed in range(6):
+        d = _walk(seed)
+        x = M.lines(d["close"].to_numpy())
+        need, day = M.GAP * E.atr(d), E.days(d, False)
+        for i in np.flatnonzero(x["buy"] | x["sell"]):
+            state, j, why = M.confirm(x, need, day, i)
+            s = 1 if x["buy"][i] else -1
+            gap, osc = s * (x["macd"] - x["sig"]), s * (x["rsi"] - x["ma"])
+            seen.add((state, why))
+            assert day[j] == day[i] and (gap[i:j] < need[i:j]).all() and (gap[i:j] > 0).all() and (osc[i:j] > 0).all()
+            assert gap[j] >= need[j] if state == "confirmed" else state == "waiting" or (min(gap[j], osc[j]) <= 0) == (why == "back")
+    assert {("confirmed", None), ("cancelled", "back")} <= seen

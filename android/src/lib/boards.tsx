@@ -109,6 +109,8 @@ export type Rule = (typeof RULES)[number];
 export interface Sig {
   /** the EMA rule: when each of its two crosses came; RSI limits with MACD on: when the RSI crossed */
   ema_at?: string;
+  /** RSI limits with MACD on: MACD agreeing is what confirms it */
+  agree?: boolean;
   rsi_at?: string;
   ema_day?: string;
   rsi_day?: string;
@@ -134,7 +136,7 @@ export interface Sig {
   /** the closest it came to the target before it ended (server: index_rsi.py plan()) */
   best?: number | null;
   option?: IndexOption;
-  /** the EMA rule (server: index_ema.py confirm()): a cross waits until the EMAs are `need` apart; `state_at`: the close of the
+  /** a cross waits until its two lines (EMAs, MACD and its signal line, RSI and its own) are `need` apart (server: index_rsi.py hold()); `state_at`: the close of the
    *  candle that decided it; `close`: of the signal's own candle, as `price` is the confirmed entry */
   state?: "waiting" | "confirmed" | "cancelled";
   state_at?: string;
@@ -144,7 +146,7 @@ export interface Sig {
   need?: number;
   close?: number;
 }
-type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?, (string | null)?, string?, string?];
+type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?, (string | null)?, (string | null)?, (string | null)?, Sig["state"]?, string?, string?, Sig["why"]?, number?];
 export interface Frame {
   at: string;
   /** the day of its last finished candle: on 1 day, yesterday until the close */
@@ -159,10 +161,12 @@ export interface Frame {
   osc?: Turned | null;
   /** the MACD + RSI rule (server/aitrader/index_macd.py): which way MACD last crossed its signal line, and when */
   macd_turn?: Turned | null;
-  /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day */
+  /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day, two blanks, state, day and time of the candle that decided it, why cancelled, the gap */
   crosses?: Cross[];
   /** the same crosses on the candle MACD 9/21/9 agreed on (index_rsi.py agree()), then the RSI cross's own day and time */
   macd?: Cross[];
+  /** the crosses MACD has not agreed with, on the RSI's own candle: they wait, or were cancelled */
+  macd_off?: Cross[];
   /** a cross MACD has not agreed with yet: side, day, at, level */
   macd_wait?: [Side, string, string, number] | null;
   /** after the last finished candle: EMA 9, EMA 21, MACD's signal line */
@@ -188,6 +192,8 @@ export interface Indexes {
   ok: boolean;
   low: number;
   high: number;
+  /** the points between RSI and its line that confirm a cross */
+  gap?: number;
   rows?: IndexRow[];
 }
 const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY" };
@@ -195,6 +201,8 @@ const PULSE: Record<string, string> = { "NIFTY 50": "NIFTY", "BANK NIFTY": "BANK
 const SHOWN = 10; // signals in the list, as the server's
 export const FEW = 30; // fewer past signals than this say nothing
 type Past = Record<string, Record<Tf, Record<Side, Record<string, number[]>>>>;
+
+const stateOf = (c: Cross, agree: boolean): Sig["state"] => c[18] ?? (agree ? "confirmed" : undefined);
 
 /** The board as if the server's limits were the user's: signals, chart marks and odds; withLevels() of the website. */
 function withLevels(v: Indexes, { low, high, macd }: Levels): Indexes {
@@ -210,17 +218,24 @@ function withLevels(v: Indexes, { low, high, macd }: Levels): Indexes {
         odds: Object.fromEntries(TFS.map((k) => [k, odds(k)])),
         tf: Object.fromEntries(Object.entries(x.tf).map(([k, f]) => {
           const beyond = (side: Side, at: number) => (side === "buy" ? at < low : at > high);
-          const hits = (macd ? f.macd! : f.crosses!).filter((c) => beyond(c[1], c[5])).slice(0, SHOWN);
+          const usual = f.crosses!.map((c) => ({ c, agree: false }));
+          // with MACD on: those it agreed with, and those that wait for it or were dropped; newest first
+          const all = macd ? [...f.macd!, ...(f.macd_off ?? [])].sort((a, b) => a[0] - b[0]).map((c) => ({ c, agree: true })) : usual;
+          const hits = all.filter(({ c }) => beyond(c[1], c[5])).slice(0, SHOWN);
           const n = f.chart.t.length;
           return [k, {
             ...f,
             macd_on: macd,
             macd_wait: macd && f.macd_wait && beyond(f.macd_wait[0], f.macd_wait[3]) ? f.macd_wait : null,
-            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l, best, hit_day, rsi_day, rsi_at]): Sig => ({
-              option: f.options?.[`${at}:${side}`],
-              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, hit_day, exit, best, rsi_day, rsi_at, ohl: o != null ? [o, h!, l!] : undefined,
-            })),
-            chart: { ...f.chart, ...(!macd && { macd: undefined, macd_sig: undefined }), marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]).reverse() }, // oldest first
+            signals: hits.map(({ c, agree }): Sig => {
+              const [, side, day, at, price, rsi, sl, target, hit, hit_at, exit, o, h, l, best, hit_day, rsi_day, rsi_at, , state_day, state_at, why, gap] = c;
+              const state = stateOf(c, agree);
+              return {
+              option: !state || state === "confirmed" ? f.options?.[`${at}:${side}`] : undefined,
+              ...(state && { state, state_day: state_day ?? day, state_at: state_at ?? at, why, gap, need: v.gap, agree }),
+              side, day, at, price, rsi, today: ((state === "confirmed" && state_day) || day) === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, hit_day, exit, best, rsi_day: rsi_day ?? undefined, rsi_at: rsi_at ?? undefined, ohl: o != null ? [o, h!, l!] : undefined,
+            }; }),
+            chart: { ...f.chart, ...(!macd && { macd: undefined, macd_sig: undefined }), marks: hits.filter(({ c }) => c[0] < n).map(({ c, agree }): [number, Side, Sig["state"]?] => [n - 1 - c[0], c[1], stateOf(c, agree)]).reverse() }, // oldest first
           }];
         })),
       };

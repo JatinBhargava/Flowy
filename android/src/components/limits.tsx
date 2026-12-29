@@ -62,7 +62,7 @@ export function Limits() {
             <Toggle label={tt("MACD 9 / 21 / 9 must agree")} note={tt("A signal comes on the first candle where MACD is on the same side of its signal line, while the RSI stays on its own. In the 2020–26 test this did no better than RSI alone.")} value={macd} onChange={(on) => set({ low: now.low, high: now.high, ...(on && { macd: true }) })} />
           </>}
           <T s={12} soft>{tt("Only for you, here and on the website. The signals, chart, lights and odds follow them. The usual limits are {0} and {1}.", { 0: usual.low, 1: usual.high })}</T>
-          <T s={12} soft>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: now.low, 1: now.high })}</T>
+          <T s={12} soft>{macd ? tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: now.low, 1: now.high }) : tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. A cross waits until RSI is 2 points from its line, for up to 6 candles, and is then confirmed. Tested on 2020–26 with no reliable profit: information only.", { 0: now.low, 1: now.high })}</T>
         </View>
       </Sheet>
     </>

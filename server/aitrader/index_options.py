@@ -91,7 +91,8 @@ def attach(board: dict, now: datetime, g=None, folder: Path = DIR) -> int:
             opts: dict[str, dict] = {}
             for c in [*(f.get("crosses") or []), *(f.get("macd") or [])]:   # with MACD: often a later candle
                 _, side, cday, at, price = c[:5]
-                if cday != day.isoformat() or f"{at}:{side}" in opts:
+                cday = c[19] if c[18:] else cday                              # on 4 hours and 1 day it can be confirmed later
+                if cday != day.isoformat() or (c[18:] and c[18] != "confirmed") or f"{at}:{side}" in opts:
                     continue
                 o = pick(name, side, price, day, rows, HOLD.get(tf, 0))
                 if o:

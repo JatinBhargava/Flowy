@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-29", where: "both", app: "4.0.22",
+    en: "Waiting, Confirmed and Cancelled now on every index rule, not only EMA + RSI. MACD + RSI is confirmed once MACD is 0.05 × ATR from its signal line, RSI limits once RSI is 2 points from its line, and RSI limits with MACD on once MACD agrees. Entry, SL and target count from the candle that confirms, and notifications come only then. In 2020–26 fewer signals flipped soon after, but the average result stayed about the same",
+    hi: "इंतज़ार, पक्का और रद्द अब हर इंडेक्स नियम पर, सिर्फ़ EMA + RSI पर नहीं। MACD + RSI तब पक्का होता है जब MACD अपनी सिग्नल लाइन से 0.05 × ATR दूर हो, RSI सीमाएँ तब जब RSI अपनी लाइन से 2 अंक दूर हो, और MACD चालू हो तो जब MACD भी साथ हो। एंट्री, SL और टारगेट पक्का करने वाली कैंडल से गिने जाते हैं, और सूचना तभी आती है। 2020–26 में जल्दी पलटने वाले सिग्नल घटे, पर औसत नतीजा लगभग वही रहा",
+    hl: "Waiting, Confirmed aur Cancelled ab har index rule par, sirf EMA + RSI par nahi. MACD + RSI tab confirm hota hai jab MACD apni signal line se 0.05 × ATR door ho, RSI limits tab jab RSI apni line se 2 point door ho, aur MACD on ho to jab MACD bhi saath ho. Entry, SL aur target confirm karne wali candle se gine jaate hain, aur notification tabhi aata hai. 2020–26 mein jaldi palatne wale signals ghate, par average result lagbhag wahi raha",
+  },
+  {
     day: "2026-12-29", where: "both", app: "4.0.21",
     en: "MACD + RSI signals on NIFTY 50 and BANK NIFTY, on every timeframe: a buy when MACD 9/21/9 and RSI both cross up, a sell when both cross down. Choose it at the top of Index in the app, or on Index EMA on the website. Its notifications are off until you turn them on. The 2020–26 test showed no reliable profit",
     hi: "NIFTY 50 और BANK NIFTY पर MACD + RSI सिग्नल, हर टाइमफ़्रेम पर: MACD 9/21/9 और RSI दोनों ऊपर क्रॉस करें तो खरीद, दोनों नीचे तो बिक्री। ऐप में इंडेक्स के ऊपर से चुनें, वेबसाइट पर इंडेक्स EMA पर। इसकी सूचनाएँ तब तक बंद हैं जब तक आप चालू न करें। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं दिखा",

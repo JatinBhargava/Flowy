@@ -26,10 +26,14 @@ function useOutcome() {
   };
 }
 
-/** What became of an EMA + RSI cross, in words. */
+/** What became of a cross, in words. */
 function stateWords(s: Sig, tf: Tf) {
-  if (s.state === "waiting") return tt("Waiting: EMA gap {0}, needs {1}", { 0: s.gap!.toFixed(1), 1: s.need!.toFixed(1) });
-  if (s.state === "cancelled") return s.why === "back" ? tt("Cancelled: the lines crossed back") : tt("Cancelled: the EMA gap stayed too small");
+  if (s.state === "waiting") return s.agree ? tt("Waiting for MACD to agree") : s.macd_at ? tt("Waiting: MACD gap {0}, needs {1}", { 0: s.gap!.toFixed(2), 1: s.need!.toFixed(2) }) : s.ema_at ? tt("Waiting: EMA gap {0}, needs {1}", { 0: s.gap!.toFixed(1), 1: s.need!.toFixed(1) }) : tt("Waiting: RSI gap {0}, needs {1}", { 0: s.gap!.toFixed(1), 1: s.need!.toFixed(1) });
+  if (s.state === "cancelled") {
+    if (s.agree) return s.why === "back" ? tt("Cancelled: RSI crossed back before MACD agreed") : tt("Cancelled: the day ended before MACD agreed");
+    return s.why === "back" ? tt("Cancelled: the lines crossed back") : s.ema_at ? tt("Cancelled: the EMA gap stayed too small") : tt("Cancelled: the gap stayed too small");
+  }
+  if (s.agree) return tt("Confirmed: MACD agreed");
   return s.state_at === s.at && (s.state_day ?? s.day) === s.day ? tt("Confirmed at once") : tt("Confirmed on the {0} candle", { 0: dated(s.state_day ?? s.day, s.state_at!, tf) });
 }
 
@@ -82,7 +86,7 @@ function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; 
           {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} best={s.best} running /> : !swing(tf) && (!s.state || s.state === "confirmed") && <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
           {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: turned(s.ema_day, s.ema_at, tf, s.day), 1: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
           {s.macd_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: MACD {0} · RSI {1}", { 0: turned(s.macd_day, s.macd_at, tf, s.day), 1: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
-          {!s.ema_at && !s.macd_at && s.rsi_at && <T s={12} soft>{s.rsi_at === s.at && s.rsi_day === s.day ? tt("RSI crossed and MACD agreed on this candle") : tt("RSI crossed on the {0} candle, MACD agreed on this one", { 0: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
+          {s.agree && s.state === "confirmed" && s.rsi_at && <T s={12} soft>{s.rsi_at === s.at && s.rsi_day === s.day ? tt("RSI crossed and MACD agreed on this candle") : tt("RSI crossed on the {0} candle, MACD agreed on this one", { 0: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
           {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
         </View></Reveal>
       )}
@@ -133,7 +137,7 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
   const pair = !!f.osc; // two lines crossing together (EMA + RSI, MACD + RSI): no limits
   const dropped = now ? undefined : f.signals.find((s) => s.today); // the day had only signals that were cancelled
   const [state, dot] = forming
-    ? [f.macd_on ? (forming === "buy" ? tt("RSI and MACD both point up now: a buy if this candle ends so") : tt("RSI and MACD both point down now: a sell if this candle ends so")) : forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: d.low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: d.high }), th.amber]
+    ? [f.macd_on ? (forming === "buy" ? tt("RSI and MACD both point up now: a buy if this candle ends so") : tt("RSI and MACD both point down now: a sell if this candle ends so")) : forming === "buy" ? tt("Crossing up below {0} now: a buy once RSI is 2 points above its line", { 0: d.low }) : tt("Crossing down above {0} now: a sell once RSI is 2 points below its line", { 0: d.high }), th.amber]
     : wait
       ? [wait[0] === "buy" ? tt("RSI crossed up on the {0} candle, waiting for MACD", { 0: dated(wait[1], wait[2], tf) }) : tt("RSI crossed down on the {0} candle, waiting for MACD", { 0: dated(wait[1], wait[2], tf) }), th.amber]
     : now
@@ -161,7 +165,7 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
             <T s={12} soft>{r.live ? pulse!.at.slice(0, 5) : `${dm(x.day)} ${f.at}`}{r.chg != null && <T s={12} c={r.chg >= 0 ? th.gain : th.loss}>{"  "}{pct(r.chg)}</T>}</T>
           </View>
         </View>
-        {(now ?? dropped)?.state && <T s={12} soft style={{ paddingLeft: 12, marginTop: -8 }}>{stateWords((now ?? dropped)!, tf)}</T>}
+        {!wait && !forming && (now ?? dropped)?.state && <T s={12} soft style={{ paddingLeft: 12, marginTop: -8 }}>{stateWords((now ?? dropped)!, tf)}</T>}
         {pair && <Halves x={x} tf={tf} />}
         {plan && res && (
           <View style={{ gap: 8 }}>
@@ -307,8 +311,8 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
             {trend && <Note>{tt("Trend lines: the falling line joins the last two lower highs of the RSI, the rising line its last two higher lows. A triangle marks the candle where the RSI broke a line. A line appears 3 candles after its second point, so old charts look better than live ones. Only to look at: they change no signal.")}</Note>}
             {swing(v) && <Note>{tt("Signals here are rare and run for days or weeks. There is no 15:15 exit: one stays open until its target or stop loss.")}</Note>}
             {ema && <Note>{tt("Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), however many candles apart, while both still hold. Sell: both cross below. Each EMA cross gives one signal at most. It is confirmed once the EMAs are 0.05 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
-            {macd && <Note>{tt("Buy: MACD 9/21/9 crosses above its signal line and RSI 14 crosses above its line (SMA 14), at any RSI level and however many candles apart, while both still hold. Sell: both cross below. Each MACD cross gives one signal at most. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
-            {rule === "rsi" && !limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}
+            {macd && <Note>{tt("Buy: MACD 9/21/9 crosses above its signal line and RSI 14 crosses above its line (SMA 14), at any RSI level and however many candles apart, while both still hold. Sell: both cross below. Each MACD cross gives one signal at most. It is confirmed once MACD is 0.05 × ATR from its signal line, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
+            {rule === "rsi" && !limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. A cross waits until RSI is 2 points from its line, for up to 6 candles, and is then confirmed. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}
           </>
         ) : <Note>{index.failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note>}
       </Scroll>

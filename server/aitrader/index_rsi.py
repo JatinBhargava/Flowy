@@ -12,6 +12,11 @@ ended the candle at 32 (user: "it was around 25 so it is below 30 ... it should 
 1 day time frame also in index for all"): SWING, on the candles of index_long.py. These are held over days, so their SL and target
 have no 15:15 exit: a signal stays open until one of the two is reached.
 
+Waiting / confirmed / cancelled (user, 29 Dec 2026, of the EMA rule's: "add in other also"): a cross is confirmed once the RSI is GAP
+points from its line; until then it waits, up to PATIENCE candles of the same day, and the RSI crossing back cancels it (hold()).
+Entry, SL and target are from the candle that confirmed it. 2020-26, 5 minutes: crosses that turn back within 6 candles 45 % -> 35 %,
+the average about the same. With MACD on, MACD agreeing is what confirms it, without the GAP.
+
 Tested on 2020-01-01 – 2026-12-04, entry at the next candle's open, out at 15:15, before charges (TEST): rare, and no
 average is reliably away from zero, so nothing here is an order or a paper trade.
 
@@ -47,6 +52,7 @@ GROWW = {"NIFTY 50": "NSE_NIFTY", "NIFTY BANK": "NSE_BANKNIFTY"}
 NAMES = {"NIFTY 50": "NIFTY 50", "NIFTY BANK": "BANK NIFTY"}       # index_intraday.py's name → shown
 LOW, HIGH = 30.0, 60.0
 MA = 14
+GAP, PATIENCE = 2.0, 6                                              # RSI points from its line; candles a cross may wait
 FRAMES = (5, 15, 30)
 SWING = (240, 1440)                                                # held over days; their candles: index_long.py
 CLOSE = pd.Timedelta(hours=15, minutes=30)
@@ -54,20 +60,20 @@ CHART_BARS, SIGNALS = 100, 10
 FAST, SLOW, SIGNAL = 9, 21, 9                                      # MACD
 MID = 50.0                                                         # a user's limits: lower up to it, upper from it
 # (index, minutes, side) → signals, average % to 15:15, ± 95 %
-TEST = {"NIFTY 50": {"5": {"buy": [489, -0.10, 0.07], "sell": [2872, -0.01, 0.02]}, "15": {"buy": [223, 0.01, 0.12], "sell": [1067, 0.02, 0.03]}, "30": {"buy": [93, 0.12, 0.16], "sell": [502, 0.02, 0.04]}},
-        "NIFTY BANK": {"5": {"buy": [452, -0.12, 0.10], "sell": [2557, -0.03, 0.03]}, "15": {"buy": [202, 0.17, 0.16], "sell": [977, 0.03, 0.05]}, "30": {"buy": [90, 0.14, 0.21], "sell": [462, 0.04, 0.06]}}}
+TEST = {"NIFTY 50": {"5": {"buy": [437, -0.1, 0.08], "sell": [2325, -0.01, 0.02]}, "15": {"buy": [180, 0.05, 0.14], "sell": [847, 0.02, 0.03]}, "30": {"buy": [82, 0.11, 0.17], "sell": [404, 0.04, 0.05]}},
+        "NIFTY BANK": {"5": {"buy": [388, -0.08, 0.1], "sell": [2125, -0.01, 0.03]}, "15": {"buy": [171, 0.1, 0.17], "sell": [791, 0.02, 0.05]}, "30": {"buy": [79, 0.14, 0.22], "sell": [358, 0.05, 0.07]}}}
 
 
 # with plan()'s levels, the same history: signals, % that reached the target first, % the SL first (the rest neither by
 # 15:15). On average −0.15 to +0.06R at 5 minutes and −0.03 to +0.01R at 15, before charges: no reliable edge
-ODDS = {"NIFTY 50": {"5": {"buy": [482, 23, 62], "sell": [2864, 27, 61]}, "15": {"buy": [221, 17, 46], "sell": [1066, 21, 50]}, "30": {"buy": [93, 9, 25], "sell": [502, 13, 29]}},
-        "NIFTY BANK": {"5": {"buy": [449, 24, 64], "sell": [2556, 29, 56]}, "15": {"buy": [197, 15, 46], "sell": [977, 19, 45]}, "30": {"buy": [90, 16, 23], "sell": [462, 9, 30]}}}
+ODDS = {"NIFTY 50": {"5": {"buy": [437, 20, 63], "sell": [2324, 25, 61]}, "15": {"buy": [180, 16, 42], "sell": [847, 19, 43]}, "30": {"buy": [82, 5, 23], "sell": [404, 9, 24]}},
+        "NIFTY BANK": {"5": {"buy": [388, 22, 62], "sell": [2125, 26, 55]}, "15": {"buy": [171, 10, 41], "sell": [791, 17, 39]}, "30": {"buy": [79, 10, 19], "sell": [358, 6, 23]}}}
 # 4 hours (2020-26) and 1 day (2007-26), runs/index_swing_odds.py: from the next open to the SL or the target, whenever it came.
 # Few signals and no result reliably away from zero; TEST's last two columns are % and its ± 95 %
-SWING_TEST = {"NIFTY 50": {"240": {"buy": [7, -1.28, 6.52], "sell": [99, 0.09, 0.31]}, "1440": {"buy": [6, 6.88, 10.97], "sell": [142, -0.19, 0.38]}},
-             "NIFTY BANK": {"240": {"buy": [5, 0.15, 12.55], "sell": [84, -0.04, 0.57]}, "1440": {"buy": [7, 2.77, 7.44], "sell": [127, -0.48, 0.6]}}}
-SWING_ODDS = {"NIFTY 50": {"240": {"buy": [7, 43, 57], "sell": [99, 38, 62]}, "1440": {"buy": [6, 50, 50], "sell": [142, 35, 65]}},
-             "NIFTY BANK": {"240": {"buy": [5, 20, 80], "sell": [84, 37, 63]}, "1440": {"buy": [7, 43, 57], "sell": [127, 28, 72]}}}
+SWING_TEST = {"NIFTY 50": {"240": {"buy": [6, 0.99, 5.57], "sell": [82, 0.07, 0.39]}, "1440": {"buy": [6, 10.23, 14.62], "sell": [120, -0.54, 0.46]}},
+              "NIFTY BANK": {"240": {"buy": [5, 0.15, 12.55], "sell": [72, 0.06, 0.67]}, "1440": {"buy": [7, 1.5, 8.93], "sell": [106, -0.74, 0.7]}}}
+SWING_ODDS = {"NIFTY 50": {"240": {"buy": [6, 50, 50], "sell": [82, 38, 62]}, "1440": {"buy": [6, 50, 50], "sell": [120, 27, 73]}},
+              "NIFTY BANK": {"240": {"buy": [5, 20, 80], "sell": [72, 38, 62]}, "1440": {"buy": [7, 29, 71], "sell": [106, 24, 76]}}}
 for _n in SWING_TEST:
     TEST[_n].update(SWING_TEST[_n])
     ODDS[_n].update(SWING_ODDS[_n])
@@ -166,6 +172,23 @@ def macd(close: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndar
     return f, s, f - s, ema(f - s, SIGNAL)
 
 
+def hold(side: str, lead: np.ndarray, osc: np.ndarray, need: np.ndarray, day: np.ndarray, i: int, over: bool = False) -> tuple[str, int, str | None]:
+    """What became of the signal on candle ``i``, for every index rule: (state, the candle that decided it or the latest one, why
+    cancelled). ``lead``: the gap that must reach ``need``; ``osc``: RSI less its line; both must stay on the signal's side.
+    ``over``: the last candle's day is done. Why: "back" a pair crossed back, "slow" the gap stayed too small, for PATIENCE
+    candles or to the end of the day."""
+    s, n = 1 if side == "buy" else -1, len(day)
+    for j in range(i, min(i + PATIENCE + 1, n)):
+        if day[j] != day[i]:
+            return "cancelled", j - 1, "slow"
+        if not (s * lead[j] > 0 and s * osc[j] > 0):
+            return "cancelled", j, "back"
+        if s * lead[j] >= need[j]:
+            return "confirmed", j, None
+    j = min(i + PATIENCE, n - 1)
+    return ("cancelled", j, "slow") if over or j < n - 1 or j == i + PATIENCE else ("waiting", j, None)
+
+
 def agree(i: int, side: str, osc: np.ndarray, hist: np.ndarray, day: np.ndarray) -> tuple[str, int]:
     """What MACD makes of the RSI's cross on candle ``i``: ("yes", the first candle on which it is on the same side),
     ("no", the candle on which the RSI crossed back, or the day's last), or ("waiting", the latest candle). ``osc``: RSI less
@@ -222,26 +245,51 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | N
     swing = minutes in SWING
     day = np.zeros(len(b)) if swing else b.index.normalize().to_numpy()
     both = {int(i): agree(int(i), "buy" if ups[i] else "sell", r - m, line - signal, day) for i in np.flatnonzero(ups | downs)}
-    at_cross = {j: i for i, (state, j) in both.items() if state == "yes"}
     over_day = not swing and (end[-1].strftime("%H:%M") >= "15:30" or pd.Timestamp(now).date() != today)
+    at_cross = {j: i for i, (state, j) in both.items() if state == "yes"}
     wait = next((i for i, (state, _) in both.items() if state == "waiting"), None) if not over_day else None
+    osc, need = r - m, np.full(len(b), GAP)
+    held = {int(i): hold("buy" if ups[i] else "sell", osc, osc, need, day, int(i), over_day) for i in np.flatnonzero(ups | downs)}
+
+    def fate(state: str, j: int, why: str | None) -> list:
+        return [state, end[j].date().isoformat(), end[j].strftime("%H:%M"), why, round(abs(float(osc[j])), 1)]
 
     def cross(i: int, at: int | None = None) -> list:
         """[candles ago, side, day, time, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day], short as
-        there are hundreds. ``at``: the RSI's cross, when MACD agreed on candle ``i``; its day and time are then added."""
+        there are hundreds. ``at``: the RSI's cross, when MACD agreed on candle ``i``; its day and time are then added. Without it
+        two blanks, then [state, day and time of the candle that decided it, why cancelled, the gap there]; price and levels are
+        that candle's once confirmed, the rest the cross's own."""
         side, i0 = "buy" if ups[i if at is None else at] else "sell", i if at is None else at
-        p = levels(i, side)
-        return [int(len(b) - 1 - i), side, end[i].date().isoformat(), end[i].strftime("%H:%M"), round(c[i], 2), round(float(lv[i0]), 2),
+        state, k, why = held[i] if at is None else ("confirmed", i, None)
+        p = levels(k, side) if state == "confirmed" else {}
+        return [int(len(b) - 1 - i), side, end[i].date().isoformat(), end[i].strftime("%H:%M"), round(c[k if state == "confirmed" else i], 2), round(float(lv[i0]), 2),
                 *(p.get(k) for k in ("sl", "target", "hit", "hit_at", "exit")), *(round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")), p.get("best"), p.get("hit_day"),
-                *([] if at is None else [end[at].date().isoformat(), end[at].strftime("%H:%M")])]
+                *([None, None, *fate(state, k, why)] if at is None else [end[at].date().isoformat(), end[at].strftime("%H:%M")])]
+
+    def off(i: int) -> list:
+        """cross() of one MACD has not agreed with: it waits, or the RSI crossed back ("back") or the day ended ("slow") first."""
+        state, j = both[i]
+        side = "buy" if ups[i] else "sell"
+        why = None if i == wait else "slow" if (1 if side == "buy" else -1) * osc[j] > 0 else "back"
+        return [int(len(b) - 1 - i), side, end[i].date().isoformat(), end[i].strftime("%H:%M"), round(c[i], 2), round(float(lv[i]), 2),
+                *[None] * 5, *(round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")), None, None, None, None,
+                *fate("waiting" if i == wait else "cancelled", j, why)]
+
+    def usual(i: int) -> dict:
+        """One at the usual limits: day, at and rsi are the cross's; price and levels the candle's that confirmed it."""
+        side, (state, j, why) = "buy" if buy[i] else "sell", held[i]
+        w, day_, at, _, gap = fate(state, j, why)
+        ok = state == "confirmed"
+        return {"side": side, "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"), "price": round(c[j if ok else i], 2), "rsi": _f(lv[i]),
+                "today": end[j if ok else i].date() == today, "ohl": [round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")],  # its candle's
+                "close": round(c[i], 2), "state": w, "state_day": day_, "state_at": at, "why": why, "gap": gap, "need": GAP,
+                **(levels(j, side) if ok else {})}
     return {"at": end[-1].strftime("%H:%M"), "day": today.isoformat(), "rsi": _f(r[-1]), "ma": _f(m[-1]),
             "st": [round(float(x), 6) for x in (c[-1], ag[-1], al[-1], r[-1], m[-1], r[-MA + 1:].sum())],
-            "signals": [{"side": "buy" if buy[i] else "sell", "day": end[i].date().isoformat(), "at": end[i].strftime("%H:%M"),
-                         "price": round(c[i], 2), "rsi": _f(lv[i]), "today": end[i].date() == today,
-                         "ohl": [round(float(b[k].iloc[i]), 2) for k in ("open", "high", "low")],  # its candle; the close is the price
-                         **levels(i, "buy" if buy[i] else "sell")} for i in reversed(hits)],
+            "signals": [usual(int(i)) for i in reversed(hits)],
             "crosses": [cross(i) for i in np.flatnonzero(ups | downs)[::-1]],
             "macd": [cross(j, i) for j, i in sorted(at_cross.items(), reverse=True)],
+            "macd_off": [off(i) for i, (state, _) in sorted(both.items(), reverse=True) if state != "yes"],
             # a cross MACD has not agreed with yet: [side, day, time, level]
             "macd_wait": None if wait is None else ["buy" if ups[wait] else "sell", end[wait].date().isoformat(), end[wait].strftime("%H:%M"), round(float(lv[wait]), 2)],
             "macd_st": [round(float(v[-1]), 6) for v in (fast, slow, signal)],
@@ -249,7 +297,7 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | N
                       **{k[0]: [round(float(x), 2) for x in w[k]] for k in ("open", "high", "low", "close")},
                       "rsi": [_f(x) for x in r[first:]], "ma": [_f(x) for x in m[first:]],
                       "macd": [round(float(x), 2) for x in line[first:]], "macd_sig": [round(float(x), 2) for x in signal[first:]],
-                      "marks": [[int(i - first), "buy" if buy[i] else "sell"] for i in hits if i >= first]}}
+                      "marks": [[int(i - first), "buy" if buy[i] else "sell", held[i][0]] for i in hits if i >= first]}}
 
 
 def official_close(now: datetime, g=None) -> dict[str, float]:
@@ -305,4 +353,4 @@ def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float]
                      "chg": round(100 * (last / prev - 1), 2) if prev else None, "tf": tf, "test": TEST[name], "odds": ODDS[name]})
     if not rows:
         return {"ok": False, "error": "no index candles yet"}
-    return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "low": LOW, "high": HIGH, "rows": rows}
+    return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "low": LOW, "high": HIGH, "gap": GAP, "patience": PATIENCE, "rows": rows}

@@ -11,7 +11,7 @@ import { dataOf, usePoll } from "@/lib/api";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { type Levels, RANGE, useLevels } from "@/lib/index-levels";
-import { current, dated, dm, dmy, FEW, type IndexOption, type IndexSignal, opened, outcome, pts, type Side, swing, type Tf, tfName, TFS, tone } from "@/lib/index-signal";
+import { current, dated, dm, dmy, FEW, type IndexOption, type IndexSignal, opened, outcome, pts, type Side, stateWords, swing, type Tf, tfName, TFS, tone } from "@/lib/index-signal";
 import ODDS from "@/lib/index-odds.json";
 import MACD_ODDS from "@/lib/index-odds-macd.json";
 import type { Pulse } from "@/lib/scanner";
@@ -23,8 +23,8 @@ import { cn } from "@/lib/utils";
  * Each user can set their own two limits (lib/index-levels.ts): withLevels() below picks the signals again from every cross.
  */
 type Sig = IndexSignal & { rsi: number };
-/** candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day; with MACD: the RSI cross's day and time */
-type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?, (string | null)?, string?, string?];
+/** candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day; with MACD: the RSI cross's day and time; else state, day and time of the candle that decided it, why cancelled, the gap (index_rsi.py cross()) */
+type Cross = [number, Side, string, string, number, number, number | null, number | null, Sig["hit"], string | null, number | null, number?, number?, number?, (number | null)?, (string | null)?, (string | null)?, (string | null)?, Sig["state"]?, string?, string?, Sig["why"]?, number?];
 interface Frame {
   at: string;
   /** the day of its last finished candle: on 1 day, yesterday until the close */
@@ -39,6 +39,8 @@ interface Frame {
   crosses?: Cross[];
   /** the same crosses on the candle MACD 9/21/9 agreed on, with entry and levels from there (index_rsi.py agree()) */
   macd?: Cross[];
+  /** the crosses MACD has not agreed with, on the RSI's own candle: they wait, or were cancelled */
+  macd_off?: Cross[];
   /** a cross MACD has not agreed with yet: side, day, at, level */
   macd_wait?: [Side, string, string, number] | null;
   /** after the last finished candle: EMA 9, EMA 21, MACD's signal line */
@@ -47,7 +49,7 @@ interface Frame {
   macd_on?: boolean;
   /** today's crosses' options, by "13:30:sell" (index_options.py) */
   options?: Record<string, IndexOption>;
-  chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side][]; macd?: number[]; macd_sig?: number[] };
+  chart: { t: string[]; o: number[]; h: number[]; l: number[]; c: number[]; rsi: (number | null)[]; ma: (number | null)[]; marks: [number, Side, Sig["state"]?][]; macd?: number[]; macd_sig?: number[] };
 }
 interface IndexRow {
   name: string;
@@ -67,12 +69,16 @@ interface Answer {
   error?: string;
   low: number;
   high: number;
+  /** the points between RSI and its line that confirm a cross */
+  gap?: number;
   rows?: IndexRow[];
 }
 
 const SHOWN = 10; // signals in the table, as the server's
 
 type Past = Record<string, Record<Tf, Record<Side, Record<string, number[]>>>>;
+
+const stateOf = (c: Cross, agree: boolean): Sig["state"] => c[18] ?? (agree ? "confirmed" : undefined);
 
 /** The board as if the server's limits were the user's: signals, chart marks and past results (index-odds.json). */
 function withLevels(v: Answer, { low, high, macd }: Levels): Answer {
@@ -88,18 +94,25 @@ function withLevels(v: Answer, { low, high, macd }: Levels): Answer {
         ...x,
         tf: Object.fromEntries(Object.entries(x.tf).map(([k, f]) => {
           const beyond = (side: Side, at: number) => (side === "buy" ? at < low : at > high);
-          const hits = (macd ? f.macd! : f.crosses!).filter((c) => beyond(c[1], c[5])).slice(0, SHOWN);
+          const usual = f.crosses!.map((c) => ({ c, agree: false }));
+          // with MACD on: those it agreed with, and those that wait for it or were dropped; newest first
+          const all = macd ? [...f.macd!, ...(f.macd_off ?? [])].sort((a, b) => a[0] - b[0]).map((c) => ({ c, agree: true })) : usual;
+          const hits = all.filter(({ c }) => beyond(c[1], c[5])).slice(0, SHOWN);
           const wait = macd && f.macd_wait && beyond(f.macd_wait[0], f.macd_wait[3]) ? f.macd_wait : null;
           const n = f.chart.t.length;
           return [k, {
             ...f,
             macd_on: macd,
             macd_wait: wait,
-            signals: hits.map(([, side, day, at, price, rsi, sl, target, hit, hit_at, exit, , , , , hit_day, rsi_day, rsi_at]) => ({
-              side, day, at, price, rsi, today: day === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, hit_day, exit, rsi_day, rsi_at,
-              option: f.options?.[`${at}:${side}`],
-            })),
-            chart: { ...f.chart, ...(!macd && { macd: undefined, macd_sig: undefined }), marks: hits.filter((c) => c[0] < n).map((c): [number, Side] => [n - 1 - c[0], c[1]]) },
+            signals: hits.map(({ c, agree }) => {
+              const [, side, day, at, price, rsi, sl, target, hit, hit_at, exit, , , , , hit_day, rsi_day, rsi_at, , state_day, state_at, why, gap] = c;
+              const state = stateOf(c, agree);
+              return {
+              side, day, at, price, rsi, today: ((state === "confirmed" && state_day) || day) === x.day, sl: sl ?? undefined, target: target ?? undefined, hit, hit_at, hit_day, exit, rsi_day: rsi_day ?? undefined, rsi_at: rsi_at ?? undefined,
+              ...(state && { state, state_day: state_day ?? day, state_at: state_at ?? at, why, gap, need: v.gap, agree }),
+              option: !state || state === "confirmed" ? f.options?.[`${at}:${side}`] : undefined,
+            }; }),
+            chart: { ...f.chart, ...(!macd && { macd: undefined, macd_sig: undefined }), marks: hits.filter(({ c }) => c[0] < n).map(({ c, agree }): [number, Side, Sig["state"]?] => [n - 1 - c[0], c[1], stateOf(c, agree)]) },
           }];
         })),
         test: Object.fromEntries(TFS.map((k) => [k, of(k, 0, 1)])),
@@ -181,12 +194,13 @@ export function IndexLights({ data, pulse, onOpen }: { data?: Answer; pulse?: Pu
         const fresh = !!hit && mins(ist.slice(11, 16)) - mins(hit.now!.at) <= FRESH;
         // a new cross under way shows over an old signal, never over a fresh one
         const amber = soon && !fresh ? soon : undefined;
+        const waits = !amber && hit?.now!.state === "waiting"; // crossed, not confirmed yet
         const side = amber ? amber.forming ?? amber.wait![0] : hit?.now?.side;
         const text = amber
           ? !amber.forming ? `${side === "buy" ? tt("Buy") : tt("Sell")} · ${tt("Waiting")}` : side === "buy" ? tt("Buy forming") : tt("Sell forming")
-          : hit ? `${side === "buy" ? tt("Buy") : tt("Sell")} ${dated(hit.now!.day, hit.now!.at, hit.tf)}` : tt("No signal");
+          : hit ? `${side === "buy" ? tt("Buy") : tt("Sell")} ${dated(hit.now!.day, hit.now!.at, hit.tf)}${waits ? ` · ${tt("Waiting")}` : ""}` : tt("No signal");
         const tf = (amber ?? hit)?.tf;
-        const dot = amber ? "bg-amber-400" : side === "buy" ? "bg-gain" : side === "sell" ? "bg-loss" : "bg-muted-foreground/40";
+        const dot = amber || waits ? "bg-amber-400" : side === "buy" ? "bg-gain" : side === "sell" ? "bg-loss" : "bg-muted-foreground/40";
         return (
           <button
             key={x.name}
@@ -194,8 +208,8 @@ export function IndexLights({ data, pulse, onOpen }: { data?: Answer; pulse?: Pu
             onClick={() => onOpen(tf)}
             className={cn(
               "flex items-center gap-2 rounded-full border bg-card px-3 py-1.5 text-xs whitespace-nowrap tabular-nums outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring",
-              !amber && side === "buy" && "border-gain/50 bg-gain/10",
-              !amber && side === "sell" && "border-loss/50 bg-loss/10",
+              !amber && !waits && side === "buy" && "border-gain/50 bg-gain/10",
+              !amber && !waits && side === "sell" && "border-loss/50 bg-loss/10",
             )}
           >
             <span aria-hidden className={cn("size-2.5 shrink-0 rounded-full", dot, (amber || fresh) && "motion-safe:animate-pulse")} />
@@ -217,17 +231,21 @@ function IndexCard({ x: saved, tf, low, high, pulse, trend }: { x: IndexRow; tf:
   if (!got) return null;
   const { f, px, live, rsi, ma, forming, wait, now } = got;
   const x = px ? { ...saved, price: px, chg: saved.prev ? 100 * (px / saved.prev - 1) : saved.chg } : saved;
+  const dropped = now ? undefined : f.signals.find((s) => s.today); // the day had only signals that were cancelled
+  const said = wait ? undefined : now ?? dropped;
   const [state, dot] = forming
-    ? [f.macd_on ? (forming === "buy" ? tt("RSI and MACD both point up now: a buy if this candle ends so") : tt("RSI and MACD both point down now: a sell if this candle ends so")) : forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: high }), "bg-mustard"]
+    ? [f.macd_on ? (forming === "buy" ? tt("RSI and MACD both point up now: a buy if this candle ends so") : tt("RSI and MACD both point down now: a sell if this candle ends so")) : forming === "buy" ? tt("Crossing up below {0} now: a buy once RSI is 2 points above its line", { 0: low }) : tt("Crossing down above {0} now: a sell once RSI is 2 points below its line", { 0: high }), "bg-mustard"]
     : wait
     ? [wait[0] === "buy" ? tt("RSI crossed up on the {0} candle, waiting for MACD", { 0: dated(wait[1], wait[2], tf) }) : tt("RSI crossed down on the {0} candle, waiting for MACD", { 0: dated(wait[1], wait[2], tf) }), "bg-mustard"]
     : now
-    ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: dated(now.day, now.at, tf) }) : tt("Sell · {0} candle", { 0: dated(now.day, now.at, tf) }), now.side === "buy" ? "bg-gain" : "bg-loss"]
+    ? [now.side === "buy" ? tt("Buy · {0} candle", { 0: dated(now.day, now.at, tf) }) : tt("Sell · {0} candle", { 0: dated(now.day, now.at, tf) }), now.state === "waiting" ? "bg-amber-400" : now.side === "buy" ? "bg-gain" : "bg-loss"]
     : !f.macd_on && ma < low && rsi <= ma
       ? [tt("RSI below {0}: a buy comes if it crosses above its line now", { 0: low }), "bg-mustard"]
       : !f.macd_on && ma > high && rsi >= ma
         ? [tt("RSI above {0}: a sell comes if it crosses below its line now", { 0: high }), "bg-mustard"]
-        : [tt("No signal today"), "bg-muted-foreground/40"];
+        : dropped
+          ? [dropped.side === "buy" ? tt("Buy · {0} candle", { 0: dated(dropped.day, dropped.at, tf) }) : tt("Sell · {0} candle", { 0: dated(dropped.day, dropped.at, tf) }), "bg-muted-foreground/40"]
+          : [tt("No signal today"), "bg-muted-foreground/40"];
   const c = f.chart;
   const t = x.test[tf];
   const p = now?.sl != null ? now : undefined;
@@ -241,6 +259,7 @@ function IndexCard({ x: saved, tf, low, high, pulse, trend }: { x: IndexRow; tf:
             <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />
             <span className={cn((now || forming || wait) && "font-medium text-foreground")}>{state}</span>
           </p>
+          {said?.state && !forming && <p className="mt-0.5 pl-3 text-xs text-muted-foreground">{stateWords(said, tf)}</p>}
         </div>
         <div className="text-right">
           <p className="font-semibold">{pts(x.price)}</p>
@@ -275,7 +294,7 @@ function IndexCard({ x: saved, tf, low, high, pulse, trend }: { x: IndexRow; tf:
           h={c.h}
           l={c.l}
           c={c.c}
-          marks={c.marks.map(([i, side]) => ({ i, label: side === "buy" ? tt("Buy") : tt("Sell"), at: side === "buy" ? "low" : "high" }))}
+          marks={c.marks.map(([i, side, state]) => ({ i, label: state === "cancelled" ? "✕" : `${side === "buy" ? tt("Buy") : tt("Sell")}${state === "waiting" ? " …" : ""}`, at: side === "buy" ? "low" : "high" }))}
           levels={p ? [{ label: tt("Target"), value: p.target!, stroke: "var(--gain)" }, { label: tt("SL"), value: p.sl!, stroke: "var(--loss)" }] : undefined}
           rsi={{ values: c.rsi, ma: c.ma, guides: [low, high], share: 0.45, trend }}
           macd={c.macd && { values: c.macd, signal: c.macd_sig! }}
@@ -285,7 +304,7 @@ function IndexCard({ x: saved, tf, low, high, pulse, trend }: { x: IndexRow; tf:
       </div>
       <div className="mt-3 border-t">
         <h3 className="px-4 pt-3 pb-1 text-xs font-medium">{tt("Last signals")}</h3>
-        <SignalTable tf={tf} signals={f.signals} price={x.price} sub={(s) => <span className="whitespace-nowrap">{tt("cross {0}", { 0: s.rsi.toFixed(1) })}{s.rsi_at && (s.rsi_at !== s.at || s.rsi_day !== s.day) && <span className="block">RSI {tf === "1440" ? dmy(s.rsi_day!) : `${s.rsi_day !== s.day ? `${dm(s.rsi_day!)} ` : ""}${opened(s.rsi_at, tf)}`}</span>}</span>} />
+        <SignalTable tf={tf} signals={f.signals} price={x.price} sub={(s) => <span className="whitespace-nowrap">{tt("cross {0}", { 0: s.rsi.toFixed(1) })}{s.rsi_at && (s.rsi_at !== s.at || s.rsi_day !== s.day) && <span className="block">RSI {tf === "1440" ? dmy(s.rsi_day!) : `${s.rsi_day !== s.day ? `${dm(s.rsi_day!)} ` : ""}${opened(s.rsi_at, tf)}`}</span>}{!s.agree && s.state === "confirmed" && (s.state_at !== s.at || s.state_day !== s.day) && <span className="block" title={stateWords(s, tf)}><span aria-hidden>✓ {tf === "1440" ? dmy(s.state_day!) : opened(s.state_at!, tf)}</span><span className="sr-only">{stateWords(s, tf)}</span></span>}</span>} />
       </div>
       <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground">
         {swing(tf) ? tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. No 15:15 exit: it stays open until one of them is reached.") : tt("SL: the low (sell: high) of the last 10 candles. Target: twice that risk. Out at 15:15.")}{" "}
@@ -395,7 +414,8 @@ export function IndexRsi({ board: { got, v, tf, setTf, levels }, pulse }: { boar
         <TrendSwitch on={trend} set={setTrend} />
         <p className="max-w-[75ch] text-xs leading-relaxed text-muted-foreground">
           {tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) and the two meet below {0}. Sell: it crosses below it and they meet above {1}. The price and RSI move every 20 seconds; a signal counts when its candle finishes, and the chart follows every 5 minutes.", { 0: v?.low ?? 30, 1: v?.high ?? 60 })}
-          {v?.rows?.some((x) => x.tf[tf]?.macd_on) && <> {tt("With MACD on, a signal comes on the first candle where MACD 9/21/9 is on the same side of its signal line, while the RSI stays on its own. Entry, SL and target count from that candle. In the 2020–26 test this did no better than RSI alone.")}</>}
+          {!v?.rows?.some((x) => x.tf[tf]?.macd_on) && <> {tt("A cross waits until RSI is 2 points from its line, for up to 6 candles. Waiting: not there yet. Confirmed: entry, SL and target count from that candle (✓ in the list). Cancelled (✕ on the chart): RSI crossed back first, or the gap stayed too small.")}</>}
+          {v?.rows?.some((x) => x.tf[tf]?.macd_on) && <> {tt("With MACD on, a signal comes on the first candle where MACD 9/21/9 is on the same side of its signal line, while the RSI stays on its own. Until then it is waiting; if RSI crosses back or the day ends first, it is cancelled (✕ on the chart). Entry, SL and target count from that candle. In the 2020–26 test this did no better than RSI alone.")}</>}
           {levels && <> {tt("The limits are yours: the signals, chart, lights and past results here follow them.")}</>}
           {trend && <> {trendWords()}</>}
         </p>

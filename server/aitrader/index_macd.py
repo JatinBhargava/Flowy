@@ -8,7 +8,11 @@ both cut downwards - sell on all time frames"):
 At any RSI level: the user's limits belong to the other rule (index_rsi.py, whose MACD switch is a filter on it). As with EMA + RSI
 (index_ema.py) the two crosses may be any number of candles apart, in either order, while both still hold: the signal is the
 candle that completes the pair, and each MACD cross gives one at most. Counting every time the pair completes gave 5 signals a
-day instead of 3 on 5 minutes, with the same averages. Finished candles only; it counts at once, nothing waits.
+day instead of 3 on 5 minutes, with the same averages. Finished candles only.
+
+Waiting / confirmed / cancelled as with EMA + RSI (user, 29 Dec 2026: "add in other also"): confirmed once MACD is GAP x ATR 14 from
+its signal line, within PATIENCE candles. 2020-26, 5 minutes: MACD crossing back within 6 candles 35 % -> 27 %, the average about the
+same; half of the signals come one or more candles later.
 
 SL, target and result: index_rsi.planner, on 4 hours and 1 day without a 15:15 exit.
 TEST and ODDS: runs/index_macd_rsi_odds.py, before charges; 5 to 30 minutes and 4 hours 2020-26, 1 day 2007-26. On 5 and 15 minutes
@@ -23,16 +27,16 @@ import numpy as np
 import pandas as pd
 
 from . import index_ema
-from .index_ema import CHART_BARS, SIGNALS, WARM, _cross, _first
-from .index_rsi import MA, candles_of, macd, planner
+from .index_ema import CHART_BARS, GAP, SIGNALS, WARM, _cross, _first, atr, days
+from .index_rsi import MA, SWING, candles_of, hold, macd, planner
 from .srsi import _f, _lines
 
 # {index: {minutes: {side: [signals, average %, ± 95 %]}}}: to 15:15; on 240 and 1440 to the SL or the target
-TEST = {"NIFTY 50": {"5": {"buy": [5291, -0.01, 0.02], "sell": [5285, -0.0, 0.02]}, "15": {"buy": [1598, 0.01, 0.03], "sell": [1608, 0.01, 0.03]}, "30": {"buy": [786, 0.01, 0.05], "sell": [760, 0.08, 0.04]}, "240": {"buy": [144, 0.6, 0.63], "sell": [146, 0.09, 0.49]}, "1440": {"buy": [209, 1.47, 1.05], "sell": [208, -0.41, 0.69]}},
-        "NIFTY BANK": {"5": {"buy": [5322, 0.01, 0.02], "sell": [5340, -0.02, 0.02]}, "15": {"buy": [1663, 0.01, 0.04], "sell": [1664, 0.02, 0.04]}, "30": {"buy": [765, 0.06, 0.06], "sell": [753, 0.06, 0.06]}, "240": {"buy": [139, 1.66, 0.93], "sell": [137, -0.84, 0.6]}, "1440": {"buy": [212, 2.12, 1.18], "sell": [208, -0.67, 0.94]}}}
+TEST = {"NIFTY 50": {"5": {"buy": [4279, -0.01, 0.02], "sell": [4331, 0.0, 0.02]}, "15": {"buy": [1351, 0.01, 0.03], "sell": [1341, 0.02, 0.04]}, "30": {"buy": [635, 0.01, 0.05], "sell": [654, 0.07, 0.05]}, "240": {"buy": [124, 0.68, 0.71], "sell": [131, -0.01, 0.55]}, "1440": {"buy": [182, 1.77, 1.23], "sell": [179, -0.18, 0.77]}},
+        "NIFTY BANK": {"5": {"buy": [4294, 0.01, 0.02], "sell": [4305, -0.01, 0.02]}, "15": {"buy": [1338, 0.02, 0.04], "sell": [1348, 0.04, 0.05]}, "30": {"buy": [628, 0.08, 0.06], "sell": [623, 0.07, 0.07]}, "240": {"buy": [122, 1.97, 1.04], "sell": [122, -0.66, 0.68]}, "1440": {"buy": [186, 2.02, 1.37], "sell": [176, -0.76, 1.13]}}}
 # the same with the levels: [signals, % that reached the target first, % the SL first]
-ODDS = {"NIFTY 50": {"5": {"buy": [5291, 17, 45], "sell": [5278, 21, 49]}, "15": {"buy": [1597, 7, 29], "sell": [1608, 13, 32]}, "30": {"buy": [786, 2, 17], "sell": [760, 7, 15]}, "240": {"buy": [144, 41, 59], "sell": [146, 34, 66]}, "1440": {"buy": [209, 43, 57], "sell": [208, 29, 71]}},
-        "NIFTY BANK": {"5": {"buy": [5322, 18, 46], "sell": [5337, 19, 48]}, "15": {"buy": [1663, 8, 27], "sell": [1663, 10, 30]}, "30": {"buy": [765, 3, 14], "sell": [753, 5, 15]}, "240": {"buy": [139, 46, 54], "sell": [137, 29, 71]}, "1440": {"buy": [212, 49, 51], "sell": [208, 28, 72]}}}
+ODDS = {"NIFTY 50": {"5": {"buy": [4279, 15, 43], "sell": [4330, 20, 46]}, "15": {"buy": [1351, 6, 26], "sell": [1340, 12, 28]}, "30": {"buy": [635, 1, 13], "sell": [654, 5, 13]}, "240": {"buy": [124, 41, 59], "sell": [131, 33, 67]}, "1440": {"buy": [182, 43, 57], "sell": [179, 28, 72]}},
+        "NIFTY BANK": {"5": {"buy": [4293, 15, 43], "sell": [4303, 18, 44]}, "15": {"buy": [1337, 7, 23], "sell": [1348, 10, 27]}, "30": {"buy": [628, 2, 11], "sell": [623, 3, 12]}, "240": {"buy": [122, 48, 52], "sell": [122, 30, 70]}, "1440": {"buy": [186, 45, 55], "sell": [176, 28, 72]}}}
 
 
 def lines(close: np.ndarray) -> dict:
@@ -49,6 +53,11 @@ def lines(close: np.ndarray) -> dict:
     return {"macd": line, "sig": sig, "rsi": r, "ma": m, "m_up": m_up, "m_dn": m_dn, "r_up": r_up, "r_dn": r_dn, "buy": buy & ready, "sell": sell & ready}
 
 
+def confirm(x: dict, need: np.ndarray, day: np.ndarray, i: int, over: bool = False) -> tuple[str, int, str | None]:
+    """index_rsi.hold() for this rule: the gap is MACD's from its signal line."""
+    return hold("buy" if x["buy"][i] else "sell", x["macd"] - x["sig"], x["rsi"] - x["ma"], need, day, i, over)
+
+
 def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | None = None) -> dict | None:
     """One index on one timeframe, from its finished candles only."""
     b, end = candles_of(df5, minutes, now, long)
@@ -58,6 +67,9 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | N
     x = lines(c)
     today = end[-1].date()
     plan = planner(b, end, minutes, df5, now)
+    swing = minutes in SWING
+    need, held_day = GAP * atr(b, swing), days(b, swing)
+    over_day = not swing and (end[-1].strftime("%H:%M") >= "15:30" or pd.Timestamp(now).date() != today)
     hits = np.flatnonzero(x["buy"] | x["sell"])[-SIGNALS:]
 
     def when(i: int, k: str = "") -> dict:
@@ -72,8 +84,11 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | N
         side = "buy" if x["buy"][i] else "sell"
         k = "up" if side == "buy" else "dn"
         at = {n: int(np.flatnonzero(x[f"{n}_{k}"][:i + 1])[-1]) for n in ("m", "r")}
-        return {"side": side, **when(i), "price": round(c[i], 2), "rsi": _f(x["rsi"][i]), "today": end[i].date() == today,
-                **when(at["m"], "macd_"), **when(at["r"], "rsi_"), **plan(i, side)}
+        state, j, why = confirm(x, need, held_day, i, over_day)
+        ok = state == "confirmed"
+        return {"side": side, **when(i), "price": round(c[j if ok else i], 2), "close": round(c[i], 2), "rsi": _f(x["rsi"][i]), "today": end[j if ok else i].date() == today,
+                "state": state, **when(j, "state_"), "why": why, "gap": round(abs(float(x["macd"][j] - x["sig"][j])), 2), "need": round(float(need[j]), 2),
+                **when(at["m"], "macd_"), **when(at["r"], "rsi_"), **(plan(j, side) if ok else {})}
     first = max(0, len(b) - CHART_BARS)
     w = b.iloc[first:]
     return {"at": end[-1].strftime("%H:%M"), "day": today.isoformat(), "rsi": _f(x["rsi"][-1]), "ma": _f(x["ma"][-1]),
@@ -83,12 +98,9 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | N
                       **{k[0]: [round(float(v), 2) for v in w[k]] for k in ("open", "high", "low", "close")},
                       "rsi": [_f(v) for v in x["rsi"][first:]], "ma": [_f(v) for v in x["ma"][first:]],
                       "macd": [round(float(v), 2) for v in x["macd"][first:]], "macd_sig": [round(float(v), 2) for v in x["sig"][first:]],
-                      "marks": [[int(i - first), "buy" if x["buy"][i] else "sell"] for i in hits if i >= first]}}
+                      "marks": [[int(i - first), "buy" if x["buy"][i] else "sell", confirm(x, need, held_day, i, over_day)[0]] for i in hits if i >= first]}}
 
 
 def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float] | None = None, long: dict | None = None) -> dict:
     """The answer from ``IndexIntraday.get()``'s 5-minute candles, as index_ema.board."""
-    out = index_ema.board(data, now, closes, long, frame, TEST, ODDS)
-    for k in ("gap", "patience"):                                        # the EMA rule's own
-        out.pop(k, None)
-    return out
+    return index_ema.board(data, now, closes, long, frame, TEST, ODDS)

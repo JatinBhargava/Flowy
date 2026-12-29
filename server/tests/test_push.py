@@ -74,6 +74,18 @@ def test_index_with_macd_is_told_once_macd_agrees(phone):
     assert P.index_board(b, NOW) == 0
 
 
+def test_index_limits_are_told_when_confirmed_not_while_they_wait(phone):
+    users, sent = phone
+    users.append(user(index=["15"]))
+    def board(state, state_at):
+        b = index(at="09:45")
+        b["rows"][0]["tf"]["15"]["crosses"][0] += [None, None, None, None, state, "2026-12-23", state_at, None, 2.4]
+        return b
+    assert P.index_board(board("waiting", "10:15"), NOW) == P.index_board(board("cancelled", "10:15"), NOW) == 0
+    assert P.index_board(board("confirmed", "10:15"), NOW) == 1 and P.index_board(board("confirmed", "10:15"), NOW) == 0
+    assert sent[0][1].endswith("Confirmed on the 10:00–10:15 candle")
+
+
 def ema(at="10:15", tf="15", side="buy", day="2026-12-23", state="confirmed", state_at=None, **kw):
     s = {"side": side, "day": day, "at": at, "today": True, "price": 25000.0, "sl": 24900.0, "target": 25200.0,
          "state": state, "state_at": state_at or at, "state_day": "2026-12-23", **kw}
@@ -127,7 +139,7 @@ def test_macd_rsi_reads_the_real_board_and_only_for_who_asked(phone):
         told += P.macd_board(b, now)
         assert P.macd_board(b, now) == 0                               # each once
     last = M.board({"NIFTY 50": d}, datetime(2026, 12, 23, 15, 31))["rows"][0]["tf"]
-    assert told == len(sent) == sum(s["today"] for f in last.values() for s in f["signals"]) > 0
+    assert told == len(sent) == sum(s["today"] and s["state"] == "confirmed" for f in last.values() for s in f["signals"]) > 0
     assert all("· MACD + RSI ·" in t[0] and "Entry" in t[1] for t in sent)
     users[:] = [user(index=["5"], ema=["5"])]
     b = M.board({"NIFTY 50": d}, datetime(2026, 12, 23, 15, 31))
