@@ -1,6 +1,7 @@
 /*
  * The option planner's sums (user, 29 Dec 2026: "can we drag sl and target? in ui"): how many lots of an option fit a
  * loss limit, for the SL chosen. Only arithmetic: nothing here is an order. Before charges.
+ * The app copies this file (android/scripts/strings.mjs).
  */
 /** Option prices move in steps of 5 paise. */
 export const STEP = 0.05
@@ -51,11 +52,8 @@ export interface Chain {
 }
 /** Older than this and a price is "last", not "live". */
 const LIVE_S = 30
-/** Seconds since midnight in India. */
-const istSeconds = () => {
-  const [h, m, s] = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata" }).split(":").map(Number)
-  return h * 3600 + m * 60 + s
-}
+/** Seconds since midnight in India, whatever the device's own time zone. */
+const istSeconds = () => Math.floor((Date.now() + 5.5 * 3_600_000) / 1000) % 86_400
 export function isLive(c: Chain, today: string) {
   const [h, m, s] = c.at.split(":").map(Number)
   return c.day === today && Math.abs(istSeconds() - (h * 3600 + m * 60 + s)) <= LIVE_S

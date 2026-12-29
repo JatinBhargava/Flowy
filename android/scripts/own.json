@@ -1442,5 +1442,21 @@
   "NIFTY 50 and BANK NIFTY, at your RSI limits, once confirmed": [
     "NIFTY 50 और BANK NIFTY, आपकी RSI सीमाओं पर, पक्का होने पर",
     "NIFTY 50 aur BANK NIFTY, aapki RSI limits par, confirm hone par"
+  ],
+  "It only calculates. You place the order in Groww.": [
+    "यह सिर्फ़ हिसाब करता है। ऑर्डर आप Groww में लगाते हैं।",
+    "Yeh sirf hisaab karta hai. Order aap Groww mein lagate hain."
+  ],
+  "Kept on this phone only.": [
+    "सिर्फ़ इसी फ़ोन में रहता है।",
+    "Sirf isi phone mein rehta hai."
+  ],
+  "Option planner": [
+    "ऑप्शन प्लानर",
+    "Option planner"
+  ],
+  "The SL and target lines appear here, ready to drag. Or tap an option in the index signals, and it comes filled in.": [
+    "SL और टारगेट की लाइनें यहाँ आएँगी, खींचने के लिए तैयार। या इंडेक्स सिग्नल में ऑप्शन पर टैप करें, सब भरा हुआ आएगा।",
+    "SL aur target ki lines yahan aayengi, drag karne ke liye taiyaar. Ya index signals mein option par tap karein, sab bhara hua aayega."
   ]
 }

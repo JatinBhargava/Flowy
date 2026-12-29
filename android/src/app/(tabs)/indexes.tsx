@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { useIsFocused, useLocalSearchParams } from "expo-router";
+import { type Href, useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { type ComponentRef, memo, type RefObject, useEffect, useRef, useState } from "react";
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
@@ -10,7 +10,7 @@ import { lightOf } from "@/components/light";
 import { Limits } from "@/components/limits";
 import { atR, LevelLine, Pill } from "@/components/trade";
 import { Block, Chip, Chips, Dot, EDGE, Fold, Note, Pick, Reveal, Rule, Scroll, SIDE, SideTag, Slides, T, Turn } from "@/components/ui";
-import { type Boards, FEW, type Indexes, type IndexRow, optionLabel, type Pulse, readIndex, type Rule as IndexRule, RULES, type Sig, type Tf, TFS, type Turned, usePairBoard, useTabBoards } from "@/lib/boards";
+import { type Boards, FEW, type Indexes, type IndexOption, type IndexRow, optionLabel, type Pulse, readIndex, type Rule as IndexRule, RULES, type Sig, type Tf, TFS, type Turned, usePairBoard, useTabBoards } from "@/lib/boards";
 import { candle, dated, dayName, dm, dmy, ist, pct, pts, startOf, swing, tfName } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
@@ -39,6 +39,9 @@ function stateWords(s: Sig, tf: Tf) {
 
 /** When a line crossed: the candle's time, with its date on 4 hours and 1 day, and when it was another day than the signal's. */
 const turned = (day: string | undefined, at: string, tf: Tf, of: string) => (swing(tf) && day ? dmy(day) : `${day && day !== of ? `${dm(day)} ` : ""}${startOf(at, Number(tf))}`);
+
+/** The option planner (app/plan.tsx), filled in with a signal's option. */
+const planOf = (o: IndexOption): Href => ({ pathname: "/plan", params: { u: o.under, k: o.kind, s: String(o.strike), l: String(o.lot), x: o.expiry, p: String(o.now ?? o.premium ?? "") } });
 
 /** A MACD value, short enough for a narrow phone. */
 const short = (v: number) => v.toFixed(Math.abs(v) < 10 ? 1 : 0);
@@ -121,6 +124,7 @@ function Tally({ signals, tf }: { signals: Sig[]; tf: Tf }) {
 
 function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexRow; tf: Tf; d: Indexes; pulse?: Pulse; /** the height for the card */ room: number }) {
   const th = useTheme();
+  const router = useRouter();
   const outcome = useOutcome();
   const [full, setFull] = useState(false);
   const { width } = useWindowDimensions();
@@ -178,15 +182,16 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
           <View style={{ gap: 2 }}>
             {!(pair && plan) && <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {swing(tf) ? dated(latest.day, latest.at, tf) : `${dayName(latest.day)} ${candle(latest.at, tf)}`}</T>}
             {latest.today && latest.option && (
-              <View accessible accessibilityLabel={tt("Option: buy {0}", { 0: optionLabel(latest.option) })} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
+              <Pressable accessibilityRole="button" accessibilityLabel={`${tt("Option: buy {0}", { 0: optionLabel(latest.option) })}. ${tt("Plan")}`} onPress={() => router.navigate(planOf(latest.option!))} hitSlop={{ top: 8, bottom: 8 }} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2, opacity: pressed ? 0.6 : 1 })}>
                 <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: latest.side === "buy" ? th.gainBg : th.lossBg }}>
                   <T s={12} b c={latest.side === "buy" ? th.gain : th.loss}>{tt("Buy")} {latest.option.kind}</T>
                 </View>
-                <T s={12} b>{latest.option.under} {latest.option.strike} · {optionLabel(latest.option).split(" · ")[1]}</T>
-                <T s={12} soft numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {tt("lot {0}", { 0: latest.option.lot })}{latest.option.premium != null ? ` · ₹${latest.option.premium}` : ""}{latest.option.now != null ? ` → ₹${latest.option.now}` : ""}
-                </T>
-              </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <T s={12} b numberOfLines={1}>{latest.option.under} {latest.option.strike} · {optionLabel(latest.option).split(" · ")[1]}</T>
+                  <T s={12} soft numberOfLines={1}>{tt("lot {0}", { 0: latest.option.lot })}{latest.option.premium != null ? ` · ₹${latest.option.premium}` : ""}{latest.option.now != null ? ` → ₹${latest.option.now}` : ""}</T>
+                </View>
+                <T s={12} b c={th.brand}>{tt("Plan")}</T><Ionicons name="chevron-forward" size={13} color={th.brand} />
+              </Pressable>
             )}
             {!pair && <Ohlc c={k} />}
           </View>
@@ -270,6 +275,7 @@ export default function IndexTab() {
 }
 const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
   const { limits, pulse } = b;
+  const router = useRouter();
   // the rule shown (user, 25 Dec 2026: "push this also as dropdown in index in app so user able to switch")
   const [rule, setRule, known] = useKept<IndexRule>("index:rule", "rsi", RULES);
   const ema = rule === "ema";
@@ -301,7 +307,7 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
   return (
     // drawn again once the saved part is read, so that the pager starts on it (else it stays on 5 while the switch says 15)
     <Slides<Tf> key={loaded ? "kept" : "first"} swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<IndexBell rule={rule} />}
-      head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} />{rule === "rsi" && <Limits />}<Chip role="checkbox" icon="trending-up-outline" text={tt("Trend lines")} label={tt("Trend lines on the RSI")} on={trend} onPress={() => setLines(trend ? "off" : "on")} /></Chips>}>
+      head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} /><Chip icon="calculator-outline" text={tt("Planner")} label={tt("Option planner")} onPress={() => router.navigate("/plan")} />{rule === "rsi" && <Limits />}<Chip role="checkbox" icon="trending-up-outline" text={tt("Trend lines")} label={tt("Trend lines on the RSI")} on={trend} onPress={() => setLines(trend ? "off" : "on")} /></Chips>}>
       {(v) => (
       <View style={{ flex: 1 }} onLayout={(e) => setPage(e.nativeEvent.layout.height)}>
       <Scroll refresh={() => Promise.all([index.refresh(), pulse.refresh()])}>

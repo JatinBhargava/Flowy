@@ -16,6 +16,18 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-30", where: "app", app: "4.0.23",
+    en: "Option planner in the app: open Index and tap Planner, or tap an option in a signal. Drag the SL and target and see how many lots keep the loss inside 1% or 2% of your trading money. The premium is live in market hours. It only calculates, no order is placed",
+    hi: "ऐप में ऑप्शन प्लानर: इंडेक्स खोलकर प्लानर पर टैप करें, या सिग्नल में ऑप्शन पर। SL और टारगेट खींचें और देखें कि कितने लॉट में नुकसान आपके ट्रेडिंग के पैसे के 1% या 2% के भीतर रहता है। बाज़ार के समय प्रीमियम लाइव रहता है। यह सिर्फ़ हिसाब करता है, कोई ऑर्डर नहीं लगता",
+    hl: "App mein option planner: Index kholkar Planner par tap karein, ya signal mein option par. SL aur target drag karein aur dekhein ki kitne lots mein loss aapke trading ke paise ke 1% ya 2% ke andar rehta hai. Market hours mein premium live rehta hai. Yeh sirf hisaab karta hai, koi order nahi lagta",
+  },
+  {
+    day: "2026-12-30", where: "site",
+    en: "Option planner: drag the SL and target of a NIFTY or BANK NIFTY option and see how many lots keep the loss inside 1% or 2% of your trading money. The premium is live in market hours and everything recalculates with it. Press Plan beside an option in the index signals to open it filled in. It only calculates, no order is placed",
+    hi: "ऑप्शन प्लानर: NIFTY या BANK NIFTY ऑप्शन का SL और टारगेट खींचें और देखें कि कितने लॉट में नुकसान आपके ट्रेडिंग के पैसे के 1% या 2% के भीतर रहता है। बाज़ार के समय प्रीमियम लाइव रहता है और सब कुछ उसी से दोबारा गिना जाता है। इंडेक्स सिग्नल में ऑप्शन के पास प्लान दबाएँ तो यह भरा हुआ खुलता है। यह सिर्फ़ हिसाब करता है, कोई ऑर्डर नहीं लगता",
+    hl: "Option planner: NIFTY ya BANK NIFTY option ka SL aur target drag karein aur dekhein ki kitne lots mein loss aapke trading ke paise ke 1% ya 2% ke andar rehta hai. Market hours mein premium live rehta hai aur sab kuch usi se dobara gina jaata hai. Index signals mein option ke paas Plan dabayein to yeh bhara hua khulta hai. Yeh sirf hisaab karta hai, koi order nahi lagta",
+  },
+  {
     day: "2026-12-29", where: "both", app: "4.0.22",
     en: "Waiting, Confirmed and Cancelled now on every index rule, not only EMA + RSI. MACD + RSI is confirmed once MACD is 0.05 × ATR from its signal line, RSI limits once RSI is 2 points from its line, and RSI limits with MACD on once MACD agrees. Entry, SL and target count from the candle that confirms, and notifications come only then. In 2020–26 fewer signals flipped soon after, but the average result stayed about the same",
     hi: "इंतज़ार, पक्का और रद्द अब हर इंडेक्स नियम पर, सिर्फ़ EMA + RSI पर नहीं। MACD + RSI तब पक्का होता है जब MACD अपनी सिग्नल लाइन से 0.05 × ATR दूर हो, RSI सीमाएँ तब जब RSI अपनी लाइन से 2 अंक दूर हो, और MACD चालू हो तो जब MACD भी साथ हो। एंट्री, SL और टारगेट पक्का करने वाली कैंडल से गिने जाते हैं, और सूचना तभी आती है। 2020–26 में जल्दी पलटने वाले सिग्नल घटे, पर औसत नतीजा लगभग वही रहा",

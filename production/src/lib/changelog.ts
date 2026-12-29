@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-30", where: "app", app: "4.0.23",
+    en: "Option planner in the app: open Index and tap Planner, or tap an option in a signal. Drag the SL and target and see how many lots keep the loss inside 1% or 2% of your trading money. The premium is live in market hours. It only calculates, no order is placed",
+    hi: "ऐप में ऑप्शन प्लानर: इंडेक्स खोलकर प्लानर पर टैप करें, या सिग्नल में ऑप्शन पर। SL और टारगेट खींचें और देखें कि कितने लॉट में नुकसान आपके ट्रेडिंग के पैसे के 1% या 2% के भीतर रहता है। बाज़ार के समय प्रीमियम लाइव रहता है। यह सिर्फ़ हिसाब करता है, कोई ऑर्डर नहीं लगता",
+    hl: "App mein option planner: Index kholkar Planner par tap karein, ya signal mein option par. SL aur target drag karein aur dekhein ki kitne lots mein loss aapke trading ke paise ke 1% ya 2% ke andar rehta hai. Market hours mein premium live rehta hai. Yeh sirf hisaab karta hai, koi order nahi lagta",
+  },
+  {
     day: "2026-12-30", where: "site",
     en: "Option planner: drag the SL and target of a NIFTY or BANK NIFTY option and see how many lots keep the loss inside 1% or 2% of your trading money. The premium is live in market hours and everything recalculates with it. Press Plan beside an option in the index signals to open it filled in. It only calculates, no order is placed",
     hi: "ऑप्शन प्लानर: NIFTY या BANK NIFTY ऑप्शन का SL और टारगेट खींचें और देखें कि कितने लॉट में नुकसान आपके ट्रेडिंग के पैसे के 1% या 2% के भीतर रहता है। बाज़ार के समय प्रीमियम लाइव रहता है और सब कुछ उसी से दोबारा गिना जाता है। इंडेक्स सिग्नल में ऑप्शन के पास प्लान दबाएँ तो यह भरा हुआ खुलता है। यह सिर्फ़ हिसाब करता है, कोई ऑर्डर नहीं लगता",

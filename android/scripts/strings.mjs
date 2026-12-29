@@ -28,6 +28,8 @@ for (const f of ["index-odds.json", "index-odds-macd.json"]) fs.copyFileSync(pat
 fs.writeFileSync(path.join(root, "src/lib/tables.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${fs.readFileSync(path.join(root, "../production/src/lib/tables.ts"), "utf8")}`);
 // and the RSI's trend lines, so both draw the same ones
 fs.writeFileSync(path.join(root, "src/lib/trend-lines.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${fs.readFileSync(path.join(root, "../production/src/lib/trend-lines.ts"), "utf8")}`);
+// and the option planner's sums, the same on both
+fs.writeFileSync(path.join(root, "src/lib/option-plan.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${fs.readFileSync(path.join(root, "../production/src/lib/option-plan.ts"), "utf8")}`);
 // and the live prices' listener (Supabase Realtime), the same on both
 const live = fs.readFileSync(path.join(root, "../production/src/lib/live.ts"), "utf8");
 fs.writeFileSync(path.join(root, "src/lib/live.ts"), `// copied from the website by scripts/strings.mjs (npm run strings): do not edit\n${live}`);
