@@ -15,12 +15,14 @@ import { type Mood, State } from "@/components/trade";
 import { cardOf, EDGE, type Icon, IconButton, Reveal, Rule, Scroll, SIDE, T, Turn } from "@/components/ui";
 import { type Boards, readIndex, type Row, rowAt, useTabBoards } from "@/lib/boards";
 import { useBucket } from "@/lib/bucket";
-import { dm, ist, pct } from "@/lib/format";
+import { usePoll } from "@/lib/data";
+import { dm, ist, pct, pts } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { claudeRows } from "@/lib/orb";
 import { briefName, useNews } from "@/lib/news";
 import { type AgentView, agentView, useOrders } from "@/lib/orders";
 import { useTheme } from "@/lib/theme";
+import { crore, type World } from "@/lib/world";
 
 const NIGHT = "#2e2126"; // on the picture, which is the same by day and by night
 const money = (v: number) => `${v > 0.5 ? "+" : v < -0.5 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
@@ -80,6 +82,8 @@ const HomeBody = memo(function HomeBody({ b }: { b: Boards }) {
   const bucket = useBucket();
   const orders = useOrders();
   const news = useNews();
+  const world = usePoll<World>("/api/world", 3 * 60_000);
+  const { gift, vix, flows } = world.data?.india ?? {};
   // Dr. Kungfu Panda, for the owner only (the order service answers no one else)
   const owner = orders.balance != null;
   const [agent, setAgent] = useState<AgentView>();
@@ -113,7 +117,7 @@ const HomeBody = memo(function HomeBody({ b }: { b: Boards }) {
         <Wordmark height={32} />
         <IconButton icon="person-circle-outline" label={tt("Account")} onPress={() => router.navigate("/account")} />
       </View>
-      <Scroll refresh={() => Promise.all([stocks.refresh(), index.refresh(), pulse.refresh(), claude.refresh(), bucket.refresh(), orders.refresh(), news.refresh()])}>
+      <Scroll refresh={() => Promise.all([stocks.refresh(), index.refresh(), pulse.refresh(), claude.refresh(), bucket.refresh(), orders.refresh(), news.refresh(), world.refresh()])}>
         <View style={{ marginHorizontal: SIDE, marginBottom: SIDE, borderRadius: 20, overflow: "hidden", width: wide, height: wide / 2.4 }}>
           <Image source={require("../../../assets/scene.png")} style={{ position: "absolute", width: wide, height: wide / 2.4 }} accessibilityIgnoresInvertColors />
           <View style={{ padding: EDGE, paddingTop: 14 }}>
@@ -152,6 +156,16 @@ const HomeBody = memo(function HomeBody({ b }: { b: Boards }) {
                   end={open ? (s.now != null ? `₹${s.now}` : "—") : `${r >= 0 ? "+" : "−"}${Math.abs(r).toFixed(2)}R`} endC={open ? th.blue : s.taken ? (r >= 0 ? th.gain : th.loss) : th.soft} />
               );
             })}
+          </Part>
+        )}
+        {/* GIFT Nifty before the open, and what the big money did (user, 30 Dec 2026) */}
+        {world.data?.india && (
+          <Part icon="globe" title={tt("Global markets")} to="/world"
+            note={[gift && `${tt("GIFT Nifty")} ${pct(gift.chg)}`, flows?.[0] && `FII ${crore(flows[0].fii.net)}`, vix && `VIX ${vix.price.toFixed(1)}`].filter(Boolean).join(" · ")}>
+            {gift && <Line name={tt("GIFT Nifty")} pill={pts(gift.price)} mood="off" end={pct(gift.chg)} endC={tone(gift.chg * 100)} />}
+            {vix && <Line name={tt("India VIX")} pill={pts(vix.price)} mood="off" end={pct(vix.chg)} />}
+            {flows?.[0] && (["fii", "dii"] as const).map((k) => <Line key={k} name={`${k.toUpperCase()} · ${dm(flows[0].day)}`} end={crore(flows[0][k].net)} endC={tone(flows[0][k].net)} />)}
+            {(world.data.world ?? []).filter((q) => ["ES=F", "^N225"].includes(q.sym)).map((q) => <Line key={q.sym} name={q.name} end={pct(q.chg)} endC={tone(q.chg * 100)} />)}
           </Part>
         )}
         <Part icon="newspaper" title={tt("News")} note={brief ? `${briefName(brief)}: ${brief.mood}` : tt("Top stories")} to="/news">

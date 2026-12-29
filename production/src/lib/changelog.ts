@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-30", where: "both", app: "4.0.24",
+    en: "Global markets: GIFT Nifty (the old SGX Nifty of Singapore), India VIX, what FIIs and DIIs bought or sold, and the US, Asian and European markets with crude, gold and the dollar. On the website it is the Global page; in the app, open it from Home. Information only",
+    hi: "ग्लोबल बाज़ार: GIFT Nifty (सिंगापुर का पुराना SGX Nifty), India VIX, FII और DII ने कितना खरीदा या बेचा, और अमेरिका, एशिया और यूरोप के बाज़ार, साथ में कच्चा तेल, सोना और डॉलर। वेबसाइट पर यह ग्लोबल पेज है; ऐप में होम से खोलें। सिर्फ़ जानकारी के लिए",
+    hl: "Global markets: GIFT Nifty (Singapore ka purana SGX Nifty), India VIX, FII aur DII ne kitna kharida ya becha, aur US, Asia aur Europe ke markets, saath mein crude, gold aur dollar. Website par yeh Global page hai; app mein Home se kholein. Sirf jaankari ke liye",
+  },
+  {
     day: "2026-12-30", where: "app", app: "4.0.23",
     en: "Option planner in the app: open Index and tap Planner, or tap an option in a signal. Drag the SL and target and see how many lots keep the loss inside 1% or 2% of your trading money. The premium is live in market hours. It only calculates, no order is placed",
     hi: "ऐप में ऑप्शन प्लानर: इंडेक्स खोलकर प्लानर पर टैप करें, या सिग्नल में ऑप्शन पर। SL और टारगेट खींचें और देखें कि कितने लॉट में नुकसान आपके ट्रेडिंग के पैसे के 1% या 2% के भीतर रहता है। बाज़ार के समय प्रीमियम लाइव रहता है। यह सिर्फ़ हिसाब करता है, कोई ऑर्डर नहीं लगता",

@@ -28,6 +28,8 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
             (aitrader/telegram_bot.py); his top-5 alerts go out from the RSI 60 board (aitrader/notify.py)
     news    (aitrader/news.py) on its own thread: the News page's headlines every 10 minutes, 06:00–23:30 every day,
             and Claude's briefs on weekdays at 08:40 and 16:05, saved as "/api/news"
+    world   (aitrader/world.py) on its own thread: GIFT Nifty, India VIX, FII / DII and the world's markets, every 3 to
+            15 minutes, saved as "/api/world"
     daily   16:30 (the daily board), as the cloud job
     closed  a weekday with no candles by 09:45 (a holiday): nothing more that day, as the cloud job
 
@@ -467,6 +469,8 @@ def main() -> None:
     cleaned = None
     from . import news                                                 # the News page: feeds every 10 minutes,
     news.start(Supabase())                                             # Claude's morning and evening briefs
+    from . import world                                                # global market status: GIFT Nifty, India VIX,
+    world.start(Supabase())                                            # FII / DII, the world's markets
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()

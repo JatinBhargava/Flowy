@@ -8,6 +8,7 @@ import { Overview } from "@/pages/overview";
 import { Srsi } from "@/pages/srsi";
 import { Rsi60 } from "@/pages/rsi60";
 import { IndexEma } from "@/pages/index-ema";
+import { WorldPage } from "@/pages/world";
 import { OptionPlan } from "@/pages/option-plan";
 import { Lab } from "@/pages/lab";
 import { News } from "@/pages/news";
@@ -34,6 +35,7 @@ export default function App() {
             <Route path="srsi" element={<Srsi />} />
             <Route path="rsi60" element={<Rsi60 />} />
             <Route path="index-ema" element={<IndexEma />} />
+            <Route path="world" element={<WorldPage />} />
             <Route path="option-plan" element={<OptionPlan />} />
             <Route path="lab" element={PAPER_BOOKS ? <Lab /> : <Navigate to="/" replace />} />
             <Route path="cleanup" element={<Cleanup />} />
