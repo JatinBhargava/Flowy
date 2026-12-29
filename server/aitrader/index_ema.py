@@ -174,8 +174,11 @@ def frame(df5: pd.DataFrame, minutes: int, now: datetime, long: pd.DataFrame | N
                       "marks": [[int(i - first), "buy" if x["buy"][i] else "sell", confirm(x, need, day, i, over_day)[0]] for i in hits if i >= first]}}
 
 
-def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float] | None = None, long: dict | None = None) -> dict:
-    """The page's answer from ``IndexIntraday.get()``'s 5-minute candles (IST, no time zone); ``long``: index_long.history()."""
+def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float] | None = None, long: dict | None = None,
+          make=None, test: dict | None = None, odds: dict | None = None) -> dict:
+    """The page's answer from ``IndexIntraday.get()``'s 5-minute candles (IST, no time zone); ``long``: index_long.history().
+    ``make``, ``test``, ``odds``: another rule's frame() and past results (index_macd.py)."""
+    make, test, odds = make or frame, TEST if test is None else test, ODDS if odds is None else odds
     now = now.replace(tzinfo=None)
     rows = []
     for name, shown in NAMES.items():
@@ -185,7 +188,7 @@ def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float]
         d = d[~d.index.duplicated()].sort_index().between_time("09:15", "15:29")
         d = d[d.index + pd.Timedelta(minutes=5) <= pd.Timestamp(now)]
         more = (long or {}).get(name) or {}
-        tf = {str(n): f for n in (*FRAMES, *more) if (f := frame(d, n, now, more.get(n)))}
+        tf = {str(n): f for n in (*FRAMES, *more) if (f := make(d, n, now, more.get(n)))}
         if not tf:
             continue
         last, day = float(d["close"].iloc[-1]), d.index[-1].normalize()
@@ -196,19 +199,19 @@ def board(data: dict[str, pd.DataFrame], now: datetime, closes: dict[str, float]
             prev = off
         rows.append({"name": shown, "day": day.date().isoformat(), "price": round(last, 2), "prev": round(prev, 2) if prev else None,
                      "chg": round(100 * (last / prev - 1), 2) if prev else None, "tf": tf,
-                     "test": TEST.get(name), "odds": ODDS.get(name)})
+                     "test": test.get(name), "odds": odds.get(name)})
     if not rows:
         return {"ok": False, "error": "no index candles yet"}
     return {"ok": True, "computed": now.strftime("%H:%M:%S"), "session": max(r["day"] for r in rows), "gap": GAP, "patience": PATIENCE, "rows": rows}
 
 
 def with_options(out: dict, now: datetime, g=None, **kw) -> dict:
-    """Today's confirmed signals with the call or put each names (index_options.attach, which reads a part's "crosses")."""
+    """Today's signals (with the EMA rule the confirmed ones) with the call or put each names (index_options.attach, which reads a part's "crosses")."""
     from . import index_options
     parts = [f for r in out.get("rows") or [] for f in r["tf"].values()]
     for f in parts:
-        f["crosses"] = [[0, s["side"], s["state_day"], s["at"], s["price"]] for s in f["signals"]
-                        if s["today"] and s["state"] == "confirmed"]
+        f["crosses"] = [[0, s["side"], s.get("state_day", s["day"]), s["at"], s["price"]] for s in f["signals"]
+                        if s["today"] and s.get("state", "confirmed") == "confirmed"]
     try:
         index_options.attach(out, now, g, **kw)
     finally:

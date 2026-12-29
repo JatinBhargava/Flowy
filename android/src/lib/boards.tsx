@@ -103,8 +103,8 @@ export interface IndexOption {
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "NIFTY 25350 CE · 29 Dec" */
 export const optionLabel = (o: IndexOption) => `${o.under} ${o.strike} ${o.kind} · ${Number(o.expiry.slice(8, 10))} ${MON[Number(o.expiry.slice(5, 7)) - 1]}`;
-/** Which rule the Index tab shows: RSI crossing its smoothed line at the user's limits, or EMA 9/21 with RSI agreeing. */
-export const RULES = ["rsi", "ema"] as const;
+/** Which rule the Index tab shows: RSI crossing its smoothed line at the user's limits, or EMA 9/21 or MACD 9/21/9 crossing with RSI. */
+export const RULES = ["rsi", "ema", "macd"] as const;
 export type Rule = (typeof RULES)[number];
 export interface Sig {
   /** the EMA rule: when each of its two crosses came; RSI limits with MACD on: when the RSI crossed */
@@ -112,6 +112,9 @@ export interface Sig {
   rsi_at?: string;
   ema_day?: string;
   rsi_day?: string;
+  /** the MACD + RSI rule: when MACD crossed its signal line */
+  macd_at?: string;
+  macd_day?: string;
   side: Side;
   day: string;
   at: string;
@@ -154,6 +157,8 @@ export interface Frame {
   /** the EMA rule (server/aitrader/index_ema.py): which way EMA 9 / 21 and RSI / its line last crossed, and when */
   ema?: Turned | null;
   osc?: Turned | null;
+  /** the MACD + RSI rule (server/aitrader/index_macd.py): which way MACD last crossed its signal line, and when */
+  macd_turn?: Turned | null;
   /** newest first, every cross up below 50 and down above 50: candles ago, side, day, at, price, level, SL, target, hit, hit at, exit, open, high, low, best, hit day */
   crosses?: Cross[];
   /** the same crosses on the candle MACD 9/21/9 agreed on (index_rsi.py agree()), then the RSI cross's own day and time */
@@ -262,9 +267,9 @@ export function readIndex(x: IndexRow, tf: Tf, low: number, high: number, pulse?
   return { f, last, chg, rsi, ma, live, forming, wait, now: current(f.signals, tf) };
 }
 
-/** The EMA rule's board, read only once it is chosen. It has no limits: 30 and 70 are only the chart's guide lines. */
-export function useEmaBoard(on: boolean): Polled<Indexes> {
-  const got = usePoll<Omit<Indexes, "low" | "high">>("/api/index/ema", 60_000, true, on);
+/** The EMA + RSI or MACD + RSI board, read only once it is chosen. They have no limits: 30 and 70 are only the chart's guide lines. */
+export function usePairBoard(rule: "ema" | "macd", on: boolean): Polled<Indexes> {
+  const got = usePoll<Omit<Indexes, "low" | "high">>(`/api/index/${rule}`, 60_000, true, on);
   return useMemo(() => ({ ...got, data: got.data && { ...got.data, low: 30, high: 70 } }), [got]);
 }
 

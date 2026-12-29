@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-29", where: "both", app: "4.0.21",
+    en: "MACD + RSI signals on NIFTY 50 and BANK NIFTY, on every timeframe: a buy when MACD 9/21/9 and RSI both cross up, a sell when both cross down. Choose it at the top of Index in the app, or on Index EMA on the website. Its notifications are off until you turn them on. The 2020–26 test showed no reliable profit",
+    hi: "NIFTY 50 और BANK NIFTY पर MACD + RSI सिग्नल, हर टाइमफ़्रेम पर: MACD 9/21/9 और RSI दोनों ऊपर क्रॉस करें तो खरीद, दोनों नीचे तो बिक्री। ऐप में इंडेक्स के ऊपर से चुनें, वेबसाइट पर इंडेक्स EMA पर। इसकी सूचनाएँ तब तक बंद हैं जब तक आप चालू न करें। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं दिखा",
+    hl: "NIFTY 50 aur BANK NIFTY par MACD + RSI signals, har timeframe par: MACD 9/21/9 aur RSI dono upar cross karein to buy, dono neeche to sell. App mein Index ke upar se chunein, website par Index EMA par. Iski notifications tab tak off hain jab tak aap on na karein. 2020–26 ke test mein bharosemand munafa nahi dikha",
+  },
+  {
     day: "2026-12-28", where: "both", app: "4.0.20",
     en: "Trend lines on the RSI of the index charts, off until you turn them on. A falling line joins the last two lower highs, a rising line the last two higher lows, and a triangle marks where the RSI broke one. Only to look at: they change no signal",
     hi: "इंडेक्स चार्ट के RSI पर ट्रेंड लाइन, जब तक आप चालू न करें तब तक बंद। गिरती लाइन पिछले दो घटते शिखर जोड़ती है, चढ़ती लाइन पिछले दो बढ़ते निचले बिंदु, और तिकोना दिखाता है कि RSI ने लाइन कहाँ तोड़ी। सिर्फ़ देखने के लिए: इनसे कोई सिग्नल नहीं बदलता",

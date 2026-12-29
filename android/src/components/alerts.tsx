@@ -1,9 +1,9 @@
 import { useRouter } from "expo-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
 
 import { Block, Button, Chip, EDGE, IconButton, Rule, Sheet, T, Toggle } from "@/components/ui";
-import { type Tf, TFS, useBoards } from "@/lib/boards";
+import { type Rule as IndexRule, type Tf, TFS, useBoards } from "@/lib/boards";
 import { tfName } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useOrders } from "@/lib/orders";
@@ -53,7 +53,8 @@ function Trouble() {
 const Able = ({ children }: { children: ReactNode }) => <View pointerEvents={CAN ? "auto" : "none"} style={{ gap: 10, opacity: CAN ? 1 : 0.45 }}>{children}</View>;
 
 /** One rule's signals on the indexes, on the timeframes picked. */
-function IndexSwitch({ kind }: { kind: "index" | "ema" }) {
+type Kind = "index" | "ema" | "macdrsi";
+function IndexSwitch({ kind }: { kind: Kind }) {
   const { wants } = usePush();
   const { limits } = useBoards();
   const macd = !!limits?.canMacd && !!limits.mine?.macd;
@@ -64,7 +65,7 @@ function IndexSwitch({ kind }: { kind: "index" | "ema" }) {
   };
   return (
     <View style={{ gap: 6 }}>
-      <Toggle label={kind === "ema" ? tt("EMA + RSI signals") : tt("RSI limits signals")} note={kind === "ema" ? tt("NIFTY 50 and BANK NIFTY, once a signal is confirmed") : macd ? tt("NIFTY 50 and BANK NIFTY, at your RSI limits, once MACD agrees") : tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ [kind]: v ? [...TFS] : null })} />
+      <Toggle label={kind === "ema" ? tt("EMA + RSI signals") : kind === "macdrsi" ? tt("MACD + RSI signals") : tt("RSI limits signals")} note={kind === "ema" ? tt("NIFTY 50 and BANK NIFTY, once a signal is confirmed") : kind === "macdrsi" ? tt("NIFTY 50 and BANK NIFTY, when both have crossed the same way") : macd ? tt("NIFTY 50 and BANK NIFTY, at your RSI limits, once MACD agrees") : tt("NIFTY 50 and BANK NIFTY, at your RSI limits")} value={!!on} onChange={(v) => void want({ [kind]: v ? [...TFS] : null })} />
       {on && <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>{TFS.map((v) => <Chip key={v} text={tfName(v)} on={on.includes(v)} onPress={() => flip(v)} />)}</View>}
     </View>
   );
@@ -83,15 +84,14 @@ function Bell({ on, title, children }: { on: boolean; title: string; children: R
   );
 }
 
-/** On Index: both rules, the one on the page first; the bell is filled when that one is on. */
-export function IndexBell({ ema }: { ema?: boolean }) {
+/** On Index: every rule, the one on the page first; the bell is filled when that one is on. */
+export function IndexBell({ rule }: { rule: IndexRule }) {
   const { wants } = usePush();
-  const [first, then] = ema ? (["ema", "index"] as const) : (["index", "ema"] as const);
+  const first: Kind = rule === "rsi" ? "index" : rule === "macd" ? "macdrsi" : "ema";
   return (
     <Bell on={!!wants[first]} title={tt("Notifications")}>
       <IndexSwitch kind={first} />
-      <Rule />
-      <IndexSwitch kind={then} />
+      {(["index", "ema", "macdrsi"] as const).filter((k) => k !== first).map((k) => <Fragment key={k}><Rule /><IndexSwitch kind={k} /></Fragment>)}
       <T s={12} soft>{tt("Once for each signal, after its candle closes, in market hours. For information only.")}</T>
     </Bell>
   );
@@ -134,6 +134,8 @@ export function AlertsPart({ now, orb }: { /** the filters on Momentum and Break
         <IndexSwitch kind="index" />
         <Rule />
         <IndexSwitch kind="ema" />
+        <Rule />
+        <IndexSwitch kind="macdrsi" />
         <Rule />
         <Toggle label={tt("Momentum stocks")} note={said(wants.stocks ?? now)} value={!!wants.stocks} onChange={(v) => void want({ stocks: v ? now : null })} />
         <Rule />

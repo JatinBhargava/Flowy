@@ -107,10 +107,12 @@ export const IndexChart = memo(function IndexChart({ chart, plan, low, high, hei
         const buy = side === "buy";
         // a cancelled one is only a faded arrow and a cross: several can fall within a few candles, and words would overlap
         const at = buy ? y(chart.l[i]) + 3 : y(chart.h[i]) - 3;
+        // two of a side close together: only the later one has its word, the other keeps its arrow
+        const beside = state !== "cancelled" && chart.marks.some(([j, sd, st]) => sd === side && st !== "cancelled" && j > i && x(j) - x(i) < 26 && Math.abs(buy ? y(chart.l[j]) - y(chart.l[i]) : y(chart.h[j]) - y(chart.h[i])) < 11);
         return (
           <G key={`${i}${side}`} opacity={state === "cancelled" ? 0.6 : 1}>
             <Path d={`M${x(i)},${at}l-4,${buy ? 6 : -6}h8z`} fill={th.ink} />
-            <SvgText x={x(i)} y={buy ? at + 15 : at - 8} fontSize={9} fontWeight="600" fill={th.ink} textAnchor={x(i) > full - 24 ? "end" : x(i) < 12 ? "start" : "middle"}>{state === "cancelled" ? "✕" : `${buy ? tt("Buy") : tt("Sell")}${state === "waiting" ? " …" : ""}`}</SvgText>
+            {!beside && <SvgText x={x(i)} y={buy ? at + 15 : at - 8} fontSize={9} fontWeight="600" fill={th.ink} textAnchor={x(i) > full - 24 ? "end" : x(i) < 12 ? "start" : "middle"}>{state === "cancelled" ? "✕" : `${buy ? tt("Buy") : tt("Sell")}${state === "waiting" ? " …" : ""}`}</SvgText>}
           </G>
         );
       })}

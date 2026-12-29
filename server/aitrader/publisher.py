@@ -67,6 +67,7 @@ PULSE_INDEXES = ("NIFTY", "BANKNIFTY")              # Groww's names; the same re
 RSI60_CHARTS = "/api/rsi60/charts"                  # its candles for the R1 / S1 chart, read when a row is opened
 RSI60_INDEX = "/api/rsi60/index"                    # the page's Indexes tab: NIFTY 50 / BANK NIFTY (index_rsi.py)
 INDEX_EMA = "/api/index/ema"                        # the Index EMA page: EMA 9/21 and RSI crossing together (index_ema.py)
+INDEX_MACD = "/api/index/macd"                      # its other rule: MACD 9/21/9 and RSI crossing together (index_macd.py)
 RSI60_KEY, RSI60_EVERY, RSI60_LAG = "/api/rsi60/live", 5, 50
 RSI60_LIVE_LAG = 8                               # with the feed: seconds after a candle ends, for its last prices to come
 RSI60_WAKE = threading.Event()                    # events: candle.closed wakes the board loop (lag 0 for that slot)
@@ -285,6 +286,7 @@ def save_index_rsi(sb, indices) -> None:
     except Exception as exc:                                             # noqa: BLE001
         log.info("index RSI skipped: %s", str(exc)[:120])
     save_index_ema(sb, indices, long)
+    save_index_macd(sb, indices, long)
 
 
 def _long(data, now) -> dict:
@@ -316,6 +318,28 @@ def save_index_ema(sb, indices, long: dict | None = None) -> None:
         push.quietly(push.ema_board, out, now)
     except Exception as exc:                                             # noqa: BLE001
         log.info("index EMA skipped: %s", str(exc)[:120])
+
+
+def save_index_macd(sb, indices, long: dict | None = None) -> None:
+    """The MACD + RSI signals (index_macd.py), last, on the same candles, and their notifications. No event."""
+    from . import push
+    try:
+        from .index_ema import with_options
+        from .index_macd import board
+        from .index_rsi import official_close
+        now = datetime.now(IST)
+        out = board(indices.get(), now, official_close(now), long)
+        if not out["ok"]:
+            return
+        try:                                                             # which call / put each signal of today names
+            from .scanner import _groww
+            with_options(out, now, _groww())
+        except Exception:                                                # noqa: BLE001 - the board goes out without them
+            log.info("index MACD options skipped", exc_info=True)
+        sb.put(INDEX_MACD, out)
+        push.quietly(push.macd_board, out, now)
+    except Exception as exc:                                             # noqa: BLE001
+        log.info("index MACD skipped: %s", str(exc)[:120])
 
 
 def rsi60_loop(sb, stop: threading.Event) -> None:

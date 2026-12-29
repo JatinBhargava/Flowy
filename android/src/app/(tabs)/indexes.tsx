@@ -10,7 +10,7 @@ import { lightOf } from "@/components/light";
 import { Limits } from "@/components/limits";
 import { atR, LevelLine, Pill } from "@/components/trade";
 import { Block, Chip, Chips, Dot, EDGE, Fold, Note, Pick, Reveal, Rule, Scroll, SIDE, SideTag, Slides, T, Turn } from "@/components/ui";
-import { type Boards, FEW, type Indexes, type IndexRow, optionLabel, type Pulse, readIndex, type Rule as IndexRule, RULES, type Sig, type Tf, TFS, type Turned, useEmaBoard, useTabBoards } from "@/lib/boards";
+import { type Boards, FEW, type Indexes, type IndexRow, optionLabel, type Pulse, readIndex, type Rule as IndexRule, RULES, type Sig, type Tf, TFS, type Turned, usePairBoard, useTabBoards } from "@/lib/boards";
 import { candle, dated, dayName, dm, dmy, ist, pct, pts, startOf, swing, tfName } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { useKept } from "@/lib/kept";
@@ -81,7 +81,8 @@ function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; 
           {s.state && <T s={12} b>{stateWords(s, tf)}</T>}
           {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} best={s.best} running /> : !swing(tf) && (!s.state || s.state === "confirmed") && <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
           {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: turned(s.ema_day, s.ema_at, tf, s.day), 1: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
-          {!s.ema_at && s.rsi_at && <T s={12} soft>{s.rsi_at === s.at && s.rsi_day === s.day ? tt("RSI crossed and MACD agreed on this candle") : tt("RSI crossed on the {0} candle, MACD agreed on this one", { 0: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
+          {s.macd_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: MACD {0} · RSI {1}", { 0: turned(s.macd_day, s.macd_at, tf, s.day), 1: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
+          {!s.ema_at && !s.macd_at && s.rsi_at && <T s={12} soft>{s.rsi_at === s.at && s.rsi_day === s.day ? tt("RSI crossed and MACD agreed on this candle") : tt("RSI crossed on the {0} candle, MACD agreed on this one", { 0: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
           {c && <View style={{ flexDirection: "row", justifyContent: "space-between" }}>{([["Open", c.o], ["High", c.h], ["Low", c.l], ["Close", c.c]] as const).map(([k, v]) => <View key={k}><T s={12} soft>{tt(k)}</T><T s={12} c={th.quiet}>{pts(v)}</T></View>)}</View>}
         </View></Reveal>
       )}
@@ -89,19 +90,19 @@ function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; 
   );
 }
 
-/** The EMA rule's two halves as they stand now, each with when it last crossed: a signal needs both to turn the same way. */
+/** The EMA + RSI or MACD + RSI rule's two halves as they stand now, each with when it last crossed: a signal needs both to turn the same way. */
 function Halves({ x, tf }: { x: IndexRow; tf: Tf }) {
   const th = useTheme();
   const f = x.tf[tf]!;
   const half = (label: string, v: Turned | null | undefined) => v && (
     <View style={{ flex: 1, minWidth: 0, borderRadius: 12, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: th.muted }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name={v.side === "buy" ? "arrow-up" : "arrow-down"} size={12} color={v.side === "buy" ? th.gain : th.loss} /><T s={12} b numberOfLines={1} style={{ flexShrink: 1 }}>{label}</T></View>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}><Ionicons name={v.side === "buy" ? "arrow-up" : "arrow-down"} size={12} color={v.side === "buy" ? th.gain : th.loss} /><T s={12} b style={{ flexShrink: 1 }}>{label}</T></View>
       <T s={12} c={th.quiet} numberOfLines={1}>{tt("since {0}", { 0: tf === "1440" ? dmy(v.day) : `${v.day === x.day ? "" : `${dm(v.day)} `}${startOf(v.at, Number(tf))}` })}</T>
     </View>
   );
   return (
     <View style={{ flexDirection: "row", gap: 8 }}>
-      {half(f.ema?.side === "buy" ? tt("EMA 9 above 21") : tt("EMA 9 below 21"), f.ema)}
+      {f.macd_turn ? half(f.macd_turn.side === "buy" ? tt("MACD above line") : tt("MACD below line"), f.macd_turn) : half(f.ema?.side === "buy" ? tt("EMA 9 above 21") : tt("EMA 9 below 21"), f.ema)}
       {half(f.osc?.side === "buy" ? tt("RSI above its line") : tt("RSI below its line"), f.osc)}
     </View>
   );
@@ -118,6 +119,7 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
   const th = useTheme();
   const outcome = useOutcome();
   const [full, setFull] = useState(false);
+  const { width } = useWindowDimensions();
   const [above, setAbove] = useState(0); // where the chart starts in the card
   const r = readIndex(x, tf, d.low, d.high, pulse);
   if (!r) return <View style={{ marginTop: 10 }}><Block><T s={16} b>{x.name}</T><T s={12} soft>{tt("Not here yet: it comes with the next update of the prices.")}</T></Block></View>;
@@ -127,6 +129,8 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
   const odds = past && past[0] >= FEW ? past : undefined;
   const today = x.day === ist().slice(0, 10); // a holiday: the last session's board
   const ema = !!f.chart.fast;
+  const narrow = width < 390; // the button is then its icon alone, so that both MACD values fit
+  const pair = !!f.osc; // two lines crossing together (EMA + RSI, MACD + RSI): no limits
   const dropped = now ? undefined : f.signals.find((s) => s.today); // the day had only signals that were cancelled
   const [state, dot] = forming
     ? [f.macd_on ? (forming === "buy" ? tt("RSI and MACD both point up now: a buy if this candle ends so") : tt("RSI and MACD both point down now: a sell if this candle ends so")) : forming === "buy" ? tt("Crossing up below {0} now: a buy if this candle ends so", { 0: d.low }) : tt("Crossing down above {0} now: a sell if this candle ends so", { 0: d.high }), th.amber]
@@ -158,17 +162,17 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
           </View>
         </View>
         {(now ?? dropped)?.state && <T s={12} soft style={{ paddingLeft: 12, marginTop: -8 }}>{stateWords((now ?? dropped)!, tf)}</T>}
-        {ema && <Halves x={x} tf={tf} />}
+        {pair && <Halves x={x} tf={tf} />}
         {plan && res && (
           <View style={{ gap: 8 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><SideTag long={plan.side === "buy"} /><Pill text={res.word} mood={plan.hit === "target" ? "won" : plan.hit === "sl" ? "lost" : plan.hit === "out" ? "off" : "live"} /><T b c={(res.gain ?? 0) >= 0 ? th.gain : th.loss}>{pct(res.gain)}</T></View>
             <LevelLine levels={{ stop: plan.sl!, entry: plan.price, target: plan.target! }} r={atR({ stop: plan.sl!, entry: plan.price, target: plan.target! }, plan.exit ?? last)} best={plan.best} running />
           </View>
         )}
-        {/* with the EMA rule a signal of the day is said above already: only its option is left to say, so the chart stays in sight */}
-        {k && (!ema || !plan || latest.option) && (
+        {/* with these rules a signal of the day is said above already: only its option is left to say, so the chart stays in sight */}
+        {k && (!pair || !plan || latest.option) && (
           <View style={{ gap: 2 }}>
-            {!(ema && plan) && <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {swing(tf) ? dated(latest.day, latest.at, tf) : `${dayName(latest.day)} ${candle(latest.at, tf)}`}</T>}
+            {!(pair && plan) && <T s={12} soft><T s={12} b>{latest.side === "buy" ? tt("Buy signal candle") : tt("Sell signal candle")}</T> · {swing(tf) ? dated(latest.day, latest.at, tf) : `${dayName(latest.day)} ${candle(latest.at, tf)}`}</T>}
             {latest.today && latest.option && (
               <View accessible accessibilityLabel={tt("Option: buy {0}", { 0: optionLabel(latest.option) })} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
                 <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: latest.side === "buy" ? th.gainBg : th.lossBg }}>
@@ -180,7 +184,7 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
                 </T>
               </View>
             )}
-            {!ema && <Ohlc c={k} />}
+            {!pair && <Ohlc c={k} />}
           </View>
         )}
         {/* only the button opens the full screen; the chart itself slides (user, 23 Dec 2026: "when i click on chart do not make it open") */}
@@ -192,9 +196,9 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
                 <View style={{ flexDirection: "row", gap: 2, marginLeft: 5 }}>{[0, 1, 2].map((i) => <View key={i} style={{ width: 4, height: 2, backgroundColor: th.ink }} />)}</View><T s={12} b>21</T>
               </View>
             )}
-            <T s={12} soft numberOfLines={1} style={{ flex: 1 }}>RSI <T s={12} b c={ema ? undefined : rsi < d.low ? th.gain : rsi > d.high ? th.loss : undefined}>{rsi.toFixed(1)}</T>{ema || f.chart.macd ? " / " : ` · ${tt("Smoothed")} `}<T s={12} b>{ma.toFixed(1)}</T>{f.chart.macd && <> · MACD <T s={12} b>{short(f.chart.macd.at(-1)!)}</T> / <T s={12} b>{short(f.chart.macd_sig!.at(-1)!)}</T></>}</T>
+            <T s={12} soft numberOfLines={1} style={{ flex: 1 }}>RSI <T s={12} b c={pair ? undefined : rsi < d.low ? th.gain : rsi > d.high ? th.loss : undefined}>{rsi.toFixed(1)}</T>{ema || f.chart.macd ? " / " : ` · ${tt("Smoothed")} `}<T s={12} b>{ma.toFixed(1)}</T>{f.chart.macd && <> · MACD <T s={12} b>{short(f.chart.macd.at(-1)!)}</T> / <T s={12} b>{short(f.chart.macd_sig!.at(-1)!)}</T></>}</T>
             <Pressable accessibilityRole="button" accessibilityLabel={`${tt("Full screen")}: ${x.name}`} onPress={() => setFull(true)} hitSlop={8}
-            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 28, opacity: pressed ? 0.6 : 1 })}><Ionicons name="expand" size={15} color={th.brand} /><T s={12} b c={th.brand}>{tt("Full screen")}</T></Pressable>
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, height: 28, opacity: pressed ? 0.6 : 1 })}><Ionicons name="expand" size={15} color={th.brand} />{!(f.chart.macd && narrow) && <T s={12} b c={th.brand}>{tt("Full screen")}</T>}</Pressable>
           </View>
           {/* inside the card's padding, so it sits in the middle (user, 23 Dec 2026: "it looks like going in left too much") */}
           {above > 0 && room > 0 ? <IndexChart chart={f.chart} plan={plan} low={d.low} high={d.high} height={chartH} trend={trend} /> : <View style={{ height: 240 }} />}
@@ -265,12 +269,15 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
   // the rule shown (user, 25 Dec 2026: "push this also as dropdown in index in app so user able to switch")
   const [rule, setRule, known] = useKept<IndexRule>("index:rule", "rsi", RULES);
   const ema = rule === "ema";
+  const macd = rule === "macd";
   const here = useIsFocused();
-  const emaBoard = useEmaBoard(ema && here);
-  const index = ema ? emaBoard : b.index;
+  const emaBoard = usePairBoard("ema", ema && here);
+  const macdBoard = usePairBoard("macd", macd && here);
+  const index = ema ? emaBoard : macd ? macdBoard : b.index;
   const rules = [
     ["rsi", tt("RSI limits"), tt("RSI turns up when low or down when high. The limits are yours.")],
     ["ema", tt("EMA + RSI"), tt("EMA 9 crosses EMA 21 and RSI crosses its line, both the same way.")],
+    ["macd", tt("MACD + RSI"), tt("MACD 9/21/9 crosses its signal line and RSI crosses its line, both the same way.")],
   ] as const;
   const [page, setPage] = useState(0);
   const [lines, setLines] = useKept<"on" | "off">("index:trend-lines", "off", ["on", "off"]); // on the RSI, only to look at
@@ -289,8 +296,8 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
   const parts = TFS.map((v) => [v, tfName(v)] as const);
   return (
     // drawn again once the saved part is read, so that the pager starts on it (else it stays on 5 while the switch says 15)
-    <Slides<Tf> key={loaded ? "kept" : "first"} swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<IndexBell ema={ema} />}
-      head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} />{!ema && <Limits />}<Chip role="checkbox" icon="trending-up-outline" text={tt("Trend lines")} label={tt("Trend lines on the RSI")} on={trend} onPress={() => setLines(trend ? "off" : "on")} /></Chips>}>
+    <Slides<Tf> key={loaded ? "kept" : "first"} swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<IndexBell rule={rule} />}
+      head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} />{rule === "rsi" && <Limits />}<Chip role="checkbox" icon="trending-up-outline" text={tt("Trend lines")} label={tt("Trend lines on the RSI")} on={trend} onPress={() => setLines(trend ? "off" : "on")} /></Chips>}>
       {(v) => (
       <View style={{ flex: 1 }} onLayout={(e) => setPage(e.nativeEvent.layout.height)}>
       <Scroll refresh={() => Promise.all([index.refresh(), pulse.refresh()])}>
@@ -300,7 +307,8 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
             {trend && <Note>{tt("Trend lines: the falling line joins the last two lower highs of the RSI, the rising line its last two higher lows. A triangle marks the candle where the RSI broke a line. A line appears 3 candles after its second point, so old charts look better than live ones. Only to look at: they change no signal.")}</Note>}
             {swing(v) && <Note>{tt("Signals here are rare and run for days or weeks. There is no 15:15 exit: one stays open until its target or stop loss.")}</Note>}
             {ema && <Note>{tt("Buy: EMA 9 crosses above EMA 21 and RSI 14 crosses above its line (SMA 14), however many candles apart, while both still hold. Sell: both cross below. Each EMA cross gives one signal at most. It is confirmed once the EMAs are 0.05 × ATR apart, and the entry, SL and target count from there. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
-            {!ema && !limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}
+            {macd && <Note>{tt("Buy: MACD 9/21/9 crosses above its signal line and RSI 14 crosses above its line (SMA 14), at any RSI level and however many candles apart, while both still hold. Sell: both cross below. Each MACD cross gives one signal at most. Tested on 2020–26 with no reliable profit: information only.")}</Note>}
+            {rule === "rsi" && !limits && <Note>{tt("Buy: RSI 14 crosses above its smoothed line (SMA 14) below {0}. Sell: it crosses below it above {1}. Tested on 2020–26 with no reliable profit: information only.", { 0: d.low, 1: d.high })}</Note>}
           </>
         ) : <Note>{index.failed ? tt("Could not load. Pull down to try again.") : tt("Loading…")}</Note>}
       </Scroll>

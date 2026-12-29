@@ -3,13 +3,14 @@ giving option to opt-in for notification on current filter applied"). Every kind
 
     WHO      each user's choice is kept with their account (Supabase Auth user_metadata "push", written by the app):
              {"devices": [{"t": FCM token, "lang": "en" | "hi" | "hinglish"}], "index": ["15", ...] timeframes or null,
-              "ema": the same for the EMA + RSI signals,
+              "ema": the same for the EMA + RSI signals, "macdrsi": for the MACD + RSI signals,
               "stocks": {"r5": "60" | "55" | "50", "min": 1.5, "unit": "pct" | "rs"} or null, "orders": true | false,
               "orb": {"range": "09:30" | "09:45", "volume": 0 | 2 | 3 | 5, "sides": "mixed" | "long" | "short", "max_stop": 0-3,
               "trend": true | false} or null}
     INDEX    a cross that has just finished, at the user's own limits (user_metadata "index_rsi"); publisher
     EMA      an EMA + RSI signal that has just been confirmed (index_ema.py; user, 27 Dec 2026: "also add notification for
              ema+rsi"); publisher
+    MACD     a MACD + RSI signal whose candle has just finished (index_macd.py; 29 Dec 2026); publisher
     STOCKS   a stock that newly passes the user's filter on the RSI 60 board, once a stock a day; publisher
     BREAKOUTS a stock that leaves its range while it passes the user's Breakouts filter: orb_alerts.py; publisher
     ORDERS   the owner's own trades (aitrader/manual_trades.py): filled, closed, failed, without a stop loss. Only to a
@@ -173,7 +174,7 @@ def clean(user: dict) -> dict | None:
     lv = lv if isinstance(lv, dict) else {}
     num = lambda k: float(lv[k]) if isinstance(lv.get(k), (int, float)) and not isinstance(lv.get(k), bool) else None  # noqa: E731
     return {"id": str(user.get("id")), "email": (user.get("email") or "").lower(), "devices": devices,
-            "index": tfs("index"), "ema": tfs("ema"), "macd": lv.get("macd") is True,
+            "index": tfs("index"), "ema": tfs("ema"), "macdrsi": tfs("macdrsi"), "macd": lv.get("macd") is True,
             "low": num("low"), "high": num("high"), "stocks": stocks, "orb": orb, "orders": p.get("orders") is True}
 
 
@@ -272,7 +273,7 @@ def index_text(x: dict, lang: str) -> tuple[str, str]:
         parts += [f"{say('sl', lang)} {x['sl']:,.2f}", f"{say('target', lang)} {x['target']:,.2f}"]
     from .index_options import label
     o = label(x.get("option"))
-    return (f"{x['name']} · {say(x['side'], lang)}{' · RSI + MACD' if x.get('macd') else ''} · {frame_name(x['tf'], lang)}",
+    return (f"{x['name']} · {say(x['side'], lang)}{' · RSI limits + MACD' if x.get('macd') else ''} · {frame_name(x['tf'], lang)}",
             " · ".join(parts) + f" · {x['at']}" + (f"\n{say('option', lang, o=o)}" if o else ""))
 
 
@@ -330,6 +331,24 @@ def ema_text(x: dict, lang: str) -> tuple[str, str]:
 
 def ema_board(board: dict, now: datetime) -> int:
     return _signals(board, now, "ema", ema_new, ema_text, lambda x: f"/indexes?rule=ema&tf={x['tf']}", lambda x: f"ema-{x['name']}-{x['tf']}")
+
+
+# ---------------------------------------------------------------- MACD + RSI signals on the indexes
+
+def macd_new(board: dict, who: dict, now: datetime) -> list[dict]:
+    """The MACD + RSI signals (index_macd.board) whose candle has just finished on the timeframes this user follows."""
+    return [{"name": row["name"], "tf": tf, **{k: s.get(k) for k in ("side", "at", "price", "sl", "target", "option", "day")}}
+            for row in board.get("rows") or [] for tf in who["macdrsi"] for s in (row["tf"].get(tf) or {}).get("signals") or []
+            if s["day"] == now.date().isoformat() and 0 <= _ago(now, s["at"]) <= FRESH_MIN]
+
+
+def macd_text(x: dict, lang: str) -> tuple[str, str]:
+    _, text = index_text({**x, "at": _candle(x["at"], x["tf"], x["day"])}, lang)
+    return f"{x['name']} · {say(x['side'], lang)} · MACD + RSI · {frame_name(x['tf'], lang)}", text
+
+
+def macd_board(board: dict, now: datetime) -> int:
+    return _signals(board, now, "macdrsi", macd_new, macd_text, lambda x: f"/indexes?rule=macd&tf={x['tf']}", lambda x: f"macd-{x['name']}-{x['tf']}")
 
 
 # ---------------------------------------------------------------- stocks on the user's filter

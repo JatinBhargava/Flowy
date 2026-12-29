@@ -1398,5 +1398,37 @@
   "Trend lines on the RSI": [
     "RSI पर ट्रेंड लाइन",
     "RSI par trend lines"
+  ],
+  "MACD + RSI signals": [
+    "MACD + RSI सिग्नल",
+    "MACD + RSI signals"
+  ],
+  "NIFTY 50 and BANK NIFTY, when both have crossed the same way": [
+    "NIFTY 50 और BANK NIFTY, जब दोनों एक ही तरफ़ क्रॉस कर लें",
+    "NIFTY 50 aur BANK NIFTY, jab dono ek hi taraf cross kar lein"
+  ],
+  "Candle that crossed: MACD {0} · RSI {1}": [
+    "क्रॉस वाली कैंडल: MACD {0} · RSI {1}",
+    "Cross wali candle: MACD {0} · RSI {1}"
+  ],
+  "MACD above line": [
+    "MACD लाइन के ऊपर",
+    "MACD line ke upar"
+  ],
+  "MACD below line": [
+    "MACD लाइन के नीचे",
+    "MACD line ke neeche"
+  ],
+  "MACD 9/21/9 crosses its signal line and RSI crosses its line, both the same way.": [
+    "MACD 9/21/9 अपनी सिग्नल लाइन को और RSI अपनी लाइन को, दोनों एक ही तरफ़ क्रॉस करें।",
+    "MACD 9/21/9 apni signal line ko aur RSI apni line ko, dono ek hi taraf cross karein."
+  ],
+  "Buy: MACD 9/21/9 crosses above its signal line and RSI 14 crosses above its line (SMA 14), at any RSI level and however many candles apart, while both still hold. Sell: both cross below. Each MACD cross gives one signal at most. Tested on 2020–26 with no reliable profit: information only.": [
+    "खरीद: MACD 9/21/9 अपनी सिग्नल लाइन के ऊपर और RSI 14 अपनी लाइन (SMA 14) के ऊपर क्रॉस करे, RSI किसी भी स्तर पर हो और बीच में कितनी भी कैंडल हों, जब तक दोनों बने रहें। बिक्री: दोनों नीचे क्रॉस करें। हर MACD क्रॉस पर ज़्यादा से ज़्यादा एक सिग्नल। 2020–26 की जाँच में भरोसेमंद मुनाफ़ा नहीं मिला: सिर्फ़ जानकारी के लिए।",
+    "Buy: MACD 9/21/9 apni signal line ke upar aur RSI 14 apni line (SMA 14) ke upar cross kare, RSI kisi bhi level par ho aur beech mein kitni bhi candles hon, jab tak dono bane rahein. Sell: dono neeche cross karein. Har MACD cross par zyada se zyada ek signal. 2020–26 ke test mein bharosemand munafa nahi mila: sirf jaankari ke liye."
+  ],
+  "MACD + RSI": [
+    "MACD + RSI",
+    "MACD + RSI"
   ]
 }

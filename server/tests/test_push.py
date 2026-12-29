@@ -70,7 +70,7 @@ def test_index_with_macd_is_told_once_macd_agrees(phone):
     assert P.index_board(b, datetime(2026, 12, 23, 10, 5)) == 1 and "MACD" not in sent[0][0]      # only who has it off
     f["macd"] = [[0, "buy", "2026-12-23", "10:15", 25010.0, 25.0, 24900.0, 25230.0, None, None, None, 1, 2, 3, None, None, "2026-12-23", "10:00"]]
     assert P.index_board(b, NOW) == 1
-    assert sent[1][0] == "NIFTY 50 · Buy signal · RSI + MACD · 15 min" and "25,010.00" in sent[1][1] and "10:15" in sent[1][1]
+    assert sent[1][0] == "NIFTY 50 · Buy signal · RSI limits + MACD · 15 min" and "25,010.00" in sent[1][1] and "10:15" in sent[1][1]
     assert P.index_board(b, NOW) == 0
 
 
@@ -113,6 +113,25 @@ def test_ema_reads_the_real_board(phone):
         told += P.ema_board(E.board({"NIFTY 50": d}, now), now)
     last = E.board({"NIFTY 50": d}, datetime(2026, 12, 23, 15, 31))["rows"][0]["tf"]
     assert told == len(sent) == sum(s["today"] and s["state"] == "confirmed" for f in last.values() for s in f["signals"]) > 0
+
+
+def test_macd_rsi_reads_the_real_board_and_only_for_who_asked(phone):
+    from aitrader import index_macd as M
+    from tests.test_index_ema import _walk
+    users, sent = phone
+    users.append(user(macdrsi=["5", "15", "30", "x"]))
+    d, told = _walk(4), 0
+    for m in range(9 * 60 + 20, 15 * 60 + 35, 5):
+        now = datetime(2026, 12, 23, m // 60, m % 60, 20)
+        b = M.board({"NIFTY 50": d}, now)
+        told += P.macd_board(b, now)
+        assert P.macd_board(b, now) == 0                               # each once
+    last = M.board({"NIFTY 50": d}, datetime(2026, 12, 23, 15, 31))["rows"][0]["tf"]
+    assert told == len(sent) == sum(s["today"] for f in last.values() for s in f["signals"]) > 0
+    assert all("· MACD + RSI ·" in t[0] and "Entry" in t[1] for t in sent)
+    users[:] = [user(index=["5"], ema=["5"])]
+    b = M.board({"NIFTY 50": d}, datetime(2026, 12, 23, 15, 31))
+    assert P.macd_board(b, datetime(2026, 12, 23, 15, 31)) == 0
 
 
 def row(sym, target=102.0, since="10:15", **kw):

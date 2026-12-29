@@ -17,7 +17,7 @@ export interface Filter { r5: R5; min: number; unit: "pct" | "rs" }
 /** The Breakouts page's filter, without "Show": a message comes at the break itself. */
 export interface OrbWish { range: "09:30" | "09:45"; volume: 0 | 2 | 3 | 5; sides: "mixed" | "long" | "short"; max_stop: number; trend: boolean }
 interface Device { t: string; lang: string }
-export interface Wants { /** the RSI limits signals */ index: Tf[] | null; /** the EMA + RSI signals */ ema: Tf[] | null; stocks: Filter | null; orb: OrbWish | null; orders: boolean }
+export interface Wants { /** the RSI limits signals */ index: Tf[] | null; /** the EMA + RSI signals */ ema: Tf[] | null; /** the MACD + RSI signals */ macdrsi: Tf[] | null; stocks: Filter | null; orb: OrbWish | null; orders: boolean }
 interface State {
   wants: Wants;
   /** the account was read: the switches say what is really on */ known: boolean;
@@ -29,7 +29,7 @@ interface State {
 /** Expo Go and the browser cannot get them. */
 const able = () => Platform.OS === "android" && !isRunningInExpoGo();
 export const CAN = able();
-const NONE: Wants = { index: null, ema: null, stocks: null, orb: null, orders: false };
+const NONE: Wants = { index: null, ema: null, macdrsi: null, stocks: null, orb: null, orders: false };
 const PAGES = ["/", "/rsi", "/orb", "/indexes"];
 const MINE = "push:token";
 
@@ -40,7 +40,7 @@ const set = (part: Partial<State>) => {
   heard.forEach((f) => f());
 };
 export const usePush = () => useSyncExternalStore((f) => (heard.add(f), () => void heard.delete(f)), () => state, () => state);
-const any = (w: Wants) => !!w.index?.length || !!w.ema?.length || !!w.stocks || !!w.orb || w.orders;
+const any = (w: Wants) => !!w.index?.length || !!w.ema?.length || !!w.macdrsi?.length || !!w.stocks || !!w.orb || w.orders;
 
 // only when needed: in Expo Go the package itself reports an error
 const notifications = () => import("expo-notifications");
@@ -49,7 +49,7 @@ function read(meta: Record<string, unknown>): { wants: Wants; devices: Device[] 
   const p = (meta.push ?? {}) as Partial<Wants> & { devices?: Device[] };
   const tfs = (v: Tf[] | null | undefined) => (Array.isArray(v) && v.length ? v : null);
   return {
-    wants: { index: tfs(p.index), ema: tfs(p.ema), stocks: p.stocks ?? null, orb: p.orb ?? null, orders: p.orders === true },
+    wants: { index: tfs(p.index), ema: tfs(p.ema), macdrsi: tfs(p.macdrsi), stocks: p.stocks ?? null, orb: p.orb ?? null, orders: p.orders === true },
     devices: Array.isArray(p.devices) ? p.devices.filter((d) => typeof d?.t === "string") : [],
   };
 }
