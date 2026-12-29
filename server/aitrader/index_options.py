@@ -16,6 +16,7 @@ import csv
 import io
 import json
 import logging
+import threading
 import urllib.request
 from datetime import date, datetime
 from pathlib import Path
@@ -24,10 +25,16 @@ log = logging.getLogger("aitrader.index_options")
 
 UNDER = {"NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY"}
 DIR = Path("runs")
+_ONE = threading.Lock()
 HOLD = {"240": 14, "1440": 30}         # days: about what half of the past signals took to their SL or target (index_ema.py)
 
 
 def contracts(day: date, fetch=None, folder: Path = DIR) -> list[list]:
+    with _ONE:                                                         # the boards and index_chain ask from two threads: one download
+        return _contracts(day, fetch, folder)
+
+
+def _contracts(day: date, fetch, folder: Path) -> list[list]:
     """[underlying, expiry, strike, CE/PE, trading symbol, lot] of NIFTY / BANKNIFTY options not expired on ``day``."""
     f = folder / f"index_options-{day:%Y%m%d}.json"
     try:

@@ -1,10 +1,17 @@
 import { Fragment, type ReactNode } from "react";
+import { Link } from "react-router";
 
 import { CELL, SUB, TH } from "@/components/board";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { candle, dmy, type IndexSignal, istDay, optionLabel, outcome, pts, swing, tone } from "@/lib/index-signal";
+import { candle, dmy, type IndexOption, type IndexSignal, istDay, optionLabel, outcome, pts, swing, tone } from "@/lib/index-signal";
 import { cn } from "@/lib/utils";
+
+/** The option planner, filled in with a signal's option at its latest premium (pages/option-plan.tsx). */
+const planLink = (o: IndexOption) => {
+  const px = o.now ?? o.premium;
+  return `/option-plan?${new URLSearchParams({ u: o.under, k: o.kind, s: String(o.strike), l: String(o.lot), x: o.expiry, ...(px != null && { p: String(px) }) })}`;
+};
 
 /** An index's last signals, newest first; `sub` is the small line under Buy / Sell. */
 export function SignalTable<S extends IndexSignal>({ signals, tf, price, sub }: { signals: S[]; tf: string; price: number; sub: (s: S) => ReactNode }) {
@@ -48,16 +55,22 @@ export function SignalTable<S extends IndexSignal>({ signals, tf, price, sub }: 
           {s.today && s.option && (
             <tr>
               <td colSpan={6} className="pt-0 pr-4 pb-2 pl-4">
-                <span aria-label={tt("Option: buy {0}", { 0: optionLabel(s.option) })} title={tt("lot {0}", { 0: s.option.lot })}
-                  className="flex w-fit max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md bg-muted px-2 py-1 text-[0.7rem] text-foreground">
-                  <span className="text-muted-foreground">{tt("Option to buy")}</span>
-                  <span className={cn("font-semibold", s.side === "buy" ? "text-gain" : "text-loss")}>{s.option.kind}</span>
-                  <span className="font-medium tabular-nums">{s.option.under} {s.option.strike} · {optionLabel(s.option).split(" · ")[1]}</span>
-                  <span className="text-muted-foreground tabular-nums">
-                    {tt("lot {0}", { 0: s.option.lot })}
-                    {s.option.premium != null && ` · ₹${s.option.premium}${s.option.now != null ? ` → ₹${s.option.now}` : ""}`}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span aria-label={tt("Option: buy {0}", { 0: optionLabel(s.option) })} title={tt("lot {0}", { 0: s.option.lot })}
+                    className="flex w-fit max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-md bg-muted px-2 py-1 text-[0.7rem] text-foreground">
+                    <span className="text-muted-foreground">{tt("Option to buy")}</span>
+                    <span className={cn("font-semibold", s.side === "buy" ? "text-gain" : "text-loss")}>{s.option.kind}</span>
+                    <span className="font-medium tabular-nums">{s.option.under} {s.option.strike} · {optionLabel(s.option).split(" · ")[1]}</span>
+                    <span className="text-muted-foreground tabular-nums">
+                      {tt("lot {0}", { 0: s.option.lot })}
+                      {s.option.premium != null && ` · ₹${s.option.premium}${s.option.now != null ? ` → ₹${s.option.now}` : ""}`}
+                    </span>
                   </span>
-                </span>
+                  <Link to={planLink(s.option)} aria-label={tt("Plan {0}: SL, target and lots", { 0: optionLabel(s.option) })}
+                    className="rounded-md py-1 text-[0.7rem] font-medium underline underline-offset-4 outline-none hover:no-underline focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:px-1 pointer-coarse:py-2.5">
+                    {tt("Plan")}
+                  </Link>
+                </div>
               </td>
             </tr>
           )}

@@ -19,6 +19,8 @@ minutes: restore the state, install, load the candles, answer the pages, save, e
             The ORB page moves each card's price with it and flags a breakout as it happens, between the runs. The
             prices also go to live_prices. (The EMA page's presets were re-scanned here every 60 s until the page was
             removed, 21 Dec 2026.)
+    chain   every 5 s in market hours, NIFTY and BANK NIFTY option premiums near the index (index_chain.py), saved as
+            "/api/index/chain" for the website's option planner
     rsi60   every 5 minutes, 50 s after each 5-minute close (09:20 … 15:30, none 09:29–09:34), on its own thread:
             the RSI 60 board, saved as "/api/rsi60/live"; RSI60_LIVE_LAG s after it while Groww's feed is healthy,
             the newest candles then coming from the feed where Yahoo has not got them yet (rsi60_live.fill)
@@ -458,6 +460,8 @@ def main() -> None:
     rsi60_live.start()                                                 # candles and every page's live prices
     from . import live_px                                              # those prices on Supabase Realtime, every 2 s
     live_px.start(Supabase(), lambda day: bool(load_state(day).get("closed")))
+    from . import index_chain                                          # option premiums for the website's planner, every 5 s
+    index_chain.start(Supabase(), lambda day: bool(load_state(day).get("closed")))
     from . import events                                               # after a restart: what was left unfinished
     events.BUS.catch_up()
     cleaned = None
