@@ -221,7 +221,7 @@ function RealRow({ t, busy, onAct }: { t: RealTrade; busy: boolean; onAct: (x: I
       </View>
       <T s={12} soft>
         {t.status === "offered" ? tt("1 lot about {0} · could lose about {1} · {2} s left", { 0: rs(t.cost ?? 0), 1: rs(t.est_loss ?? 0), 2: t.left_s })
-          : t.fill ? tt("bought at ₹{0} · stop ₹{1}", { 0: t.fill, 1: t.sl ?? "—" }) : (t.why ?? end?.what ?? "")}
+          : t.fill ? tt("bought at ₹{0} · stop ₹{1}", { 0: t.fill, 1: t.sl ?? "—" }) + (t.trail ? ` · ${tt("trailing SL {0}", { 0: t.trail.toLocaleString("en-IN") })}` : "") : (t.why ?? end?.what ?? "")}
       </T>
       {t.status === "closed" && <T s={12} soft>{t.elsewhere ? tt("Sold in the Groww app: see its result there.") : t.why}</T>}
       {["waiting", "open", "exiting"].includes(t.status) && end ? <T s={12} soft>{end.at} {end.what}</T> : null}
@@ -273,8 +273,9 @@ function IndexModes({ a }: { a: IndexAgentView }) {
         <T b>{tt("How it trades")}</T>
         <T s={12} soft>{tt("NIFTY 50 and BANK NIFTY, on MACD + RSI signals from 5 and 15 minutes only.")}</T>
         <T s={12} soft>{tt("Only signals the Index tab shows as confirmed, one trade at a time on each index.")}</T>
+        <T s={12} soft>{tt("After a trade makes 1R (as much as it risked), its SL follows 3 ATR behind the best price and never moves back. There is no target; it is out by 15:14.")}</T>
         <T s={12} soft>{tt("Paper results are in points of the index, not an option's premium.")}</T>
-        <T s={12} soft>{tt("On 2020 to 2026 prices this rule lost after costs: 0.11R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</T>
+        <T s={12} soft>{tt("On 2020 to 2026 prices this rule lost after costs: 0.07R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</T>
       </Block>
     </View>
   );
@@ -451,7 +452,7 @@ function Signal({ s }: { s: AgentSignal }) {
             <T s={12} b c={s.side === "buy" ? th.gain : th.loss}>{s.side === "buy" ? tt("Buy") : tt("Sell")}</T>
             <T s={12} soft>{s.at}</T>
           </View>
-          <T s={12} soft numberOfLines={1}>{SRC[s.source]} · {openNow ? (s.now != null ? (onIndex(s.source) ? tt("now {0}", { 0: s.now.toLocaleString("en-IN") }) : tt("now ₹{0}", { 0: s.now })) : tt("following the price")) : s.taken ? s.ended : s.why}</T>
+          <T s={12} soft numberOfLines={1}>{SRC[s.source]} · {openNow ? (s.now != null ? (onIndex(s.source) ? `${tt("now {0}", { 0: s.now.toLocaleString("en-IN") })} · ${s.trail ? tt("trailing SL {0}", { 0: s.trail.toLocaleString("en-IN") }) : tt("SL {0}", { 0: s.stop.toLocaleString("en-IN") })}` : tt("now ₹{0}", { 0: s.now })) : tt("following the price")) : s.taken ? s.ended : s.why}</T>
         </View>
         <View style={{ alignItems: "flex-end" }}>
           <T b c={openNow ? th.blue : s.taken ? tone(th, r) : th.soft}>{state}</T>

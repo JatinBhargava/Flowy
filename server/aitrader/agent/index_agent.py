@@ -4,8 +4,11 @@ them on, are the order service's (../index_live.py), which only reads this book.
 
     signals   index_macd.py's, the ones the Index tab shows: MACD 9/21/9 and RSI 14 both crossed the same way, once
               confirmed, on 5 and 15 minutes only. Each timeframe is a source with its own scores and rules
-    trade     entry at the close of the candle that confirmed it, the Index tab's SL (last 10 candles) and target (2R);
+    trade     entry at the close of the candle that confirmed it, the Index tab's SL (last 10 candles);
               followed on the live price every 5 s; out at 15:14
+    trailing  (user, 30 Dec 2026: "add stop loss trailing what best for it") once TRAIL_FROM R is made the SL follows TRAIL_ATR x
+              ATR 14 of the 5-minute candles behind the best price, moved at each finished candle, never back; no target, which
+              would cut the few long moves that pay for it. The best trailing of 54 ways on 2020-26: runs/index_trail_study.py, README.md
     guard     3 trades a day, the day stops at -2R (learning.Guard, as the stock agent, counted apart from it), and one
               trade at a time on each index: 5 and 15 minutes can point opposite ways
     paper     its own ₹2,00,000, 1 % at risk a trade, on the index's points: not an option's premium, and not whole lots
@@ -37,6 +40,7 @@ PX = {"NIFTY 50": "NIFTY", "BANK NIFTY": "BANKNIFTY"}      # the board's name �
 COST = 0.00025
 FRESH_MIN = 6                                             # a signal confirmed longer ago is missed, not entered late
 STAGES = [s for s in P.STAGES if s != "News"]             # an index has no results day
+TRAIL_FROM, TRAIL_ATR, ATR_N = 1.0, 3.0, 14
 SAVE_S = 30                                               # how often a price that only moved is saved, for the page
 _LOCK = threading.Lock()
 _SAVED = {"t": 0.0}
@@ -81,6 +85,49 @@ def signals_of(board: dict, now: datetime) -> list[dict]:
     return sorted(out, key=lambda s: s["at"])
 
 
+def trail_of(rec: dict, chart: dict) -> float | None:
+    """Where the trailing SL stands after the finished 5-minute candles of ``chart`` since the entry; None: not begun."""
+    way = 1 if rec["side"] == "buy" else -1
+    entry, risk = rec["entry"], abs(rec["entry"] - rec["stop"])
+    day = datetime.fromisoformat(rec["id"][:10]).strftime("%d %b")
+    atr = before = sl = None
+    best = entry
+    for i, (t, h, l, c) in enumerate(zip(chart["t"], chart["h"], chart["l"], chart["c"])):
+        same = i and chart["t"][i - 1][:6] == t[:6]                                 # without the overnight gap, as index_ema.atr
+        tr = max(h - l, abs(h - before), abs(l - before)) if same else h - l
+        atr, before = tr if atr is None else atr + (tr - atr) / ATR_N, c
+        if t[:6] != day or t[7:] < rec["at"]:
+            continue
+        best = max(best, h) if way > 0 else min(best, l)
+        if way * (best - entry) >= TRAIL_FROM * risk:
+            new = best - way * TRAIL_ATR * atr
+            new = min(new, c) if way > 0 else max(new, c)
+            if way * (new - (sl if sl is not None else rec["stop"])) > 0:
+                sl = new
+    return None if sl is None else round(sl, 2)
+
+
+def trail(book: dict, board: dict) -> bool:
+    """Every open trade's SL moved up behind the price. True when one moved."""
+    moved = False
+    charts = {r["name"]: (r["tf"].get("5") or {}).get("chart") for r in board.get("rows") or []}
+    for rec in (book.get("today") or {}).get("signals") or []:
+        chart = charts.get(rec["sym"])
+        if rec["state"] != "open" or not rec.get("trails") or not chart:
+            continue
+        way, new, old = 1 if rec["side"] == "buy" else -1, trail_of(rec, chart), rec.get("trail")
+        if new is None or (old is not None and way * (new - old) <= 0):
+            continue
+        rec["trail"], moved = new, True
+        made = way * (new - rec["entry"]) / abs(rec["entry"] - rec["stop"])
+        step = ["Trailing SL", True, f"SL moved to {new} after the {chart['t'][-1][7:]} candle ({made:+.2f}R if hit, before costs)"]
+        if rec["trace"][-1][0] == "Trailing SL":
+            rec["trace"][-1] = step
+        else:
+            rec["trace"].append(step)
+    return moved
+
+
 def decide(book: dict, st: L.State, s: dict, now: datetime, guard: L.Guard = L.Guard()) -> dict:
     """One signal at the moment it comes: Scout, Analyst, Risk guard, the paper trade. {} when it was decided already."""
     t = V._today(book, now.date().isoformat())
@@ -100,13 +147,13 @@ def decide(book: dict, st: L.State, s: dict, now: datetime, guard: L.Guard = L.G
         elif any(x["taken"] and x["state"] == "open" and x["sym"] == s["sym"] for x in t["signals"]):
             why = f"already in a trade on {s['sym']}"
         trace.append(["Risk guard", not why, why or f'trade {t["n"] + 1} of {guard.max_trades}, day {t["tot"]:+.2f}R'])
-    rec = {**s, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "decided": now.timestamp(), "trace": trace}
+    rec = {**s, "target": None, "trails": True, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "decided": now.timestamp(), "trace": trace}
     if not why:
         from ..index_options import label
         t["n"] += 1
         rec["risk_rs"] = book["paper"]["equity"] * P.RISK
         opt = label(s.get("option"))
-        trace.append(["Trade", True, f"paper: ₹{rec['risk_rs']:,.0f} at risk on the index, {s['side']} at {s['entry']}, stop {s['stop']}, target {s['target']} ({now:%H:%M:%S})"
+        trace.append(["Trade", True, f"paper: ₹{rec['risk_rs']:,.0f} at risk on the index, {s['side']} at {s['entry']}, stop {s['stop']}, trailing after +{TRAIL_FROM:g}R ({now:%H:%M:%S})"
                       + (f"; its option on the Index tab: {opt} (not bought)" if opt else "")])
     t["signals"].append(rec)
     return rec
@@ -159,17 +206,22 @@ def _on_board(board: dict, now: datetime) -> None:
     with _LOCK:
         book = _book(now)
         found = signals_of(board, now)
-        if day < book["started"] or day in book["booked"] or not found:
+        if day < book["started"] or day in book["booked"]:
+            return
+        moved = (book.get("today") or {}).get("day") == day and trail(book, board)
+        if not found:
+            if moved:
+                P.save_book(book, BOOK)
             return
         st = load_state()
         if (book.get("today") or {}).get("day", day) != day:     # a day that was never closed (the publisher was down)
             close_day(book, st)
         done = [r for s in found if (r := decide(book, st, s, now))]
-        if done:
+        if done or moved:
             _save(book, st)
         taken = [r for r in done if r["taken"]]
     for r in taken:
-        V._tell(f"Index paper {r['side'].upper()} {r['sym']} ({SOURCES[r['source']]}) at {r['entry']}, stop {r['stop']}, target {r['target']} ({r['at']}).")
+        V._tell(f"Index paper {r['side'].upper()} {r['sym']} ({SOURCES[r['source']]}) at {r['entry']}, stop {r['stop']}, trailing after +{TRAIL_FROM:g}R ({r['at']}).")
 
 
 def tick(now: datetime | None = None) -> None:

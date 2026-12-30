@@ -144,7 +144,9 @@ def watch(book: dict, st: L.State, px: dict, now: datetime) -> list[dict]:
         if last is None:
             continue
         long = rec["side"] == "buy"
-        if (last <= rec["stop"]) if long else (last >= rec["stop"]):
+        if rec.get("trail") and ((last <= rec["trail"]) if long else (last >= rec["trail"])):      # the index agent's
+            settle(book, st, rec, last, "trailing stop", at)
+        elif (last <= rec["stop"]) if long else (last >= rec["stop"]):
             settle(book, st, rec, rec["stop"], "stopped out", at)
         elif rec.get("target") and ((last >= rec["target"]) if long else (last <= rec["target"])):
             settle(book, st, rec, rec["target"], "target hit", at)

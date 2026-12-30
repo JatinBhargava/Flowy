@@ -411,7 +411,7 @@ export interface EventLogView {
  *  is shadow only: it writes down the orders it would send on the Groww cash and never sends one. */
 export type TraceStep = [stage: string, ok: boolean, note: string]
 export interface AgentSignal {
-  source: "orb5" | "rsi60" | "macd5" | "macd15"; sym: string; side: "buy" | "sell"; at: string; entry: number; stop: number; target?: number
+  source: "orb5" | "rsi60" | "macd5" | "macd15"; sym: string; side: "buy" | "sell"; at: string; entry: number; stop: number; target?: number | null; trail?: number
   r?: number; score: number; taken: boolean; why: string | null; ended?: string; traits: string[]; trace: TraceStep[]
   state?: "open" | "closed"; now?: number
 }
@@ -426,7 +426,7 @@ export type RealMode = "off" | "confirm" | "auto";
 export interface RealTrade {
   id: string; sym: string; side: "buy" | "sell"; at: string; option: string | null; status: "offered" | "waiting" | "open" | "exiting" | "closed" | "skipped" | "failed"
   why?: string; exit?: number | boolean | null; premium?: number; cost?: number; est_loss?: number; cash?: number; left_s: number; filled?: number; fill?: number; sl?: number; last?: number; net?: number; elsewhere?: number | null
-  stop: number; target: number; events: { at: string; what: string }[]
+  stop: number; trail?: number; target: number | null; events: { at: string; what: string }[]
 }
 export interface IndexReal { mode: RealMode; risk_pct: number; risks: number[]; enabled: boolean; most: number; net: number; trades: RealTrade[] }
 export type IndexAct = { do: "mode"; mode?: RealMode; risk_pct?: number } | { do: "place" | "skip" | "exit"; id: string };

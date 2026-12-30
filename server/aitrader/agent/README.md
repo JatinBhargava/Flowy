@@ -37,6 +37,17 @@ The rule before any learning, 2020 to 4 Dec 2026 (`runs/index_agent_study.py`, c
 | 15 min | 5,376 | +0.049R | −0.022R ± 0.025 |
 | With the guard | 4,405 | −0.024R | −0.103R ± 0.032 |
 
+**Trailing SL** (user, 30 Dec 2026: "in agent for index add stop loss trailing what best for it"; `runs/index_trail_study.py`, 54 ways
+on 21,508 signals to 15:15): from +1R the SL follows 3 ATR (5-minute candles) behind the best price, no target. After costs:
+
+| | 2R target, fixed SL (before) | Trailing 3 ATR, no target | Difference |
+|---|---|---|---|
+| 5 min | −0.107R | −0.066R | +0.041R ± 0.013, better in 6 of 7 years |
+| 15 min | −0.022R | −0.020R | +0.002R ± 0.013, none |
+
+Trailing with the 2R target kept, breakeven stops and tight trailing (0.5R to 1R, 2 ATR) made little or no difference. A fixed SL with no target did
+as well as this one. Still a loss either way. Real trades follow the same SL.
+
 So it starts from a rule with no edge; 5 minutes loses to its costs. Paper shows whether learning helps.
 
 ## The workflow

@@ -308,3 +308,30 @@ def test_finding_an_order_whose_answer_was_lost():
         X.OptionBroker(Groww([{**row, "average_fill_price": 0}])).status("G7")                  # filled at no price: ask again
     with pytest.raises(RuntimeError):
         X.OptionBroker(Groww([], code="504")).find(o, "OPT", set())                            # unsure is not "none"
+
+
+def test_the_stop_follows_the_paper_trades_trailing_one(b):
+    mode("auto")
+    signal(target=None, trails=True)
+    go(b)
+    go(b, 3)
+    signal(target=None, trails=True, trail=62850.0)
+    b.ix = 63100.0                                                       # past the old target: there is none now
+    assert go(b, 6)[0]["status"] == "open" and go(b, 9)[0]["trail"] == 62850.0
+    signal(target=None, trails=True, trail=62820.0)
+    assert go(b, 12)[0]["trail"] == 62850.0                              # never back
+    X.AGENT_BOOK.write_text("{")
+    assert go(b, 15)[0]["status"] == "open"                              # an unreadable book: the last stop still holds
+    b.ix, b.px = 62849.0, 820.0
+    t = go(b, 18)[0]
+    assert t["status"] == "closed" and t["why"] == "trailing stop" and b.net() == 0
+
+
+def test_out_when_the_paper_trade_was_stopped(b):
+    mode("auto")
+    signal(target=None, trails=True)
+    go(b)
+    go(b, 3)
+    signal(target=None, trails=True, trail=62850.0, state="closed", ended="trailing stop at 10:50")
+    b.ix = 62870.0                                                       # touched and back: out as well
+    assert go(b, 6)[0]["why"] == "trailing stop" and b.net() == 0

@@ -114,8 +114,9 @@ export function Agent() {
           <h2 className="mb-3 font-semibold">{tt("How it trades")}</h2>
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li>{tt("Only signals the Index tab shows as confirmed, one trade at a time on each index.")}</li>
+            <li>{tt("After a trade makes 1R (as much as it risked), its SL follows 3 ATR behind the best price and never moves back. There is no target; it is out by 15:14.")}</li>
             <li>{tt("Paper results are in points of the index, not an option's premium.")}</li>
-            <li>{tt("On 2020 to 2026 prices this rule lost after costs: 0.11R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</li>
+            <li>{tt("On 2020 to 2026 prices this rule lost after costs: 0.07R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</li>
           </ul>
         </section>
         ) : (
@@ -264,7 +265,7 @@ function RealRow({ t, busy, onAct }: { t: RealTrade; busy: boolean; onAct: (x: I
         </p>
         <p className="text-muted-foreground tabular-nums">
           {t.status === "offered" ? tt("1 lot about {0} · could lose about {1} · {2} s left", { 0: rs(t.cost ?? 0), 1: rs(t.est_loss ?? 0), 2: t.left_s })
-            : t.fill ? tt("bought at ₹{0} · stop ₹{1}", { 0: t.fill, 1: t.sl ?? "—" }) : (t.why ?? end?.what ?? "")}
+            : t.fill ? tt("bought at ₹{0} · stop ₹{1}", { 0: t.fill, 1: t.sl ?? "—" }) + (t.trail ? ` · ${tt("trailing SL {0}", { 0: t.trail.toLocaleString("en-IN") })}` : "") : (t.why ?? end?.what ?? "")}
         </p>
         {t.status === "closed" && <p className="text-muted-foreground">{t.elsewhere ? tt("Sold in the Groww app: see its result there.") : t.why}</p>}
         {LIVE.includes(t.status) && end && <p className="text-xs text-muted-foreground">{end.at} {end.what}</p>}
@@ -367,7 +368,7 @@ function Signal({ s }: { s: AgentSignal }) {
             <span className="text-xs tabular-nums text-muted-foreground">{s.at}</span>
             <Badge variant="outline">{tt(SRC[s.source])}</Badge>
           </span>
-          <span className="block truncate text-xs text-muted-foreground">{openNow ? (s.now != null ? (onIndex(s.source) ? tt("now {0}", { 0: s.now.toLocaleString("en-IN") }) : tt("now ₹{0}", { 0: s.now })) : tt("following the price")) : s.taken ? s.ended : s.why}</span>
+          <span className="block truncate text-xs text-muted-foreground">{openNow ? (s.now != null ? (onIndex(s.source) ? `${tt("now {0}", { 0: s.now.toLocaleString("en-IN") })} · ${s.trail ? tt("trailing SL {0}", { 0: s.trail.toLocaleString("en-IN") }) : tt("SL {0}", { 0: s.stop.toLocaleString("en-IN") })}` : tt("now ₹{0}", { 0: s.now })) : tt("following the price")) : s.taken ? s.ended : s.why}</span>
         </span>
         <span className="text-right">
           <span className={cn("block font-semibold tabular-nums", openNow && s.taken ? "text-[var(--line-blue)]" : s.taken ? tone(r) : "text-muted-foreground")}>

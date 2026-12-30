@@ -17,7 +17,9 @@ buy signal its call, a sell its put), bought intraday (MIS: Groww closes it itse
     ENTRY     a limit ENTRY_OVER over the last price; what isn't filled in FILL_S is cancelled
     STOP      a stop-limit sell at the exchange at once. The option's stop is ESTIMATED from the index's: DELTA of its
               distance, x BACKUP so that the index's own stop, watched here, comes first. Refused three times: sold
-    EXIT      the index at the signal's stop or target, "Exit now", or OUT_AT: the stop is cancelled, then sold at market;
+    TRAILING  the index's stop follows the paper trade's trailing SL (index_agent.trail), only ever closer; no target, and out when the
+              paper trade is stopped. The stop at the exchange stays where it was: a last resort should this server be down
+    EXIT      the index at the signal's stop (or target, a trade from before the trailing), "Exit now", or OUT_AT: the stop is cancelled, then sold at market;
               not filled, again as a limit under the price. Switching the mode off never drops an open trade
     ORDERS    written to the day's file BEFORE they are sent. One whose answer was lost is looked up by our reference, then
               among today's orders, for LOST_S before it counts as never sent; a trade is closed only by fills Groww reports
@@ -217,6 +219,22 @@ def _paper(sid: str, day: str) -> dict | None:
     return next((s for s in t.get("signals") or [] if s["id"] == sid), None) if t.get("day") == day else None
 
 
+def _follow(t: dict, day: str, now: datetime) -> bool:
+    """The paper trade's trailing SL taken over. True when the paper trade was stopped. A book that can't be read changes nothing."""
+    if not t.get("trails"):
+        return False
+    try:
+        p = _paper(t["sig"], day)
+    except Exception:                                                  # noqa: BLE001
+        log.warning("index live %s: the agent's book not read", t["id"])
+        return False
+    new, way = (p or {}).get("trail"), 1 if t["side"] == "buy" else -1
+    if new and way * (new - (t.get("trail") or t["stop"])) > 0:
+        t["trail"] = new
+        _note(t, now, f"stop moved to {t['sym']} {new:,.2f}")
+    return bool(p and p["state"] == "closed" and "stop" in (p.get("ended") or ""))
+
+
 def day_net(rec: dict) -> float:
     return sum(t.get("net") or 0 for t in rec["trades"] if t["status"] == "closed")
 
@@ -389,9 +407,11 @@ def step(t: dict, rec: dict, b, now: datetime) -> None:
     if t["status"] == "open":
         way = 1 if t["side"] == "buy" else -1
         ix, px = b.index(t["px"]), b.premium(t["option"])
+        stopped, sl = _follow(t, rec["day"], now), t.get("trail") or t["stop"]
         t["last"], t["now"] = px or t.get("last"), ix or t.get("now")
         why = ("you" if t.get("exit") else "end of the day" if now.time() >= OUT_AT
-               else "target" if ix and way * (ix - t["target"]) >= 0 else "stop" if ix and way * (ix - t["stop"]) <= 0
+               else "target" if ix and t.get("target") and way * (ix - t["target"]) >= 0
+               else ("trailing stop" if t.get("trail") else "stop") if stopped or (ix and way * (ix - sl) <= 0)
                else "stop" if px and px <= tick(t["sl"] * (1 - STOP_UNDER)) else None)
         if not why:
             if _live(stops[-1]):
@@ -432,7 +452,11 @@ def offers(rec: dict, now: datetime) -> list[dict]:
     s = settings()
     if s["mode"] == "off":
         return []
-    today = _read(AGENT_BOOK, {}).get("today") or {}
+    try:
+        today = _read(AGENT_BOOK, {}).get("today") or {}
+    except ValueError:                                                 # nothing new then, but what is open is still watched
+        log.warning("index live: the agent's book not read")
+        return []
     seen, out = {t["sig"] for t in rec["trades"]}, []
     for r in today.get("signals") or [] if today.get("day") == rec["day"] else []:
         at = r.get("decided") or 0
@@ -440,7 +464,7 @@ def offers(rec: dict, now: datetime) -> list[dict]:
             continue
         o = r.get("option") or {}
         t = {"id": f"{len(rec['trades']) + 1:02d}", "sig": r["id"], "sym": r["sym"], "px": r["px"], "source": r["source"], "side": r["side"], "at": r["at"],
-             "entry": r["entry"], "stop": r["stop"], "target": r["target"], "option": o.get("symbol"), "strike": o.get("strike"), "kind": o.get("kind"),
+             "entry": r["entry"], "stop": r["stop"], "target": r.get("target"), "trails": r.get("trails"), "option": o.get("symbol"), "strike": o.get("strike"), "kind": o.get("kind"),
              "expiry": o.get("expiry"), "lot": o.get("lot"), "status": "offered", "until": now.timestamp() + OFFER_S, "events": []}
         rec["trades"].append(t)
         out.append(t)
