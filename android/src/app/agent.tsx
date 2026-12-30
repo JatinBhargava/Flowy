@@ -7,7 +7,7 @@ import { KungfuMark } from "@/components/kungfu";
 import { Block, Cells, Chip, Dot, EDGE, Empty, Head, IconButton, Note, Page, Reveal, Rule, Scroll, SIDE, T, Turn, Wrap } from "@/components/ui";
 import { ist } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentLive, agentView, type TraceStep, useOrders } from "@/lib/orders";
+import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentLive, agentView, type IndexAgentView, type TraceStep, useOrders } from "@/lib/orders";
 import { type Theme, useTheme } from "@/lib/theme";
 
 /*
@@ -15,6 +15,8 @@ import { type Theme, useTheme } from "@/lib/theme";
  * is going with traces, two mode paper and live, once paper start making money will turn on live, use groww capital in
  * shadow not place order"). Server: aitrader/agent/panda.py, GET /orders/agent. Live is shadow only: it writes down the
  * orders it would send on the Groww cash and never sends one.
+ * Its index agent (user, 30 Dec 2026: "add one agent for index also who use macd+rsi and only 5 and 15 min signals"):
+ * index_agent.py, the same screen behind the Stocks / Index chips, paper only.
  */
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -22,7 +24,8 @@ const dm = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 
 const R = (r: number) => `${r >= 0 ? "+" : "−"}${Math.abs(r).toFixed(2)}R`;
 const rs = (v: number) => `${v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 const tone = (th: Theme, v: number) => (v > 0 ? th.gain : v < 0 ? th.loss : th.soft);
-const SRC: Record<string, string> = { orb5: "Breakouts", rsi60: "RSI 60" };
+const SRC: Record<string, string> = { orb5: "Breakouts", rsi60: "RSI 60", macd5: "MACD + RSI · 5 min", macd15: "MACD + RSI · 15 min" };
+const onIndex = (source: string) => source.startsWith("macd");
 
 export default function AgentScreen() {
   const th = useTheme();
@@ -31,6 +34,9 @@ export default function AgentScreen() {
   const [v, setV] = useState<AgentView>();
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [who, setWho] = useState<"stocks" | "index">("stocks");
+  const index = who === "index";
+  const a: IndexAgentView | null | undefined = index ? v?.index : v;
   const load = useCallback(async () => {
     try {
       const r = await agentView();
@@ -72,23 +78,29 @@ export default function AgentScreen() {
         ) : (
           <>
             <Hello v={v} />
-            <Modes v={v} busy={busy} onLive={setLive} />
+            <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: SIDE, marginTop: 4 }}>
+              <Chip role="radio" text={tt("Stocks")} on={!index} onPress={() => setWho("stocks")} />
+              <Chip role="radio" text={tt("Index")} on={index} onPress={() => setWho("index")} />
+            </View>
+            {!a ? <Note>{tt("The index agent can't be read right now. It starts after the server's next update.")}</Note> : (
+            <>
+            {index ? <IndexModes a={a} /> : <Modes v={v} busy={busy} onLive={setLive} />}
             <Head title={tt("Its levels")} note={tt("Every signal goes through these, in order. Tap a signal below to see its trace.")} />
-            <Stages stages={v.stages} />
+            <Stages stages={a.stages} />
             <Head title={tt("Today")} note={tt("Decided the moment each signal comes; followed on the live price to its stop, target or 15:14.")} />
-            {v.today?.signals.length ? (
-              <Block pad={false} gap={0}><Day d={v.today} first live /></Block>
+            {a.today?.signals.length ? (
+              <Block pad={false} gap={0}><Day key={who} d={a.today} first live /></Block>
             ) : (
-              <Note>{tt("No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.")}</Note>
+              <Note>{index ? tt("No signal yet today. MACD + RSI signals on 5 and 15 minutes, as they are confirmed.") : tt("No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.")}</Note>
             )}
-            <Head title={tt("Days")} note={v.days.length ? tt("Newest first, closed after 16:20.") : undefined} />
-            {v.days.length ? <Days days={v.days} /> : <Note>{tt("Nothing closed yet: the first day closes after today's close.")}</Note>}
+            <Head title={tt("Days")} note={a.days.length ? tt("Newest first, closed after 16:20.") : undefined} />
+            {a.days.length ? <Days key={who} days={a.days} /> : <Note>{tt("Nothing closed yet: the first day closes after today's close.")}</Note>}
             <Head title={tt("Rules")} note={tt("Each source learns on its own. Rules change only after the weekly exam.")} />
-            <View style={{ gap: 10 }}>{Object.entries(v.sources).map(([k, s]) => <Source key={k} id={k} s={s} />)}</View>
+            <View style={{ gap: 10 }}>{Object.entries(a.sources).map(([k, s]) => <Source key={k} id={k} s={s} />)}</View>
             <Head title={tt("Rule changes")} />
-            {v.history.length ? (
+            {a.history.length ? (
               <Block pad={false} gap={0}>
-                {v.history.map((h, i) => (
+                {a.history.map((h, i) => (
                   <View key={i}>
                     {i > 0 && <Rule inset={EDGE} />}
                     <View style={{ paddingHorizontal: EDGE, paddingVertical: 12, gap: 2 }}>
@@ -105,7 +117,9 @@ export default function AgentScreen() {
             ) : (
               <Note>{tt("No change yet. The first weekly lesson runs on Friday; a rule changes only with enough proof.")}</Note>
             )}
-            <Note>{tt("Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}</Note>
+            <Note>{index ? tt("Paper only: it never sends an order.") : tt("Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}</Note>
+            </>
+            )}
           </>
         )}
       </Scroll>
@@ -130,24 +144,48 @@ function Hello({ v }: { v: AgentView }) {
   );
 }
 
+/** The paper book: what it is worth, and its trades. */
+function Paper({ p }: { p: AgentView["paper"] }) {
+  const th = useTheme();
+  return (
+    <Block>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <T b style={{ flex: 1 }}>{tt("Paper")}</T>
+        <Pill text={tt("trading")} c={th.blue} bg={th.blueBg} />
+      </View>
+      <View>
+        <T s={28} b c={tone(th, p.net)}>{rs(p.equity)}</T>
+        <T s={12} soft>{tt("from {0}: {1} · {2}", { 0: rs(p.capital), 1: rs(p.net), 2: R(p.r) })}</T>
+      </View>
+      <Cells cells={[[tt("Trades"), String(p.trades)], [tt("Won"), p.win_rate != null ? `${p.win_rate}%` : "—"], [tt("Per trade"), p.trades ? R(p.r / p.trades) : "—", p.trades ? tone(th, p.r) : undefined]]} />
+    </Block>
+  );
+}
+
+/** The index agent's paper book, and what it trades: it has no live part. */
+function IndexModes({ a }: { a: IndexAgentView }) {
+  return (
+    <View style={{ gap: 10, marginTop: 8 }}>
+      <Paper p={a.paper} />
+      <Block>
+        <T b>{tt("How it trades")}</T>
+        <T s={12} soft>{tt("NIFTY 50 and BANK NIFTY, on MACD + RSI signals from 5 and 15 minutes only.")}</T>
+        <T s={12} soft>{tt("Only signals the Index tab shows as confirmed, one trade at a time on each index.")}</T>
+        <T s={12} soft>{tt("Results are in points of the index, not an option's premium.")}</T>
+        <T s={12} soft>{tt("On 2020 to 2026 prices this rule lost after costs: 0.11R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</T>
+      </Block>
+    </View>
+  );
+}
+
 /** Paper and live, side by side; live's switch and how close paper is to turning it on. */
 function Modes({ v, busy, onLive }: { v: AgentView; busy: boolean; onLive: (m: "auto" | "off") => void }) {
   const th = useTheme();
-  const p = v.paper, lv = v.live, pr = v.promote;
+  const lv = v.live, pr = v.promote;
   const tradesOk = pr.trades >= pr.need_trades, upOk = pr.r > 0, recentOk = pr.recent_r > 0;
   return (
     <View style={{ gap: 10, marginTop: 8 }}>
-      <Block>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <T b style={{ flex: 1 }}>{tt("Paper")}</T>
-          <Pill text={tt("trading")} c={th.blue} bg={th.blueBg} />
-        </View>
-        <View>
-          <T s={28} b c={tone(th, p.net)}>{rs(p.equity)}</T>
-          <T s={12} soft>{tt("from {0}: {1} · {2}", { 0: rs(p.capital), 1: rs(p.net), 2: R(p.r) })}</T>
-        </View>
-        <Cells cells={[[tt("Trades"), String(p.trades)], [tt("Won"), p.win_rate != null ? `${p.win_rate}%` : "—"], [tt("Per trade"), p.trades ? R(p.r / p.trades) : "—", p.trades ? tone(th, p.r) : undefined]]} />
-      </Block>
+      <Paper p={v.paper} />
       <Block>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <T b style={{ flex: 1 }}>{tt("Live · shadow")}</T>
@@ -210,17 +248,18 @@ const STAGE_ICON: Record<string, React.ComponentProps<typeof Ionicons>["name"]> 
   Manager: "flag", Journal: "book", Coach: "trending-up", Exam: "ribbon",
 };
 
-/** The nine stages, in order, as a strip that scrolls sideways. */
+/** The stages, in order, as a strip that scrolls sideways. */
 function Stages({ stages }: { stages: string[] }) {
   const th = useTheme();
+  const learn = stages.indexOf("Journal");
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: SIDE, gap: 6, alignItems: "center" }}>
       {stages.map((s, i) => (
         <View key={s} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          {i === 6 && <View style={{ width: 1, height: 28, backgroundColor: th.border, marginHorizontal: 4 }} />}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: i >= 6 ? th.brandBg : th.card }}>
-            <Ionicons name={STAGE_ICON[s] ?? "ellipse"} size={14} color={i >= 6 ? th.brand : th.quiet} />
-            <T s={12} b c={i >= 6 ? th.brand : th.ink}>{`${i + 1} ${tt(s)}`}</T>
+          {i === learn && <View style={{ width: 1, height: 28, backgroundColor: th.border, marginHorizontal: 4 }} />}
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6, height: 36, paddingHorizontal: 12, borderRadius: 18, backgroundColor: i >= learn ? th.brandBg : th.card }}>
+            <Ionicons name={STAGE_ICON[s] ?? "ellipse"} size={14} color={i >= learn ? th.brand : th.quiet} />
+            <T s={12} b c={i >= learn ? th.brand : th.ink}>{`${i + 1} ${tt(s)}`}</T>
           </View>
         </View>
       ))}
@@ -310,7 +349,7 @@ function Signal({ s }: { s: AgentSignal }) {
             <T s={12} b c={s.side === "buy" ? th.gain : th.loss}>{s.side === "buy" ? tt("Buy") : tt("Sell")}</T>
             <T s={12} soft>{s.at}</T>
           </View>
-          <T s={12} soft numberOfLines={1}>{SRC[s.source]} · {openNow ? (s.now != null ? tt("now ₹{0}", { 0: s.now }) : tt("following the price")) : s.taken ? s.ended : s.why}</T>
+          <T s={12} soft numberOfLines={1}>{SRC[s.source]} · {openNow ? (s.now != null ? (onIndex(s.source) ? tt("now {0}", { 0: s.now.toLocaleString("en-IN") }) : tt("now ₹{0}", { 0: s.now })) : tt("following the price")) : s.taken ? s.ended : s.why}</T>
         </View>
         <View style={{ alignItems: "flex-end" }}>
           <T b c={openNow ? th.blue : s.taken ? tone(th, r) : th.soft}>{state}</T>

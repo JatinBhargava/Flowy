@@ -24,7 +24,7 @@ from pathlib import Path
 
 from . import learning as L
 from . import panda as P
-from .traits import SOURCES, traits
+from .traits import NAMES, SOURCES, traits
 
 log = logging.getLogger("aitrader.agent.live")
 
@@ -98,7 +98,7 @@ def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str) 
     t = book["today"]
     long = rec["side"] == "buy"
     risk = abs(rec["entry"] - rec["stop"]) or 0.05
-    r = round(((price - rec["entry"]) if long else (rec["entry"] - price)) / risk - P.COST_R, 3)
+    r = round(((price - rec["entry"]) if long else (rec["entry"] - price)) / risk - rec.get("cost_r", P.COST_R), 3)
     rec.update(state="closed", r=r, exit=price, ended=f"{why} at {at}")
     if rec["taken"]:
         t["tot"] += r
@@ -119,10 +119,10 @@ def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str) 
             t["live"]["r"] += r
             t["live"]["net"] += r * rec["live_risk"]
             t["live"]["n"] += 1
-        rec["trace"].append(["Manager", r > 0, f"{why} at {at}, ₹{price}: {r:+.2f}R"])
+        rec["trace"].append(["Manager", r > 0, f"{why} at {at}, {rec.get('unit', '₹')}{price}: {r:+.2f}R"])
     rec["trace"].append(["Journal", True, f'saved; {"made" if rec["taken"] else "would have made"} {r:+.2f}R'])
     d = st.scores[rec["source"]].nudge(rec["traits"], r)
-    rec["trace"].append(["Coach", True, f'{SOURCES[rec["source"]]} scores moved {d:+.3f}'])
+    rec["trace"].append(["Coach", True, f'{NAMES["src:" + rec["source"]]} scores moved {d:+.3f}'])
     book["journal"].append({"day": t["day"], "at": rec["at"], "source": rec["source"], "traits": rec["traits"], "cands": [], "r": r, "taken": rec["taken"]})
 
 
@@ -136,7 +136,7 @@ def watch(book: dict, st: L.State, px: dict, now: datetime) -> list[dict]:
     for rec in t["signals"]:
         if rec["state"] != "open":
             continue
-        last = (px.get(rec["sym"]) or [None])[0]
+        last = (px.get(rec.get("px", rec["sym"])) or [None])[0]
         if now.time() >= OUT_AT:
             settle(book, st, rec, last or rec["entry"], "squared off", at)
             ended.append(rec)

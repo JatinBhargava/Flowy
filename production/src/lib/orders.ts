@@ -411,7 +411,7 @@ export interface EventLogView {
  *  is shadow only: it writes down the orders it would send on the Groww cash and never sends one. */
 export type TraceStep = [stage: string, ok: boolean, note: string]
 export interface AgentSignal {
-  source: "orb5" | "rsi60"; sym: string; side: "buy" | "sell"; at: string; entry: number; stop: number; target?: number
+  source: "orb5" | "rsi60" | "macd5" | "macd15"; sym: string; side: "buy" | "sell"; at: string; entry: number; stop: number; target?: number
   r?: number; score: number; taken: boolean; why: string | null; ended?: string; traits: string[]; trace: TraceStep[]
   state?: "open" | "closed"; now?: number
 }
@@ -421,12 +421,16 @@ export interface AgentDay {
   live: { on: boolean; r: number; net: number; n: number; cash: number | null }; exam?: AgentExam[]; note?: string
 }
 export interface AgentSource { name: string; on: boolean; v: number; stop: string[]; g: number; w: Record<string, number> }
+/** The index agent (server: aitrader/agent/index_agent.py): MACD + RSI on 5 and 15 minutes, paper only, so no live part. */
+export type IndexAgentView = Pick<AgentView, "name" | "started" | "stages" | "paper" | "sources" | "today" | "days" | "history">
 export interface AgentView {
   ok: boolean; error?: string; name: string; started: string | null; stages: string[]
   paper: { capital: number; equity: number; trades: number; wins: number; r: number; net: number; win_rate: number | null }
   live: { mode: "auto" | "off"; on: boolean; since: string | null; cash: number | null; trades: number; r: number; net: number }
   promote: { trades: number; need_trades: number; r: number; recent_r: number; days: number; demote_r: number }
   sources: Record<string, AgentSource>; today?: AgentDay | null; days: AgentDay[]; history: (AgentExam & { day: string })[]
+  /** missing on an older server, null when it could not be read */
+  index?: IndexAgentView | null
 }
 export const agentView = () => call<AgentView>("/orders/agent", {}, 30_000)
 export const agentLive = (mode: "auto" | "off") =>

@@ -341,6 +341,8 @@ def save_index_macd(sb, indices, long: dict | None = None) -> None:
         except Exception:                                                # noqa: BLE001 - the board goes out without them
             log.info("index MACD options skipped", exc_info=True)
         sb.put(INDEX_MACD, out)
+        from .agent import index_agent
+        index_agent.on_board(out, now)                                   # Dr. Kungfu Panda's index agent: paper only, never raises
         push.quietly(push.macd_board, out, now)
     except Exception as exc:                                             # noqa: BLE001
         log.info("index MACD skipped: %s", str(exc)[:120])
@@ -434,8 +436,9 @@ def start_events() -> None:
     b.listen(["signal.on", "signal.off", "level.hit", "breakout.started", "range.formed"], "cloud", to_cloud)
     if ranges.on_saved not in events.SAVED_HOOKS:
         events.SAVED_HOOKS.append(ranges.on_saved)
-    from .agent import panda_live                                      # Dr. Kungfu Panda: decides at each signal, paper +
+    from .agent import index_agent, panda_live                         # Dr. Kungfu Panda: decides at each signal, paper +
     panda_live.start(b)                                                # live shadow (never an order), follows each trade
+    index_agent.start()                                                # its index agent: MACD + RSI on 5 and 15 minutes, paper only
 
 
 def main() -> None:

@@ -85,11 +85,11 @@ def _board(key: str) -> dict | None:
     return rows[0]["data"] if rows else None
 
 
-def nifty_moves(index_board: dict | None, day: str) -> dict[str, float]:
-    """NIFTY 50's move since the open, in %, at the end of each 5-minute candle of ``day`` ("HH:MM" of the candle's end)."""
+def nifty_moves(index_board: dict | None, day: str, name: str = "NIFTY 50") -> dict[str, float]:
+    """NIFTY 50's (or the index ``name``'s) move since the open, in %, at the end of each 5-minute candle of ``day`` ("HH:MM" of the candle's end)."""
     if not index_board:
         return {}
-    row = next((r for r in index_board.get("rows", []) if r.get("name") == "NIFTY 50"), None)
+    row = next((r for r in index_board.get("rows", []) if r.get("name") == name), None)
     ch = ((row or {}).get("tf", {}).get("5") or {}).get("chart") or {}
     d = datetime.strptime(day, "%Y-%m-%d")
     tag = f"{d.day:02d} {d.strftime('%b')}"
@@ -210,14 +210,14 @@ def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float 
     return day_rec
 
 
-def weekly(book: dict, st: L.State, day: str) -> list[dict]:
+def weekly(book: dict, st: L.State, day: str, propose=L.propose) -> list[dict]:
     """The weekly big lesson (Fridays): proposals from the last 40 days, each examined on older days neither version was
-    built from. Returns the exam lines for the day's trace."""
+    built from. Returns the exam lines for the day's trace. ``propose``: the index agent passes its own sources."""
     days = sorted({e["day"] for e in book["journal"]})
     window = days[-L.WINDOW:]
     older = days[:-L.WINDOW][-10:]
     lines = []
-    for p in L.propose(book["journal"], st.rules, days):
+    for p in propose(book["journal"], st.rules, days):
         if len(older) < 10:
             lines.append({"source": p.source, "kind": p.kind, "why": p.why, "adopted": False,
                           "exam": f"not enough unseen days yet ({len(older)} of 10 older than the {L.WINDOW}-day window): kept v{st.rules[p.source].v}"})
@@ -349,7 +349,17 @@ def view() -> dict:
         "sources": {k: {"name": SOURCES[k], "on": st.rules[k].on, "v": st.rules[k].v, "stop": [NAMES.get(t, t) for t in st.rules[k].stop],
                         "g": round(st.scores[k].g, 3), "w": {NAMES.get(t, t): round(v, 3) for t, v in sorted(st.scores[k].w.items())}}
                     for k in SOURCES},
-        "today": b.get("today"), "days": b["days"][-10:][::-1], "history": b["history"][:30],
+        "today": b.get("today"), "days": b["days"][-10:][::-1], "history": b["history"][:30], "index": _index_view(),
     }
+
+
+def _index_view() -> dict | None:
+    """The index agent beside it (index_agent.py); None when it can't be read, so this one still shows."""
+    try:
+        from . import index_agent
+        return index_agent.view()
+    except Exception as exc:                                  # noqa: BLE001
+        log.warning("index agent not read (%s)", exc)
+        return None
 
 

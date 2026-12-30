@@ -77,7 +77,7 @@ def test_promote_and_demote():
 
 
 def test_never_places_orders():
-    for f in ("panda.py", "panda_live.py", "learning.py", "traits.py"):
+    for f in ("panda.py", "panda_live.py", "index_agent.py", "learning.py", "traits.py"):
         src = (Path(P.__file__).parent / f).read_text()
         for word in ("place_order", "autotrade", "live_orders", "manual_trades", "broker"):
             assert word not in src.replace("no broker call is imported", ""), (f, word)

@@ -72,7 +72,7 @@ class Rules:
 
     def uses(self) -> list[str]:
         """The candidate indicators these rules use."""
-        return sorted(t for t in self.stop if t in CANDIDATES)
+        return sorted(t for t in self.stop if t.startswith("x:"))       # every candidate indicator is named "x:..."
 
     def why_not(self, traits: list[str], score: float) -> str | None:
         """None if the rules take it, else the reason they don't. ``traits`` = core + the candidates of the signal."""
@@ -131,13 +131,17 @@ class Proposal:
     why: str
 
 
-def propose(journal: list[dict], rules: dict[str, Rules], last_days: list[str]) -> list[Proposal]:
+def propose(journal: list[dict], rules: dict[str, Rules], last_days: list[str], sources: dict[str, str] | None = None,
+            core: dict[str, str] | None = None, cands: dict[str, str] | None = None) -> list[Proposal]:
     """The weekly big lesson, per source, from the last WINDOW days: at most one proposal a source, the surest kind first
-    (source on/off, then core traits, then one candidate indicator)."""
+    (source on/off, then core traits, then one candidate indicator). ``sources``, ``core`` and ``cands`` default to the
+    live agent's (traits.py); a study on another market passes its own (runs/panda_banknifty.py)."""
+    sources, core, cands = sources or SOURCES, core or TRAITS, cands or CANDIDATES
+    names = {**core, **cands, **sources}
     keep = set(last_days[-WINDOW:])
     recent = [e for e in journal if e["day"] in keep]
     out = []
-    for src in SOURCES:
+    for src in sources:
         old = rules.get(src, Rules())
         mine = [e for e in recent if e.get("source", "orb5") == src]
         if not mine:
@@ -148,31 +152,32 @@ def propose(journal: list[dict], rules: dict[str, Rules], last_days: list[str]) 
         if n_all >= MIN_N_SOURCE and ((old.on and avg_all < STOP_AT) or (not old.on and avg_all >= START_AT)):
             nw = Rules(v=old.v + 1, on=not old.on, stop=old.stop, min_score=old.min_score)
             verb = "Switch off" if old.on else "Switch on"
-            out.append(Proposal(src, "source", nw, f'{verb} "{SOURCES[src]}" ({n_all} signals, avg {avg_all:+.2f}R).'))
+            out.append(Proposal(src, "source", nw, f'{verb} "{sources[src]}" ({n_all} signals, avg {avg_all:+.2f}R).'))
             continue
         if not old.on:
             continue                     # a source that isn't traded is only judged on whether to switch it on
         # 2. the core traits
         st = _stats(mine, lambda e: e["traits"])
-        stop_core = sorted(t for t, (n, a) in st.items() if t in TRAITS and t not in NEVER_RULED and n >= MIN_N and a < STOP_AT)
-        stop_core = sorted(set(stop_core) | {t for t in old.stop if t in TRAITS and st.get(t, (0, 0.0))[0] < MIN_N})
-        if stop_core != sorted(t for t in old.stop if t in TRAITS):
-            nw = Rules(v=old.v + 1, on=old.on, stop=sorted(stop_core + old.uses()), min_score=old.min_score)
+        stop_core = sorted(t for t, (n, a) in st.items() if t in core and t not in NEVER_RULED and n >= MIN_N and a < STOP_AT)
+        stop_core = sorted(set(stop_core) | {t for t in old.stop if t in core and st.get(t, (0, 0.0))[0] < MIN_N})
+        if stop_core != sorted(t for t in old.stop if t in core):
+            nw = Rules(v=old.v + 1, on=old.on, stop=sorted(stop_core + [t for t in old.stop if t in cands]), min_score=old.min_score)
             add = [t for t in stop_core if t not in old.stop]
-            drop = [t for t in old.stop if t in TRAITS and t not in stop_core]
-            why = " ".join(filter(None, [f"Stop taking {', '.join(NAMES[t] for t in add)}." if add else "",
-                                         f"Take {', '.join(NAMES[t] for t in drop)} again." if drop else ""]))
+            drop = [t for t in old.stop if t in core and t not in stop_core]
+            why = " ".join(filter(None, [f"Stop taking {', '.join(names[t] for t in add)}." if add else "",
+                                         f"Take {', '.join(names[t] for t in drop)} again." if drop else ""]))
             out.append(Proposal(src, "trait", nw, why))
             continue
         # 3. one candidate indicator: retire one that no longer earns its place, else add the clearest new one
         cs = _stats(mine, lambda e: e.get("cands", []))
-        stale = [t for t in old.uses() if cs.get(t, (0, 0.0))[0] >= MIN_N_NEW and cs[t][1] >= STOP_AT]
+        used = [t for t in old.stop if t in cands]
+        stale = [t for t in used if cs.get(t, (0, 0.0))[0] >= MIN_N_NEW and cs[t][1] >= STOP_AT]
         if stale:
             t = stale[0]
             nw = Rules(v=old.v + 1, on=old.on, stop=[x for x in old.stop if x != t], min_score=old.min_score)
-            out.append(Proposal(src, "retire", nw, f'Stop using "{NAMES[t]}": it averages {cs[t][1]:+.2f}R now.'))
+            out.append(Proposal(src, "retire", nw, f'Stop using "{names[t]}": it averages {cs[t][1]:+.2f}R now.'))
             continue
-        if len(old.uses()) >= MAX_INDICATORS:
+        if len(used) >= MAX_INDICATORS:
             continue
         best = None
         for t, (n, a) in cs.items():
@@ -186,7 +191,7 @@ def propose(journal: list[dict], rules: dict[str, Rules], last_days: list[str]) 
         if best:
             t, n, a = best
             nw = Rules(v=old.v + 1, on=old.on, stop=sorted(old.stop + [t]), min_score=old.min_score)
-            out.append(Proposal(src, "indicator", nw, f'Use a new indicator: stop taking "{NAMES[t]}" ({n} signals, avg {a:+.2f}R).'))
+            out.append(Proposal(src, "indicator", nw, f'Use a new indicator: stop taking "{names[t]}" ({n} signals, avg {a:+.2f}R).'))
     return out
 
 

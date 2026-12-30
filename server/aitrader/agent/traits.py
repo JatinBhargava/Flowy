@@ -36,7 +36,11 @@ CANDIDATES: dict[str, str] = {
     "x:rsi_hot": "5-min RSI past 70 (buy) or 30 (sell): stretched", "x:rsi_ok": "5-min RSI not stretched",
     "x:adx_trend": "ADX 14 at 25 or more: trending", "x:adx_flat": "ADX 14 under 25: no trend",
 }
-NAMES = {**TRAITS, **CANDIDATES, **{f"src:{k}": v for k, v in SOURCES.items()}}
+# the index agent's own sources and traits (index_agent.py); it shares the time and market traits above
+INDEX_SOURCES = {"macd5": "MACD + RSI, 5 min", "macd15": "MACD + RSI, 15 min"}
+INDEX_TRAITS = {**{k: TRAITS[k] for k in ("early", "mid", "late", "with", "against")},
+                "nifty": "NIFTY 50", "banknifty": "BANK NIFTY", "buys": "Buys", "sells": "Sells"}
+NAMES = {**TRAITS, **CANDIDATES, **INDEX_TRAITS, **{f"src:{k}": v for k, v in {**SOURCES, **INDEX_SOURCES}.items()}}
 
 FLAT = 0.05          # NIFTY within ±0.05 % of its open: neither way, counted as with the market
 TIGHT = 0.6          # stop under this % from the entry

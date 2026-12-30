@@ -17,6 +17,23 @@ written in the trace, and nothing is ever sent (no broker call is imported). Own
 the book. The app's screen: android/src/app/agent.tsx (Home and Account, owner only).
 Not wired yet: the News step's results days, and the candidate indicators (they need each stock's candles).
 
+## The index agent
+
+`index_agent.py` (user, 30 Dec 2026: "add one agent for index also who use macd+rsi and only 5 and 15 min signals"): NIFTY 50
+and BANK NIFTY on the Index tab's confirmed MACD + RSI signals, 5 and 15 minutes only, each a source of its own. The same
+manager, journal, coach, exam and guard, on its own ₹2,00,000 book and its own 3 trades a day; one trade at a time on an index.
+**Paper only**: it has no live mode. Its results are in points of the index, not an option's premium.
+
+The rule before any learning, 2020 to 4 Dec 2026 (`runs/index_agent_study.py`, costs 0.025 % a round trip):
+
+| | Signals | Before costs | After costs |
+|---|---|---|---|
+| 5 min | 17,205 | +0.011R | −0.106R ± 0.017 |
+| 15 min | 5,376 | +0.049R | −0.022R ± 0.025 |
+| With the guard | 4,405 | −0.024R | −0.103R ± 0.032 |
+
+So it starts from a rule with no edge; 5 minutes loses to its costs. Paper shows whether learning helps.
+
 ## The workflow
 
 ```
