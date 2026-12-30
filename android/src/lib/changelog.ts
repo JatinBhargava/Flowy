@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-30", where: "both", app: "4.0.29",
+    en: "Claude's analysis of index signals now also reads the biggest shares at the moment of the signal with their weight in the index, the option's Greeks, the open interest, and how FIIs hold index futures. The numbers are shown in the analysis. The FII figure is from the last finished day",
+    hi: "इंडेक्स सिग्नल का Claude विश्लेषण अब सिग्नल के समय सबसे बड़े शेयर और इंडेक्स में उनका वज़न, ऑप्शन के ग्रीक्स, ओपन इंटरेस्ट और FII के इंडेक्स फ़्यूचर भी पढ़ता है। ये आँकड़े विश्लेषण में दिखते हैं। FII का आँकड़ा पिछले पूरे हुए दिन का है",
+    hl: "Index signals ka Claude analysis ab signal ke time sabse bade shares aur index mein unka weight, option ke Greeks, open interest aur FII ke index futures bhi padhta hai. Yeh numbers analysis mein dikhte hain. FII ka number pichle poore hue din ka hai",
+  },
+  {
     day: "2026-12-30", where: "both", app: "4.0.28",
     en: "Claude's analysis of each new MACD + RSI signal on the Index page: a star beside the signal says whether the chart, the other timeframes, the big shares, the world's markets and the news agree with it, are mixed or are against it. Point at it, or tap it in the app, for the whole analysis. It comes up to a minute after the signal, can be wrong, and does not change the signal",
     hi: "इंडेक्स पेज पर हर नए MACD + RSI सिग्नल का Claude से विश्लेषण: सिग्नल के पास का तारा बताता है कि चार्ट, दूसरे टाइमफ़्रेम, बड़े शेयर, दुनिया के बाज़ार और ख़बरें उससे सहमत हैं, मिली-जुली हैं या ख़िलाफ़ हैं। पूरा विश्लेषण देखने के लिए उस पर माउस ले जाएँ, या ऐप में टैप करें। यह सिग्नल के एक मिनट के अंदर आता है, ग़लत हो सकता है, और सिग्नल को नहीं बदलता",

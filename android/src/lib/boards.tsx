@@ -114,8 +114,11 @@ export interface ClaudeRead {
   summary: string;
   why: string;
   watch: string;
-  points: { area: "chart" | "market" | "news" | "levels" | "past"; side: "for" | "against" | "neutral"; text: string; refs: { title: string; url: string }[] }[];
+  points: { area: "chart" | "market" | "shares" | "options" | "news" | "levels" | "past"; side: "for" | "against" | "neutral"; text: string; refs: { title: string; url: string }[] }[];
   headlines: number;
+  shares?: { rows: { sym: string; w: number; day: number; m15: number; above: boolean }[]; pull: number };
+  options?: { expiry: string; left: number; pcr: number | null; calls: number[]; puts: number[]; move: number | null; mine?: { strike: number; kind: string; px: number; delta: number; gamma: number; theta: number; vega: number; iv: number } };
+  held?: { day: string; fii: number | null; dii: number | null; fii_was: number | null };
 }
 export interface Sig {
   claude?: ClaudeRead;

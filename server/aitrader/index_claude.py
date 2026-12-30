@@ -5,7 +5,8 @@ whole analysis"). Information only: it changes no signal, and neither the index 
     WHEN    once for each signal confirmed at most FRESH_MIN minutes ago, on its own thread: the board and its signals never wait.
             The board goes out again with the reading, some 10 to 30 seconds later. A failed call is tried once more at the next board
     GIVEN   counted here, never by Claude: the signal and its levels, the day's candles, the other timeframes, the day's earlier
-            signals, support and resistance (outlook.levels), the heavy shares since the open, the global markets, VIX, FII / DII
+            signals, support and resistance (outlook.levels), the biggest shares, the option chain with its Greeks and
+            who holds the futures (index_depth.py), the global markets, VIX, FII / DII
             (world.py), the day's headlines (news.py), and what signals like this one made in 2020-26 (PAST)
     SAYS    VERDICTS: does the rest agree with the signal; the points for and against it, and what would prove it wrong
     COST    Claude Haiku 5.5, about a third of a cent each; at most MAX_USD and MAX_CALLS a day, apart from the others' budget
@@ -18,13 +19,13 @@ from __future__ import annotations
 import json
 import logging
 import os
-import re
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pandas as pd
 
+from . import index_depth
 from .config import IST
 
 log = logging.getLogger("aitrader.index_claude")
@@ -34,10 +35,9 @@ KEEP, FRESH_MIN, TRIES = 200, 12, 2
 MAX_USD, MAX_CALLS = 0.10, 40
 HEADS = 40
 VERDICTS = ("agrees", "mixed", "against")
-AREAS = ("chart", "market", "news", "levels", "past")
+AREAS = ("chart", "market", "shares", "options", "news", "levels", "past")
 NAMES = {"NIFTY 50": "NIFTY 50", "BANK NIFTY": "NIFTY BANK"}                # the board's name: the candles'
-HEAVY = {"NIFTY 50": ("HDFCBANK", "ICICIBANK", "RELIANCE", "INFY", "BHARTIARTL", "LT", "TCS", "ITC", "SBIN", "AXISBANK"),
-         "BANK NIFTY": ("HDFCBANK", "ICICIBANK", "SBIN", "AXISBANK", "KOTAKBANK")}
+HEAVY = {k: tuple(v) for k, v in index_depth.WEIGHT.items()}
 # {minutes: {kind: [signals, % won, average R]}}
 PAST = {"5": {"all": [16342, 40, -0.11], "tight": [1212, 33, -0.38], "with": [3280, 42, -0.06], "against": [5746, 36, -0.18], "low": [498, 33, -0.28], "high": [732, 33, -0.29]},
         "15": {"all": [5166, 45, -0.02], "tight": [137, 33, -0.40], "with": [2252, 49, 0.03], "against": [1447, 38, -0.13], "low": [225, 34, -0.24], "high": [379, 36, -0.18]}}
@@ -50,14 +50,21 @@ _LATEST: dict = {}
 
 SYSTEM = """You read index signals on Flowy, an Indian stock-market watch page. A fixed rule (MACD 9/21/9 crossing its signal line \
 together with RSI 14 crossing its average) has just given a buy or a sell on NIFTY 50 or BANK NIFTY. A retail trader wants to know \
-whether everything else supports it. You are given the signal, the chart, the other timeframes, price levels, the heavy shares, \
-global markets, numbered headlines (you see only the headlines, not the articles) and what similar signals did in the past.
+whether everything else supports it. You are given the signal, the chart, the other timeframes, price levels, the index's biggest shares, \
+its options and who holds its futures, global markets, numbered headlines (you see only the headlines, not the articles) and what similar signals did in the past.
 
 Decide: "agrees" when the trend, the market and the news clearly support the signal's direction; "against" when they clearly oppose \
 it or the trade has a serious flaw; otherwise "mixed". Most signals of this rule make nothing after costs, so "agrees" needs real \
 evidence, and "high" confidence should be rare. Weigh above all: whether it goes with the larger trend or is only a bounce in it; \
 whether the stop is so close that normal movement reaches it; whether a level stands between the entry and the target; whether the \
-heavy shares move the same way; how much of the day is left (intraday trades end at 15:15). Old headlines that only recap prices \
+biggest shares move the same way, by their weight, now and not only since the open; how much of the day is left (intraday trades end at 15:15). A level or a strike with much open \
+interest counts against the trade only when it lies between the entry and the target. Do not repeat the signal itself (its MACD and \
+RSI cross) as a point for it.
+
+Options: the strikes with the most open calls or puts are where price often slows, not walls; the ratio of puts to calls alone says \
+little. The Greeks say whether the option is worth buying, not where the index goes: weigh what theta takes and what the stop costs \
+against what the target makes. Do not call the volatility high or low without something given to compare it with. The futures \
+positions are those of an earlier day's close and change slowly: background for a trade of minutes, never the main reason. Old headlines that only recap prices \
 are not a reason. If no headline explains the move, say so.
 
 Use only what you are given: no figures, levels, events or dates of your own, and do not claim that a headline caused a move unless \
@@ -70,7 +77,7 @@ def schema() -> dict:
         return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
     s = lambda d: {"type": "string", "description": d}  # noqa: E731
     return obj({"why": s("one or two short sentences: why the signal came at this moment, from the chart"),
-                "points": {"type": "array", "description": "4 to 7, the most important first; cover the chart, the market and the news",
+                "points": {"type": "array", "description": "5 to 8, the most important first; cover the chart, the shares, the options, the market and the news, each only if given. market: world markets, VIX, FII and DII",
                            "items": obj({"area": {"type": "string", "enum": list(AREAS)}, "side": {"type": "string", "enum": ["for", "against", "neutral"], "description": "for or against the signal"},
                                          "text": s("one short sentence"), "refs": {"type": "array", "items": {"type": "integer"}, "description": "the headline numbers it comes from; empty otherwise"}})},
                 "watch": s("one short sentence: what to watch next, or what would prove the signal wrong"),
@@ -122,7 +129,7 @@ def heads(items: list[dict], now: datetime) -> list[dict]:
     return sorted(best + new, key=lambda h: h["at"])
 
 
-def prompt(name: str, tf: str, s: dict, row: dict, df5: pd.DataFrame, now: datetime, glob: dict, news: list[dict], shares: dict) -> str:
+def prompt(name: str, tf: str, s: dict, row: dict, df5: pd.DataFrame, now: datetime, glob: dict, news: list[dict], depth: dict) -> str:
     from .index_rsi import candles_of
     from .news import major
     from .outlook import levels
@@ -160,8 +167,7 @@ def prompt(name: str, tf: str, s: dict, row: dict, df5: pd.DataFrame, now: datet
         lv = levels(before, {"call": [], "put": []})
         near = sorted((x for side in lv.values() for x in side), key=lambda x: abs(x["price"] - px))[:8]
         lines += ["", "LEVELS from earlier days, nearest first: " + "; ".join(f"{x['price']} ({'above' if x['price'] > px else 'below'} the entry: {', '.join(x['why'])})" for x in near)]
-    if shares:
-        lines += ["", "HEAVY SHARES since today's open: " + ", ".join(f"{k} {v:+.2f}%" for k, v in shares.items())]
+    lines += index_depth.lines(depth, s)
     ind = glob.get("india") or {}
     lines += ["", "MARKETS (change since the close before):"]
     if v := ind.get("vix"):
@@ -174,38 +180,12 @@ def prompt(name: str, tf: str, s: dict, row: dict, df5: pd.DataFrame, now: datet
     return "\n".join(lines) + f"\n\nDoes the rest support this {'buy' if way > 0 else 'sell'}?"
 
 
-def _open(v) -> float | None:
-    """The open in one get_ohlc entry: a dict, or the text form "{open: 1, high: 2, ...}"."""
-    if isinstance(v, str):
-        m = re.search(r"open\W*\s*([0-9.]+)", v)
-        return float(m[1]) if m else None
-    return float((v or {}).get("open") or 0) or None
-
-
-def shares_of(g, name: str) -> dict[str, float]:
-    """{share: % since today's open}; empty when Groww doesn't answer."""
-    from .autotrade import _retry
-    try:
-        syms = tuple(f"NSE_{x}" for x in HEAVY[name])
-        px = _retry(g.get_ltp, syms, segment=g.SEGMENT_CASH, timeout=10) or {}
-        oh = _retry(g.get_ohlc, syms, segment=g.SEGMENT_CASH, timeout=10) or {}
-        out = {}
-        for x in HEAVY[name]:
-            first = _open(oh.get(f"NSE_{x}"))
-            if first and px.get(f"NSE_{x}"):
-                out[x] = round(100 * (float(px[f"NSE_{x}"]) / first - 1), 2)
-        return out
-    except Exception as exc:                                           # noqa: BLE001
-        log.info("index claude: no share prices (%s)", str(exc)[:100])
-        return {}
-
-
 # ---------------------------------------------------------------- the reading
 
 def build(got: dict, news: list[dict], now: datetime) -> dict:
     return {"at": now.strftime("%H:%M"), "verdict": got["verdict"], "confidence": got["confidence"], "summary": got["summary"].strip()[:300], "why": got["why"].strip()[:400], "watch": got["watch"].strip()[:300],
             "points": [{"area": p["area"], "side": p["side"], "text": p["text"].strip()[:300],
-                        "refs": [{"title": news[i - 1]["title"], "url": news[i - 1]["url"]} for i in dict.fromkeys(p["refs"]) if 1 <= i <= len(news)][:3]} for p in got["points"][:7]], "headlines": len(news)}
+                        "refs": [{"title": news[i - 1]["title"], "url": news[i - 1]["url"]} for i in dict.fromkeys(p["refs"]) if 1 <= i <= len(news)][:3]} for p in got["points"][:8]], "headlines": len(news)}
 
 
 def load() -> dict:
@@ -271,13 +251,15 @@ def read_all(out: dict, data: dict, now: datetime, g=None, ask=None) -> int:
             with news._LOCK:
                 news._load_items()
                 h = heads(list(news._ITEMS.values()), now)
-            text = prompt(r["name"], tf, s, r, data[NAMES[r["name"]]], now, world.LAST, h, shares_of(g, r["name"]) if g else {})
+            depth = {"shares": index_depth.shares(g, r["name"], now), "options": index_depth.options(g, s, now.date())} if g else {}
+            depth["held"] = index_depth.held(now) if g else []
+            text = prompt(r["name"], tf, s, r, data[NAMES[r["name"]]], now, world.LAST, h, depth)
             got, usd, u = ask(text, schema(), system=SYSTEM)
             with _LOCK:
                 st = load()
                 st["days"][day]["usd"] = round(st["days"][day]["usd"] + usd, 5)
                 if got:
-                    st["read"][k] = build(got, h, datetime.now(IST))
+                    st["read"][k] = {**build(got, h, datetime.now(IST)), **index_depth.card(depth)}
                     n += 1
                 save(st)
             log.info("index claude: %s %s, $%.4f", k, got and got["verdict"], usd)

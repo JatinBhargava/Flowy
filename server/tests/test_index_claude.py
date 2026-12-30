@@ -103,12 +103,3 @@ def test_the_board_goes_out_again_and_nothing_is_asked_without_a_key(asked, monk
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     C.on_board(sb, "/k", board(signal()), {"NIFTY 50": candles()}, NOW)
     assert len(sent) == 1 and '"verdict": "against"' in sent[0][1]
-
-
-def test_share_moves_since_the_open():
-    class G:
-        SEGMENT_CASH = "CASH"
-        def get_ltp(self, s, segment, timeout): return {x: 101.0 for x in s}
-        def get_ohlc(self, s, segment, timeout): return {x: "{open: 100.0,high: 102.0,low: 99.0,close: 98.0}" if i else {"open": 202.0} for i, x in enumerate(s)}
-    got = C.shares_of(G(), "BANK NIFTY")
-    assert got["HDFCBANK"] == -50.0 and got["SBIN"] == 1.0 and C.shares_of(None, "BANK NIFTY") == {}
