@@ -221,8 +221,17 @@ export interface AgentSignal { source: "orb5" | "rsi60" | "macd5" | "macd15"; sy
 export interface AgentExam { source: string | null; kind: string | null; why: string; adopted: boolean; exam: string; v?: number }
 export interface AgentDay { day: string; signals: AgentSignal[]; paper: { r: number; net: number; n: number }; live: { on: boolean; r: number; net: number; n: number; cash: number | null }; exam?: AgentExam[]; note?: string }
 export interface AgentSource { name: string; on: boolean; v: number; stop: string[]; g: number; w: Record<string, number> }
-/** The index agent (server: aitrader/agent/index_agent.py): MACD + RSI on 5 and 15 minutes, paper only, so no live part. */
-export type IndexAgentView = Pick<AgentView, "name" | "started" | "stages" | "paper" | "sources" | "today" | "days" | "history">;
+/** The index agent's real trades (server: aitrader/index_live.py): one lot of the option a signal names, on the owner's Groww. */
+export type RealMode = "off" | "confirm" | "auto";
+export interface RealTrade {
+  id: string; sym: string; side: "buy" | "sell"; at: string; option: string | null; status: "offered" | "waiting" | "open" | "exiting" | "closed" | "skipped" | "failed"
+  why?: string; exit?: number | boolean | null; premium?: number; cost?: number; est_loss?: number; cash?: number; left_s: number; filled?: number; fill?: number; sl?: number; last?: number; net?: number; elsewhere?: number | null
+  stop: number; target: number; events: { at: string; what: string }[]
+}
+export interface IndexReal { mode: RealMode; risk_pct: number; risks: number[]; enabled: boolean; most: number; net: number; trades: RealTrade[] }
+export type IndexAct = { do: "mode"; mode?: RealMode; risk_pct?: number } | { do: "place" | "skip" | "exit"; id: string };
+/** The index agent (server: aitrader/agent/index_agent.py): MACD + RSI on 5 and 15 minutes, on paper, and its real trades. */
+export type IndexAgentView = Pick<AgentView, "name" | "started" | "stages" | "paper" | "sources" | "today" | "days" | "history"> & { real?: IndexReal };
 export interface AgentView extends Reply {
   name: string; started: string | null; stages: string[];
   paper: { capital: number; equity: number; trades: number; wins: number; r: number; net: number; win_rate: number | null };
@@ -233,6 +242,8 @@ export interface AgentView extends Reply {
   index?: IndexAgentView | null;
 }
 export const agentView = () => call<AgentView>("/orders/agent", undefined, 30_000);
+/** ``said``: why a tap was not done. */
+export const agentIndex = (what: IndexAct) => call<AgentView & { said?: string | null }>("/orders/agent/index", what, 60_000);
 export const agentLive = (mode: "auto" | "off") => call<AgentView>("/orders/agent/live", { mode }, 20_000);
 
 /** The event logs (server: aitrader/events.py read; order_service.py GET /orders/events): the owner only. */

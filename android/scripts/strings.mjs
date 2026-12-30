@@ -5,7 +5,7 @@ import path from "node:path";
 
 const root = path.join(import.meta.dirname, "..");
 const files = fs.globSync("src/**/*.{ts,tsx}", { cwd: root }).filter((f) => !f.endsWith("strings.ts"));
-const keys = new Set(["red", "green", "monthly", "weekly", "daily", "5-min", "open ≤ ₹200"]); // what a stock is missing: sent by the server
+const keys = new Set(["red", "green", "monthly", "weekly", "daily", "5-min", "open ≤ ₹200", "Your answer?", "buying", "in trade", "selling", "closed", "not bought"]); // what a stock is missing: sent by the server; and a real index trade's states
 for (const f of files) for (const m of fs.readFileSync(path.join(root, f), "utf8").matchAll(/\btt\(\s*("(?:[^"\\]|\\.)*")/g)) keys.add(JSON.parse(m[1]));
 for (const f of ["sort", "orb"]) for (const m of fs.readFileSync(path.join(root, `src/lib/${f}.ts`), "utf8").matchAll(/\["\w+", ("[^"]+")\]/g)) keys.add(JSON.parse(m[1])); // the sort menus and ORB states
 const own = JSON.parse(fs.readFileSync(path.join(root, "scripts/own.json"), "utf8"));

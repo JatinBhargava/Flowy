@@ -1,12 +1,12 @@
 import { BookOpen, Calculator, Check, ChevronDown, Flag, Newspaper, RefreshCw, Search, ShieldCheck, Trophy, TrendingUp, Repeat, X } from "lucide-react";
-import { type ComponentType, useCallback, useEffect, useState } from "react";
+import { type ButtonHTMLAttributes, type ComponentType, useCallback, useEffect, useState } from "react";
 
 import { KungfuMark } from "@/components/kungfu-mark";
 import { Hero } from "@/components/layout";
 import { Segmented, Tile } from "@/components/mc";
 import { Badge } from "@/components/ui/badge";
 import { tt } from "@/lib/i18n";
-import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentLive, agentView, type IndexAgentView } from "@/lib/orders";
+import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentIndex, agentLive, agentView, type IndexAct, type IndexAgentView, type IndexReal, type RealMode, type RealTrade } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 /*
@@ -14,7 +14,8 @@ import { cn } from "@/lib/utils";
  * is going with traces, two mode paper and live ... use groww capital in shadow not place order"; "in menu section add
  * this agent"). The app's screen: android/src/app/agent.tsx. Server: aitrader/agent/panda.py, panda_live.py.
  * Its index agent (user, 30 Dec 2026: "add one agent for index also who use macd+rsi and only 5 and 15 min signals"):
- * index_agent.py, the same page behind the Stocks / Index switch, paper only.
+ * index_agent.py, the same page behind the Stocks / Index switch. Its real trades ("add live ... on human confirmation or auto"):
+ * index_live.py, off until switched on.
  * Live is shadow only: it writes down the orders it would send on the Groww cash and never sends one.
  */
 
@@ -34,15 +35,30 @@ export function Agent() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [who, setWho] = useState<"stocks" | "index">("stocks");
+  const [said, setSaid] = useState("");
   const read = useCallback(() => agentView().then((r) => (r.ok ? (setV(r), setErr("")) : setErr(r.error ?? "refused"))).catch((e: Error) => setErr(e.message)), []);
-  // read now, then every 30 s: the day's signals change as they come
+  const fast = who === "index" && (v?.index?.real?.trades.some((t) => ["offered", "waiting", "open", "exiting"].includes(t.status)) || (v?.index?.real?.mode ?? "off") !== "off");
+  // read now, then every 30 s (5 s while real trades can come): the day's signals change as they come
   useEffect(() => {
     let alive = true;
     const go = () => agentView().then((r) => alive && (r.ok ? (setV(r), setErr("")) : setErr(r.error ?? "refused"))).catch((e: Error) => alive && setErr(e.message));
     go();
-    const id = window.setInterval(go, 30_000);
+    const id = window.setInterval(go, fast ? 5_000 : 30_000);
     return () => { alive = false; window.clearInterval(id); };
-  }, []);
+  }, [fast]);
+  const act = async (what: IndexAct) => {
+    setBusy(true);
+    setSaid("");
+    try {
+      const r = await agentIndex(what);
+      if (r.ok) setV(r);
+      setSaid(r.ok ? (r.said ?? "") : (r.error ?? "refused"));
+    } catch (e) {
+      setSaid(tt("No answer from the server ({0}). Look at the trade below before you tap again.", { 0: (e as Error).message }));
+      void read();
+    }
+    setBusy(false);
+  };
   const setLive = async (mode: "auto" | "off") => {
     setBusy(true);
     try {
@@ -78,6 +94,7 @@ export function Agent() {
         <p className="mb-8 text-sm text-muted-foreground">{tt("The index agent can't be read right now. It starts after the server's next update.")}</p>
       ) : (
       <>
+      {index && v.index?.real && <Real r={v.index.real} busy={busy} said={said} onAct={(x) => void act(x)} />}
       <div className="mb-6 grid grid-cols-1 gap-3 lg:grid-cols-2">
         <section className="mc-card p-4">
           <div className="mb-3 flex items-center gap-2">
@@ -97,7 +114,7 @@ export function Agent() {
           <h2 className="mb-3 font-semibold">{tt("How it trades")}</h2>
           <ul className="space-y-2 text-sm text-muted-foreground">
             <li>{tt("Only signals the Index tab shows as confirmed, one trade at a time on each index.")}</li>
-            <li>{tt("Results are in points of the index, not an option's premium.")}</li>
+            <li>{tt("Paper results are in points of the index, not an option's premium.")}</li>
             <li>{tt("On 2020 to 2026 prices this rule lost after costs: 0.11R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</li>
           </ul>
         </section>
@@ -182,11 +199,91 @@ export function Agent() {
       ) : (
         <p className="mb-6 text-sm text-muted-foreground">{tt("No change yet. The first weekly lesson runs on Friday; a rule changes only with enough proof.")}</p>
       )}
-      <p className="text-xs text-muted-foreground">{index ? tt("Paper only: it never sends an order.") : tt("Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}</p>
+      <p className="text-xs text-muted-foreground">{index ? tt("The agent trades on paper. Real orders go to Groww only while Real trades is on Confirm or Auto.") : tt("Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}</p>
       </>
       )}
     </>
   );
+}
+
+const WORD: Record<RealTrade["status"], string> = { offered: "Your answer?", waiting: "buying", open: "in trade", exiting: "selling", closed: "closed", skipped: "not bought", failed: "not bought" };
+const LIVE = ["waiting", "open", "exiting"];
+
+/** Real trades from the index agent: the mode, how much one may lose, and each one today with its buttons. Auto asks once more. */
+function Real({ r, busy, said, onAct }: { r: IndexReal; busy: boolean; said: string; onAct: (x: IndexAct) => void }) {
+  const [ask, setAsk] = useState(false);
+  const pick = (m: RealMode) => {
+    if (busy) return;
+    if (m === "auto" && r.mode !== "auto") return setAsk(true);
+    setAsk(false);
+    onAct({ do: "mode", mode: m });
+  };
+  return (
+    <section className="mc-card mb-3 p-4">
+      <div className="mb-1 flex items-center gap-2">
+        <h2 className="flex-1 font-semibold">{tt("Real trades · Groww")}</h2>
+        {r.net !== 0 && <span className={cn("font-semibold tabular-nums", tone(r.net))}>{rs(r.net)}</span>}
+        <Badge variant={r.mode === "off" ? "outline" : "default"}>{r.mode === "off" ? tt("off") : tt("real money")}</Badge>
+      </div>
+      <p className="mb-3 max-w-[75ch] text-sm text-muted-foreground">
+        {r.mode === "off" ? tt("No order is sent. Switch on to buy 1 lot of the call or put each new signal names, with your Groww balance.")
+          : r.mode === "confirm" ? tt("Each signal the agent takes is offered here and on your phone. Nothing is bought until you tap Place, within 3 minutes.")
+            : tt("Each signal the agent takes is bought at once, without asking you: 1 lot, at most {0} a day.", { 0: r.most })}
+      </p>
+      {!r.enabled && <p className="mb-3 text-sm font-medium text-loss">{tt("Real orders are switched off on the server, so nothing can be bought.")}</p>}
+      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+        <Segmented value={r.mode} onChange={pick} options={[["off", tt("Off")], ["confirm", tt("Confirm")], ["auto", tt("Auto")]]} label={tt("Mode")} />
+        <Segmented value={String(r.risk_pct)} onChange={(x) => !busy && onAct({ do: "mode", risk_pct: Number(x) })} options={r.risks.map((x) => [String(x), `${x}%`] as const)} label={tt("Most a trade may lose, of your balance")} />
+      </div>
+      {ask && (
+        <div role="alertdialog" aria-label={tt("Turn on Auto?")} className="mt-4 rounded-xl border border-loss/40 bg-loss/5 p-3">
+          <p className="text-sm font-semibold">{tt("Turn on Auto?")}</p>
+          <p className="mb-3 max-w-[75ch] text-sm">{tt("It will buy options with real money without asking you. On 2020 to 2026 prices this rule lost after costs, and a stop is not a guarantee: the loss can be bigger than shown.")}</p>
+          <div className="flex flex-wrap gap-2">
+            <Btn main onClick={() => { setAsk(false); onAct({ do: "mode", mode: "auto" }); }} disabled={busy}>{tt("Turn on Auto")}</Btn>
+            <Btn onClick={() => setAsk(false)}>{tt("Keep {0}", { 0: r.mode === "off" ? tt("Off") : tt("Confirm") })}</Btn>
+          </div>
+        </div>
+      )}
+      {!!said && <p role="status" className="mt-3 text-sm font-medium text-loss">{said}</p>}
+      {r.trades.length > 0 && <ul className="mt-4 divide-y divide-border border-t border-border">{r.trades.map((t) => <RealRow key={t.id} t={t} busy={busy} onAct={onAct} />)}</ul>}
+    </section>
+  );
+}
+
+function RealRow({ t, busy, onAct }: { t: RealTrade; busy: boolean; onAct: (x: IndexAct) => void }) {
+  const open = t.status === "open" && t.last && t.fill && t.filled ? (t.last - t.fill) * t.filled : undefined;
+  const end = t.events[t.events.length - 1];
+  return (
+    <li className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">
+      <div className="min-w-0 flex-1 basis-64 text-sm">
+        <p className="flex flex-wrap items-center gap-x-2">
+          <b className="font-semibold">{t.option ?? t.sym}</b>
+          <span className="text-xs tabular-nums text-muted-foreground">{t.at}</span>
+          <span className="text-xs font-semibold">{tt(WORD[t.status])}</span>
+        </p>
+        <p className="text-muted-foreground tabular-nums">
+          {t.status === "offered" ? tt("1 lot about {0} · could lose about {1} · {2} s left", { 0: rs(t.cost ?? 0), 1: rs(t.est_loss ?? 0), 2: t.left_s })
+            : t.fill ? tt("bought at ₹{0} · stop ₹{1}", { 0: t.fill, 1: t.sl ?? "—" }) : (t.why ?? end?.what ?? "")}
+        </p>
+        {t.status === "closed" && <p className="text-muted-foreground">{t.elsewhere ? tt("Sold in the Groww app: see its result there.") : t.why}</p>}
+        {LIVE.includes(t.status) && end && <p className="text-xs text-muted-foreground">{end.at} {end.what}</p>}
+      </div>
+      {t.status === "closed" && !t.elsewhere && <span className={cn("font-semibold tabular-nums", tone(t.net ?? 0))}>{rs(t.net ?? 0)}</span>}
+      {open != null && <span className={cn("font-semibold tabular-nums", tone(open))}>{rs(open)}</span>}
+      {t.status === "offered" && (
+        <span className="flex gap-2">
+          <Btn main onClick={() => onAct({ do: "place", id: t.id })} disabled={busy || t.left_s <= 0}>{tt("Place real order")}</Btn>
+          <Btn onClick={() => onAct({ do: "skip", id: t.id })} disabled={busy}>{tt("Skip")}</Btn>
+        </span>
+      )}
+      {(t.status === "open" || t.status === "waiting") && <Btn onClick={() => onAct({ do: "exit", id: t.id })} disabled={busy}>{t.status === "open" ? tt("Exit now") : tt("Cancel")}</Btn>}
+    </li>
+  );
+}
+
+function Btn({ main, ...p }: { main?: boolean } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  return <button type="button" {...p} className={cn("min-h-10 rounded-full px-4 text-sm font-semibold transition-colors disabled:opacity-50", main ? "bg-foreground text-background hover:bg-foreground/85" : "border border-border bg-card hover:bg-muted")} />;
 }
 
 function Check1({ ok, text, progress }: { ok: boolean; text: string; progress?: number }) {

@@ -1,5 +1,6 @@
 """Dr. Kungfu Panda's index agent (user, 30 Dec 2026: "add one agent for index also who use macd+rsi and only 5 and 15 min
-signals"). NIFTY 50 and BANK NIFTY, PAPER ONLY: no live mode, no shadow, and nothing here can place an order.
+signals"). NIFTY 50 and BANK NIFTY, on paper: nothing here can place an order. Real trades from its signals, when the owner turns
+them on, are the order service's (../index_live.py), which only reads this book.
 
     signals   index_macd.py's, the ones the Index tab shows: MACD 9/21/9 and RSI 14 both crossed the same way, once
               confirmed, on 5 and 15 minutes only. Each timeframe is a source with its own scores and rules
@@ -99,7 +100,7 @@ def decide(book: dict, st: L.State, s: dict, now: datetime, guard: L.Guard = L.G
         elif any(x["taken"] and x["state"] == "open" and x["sym"] == s["sym"] for x in t["signals"]):
             why = f"already in a trade on {s['sym']}"
         trace.append(["Risk guard", not why, why or f'trade {t["n"] + 1} of {guard.max_trades}, day {t["tot"]:+.2f}R'])
-    rec = {**s, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "trace": trace}
+    rec = {**s, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "decided": now.timestamp(), "trace": trace}
     if not why:
         from ..index_options import label
         t["n"] += 1

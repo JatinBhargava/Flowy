@@ -13,6 +13,8 @@ cash only, market hours, audit log in runs/orders/).
     GET  /orders/events?day=&bus=&topic=&q=&limit=   the event logs (events.read): every event, who finished it, who failed
     GET  /orders/agent                                Dr. Kungfu Panda (agent/panda.py): both modes, rules, the days' traces
     POST /orders/agent/live {mode: auto|off}           its live switch; live is shadow only, it never sends an order
+    POST /orders/agent/index {do: mode, mode: off|confirm|auto, risk_pct} · {do: place|skip|exit, id}   its index agent's REAL ORDERS
+                                                       (index_live.py): one lot of an index option on its signals
     POST /orders/cleanup/settings {nightly, at, keep: {kind: days}, on: {kind: bool}, scan_times}  → saved
     POST /orders/cleanup/run {dry, only: [kinds]}  → the run (dry: counts only, nothing deleted)
     POST /orders/manual/preview {sym, qty, kind LMT|MKT, limit, sl, target, trail} → checked, a one-time code
@@ -121,6 +123,19 @@ def wallet(fetch=None, max_age: float = 15.0) -> dict:
         return v
 
 
+def _agent_view() -> dict:
+    """Dr. Kungfu Panda with his index agent's real trades (index_live.py)."""
+    from . import index_live
+    from .agent import panda
+    out = panda.view()
+    if out.get("index"):
+        try:
+            out["index"]["real"] = index_live.view()
+        except Exception as exc:                                          # noqa: BLE001
+            log.warning("index live not read: %s", exc)
+    return out
+
+
 def make_handler(cfg: dict, runner=None):
     from . import autotrade, live_orders
 
@@ -204,9 +219,8 @@ def make_handler(cfg: dict, runner=None):
                 return
             if self.path.rstrip("/") == "/orders/agent":                # Dr. Kungfu Panda, the owner's trading agent
                 if self._gate():
-                    from .agent import panda
                     try:
-                        out = panda.view()
+                        out = _agent_view()
                     except Exception as exc:                              # noqa: BLE001
                         log.warning("agent view failed: %s", exc)
                         out = {"ok": False, "error": str(exc)[:200]}
@@ -243,7 +257,7 @@ def make_handler(cfg: dict, runner=None):
                                  "/orders/auto/resume", "/orders/auto/refill", "/orders/auto/slots",
                                  "/orders/auto/also", "/orders/manual/preview", "/orders/manual/place",
                                  "/orders/manual/cancel", "/orders/manual/exit", "/orders/cleanup/settings",
-                                 "/orders/cleanup/run", "/orders/agent/live"):
+                                 "/orders/cleanup/run", "/orders/agent/live", "/orders/agent/index"):
                 return self._send(404, {"ok": False, "error": "not found"})
             who = self._gate()
             if not who:
@@ -255,9 +269,24 @@ def make_handler(cfg: dict, runner=None):
                 body = json.loads(self.rfile.read(n) or b"{}")
                 if self.path == "/orders/agent/live":                       # Dr. Kungfu Panda's live switch (shadow only)
                     from .agent import panda
-                    out = panda.set_live(str(body.get("mode") or ""))
+                    panda.set_live(str(body.get("mode") or ""))
                     log.info("agent live set to %s by %s", body.get("mode"), who)
-                    return self._send(200, out)
+                    return self._send(200, _agent_view())
+                if self.path == "/orders/agent/index":                      # its index agent's REAL orders
+                    from . import index_live
+                    do = str(body.get("do") or "")
+                    why = None
+                    if do == "mode":
+                        try:
+                            index_live.set_mode(body.get("mode"), body.get("risk_pct"))
+                        except ValueError as exc:
+                            return self._send(400, {"ok": False, "error": str(exc)})
+                    elif do in ("place", "skip", "exit"):
+                        why = index_live.act(do, str(body.get("id") or ""))
+                    else:
+                        return self._send(400, {"ok": False, "error": "do is mode, place, skip or exit"})
+                    log.info("index live: %s %s %s by %s: %s", do, body.get("mode") or body.get("id"), body.get("risk_pct") or "", who, why or "ok")
+                    return self._send(200, {**_agent_view(), "said": why})
                 if self.path.startswith("/orders/cleanup/"):               # the clean-up batch, by hand
                     from . import cleanup
                     if self.path.endswith("settings"):
@@ -352,6 +381,8 @@ def main(port: int = 8080) -> None:
     from . import manual_trades, order_feed
     manual_trades.CLOUD_COPY = True                                      # trades copied to table real_orders
     manual_trades.start()                                                # the owner's RSI 60 trades: SL, target, 1R
+    from . import index_live
+    index_live.start()                                                   # the index agent's real trades, when switched on
     order_feed.start()                                                   # Groww's order updates wake its watcher at once
     ThreadingHTTPServer(("127.0.0.1", port), make_handler(cfg, runner)).serve_forever()
 

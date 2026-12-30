@@ -22,7 +22,12 @@ Not wired yet: the News step's results days, and the candidate indicators (they 
 `index_agent.py` (user, 30 Dec 2026: "add one agent for index also who use macd+rsi and only 5 and 15 min signals"): NIFTY 50
 and BANK NIFTY on the Index tab's confirmed MACD + RSI signals, 5 and 15 minutes only, each a source of its own. The same
 manager, journal, coach, exam and guard, on its own ₹2,00,000 book and its own 3 trades a day; one trade at a time on an index.
-**Paper only**: it has no live mode. Its results are in points of the index, not an option's premium.
+Its results are in points of the index, not an option's premium.
+
+**Real trades** (user, 30 Dec 2026: "add live where it will use my groww account wallet money and place live on human confirmation
+or auto (dynamic switchable)"): `../index_live.py`, in the order service. Off, Confirm (the owner taps Place within 3 minutes) or
+Auto, changed at any time; one lot of the option the signal names, only when its estimated loss fits the chosen share of the
+option balance. The agent itself stays paper and knows nothing of it.
 
 The rule before any learning, 2020 to 4 Dec 2026 (`runs/index_agent_study.py`, costs 0.025 % a round trip):
 

@@ -1,13 +1,13 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { Alert, Pressable, ScrollView, View } from "react-native";
 
 import { KungfuMark } from "@/components/kungfu";
 import { Block, Cells, Chip, Dot, EDGE, Empty, Head, IconButton, Note, Page, Reveal, Rule, Scroll, SIDE, T, Turn, Wrap } from "@/components/ui";
 import { ist } from "@/lib/format";
 import { tt } from "@/lib/i18n";
-import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentLive, agentView, type IndexAgentView, type TraceStep, useOrders } from "@/lib/orders";
+import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentIndex, agentLive, agentView, type IndexAct, type IndexAgentView, type IndexReal, type RealMode, type RealTrade, type TraceStep, useOrders } from "@/lib/orders";
 import { type Theme, useTheme } from "@/lib/theme";
 
 /*
@@ -16,7 +16,8 @@ import { type Theme, useTheme } from "@/lib/theme";
  * shadow not place order"). Server: aitrader/agent/panda.py, GET /orders/agent. Live is shadow only: it writes down the
  * orders it would send on the Groww cash and never sends one.
  * Its index agent (user, 30 Dec 2026: "add one agent for index also who use macd+rsi and only 5 and 15 min signals"):
- * index_agent.py, the same screen behind the Stocks / Index chips, paper only.
+ * index_agent.py, the same screen behind the Stocks / Index chips. Its real trades ("add live ... on human confirmation or auto"):
+ * index_live.py, off until switched on.
  */
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -37,6 +38,9 @@ export default function AgentScreen() {
   const [who, setWho] = useState<"stocks" | "index">("stocks");
   const index = who === "index";
   const a: IndexAgentView | null | undefined = index ? v?.index : v;
+  const [said, setSaid] = useState("");
+  const real = v?.index?.real;
+  const fast = index && !!real && (real.mode !== "off" || real.trades.some((t) => ["offered", "waiting", "open", "exiting"].includes(t.status)));
   const load = useCallback(async () => {
     try {
       const r = await agentView();
@@ -47,14 +51,27 @@ export default function AgentScreen() {
       setErr((e as Error).message);
     }
   }, []);
-  // read now, then every 30 s while the screen is open: the day's signals change as they come
+  // read now, then every 30 s (5 s while real trades can come) while the screen is open: the day's signals change as they come
   useEffect(() => {
     let live = true;
     const read = () => agentView().then((r) => { if (!live) return; if (r.ok) setV(r); else setErr(r.error ?? ""); }).catch((e: Error) => live && setErr(e.message));
     read();
-    const id = setInterval(read, 30_000);
+    const id = setInterval(read, fast ? 5_000 : 30_000);
     return () => { live = false; clearInterval(id); };
-  }, []);
+  }, [fast]);
+  const act = async (what: IndexAct) => {
+    setBusy(true);
+    setSaid("");
+    try {
+      const r = await agentIndex(what);
+      if (r.ok) setV(r);
+      setSaid(r.ok ? (r.said ?? "") : (r.error ?? "refused"));
+    } catch (e) {
+      setSaid(tt("No answer from the server ({0}). Look at the trade below before you tap again.", { 0: (e as Error).message }));
+      void load();
+    }
+    setBusy(false);
+  };
   const setLive = async (mode: "auto" | "off") => {
     setBusy(true);
     try {
@@ -84,6 +101,7 @@ export default function AgentScreen() {
             </View>
             {!a ? <Note>{tt("The index agent can't be read right now. It starts after the server's next update.")}</Note> : (
             <>
+            {index && real ? <Real r={real} busy={busy} said={said} onAct={(x) => void act(x)} /> : null}
             {index ? <IndexModes a={a} /> : <Modes v={v} busy={busy} onLive={setLive} />}
             <Head title={tt("Its levels")} note={tt("Every signal goes through these, in order. Tap a signal below to see its trace.")} />
             <Stages stages={a.stages} />
@@ -117,7 +135,7 @@ export default function AgentScreen() {
             ) : (
               <Note>{tt("No change yet. The first weekly lesson runs on Friday; a rule changes only with enough proof.")}</Note>
             )}
-            <Note>{index ? tt("Paper only: it never sends an order.") : tt("Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}</Note>
+            <Note>{index ? tt("The agent trades on paper. Real orders go to Groww only while Real trades is on Confirm or Auto.") : tt("Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.")}</Note>
             </>
             )}
           </>
@@ -144,6 +162,90 @@ function Hello({ v }: { v: AgentView }) {
   );
 }
 
+const WORD: Record<RealTrade["status"], string> = { offered: "Your answer?", waiting: "buying", open: "in trade", exiting: "selling", closed: "closed", skipped: "not bought", failed: "not bought" };
+
+/** Real trades from the index agent: the mode, how much one may lose, and each one today with its buttons. Auto asks once more. */
+function Real({ r, busy, said, onAct }: { r: IndexReal; busy: boolean; said: string; onAct: (x: IndexAct) => void }) {
+  const th = useTheme();
+  const pick = (m: RealMode) => {
+    if (busy || m === r.mode) return;
+    if (m !== "auto") return onAct({ do: "mode", mode: m });
+    Alert.alert(tt("Turn on Auto?"), tt("It will buy options with real money without asking you. On 2020 to 2026 prices this rule lost after costs, and a stop is not a guarantee: the loss can be bigger than shown."), [
+      { text: tt("Keep {0}", { 0: r.mode === "off" ? tt("Off") : tt("Confirm") }), style: "cancel" },
+      { text: tt("Turn on Auto"), style: "destructive", onPress: () => onAct({ do: "mode", mode: "auto" }) },
+    ]);
+  };
+  return (
+    <View style={{ marginTop: 8 }}>
+      <Block>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <T b style={{ flex: 1 }}>{tt("Real trades · Groww")}</T>
+          {r.net !== 0 && <T b c={tone(th, r.net)}>{rs(r.net)}</T>}
+          <Pill text={r.mode === "off" ? tt("off") : tt("real money")} c={r.mode === "off" ? th.soft : th.loss} bg={r.mode === "off" ? th.muted : th.lossBg} />
+        </View>
+        <T s={12} soft>
+          {r.mode === "off" ? tt("No order is sent. Switch on to buy 1 lot of the call or put each new signal names, with your Groww balance.")
+            : r.mode === "confirm" ? tt("Each signal the agent takes is offered here and on your phone. Nothing is bought until you tap Place, within 3 minutes.")
+              : tt("Each signal the agent takes is bought at once, without asking you: 1 lot, at most {0} a day.", { 0: r.most })}
+        </T>
+        {!r.enabled && <T s={12} b c={th.loss}>{tt("Real orders are switched off on the server, so nothing can be bought.")}</T>}
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Chip role="radio" text={tt("Off")} on={r.mode === "off"} onPress={() => pick("off")} />
+          <Chip role="radio" text={tt("Confirm")} on={r.mode === "confirm"} onPress={() => pick("confirm")} />
+          <Chip role="radio" text={tt("Auto")} on={r.mode === "auto"} onPress={() => pick("auto")} />
+        </View>
+        <T s={12} soft>{tt("Most a trade may lose, of your balance")}</T>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          {r.risks.map((x) => <Chip key={x} role="radio" text={`${x}%`} on={r.risk_pct === x} onPress={() => !busy && onAct({ do: "mode", risk_pct: x })} />)}
+        </View>
+        {!!said && <T s={12} b c={th.loss}>{said}</T>}
+        {r.trades.map((t) => <RealRow key={t.id} t={t} busy={busy} onAct={onAct} />)}
+      </Block>
+    </View>
+  );
+}
+
+function RealRow({ t, busy, onAct }: { t: RealTrade; busy: boolean; onAct: (x: IndexAct) => void }) {
+  const th = useTheme();
+  const open = t.status === "open" && t.last && t.fill && t.filled ? (t.last - t.fill) * t.filled : undefined;
+  const end = t.events[t.events.length - 1];
+  const res = t.status === "closed" && !t.elsewhere ? (t.net ?? 0) : open;
+  return (
+    <View style={{ gap: 6 }}>
+      <Rule />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <T b style={{ flex: 1 }}>{t.option ?? t.sym}</T>
+        <T s={12} soft>{t.at}</T>
+        <T s={12} b>{tt(WORD[t.status])}</T>
+        {res != null && <T b c={tone(th, res)}>{rs(res)}</T>}
+      </View>
+      <T s={12} soft>
+        {t.status === "offered" ? tt("1 lot about {0} · could lose about {1} · {2} s left", { 0: rs(t.cost ?? 0), 1: rs(t.est_loss ?? 0), 2: t.left_s })
+          : t.fill ? tt("bought at ₹{0} · stop ₹{1}", { 0: t.fill, 1: t.sl ?? "—" }) : (t.why ?? end?.what ?? "")}
+      </T>
+      {t.status === "closed" && <T s={12} soft>{t.elsewhere ? tt("Sold in the Groww app: see its result there.") : t.why}</T>}
+      {["waiting", "open", "exiting"].includes(t.status) && end ? <T s={12} soft>{end.at} {end.what}</T> : null}
+      {t.status === "offered" && (
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <Tap main text={tt("Place real order")} off={busy || t.left_s <= 0} onPress={() => onAct({ do: "place", id: t.id })} />
+          <Tap text={tt("Skip")} off={busy} onPress={() => onAct({ do: "skip", id: t.id })} />
+        </View>
+      )}
+      {(t.status === "open" || t.status === "waiting") && <View style={{ flexDirection: "row" }}><Tap text={t.status === "open" ? tt("Exit now") : tt("Cancel")} off={busy} onPress={() => onAct({ do: "exit", id: t.id })} /></View>}
+    </View>
+  );
+}
+
+function Tap({ text, main, off, onPress }: { text: string; main?: boolean; off?: boolean; onPress: () => void }) {
+  const th = useTheme();
+  return (
+    <Pressable accessibilityRole="button" disabled={off} onPress={onPress}
+      style={({ pressed }) => ({ minHeight: 48, justifyContent: "center", paddingHorizontal: 18, borderRadius: 24, borderWidth: 1, borderColor: main ? th.ink : th.border, backgroundColor: main ? th.ink : th.card, opacity: off ? 0.5 : pressed ? 0.7 : 1 })}>
+      <T b c={main ? th.card : th.ink}>{text}</T>
+    </Pressable>
+  );
+}
+
 /** The paper book: what it is worth, and its trades. */
 function Paper({ p }: { p: AgentView["paper"] }) {
   const th = useTheme();
@@ -162,7 +264,7 @@ function Paper({ p }: { p: AgentView["paper"] }) {
   );
 }
 
-/** The index agent's paper book, and what it trades: it has no live part. */
+/** The index agent's paper book, and what it trades. */
 function IndexModes({ a }: { a: IndexAgentView }) {
   return (
     <View style={{ gap: 10, marginTop: 8 }}>
@@ -171,7 +273,7 @@ function IndexModes({ a }: { a: IndexAgentView }) {
         <T b>{tt("How it trades")}</T>
         <T s={12} soft>{tt("NIFTY 50 and BANK NIFTY, on MACD + RSI signals from 5 and 15 minutes only.")}</T>
         <T s={12} soft>{tt("Only signals the Index tab shows as confirmed, one trade at a time on each index.")}</T>
-        <T s={12} soft>{tt("Results are in points of the index, not an option's premium.")}</T>
+        <T s={12} soft>{tt("Paper results are in points of the index, not an option's premium.")}</T>
         <T s={12} soft>{tt("On 2020 to 2026 prices this rule lost after costs: 0.11R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</T>
       </Block>
     </View>
