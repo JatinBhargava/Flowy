@@ -135,6 +135,16 @@ def close_day(book: dict, st: L.State) -> dict | None:
 
 # ---- in the publisher ---------------------------------------------------------------------------------------------
 
+def _book(now: datetime) -> dict:
+    """The book; a new agent's first day is set as soon as the publisher runs it (tick), so an evening's update trades the
+    next morning. As the stock agent: from the next open, with no past."""
+    book = P.load_book(BOOK)
+    if not book["started"]:
+        book["started"] = P.start_day(now)
+        P.save_book(book, BOOK)
+    return book
+
+
 def on_board(board: dict, now: datetime) -> None:
     """Each new MACD + RSI board: decide on what was just confirmed. Never raises: the board's own work goes on."""
     try:
@@ -146,10 +156,7 @@ def on_board(board: dict, now: datetime) -> None:
 def _on_board(board: dict, now: datetime) -> None:
     day, taken = now.date().isoformat(), []
     with _LOCK:
-        book = P.load_book(BOOK)
-        if not book["started"]:                               # as the stock agent: from the next open, with no past
-            book["started"] = P.start_day(now)
-            P.save_book(book, BOOK)
+        book = _book(now)
         found = signals_of(board, now)
         if day < book["started"] or day in book["booked"] or not found:
             return
@@ -171,7 +178,7 @@ def tick(now: datetime | None = None) -> None:
     now = now or datetime.now(IST)
     ended = []
     with _LOCK:
-        book = P.load_book(BOOK)
+        book = _book(now)
         t = book.get("today")
         if not t or t["day"] != now.date().isoformat():
             return

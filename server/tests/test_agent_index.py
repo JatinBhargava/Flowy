@@ -83,6 +83,14 @@ def test_not_before_its_first_day(files):
     assert P.load_book(X.BOOK).get("today") is None
 
 
+def test_updated_in_the_evening_it_trades_the_next_morning(files):
+    X.BOOK.unlink()
+    X.tick(at(15, 45, 30))
+    assert P.load_book(X.BOOK)["started"] == DAY
+    X.on_board(board(_5=[s()]), at(10, 31))
+    assert P.load_book(X.BOOK)["today"]["signals"][0]["taken"]
+
+
 def test_exam_is_on_its_own_sources():
     days = [f"2026-11-{d:02d}" for d in range(1, 31)]
     journal = [{"day": d, "at": "10:00", "source": "macd5", "traits": ["mid", "nifty"], "cands": [], "r": -0.5, "taken": True} for d in days for _ in range(2)]
