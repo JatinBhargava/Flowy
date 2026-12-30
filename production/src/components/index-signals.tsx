@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 
 import { CELL, SUB, TH } from "@/components/board";
+import { ClaudeMark } from "@/components/claude-mark";
 import { pct } from "@/lib/format";
 import { tt } from "@/lib/i18n";
 import { candle, dmy, type IndexOption, type IndexSignal, istDay, optionLabel, outcome, pts, swing, tone } from "@/lib/index-signal";
@@ -37,7 +38,7 @@ export function SignalTable<S extends IndexSignal>({ signals, tf, price, sub }: 
           <Fragment key={`${s.day}${s.at}`}>
           <tr className={cn(s.today && s.option && "border-b-0!")}>
             <td className="py-1.5 pr-2 pl-4 sm:whitespace-nowrap"><span className="whitespace-nowrap">{s.day === date ? tt("today") : dmy(s.day)}</span>{tf !== "1440" && <span className={SUB}>{candle(s.at, tf)}</span>}</td>
-            <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}<span className={cn(SUB, "font-normal sm:whitespace-nowrap")}>{sub(s)}</span></td>
+            <td className={cn("px-2 py-1.5 font-medium", s.side === "buy" ? "text-gain" : "text-loss")}>{s.side === "buy" ? tt("Buy") : tt("Sell")}{s.claude && <ClaudeMark v={s.claude} className="ml-1.5" />}<span className={cn(SUB, "font-normal sm:whitespace-nowrap")}>{sub(s)}</span></td>
             <td className={CELL}>
               {pts(s.price)}
               <span className={cn(SUB, "sm:hidden")}>{tt("{0} since", { 0: since })}</span>

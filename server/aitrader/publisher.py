@@ -340,7 +340,10 @@ def save_index_macd(sb, indices, long: dict | None = None) -> None:
             with_options(out, now, _groww())
         except Exception:                                                # noqa: BLE001 - the board goes out without them
             log.info("index MACD options skipped", exc_info=True)
+        from . import index_claude
+        index_claude.attach(out)                                         # the readings made so far, on their signals
         sb.put(INDEX_MACD, out)
+        index_claude.on_board(sb, INDEX_MACD, out, indices.get(), now)   # the new signals: read in the background, then sent again
         from .agent import index_agent
         index_agent.on_board(out, now)                                   # Dr. Kungfu Panda's index agent: paper only, never raises
         push.quietly(push.macd_board, out, now)

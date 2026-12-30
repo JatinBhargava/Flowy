@@ -106,7 +106,19 @@ export const optionLabel = (o: IndexOption) => `${o.under} ${o.strike} ${o.kind}
 /** Which rule the Index tab shows: RSI crossing its smoothed line at the user's limits, or EMA 9/21 or MACD 9/21/9 crossing with RSI. */
 export const RULES = ["rsi", "ema", "macd"] as const;
 export type Rule = (typeof RULES)[number];
+/** Claude's reading of a MACD + RSI signal (server: aitrader/index_claude.py), made once, a moment after the signal was confirmed. */
+export interface ClaudeRead {
+  at: string;
+  verdict: "agrees" | "mixed" | "against";
+  confidence: "low" | "medium" | "high";
+  summary: string;
+  why: string;
+  watch: string;
+  points: { area: "chart" | "market" | "news" | "levels" | "past"; side: "for" | "against" | "neutral"; text: string; refs: { title: string; url: string }[] }[];
+  headlines: number;
+}
 export interface Sig {
+  claude?: ClaudeRead;
   /** the EMA rule: when each of its two crosses came; RSI limits with MACD on: when the RSI crossed */
   ema_at?: string;
   /** RSI limits with MACD on: MACD agreeing is what confirms it */

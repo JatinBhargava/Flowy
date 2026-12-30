@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2026-12-30", where: "both", app: "4.0.28",
+    en: "Claude's analysis of each new MACD + RSI signal on the Index page: a star beside the signal says whether the chart, the other timeframes, the big shares, the world's markets and the news agree with it, are mixed or are against it. Point at it, or tap it in the app, for the whole analysis. It comes up to a minute after the signal, can be wrong, and does not change the signal",
+    hi: "इंडेक्स पेज पर हर नए MACD + RSI सिग्नल का Claude से विश्लेषण: सिग्नल के पास का तारा बताता है कि चार्ट, दूसरे टाइमफ़्रेम, बड़े शेयर, दुनिया के बाज़ार और ख़बरें उससे सहमत हैं, मिली-जुली हैं या ख़िलाफ़ हैं। पूरा विश्लेषण देखने के लिए उस पर माउस ले जाएँ, या ऐप में टैप करें। यह सिग्नल के एक मिनट के अंदर आता है, ग़लत हो सकता है, और सिग्नल को नहीं बदलता",
+    hl: "Index page par har naye MACD + RSI signal ka Claude se analysis: signal ke paas ka star batata hai ki chart, doosre timeframes, bade shares, duniya ke markets aur news usse sehmat hain, mile-jule hain ya khilaaf hain. Poora analysis dekhne ke liye us par mouse le jaayein, ya app mein tap karein. Yeh signal ke ek minute ke andar aata hai, galat ho sakta hai, aur signal ko nahi badalta",
+  },
+  {
     day: "2026-12-30", where: "both", app: "4.0.25",
     en: "Claude's view in Global markets: up, down or sideways for the next session of NIFTY and BANK NIFTY, with the support, the resistance and the strike if one breaks. Made at about 19:45 and again at about 08:50, and scored after every close. It can be wrong, and the strikes are not tested",
     hi: "ग्लोबल बाज़ार में Claude की राय: NIFTY और BANK NIFTY के अगले सत्र के लिए ऊपर, नीचे या एक दायरे में, साथ में सपोर्ट, रेज़िस्टेंस और टूटने पर कौन-सा स्ट्राइक। लगभग 19:45 पर और फिर लगभग 08:50 पर बनती है, और हर दिन बंद होने के बाद जाँची जाती है। यह गलत हो सकती है, और स्ट्राइक जाँचे हुए नहीं हैं",

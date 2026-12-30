@@ -213,21 +213,21 @@ def prompt(target: date, now: datetime, nums: dict, glob: dict, heads: list[dict
     return "\n".join(lines)
 
 
-def ask(text: str, shape: dict, model: str | None = None) -> tuple[dict | None, float, dict]:
+def ask(text: str, shape: dict, model: str | None = None, system: str | None = None) -> tuple[dict | None, float, dict]:
     """(the reply, its cost in $, the token counts); the reply is None on an error, a refusal or a cut-off answer."""
     import anthropic
     from . import rsi60_green_ai as ai
     client = anthropic.Anthropic(timeout=ai.AI_TIMEOUT, max_retries=1)
     try:
-        r = client.messages.create(model=model or ai.AI_MODEL, max_tokens=16000, system=SYSTEM,
+        r = client.messages.create(model=model or ai.AI_MODEL, max_tokens=16000, system=system or SYSTEM,
                                    output_config={"effort": EFFORT, "format": {"type": "json_schema", "schema": shape}},
                                    messages=[{"role": "user", "content": text}])
     except anthropic.APIError as exc:
-        log.warning("outlook: API error (%s)", str(exc)[:160])
+        log.warning("Claude: API error (%s)", str(exc)[:160])
         return None, 0.0, {}
     usd, u = ai.cost(r.usage)
     if r.stop_reason != "end_turn":
-        log.info("outlook: no usable reply (%s)", r.stop_reason)
+        log.info("Claude: no usable reply (%s)", r.stop_reason)
         return None, usd, u
     try:
         return json.loads("".join(b.text for b in r.content if b.type == "text")), usd, u

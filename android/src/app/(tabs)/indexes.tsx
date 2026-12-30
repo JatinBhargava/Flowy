@@ -4,6 +4,7 @@ import { type ComponentRef, memo, type RefObject, useEffect, useRef, useState } 
 import { Pressable, ScrollView, useWindowDimensions, View } from "react-native";
 
 import { IndexBell } from "@/components/alerts";
+import { ClaudeMark } from "@/components/claude-mark";
 import { IndexChart, signalCandle } from "@/components/chart";
 import { FullChart } from "@/components/full-chart";
 import { lightOf } from "@/components/light";
@@ -85,6 +86,7 @@ function Past({ s, tf, c, last }: { s: Sig; tf: Tf; c?: { o: number; h: number; 
       </Pressable>
       {open && (
         <Reveal><View style={{ gap: 8, paddingHorizontal: 9, paddingTop: 4, paddingBottom: 14 }}>
+          {s.claude && <View style={{ flexDirection: "row" }}><ClaudeMark v={s.claude} name={`${s.side === "buy" ? tt("Buy") : tt("Sell")} ${dated(s.day, s.at, tf)}`} /></View>}
           {s.state && <T s={12} b>{stateWords(s, tf)}</T>}
           {levels ? <LevelLine levels={levels} r={atR(levels, s.exit ?? last)} best={s.best} running /> : !swing(tf) && (!s.state || s.state === "confirmed") && <T s={12} soft>{tt("Came too late in the day for a stop loss and a target.")}</T>}
           {s.ema_at && s.rsi_at && <T s={12} soft>{tt("Candle that crossed: EMA {0} · RSI {1}", { 0: turned(s.ema_day, s.ema_at, tf, s.day), 1: turned(s.rsi_day, s.rsi_at, tf, s.day) })}</T>}
@@ -173,7 +175,7 @@ function IndexCard({ x, tf, d, pulse, room, trend }: { trend: boolean; x: IndexR
         {pair && <Halves x={x} tf={tf} />}
         {plan && res && (
           <View style={{ gap: 8 }}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><SideTag long={plan.side === "buy"} /><Pill text={res.word} mood={plan.hit === "target" ? "won" : plan.hit === "sl" ? "lost" : plan.hit === "out" ? "off" : "live"} /><T b c={(res.gain ?? 0) >= 0 ? th.gain : th.loss}>{pct(res.gain)}</T></View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}><SideTag long={plan.side === "buy"} /><Pill text={res.word} mood={plan.hit === "target" ? "won" : plan.hit === "sl" ? "lost" : plan.hit === "out" ? "off" : "live"} /><T b c={(res.gain ?? 0) >= 0 ? th.gain : th.loss}>{pct(res.gain)}</T>{plan.claude && <View style={{ flex: 1, alignItems: "flex-end" }}><ClaudeMark v={plan.claude} name={x.name} /></View>}</View>
             <LevelLine levels={{ stop: plan.sl!, entry: plan.price, target: plan.target! }} r={atR({ stop: plan.sl!, entry: plan.price, target: plan.target! }, plan.exit ?? last)} best={plan.best} running />
           </View>
         )}

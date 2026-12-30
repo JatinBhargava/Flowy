@@ -26,7 +26,19 @@ export const FEW = 30;
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "NIFTY 25350 CE · 29 Dec" */
 export const optionLabel = (o: IndexOption) => `${o.under} ${o.strike} ${o.kind} · ${Number(o.expiry.slice(8, 10))} ${MON[Number(o.expiry.slice(5, 7)) - 1]}`;
+/** Claude's reading of a MACD + RSI signal (server: aitrader/index_claude.py), made once, a moment after the signal was confirmed. */
+export interface ClaudeRead {
+  at: string;
+  verdict: "agrees" | "mixed" | "against";
+  confidence: "low" | "medium" | "high";
+  summary: string;
+  why: string;
+  watch: string;
+  points: { area: "chart" | "market" | "news" | "levels" | "past"; side: "for" | "against" | "neutral"; text: string; refs: { title: string; url: string }[] }[];
+  headlines: number;
+}
 export interface IndexSignal {
+  claude?: ClaudeRead;
   side: Side;
   day: string;
   at: string;

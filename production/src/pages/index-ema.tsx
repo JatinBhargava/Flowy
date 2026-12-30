@@ -1,6 +1,7 @@
 import { type ReactNode, useState } from "react";
 
 import { Fact, Notes, useWide } from "@/components/board";
+import { ClaudeMark } from "@/components/claude-mark";
 import { Ohlc } from "@/components/charts/ohlc";
 import { SignalTable } from "@/components/index-signals";
 import { Hero } from "@/components/layout";
@@ -111,6 +112,7 @@ function Card({ x, px, trend }: { x: Row; px?: number; trend: boolean }) {
             <span className={cn(now && !off && "font-medium text-foreground")}>
               {now ? (now.side === "buy" ? tt("Buy · {0} candle", { 0: dated(now.day, now.at, tf) }) : tt("Sell · {0} candle", { 0: dated(now.day, now.at, tf) })) : tt("No signal on {0}", { 0: dm(x.day) })}
             </span>
+            {now?.claude && <ClaudeMark v={now.claude} />}
           </p>
           {now?.state && <p className="mt-0.5 pl-3 text-xs text-muted-foreground">{stateWords(now, tf)}</p>}
         </div>
@@ -268,6 +270,7 @@ function Board({ rule, pick }: { rule: Rule; pick: ReactNode }) {
                   <p>{tt("The two crosses seldom land on the same candle. They may be any number of candles apart, in either order, as long as both still hold: the signal is the candle that completes the pair. Each MACD cross gives one signal at most, at any RSI level.")} {tt("Times are the candle's, as on a chart: 11:10–11:15 opened at 11:10, and its signal came at 11:15.")}</p>
                   <p>{tt("A signal then waits until MACD is at least {0} × ATR 14 from its signal line, for up to {1} candles. Waiting: not there yet. Confirmed: act from here; the entry, SL and target count from that candle (✓ in the list). Cancelled (✕ on the chart): the lines crossed back first, or the gap stayed too small.", { 0: v?.gap ?? 0.05, 1: v?.patience ?? 6 })}</p>
                   <p>{tt("On 5-minute candles in 2020–26 this cut the signals that flipped within 6 candles from 35% to 27%. The average result stayed about the same: no reliable profit.")}</p>
+                  <p>{tt("The star beside a signal is Claude's analysis of it: ✓ the rest agrees, – mixed, ✕ against. It comes up to a minute after the signal, from the chart, the other timeframes, the big shares, the world's markets and the news. It has no tested record yet.")}</p>
                   <p>{tt("MACD 9/21/9 is EMA 9 less EMA 21, and its signal line is the EMA 9 of that. The bars on the chart are the gap between the two.")}</p>
                 </>
               ) : (
