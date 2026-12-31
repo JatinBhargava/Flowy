@@ -14,8 +14,8 @@ export interface Zone {
   at?: string
 }
 export interface PastDay { day: string; up: boolean; down: boolean; held: number; broke: number; used: number
-  /** the levels as they stood before that open: lower limit, S1, pivot, R1, upper limit; and the day itself (older saves have none) */
-  map?: [number, number, number, number, number]; low?: number; high?: number; close?: number; chg?: number
+  /** the levels as they stood before that open: lower limit, S1, pivot, R1, upper limit; prev: the low and high of the day before; and the day itself (older saves have none) */
+  map?: [number, number, number, number, number]; prev?: [number, number]; low?: number; high?: number; close?: number; chg?: number
   /** each line met and what became of it */
   met?: [string, "held" | "broke"][]
 }

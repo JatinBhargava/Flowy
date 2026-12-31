@@ -2555,6 +2555,8 @@ export const HI: Record<string, string> = {
   "Which lines held on these days, both indexes together": "इन दिनों कौन-सी लाइनें टिकीं, दोनों इंडेक्स मिलाकर",
   "{0} held, {1} broke": "{0} टिके, {1} टूटे",
   "A few days are too few to trust one line over another: over five years price turned back at a line 47 times in 100, the same as at a random price.": "एक लाइन को दूसरी से बेहतर मानने के लिए कुछ दिन बहुत कम हैं: पाँच साल में भाव लाइन से 100 में 47 बार लौटा, उतना ही जितना किसी भी भाव से।",
+  "Last day's low": "पिछले दिन का लो",
+  "Last day's high": "पिछले दिन का हाई",
   "No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.": "आज अभी कोई सिग्नल नहीं। ब्रेकआउट 09:30 से, RSI 60 सिग्नल जैसे आएँ।",
   "Nothing closed yet: the first day closes after today's close.": "अभी कुछ बंद नहीं: पहला दिन आज के बंद के बाद।",
   "Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.": "सिर्फ़ पेपर, और लाइव एक शैडो है: यह आपके Groww कैश पर भेजे जाने वाले ऑर्डर लिखता है, कभी भेजता नहीं।",

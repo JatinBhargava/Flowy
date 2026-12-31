@@ -70,7 +70,7 @@ def test_the_score():
     day = pd.DataFrame({"open": [100.0, 118], "high": [101.0, 130], "low": [99.0, 117], "close": [100.0, 129]}, index=pd.to_datetime(["2026-12-30 09:15", "2026-12-30 09:20"]))
     s = D.score(d, 100, day)
     assert s["up"] is False and s["down"] is True and s["broke"] >= 1 and s["used"] == pytest.approx(155)
-    assert s["map"] == [81.2, 90, 100, 110, 118.4] and (s["low"], s["high"], s["close"], s["chg"]) == (99, 130, 129, 29)       # the levels as they stood before the open
+    assert s["map"] == [81.2, 90, 100, 110, 118.4] and s["prev"] == [90, 110] and (s["low"], s["high"], s["close"], s["chg"]) == (99, 130, 129, 29)       # the levels as they stood before the open
     assert len(s["met"]) >= s["held"] + s["broke"] and {x[1] for x in s["met"]} <= {"held", "broke"} and ["R1", "broke"] in s["met"]
     e = D.score(d, 100, day, pd.Series({"open": 100.0, "high": 131.0, "low": 80.0, "close": 131.0}))                           # the day's official candle wins
     assert (e["low"], e["high"], e["close"], e["down"]) == (80, 131, 131, False)

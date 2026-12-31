@@ -123,7 +123,7 @@ function LastDays({ rows }: { rows: LevelRow[] }) {
             <thead>
               <tr className="border-b text-xs text-muted-foreground">
                 <th scope="col" className="sticky left-0 bg-card py-2 pr-2 pl-4 text-left font-medium sm:pl-5">{tt("Day")}</th>
-                {[tt("Lower limit"), "S1", tt("Pivot"), "R1", tt("Upper limit"), tt("Day's low"), tt("Day's high"), tt("Close")].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}
+                {[tt("Last day's low"), tt("Last day's high"), tt("Lower limit"), "S1", tt("Pivot"), "R1", tt("Upper limit"), tt("Day's low"), tt("Day's high"), tt("Close")].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}
                 <th scope="col" className={cn(th, "pr-4 sm:pr-5")}>{tt("Result")}</th>
               </tr>
             </thead>
@@ -131,6 +131,7 @@ function LastDays({ rows }: { rows: LevelRow[] }) {
               {x.days.map((p) => (
                 <tr key={p.day}>
                   <th scope="row" className="sticky left-0 bg-card py-2 pr-2 pl-4 text-left font-medium whitespace-nowrap sm:pl-5">{dm(p.day)}</th>
+                  {[0, 1].map((i) => <td key={i} className={cn(td, "text-muted-foreground")}>{p.prev ? whole(p.prev[i]) : "–"}</td>)}
                   {p.map!.map((v, i) => <td key={i} className={cn(td, "text-muted-foreground")}>{whole(v)}</td>)}
                   <td className={cn(td, !p.down && "font-medium text-loss")}>{whole(p.low!)}</td>
                   <td className={cn(td, !p.up && "font-medium text-loss")}>{whole(p.high!)}</td>

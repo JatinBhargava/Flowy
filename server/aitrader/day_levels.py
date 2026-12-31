@@ -138,7 +138,7 @@ def score(before: pd.DataFrame, step: float, day5: pd.DataFrame, end: pd.Series 
     ls, r = dict(lines(before, step)), p["range"]
     return {"day": day5.index[0].date().isoformat(), "up": top <= r["up"][1], "down": low >= r["down"][1],
             "held": got.count("held"), "broke": got.count("broke"), "used": round(100 * (top - low) / p["adr"]),
-            "map": [round(v, 2) for v in (r["down"][1], ls["S1"], ls["pivot"], ls["R1"], r["up"][1])],
+            "map": [round(v, 2) for v in (r["down"][1], ls["S1"], ls["pivot"], ls["R1"], r["up"][1])], "prev": [round(ls["last day's low"], 2), round(ls["last day's high"], 2)],
             "low": round(low, 2), "high": round(top, 2), "close": round(close, 2), "chg": round(100 * (close / p["ref"] - 1), 2),
             "met": [[w, s] for why, s in met if s in ("held", "broke") for w in why]}
 
