@@ -37,6 +37,7 @@ const NAV = [
   { to: "/srsi", label: tt("RSI Reversal"), group: "strategy" },
   { to: "/rsi60", label: tt("RSI 60"), full: tt("RSI 60: monthly, weekly, daily and 5-minute RSI above 60"), group: "strategy" },
   { to: "/index-ema", label: tt("Index EMA"), full: tt("Index EMA: EMA 9/21 or MACD 9/21/9 crossing together with RSI on NIFTY 50 and BANK NIFTY"), group: "strategy" },
+  { to: "/levels", label: tt("Levels"), full: tt("Levels for the day: how far NIFTY 50 and BANK NIFTY usually go, and the lines traders watch"), group: "product" },
   { to: "/option-plan", label: tt("Planner"), full: tt("Option planner: drag the SL and target, see the lots for your loss limit"), group: "product" },
   { to: "/world", label: tt("Global"), full: tt("Global markets: GIFT Nifty, India VIX, FII and DII, world indexes"), group: "product" },
   { to: "/news", label: tt("News"), full: tt("Market news: headlines from finance sites and Claude's briefs"), group: "product" },

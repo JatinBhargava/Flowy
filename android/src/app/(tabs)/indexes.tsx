@@ -309,7 +309,7 @@ const IndexTabBody = memo(function IndexTabBody({ b }: { b: Boards }) {
   return (
     // drawn again once the saved part is read, so that the pager starts on it (else it stays on 5 while the switch says 15)
     <Slides<Tf> key={loaded ? "kept" : "first"} swipe={false} value={tf} onChange={setTf} options={parts} title={tt("Index")} sub={tt("Signals for information only")} action={<IndexBell rule={rule} />}
-      head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} /><Chip icon="calculator-outline" text={tt("Planner")} label={tt("Option planner")} onPress={() => router.navigate("/plan")} />{rule === "rsi" && <Limits />}<Chip role="checkbox" icon="trending-up-outline" text={tt("Trend lines")} label={tt("Trend lines on the RSI")} on={trend} onPress={() => setLines(trend ? "off" : "on")} /></Chips>}>
+      head={<Chips><Pick<IndexRule> title={tt("Signals by")} text={rules.find(([k]) => k === rule)![1]} icon="layers-outline" value={rule} options={rules} onChange={setRule} /><Chip icon="calculator-outline" text={tt("Planner")} label={tt("Option planner")} onPress={() => router.navigate("/plan")} /><Chip icon="reorder-four-outline" text={tt("Levels")} label={tt("Levels for the day")} onPress={() => router.navigate("/levels")} />{rule === "rsi" && <Limits />}<Chip role="checkbox" icon="trending-up-outline" text={tt("Trend lines")} label={tt("Trend lines on the RSI")} on={trend} onPress={() => setLines(trend ? "off" : "on")} /></Chips>}>
       {(v) => (
       <View style={{ flex: 1 }} onLayout={(e) => setPage(e.nativeEvent.layout.height)}>
       <Scroll refresh={() => Promise.all([index.refresh(), pulse.refresh()])}>

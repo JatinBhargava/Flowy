@@ -291,6 +291,8 @@ def save_index_rsi(sb, indices) -> None:
         log.info("index RSI skipped: %s", str(exc)[:120])
     save_index_ema(sb, indices, long)
     save_index_macd(sb, indices, long)
+    from . import day_levels
+    day_levels.save(sb, indices)                                         # the Levels page: the day's range and lines
 
 
 def _long(data, now) -> dict:
@@ -479,6 +481,9 @@ def main() -> None:
     world.start(Supabase())                                            # FII / DII, the world's markets
     from . import outlook                                              # Claude's view of the next session, twice a day
     outlook.start(Supabase())
+    from . import day_levels                                           # the Levels page, before the open and after the close
+    from .index_intraday import IndexIntraday
+    day_levels.start(Supabase(), IndexIntraday())
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()
