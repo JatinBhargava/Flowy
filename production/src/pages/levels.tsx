@@ -66,6 +66,77 @@ function Ladder({ r }: { r: LevelRow }) {
   )
 }
 
+const FIB = [23.6, 38.2, 50, 61.8, 78.6]
+/** The last day's move retraced, beside the lines and out of their score: tested, and no better than any price. */
+function Fibonacci({ r }: { r: LevelRow }) {
+  if (!r.fib) return null
+  const { way, high, low, levels } = r.fib
+  const v = { 0: dm(r.last_day), 1: whole(way === "fell" ? high : low), 2: whole(way === "fell" ? low : high) }
+  return (
+    <section aria-label={tt("Fibonacci levels")} className="border-t">
+      <div className="space-y-1 px-4 pt-4 pb-3 sm:px-5">
+        <h3 className="text-sm font-semibold">{tt("Fibonacci levels")}</h3>
+        <p className="text-sm leading-relaxed">{way === "fell" ? tt("On {0} it fell from {1} to {2}. These are the bounce levels, counted up from the low.", v) : tt("On {0} it rose from {1} to {2}. These are the pullback levels, counted down from the high.", v)}</p>
+      </div>
+      <table className="w-full text-sm">
+        <thead className="sr-only"><tr><th scope="col">{tt("Price")}</th><th scope="col">{tt("What it is")}</th><th scope="col">{tt("Reached on")}</th></tr></thead>
+        <tbody>
+          {[...levels].sort((a, b) => b.price - a.price).map((x) => {
+            const s = x.state && STATE[x.state]
+            return (
+              <tr key={x.pct} className="border-t">
+                <th scope="row" className="py-2 pr-2 pl-4 text-left font-medium whitespace-nowrap sm:pl-5">{whole(x.price)}</th>
+                <td className="px-2 py-2">{x.pct}%{s && <span className={cn("ml-2 text-xs font-medium", s[1])}>{s[0]} · {x.at}</span>}</td>
+                <td className="py-2 pr-4 pl-2 text-right whitespace-nowrap text-muted-foreground sm:pr-5">{tt("{0} of 100 days", { 0: x.reach })}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">{tt("Tested on 2021–26: price turned back at these 49 times in 100, the same as at a random price nearby. They are not in the score.")}</p>
+    </section>
+  )
+}
+
+/** The same for the last days, and what became of each. */
+function FibDays({ all }: { all: { name: string; days: LevelRow["past"] }[] }) {
+  const some = all.map((x) => ({ ...x, days: x.days.filter((p) => p.fib) })).filter((x) => x.days.length)
+  if (!some.length) return null
+  return (
+    <div className="border-t">
+      <h3 className="px-4 pt-4 text-sm font-medium sm:px-5">{tt("Fibonacci levels on these days")}</h3>
+      {some.map((x) => (
+        <div key={x.name} role="region" tabIndex={0} aria-label={`${x.name}, ${tt("Fibonacci levels")}`} className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+          <table className="w-full text-sm">
+            <caption className="px-4 pt-3 pb-1 text-left font-medium sm:px-5">{x.name}</caption>
+            <thead>
+              <tr className="border-b text-xs text-muted-foreground">
+                <th scope="col" className="sticky left-0 bg-card py-2 pr-2 pl-4 text-left font-medium sm:pl-5">{tt("Day")}</th>
+                <th scope="col" className="px-2 py-2 text-left font-medium whitespace-nowrap">{tt("The day before")}</th>
+                {FIB.map((f) => <th key={f} scope="col" className="px-2 py-2 text-right font-medium last:pr-4 sm:last:pr-5">{f}%</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {x.days.map((p) => (
+                <tr key={p.day} className="align-top">
+                  <th scope="row" className="sticky left-0 bg-card py-2 pr-2 pl-4 text-left font-medium whitespace-nowrap sm:pl-5">{dm(p.day)}</th>
+                  <td className="px-2 py-2 text-muted-foreground">{p.fib!.way === "fell" ? tt("fell") : tt("rose")}</td>
+                  {p.fib!.levels.map(([v, s], i) => (
+                    <td key={i} className="px-2 py-2 text-right whitespace-nowrap last:pr-4 sm:last:pr-5">
+                      {whole(v)}
+                      <span className={cn("block text-xs", s === "held" || s === "broke" ? STATE[s][1] : "text-muted-foreground")}>{s === "held" || s === "broke" ? STATE[s][0] : s ? tt("undecided") : tt("not reached")}</span>
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 const Mark = ({ ok, label }: { ok: boolean; label: string }) => <span role="img" aria-label={label} className={cn("inline-flex", ok ? "text-gain" : "text-loss")}>{ok ? <Check className="size-4" /> : <X className="size-4" />}</span>
 
 function Score({ r }: { r: LevelRow }) {
@@ -145,6 +216,7 @@ function LastDays({ rows }: { rows: LevelRow[] }) {
           </table>
         </div>
       ))}
+      <FibDays all={all} />
       {met.length > 0 && (
         <div className="space-y-2 border-t p-4 sm:p-5">
           <h3 className="text-sm font-medium">{tt("Which lines held on these days, both indexes together")}</h3>
@@ -173,6 +245,7 @@ function Card({ r }: { r: LevelRow }) {
         </p>
       </header>
       <Ladder r={r} />
+      <Fibonacci r={r} />
       <Score r={r} />
     </section>
   )

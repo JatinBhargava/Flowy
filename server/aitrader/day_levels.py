@@ -29,6 +29,7 @@ log = logging.getLogger("aitrader.day_levels")
 KEY = "/api/levels"
 INDEX = {"NIFTY 50": ("NIFTY 50", "NIFTY", "^NSEI", 100), "NIFTY BANK": ("BANK NIFTY", "BANKNIFTY", "^NSEBANK", 500)}   # the candles' name: the page's, NSE's, Yahoo's, the round step
 ADR, SAME, STEP, SIDE, PAST = 14, 0.05, 0.2, 4, 10
+FIB = (23.6, 38.2, 50.0, 61.8, 78.6)
 FAR = 1.5                                                              # average days from the last price: further lines are not shown
 CLOSED = time(15, 30)
 EXTRA = (time(8, 30), time(16, 0), time(19, 50))
@@ -77,6 +78,30 @@ def zones(ls: list[tuple[str, float]], adr: float) -> list[dict]:
     # a round number beside a real line only marks the same place: it moves neither its price nor its name
     real = [[(v, w) for v, w in zip(z["at"], z["why"]) if w != "round number"] or list(zip(z["at"], z["why"])) for z in out]
     return [{"price": round(float(np.mean([v for v, _ in z])), 2), "why": list(dict.fromkeys(w for _, w in z))} for z in real]
+
+
+def fib(day5: pd.DataFrame, high: float, low: float) -> tuple[str, list[float]]:
+    """The last day's move retraced: ("fell" / "rose", the FIB prices). It fell if its low came after its high: the levels count up from
+    the low; else down from the high. Shown because asked for (user, 31 Dec 2026: "also add fib levels"): on 2021-26 price turned back at
+    them 49 times of 100, as at a random price nearby (runs/flip_fib_study.py), so they stay out of the lines and of the score."""
+    fell = int(np.argmin(day5["low"].to_numpy(float))) >= int(np.argmax(day5["high"].to_numpy(float)))
+    return ("fell", [round(low + f / 100 * (high - low), 2) for f in FIB]) if fell else ("rose", [round(high - f / 100 * (high - low), 2) for f in FIB])
+
+
+def fib_map(day5: pd.DataFrame, end: pd.Series, p: dict, live: pd.DataFrame | None = None) -> dict:
+    """The day's Fibonacci levels beside its plan ``p``; ``live``: its own candles so far, or all of them for a finished day."""
+    way, vs = fib(day5, float(end["high"]), float(end["low"]))
+    out = {"way": way, "high": round(float(end["high"]), 2), "low": round(float(end["low"]), 2), "levels": []}
+    for f, v in zip(FIB, vs):
+        d = v - p["ref"]
+        side = "up" if d > 0 else "down"
+        z = {"pct": f, "price": v, "side": side, "reach": reach(p["from"], side, abs(d) / p["adr"])}
+        if live is not None and len(live):
+            state, i = touch(float(live["open"].iloc[0]), live["high"].to_numpy(float), live["low"].to_numpy(float), v, STEP * p["adr"])
+            if state:
+                z.update(state=state, at=live.index[i].strftime("%H:%M"))
+        out["levels"].append(z)
+    return out
 
 
 def reach(kind: str, way: str, x: float) -> int:
@@ -171,6 +196,15 @@ def board(data: dict[str, pd.DataFrame], older: dict, now: datetime, official: d
         target = now.date() if today else now.date() if now.time() < CLOSED and now.weekday() < 5 and now.date().isoformat() not in holidays and last.date() < now.date() else next_day(now.date(), holidays)
         done = [t for t in dict.fromkeys(df.index.normalize()) if not (today and t == last)][-PAST:]
         past = [score(d[d.index < t], step, df[df.index.normalize() == t], d.loc[t]) for t in done if (d.index < t).sum() >= 21]
+        G = {t: g for t, g in df.groupby(df.index.normalize())}
+        for s in past:
+            t = pd.Timestamp(s["day"])
+            b = d.index[d.index < t][-1]
+            if b in G:
+                s["fib"] = {"way": (m := fib_map(G[b], d.loc[b], plan(d[d.index < t], step), G[t]))["way"], "levels": [[z["price"], z.get("state")] for z in m["levels"]]}
+        b = d.index[-2] if today else last
+        if b in G:
+            p["fib"] = fib_map(G[b], d.loc[b], p, day5 if today else None)
         rows.append({"name": shown, "day": target.isoformat(), "last_day": (d.index[-2] if today else last).date().isoformat(), **p, "zones": near(p["zones"], p["now"]["px"] if today else p["ref"]),
                      **({"oi": oi[shown]} if (oi or {}).get(shown) else {}), "past": past[::-1]})
     return {"ok": True, "computed": now.strftime("%Y-%m-%d %H:%M"), "rows": rows} if rows else {"ok": False, "error": "no index candles yet"}

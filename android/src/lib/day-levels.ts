@@ -13,11 +13,15 @@ export interface Zone {
   state?: "held" | "broke" | "testing"
   at?: string
 }
+/** The last day's move retraced; it fell: counted up from its low, it rose: down from its high. Beside the lines, not among them. */
+export interface Fib { way: "fell" | "rose"; high: number; low: number; levels: { pct: number; price: number; side: "up" | "down"; reach: number; state?: Zone["state"]; at?: string }[] }
 export interface PastDay { day: string; up: boolean; down: boolean; held: number; broke: number; used: number
   /** the levels as they stood before that open: lower limit, S1, pivot, R1, upper limit; prev: the low and high of the day before; and the day itself (older saves have none) */
   map?: [number, number, number, number, number]; prev?: [number, number]; low?: number; high?: number; close?: number; chg?: number
   /** each line met and what became of it */
   met?: [string, "held" | "broke"][]
+  /** 23.6, 38.2, 50, 61.8 and 78.6 %: [price, what became of it] */
+  fib?: { way: Fib["way"]; levels: [number, Zone["state"] | null][] }
 }
 export interface LevelRow {
   name: string
@@ -33,6 +37,7 @@ export interface LevelRow {
   range: { up: [number, number]; down: [number, number] }
   zones: Zone[]
   now?: { px: number; at: string; high: number; low: number; used: number }
+  fib?: Fib
   oi?: { expiry: string; left: number; pcr: number | null; calls: number[]; puts: number[] }
   past: PastDay[]
 }

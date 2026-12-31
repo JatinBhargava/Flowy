@@ -74,3 +74,21 @@ def test_the_score():
     assert len(s["met"]) >= s["held"] + s["broke"] and {x[1] for x in s["met"]} <= {"held", "broke"} and ["R1", "broke"] in s["met"]
     e = D.score(d, 100, day, pd.Series({"open": 100.0, "high": 131.0, "low": 80.0, "close": 131.0}))                           # the day's official candle wins
     assert (e["low"], e["high"], e["close"], e["down"]) == (80, 131, 131, False)
+
+
+def test_fibonacci_counts_from_the_end_of_the_last_days_move():
+    t = pd.date_range("2026-12-30 09:15", periods=3, freq="5min")
+    fell = pd.DataFrame({"open": 0.0, "high": [200.0, 160, 120], "low": [180.0, 130, 100], "close": 0.0}, index=t)
+    rose = pd.DataFrame({"open": 0.0, "high": [120.0, 160, 200], "low": [100.0, 130, 180], "close": 0.0}, index=t)
+    assert D.fib(fell, 200, 100) == ("fell", [123.6, 138.2, 150, 161.8, 178.6]) and D.fib(rose, 200, 100) == ("rose", [176.4, 161.8, 150, 138.2, 121.4])
+
+
+def test_the_board_carries_fibonacci_apart_from_the_lines():
+    data = {"NIFTY 50": candles(40, "2026-11-06")}
+    eve = D.board(data, {}, datetime(2026, 12, 31, 16, 0, tzinfo=IST))["rows"][0]
+    noon = D.board(data, {}, datetime(2026, 12, 31, 12, 0, tzinfo=IST))["rows"][0]
+    day = lambda n: data["NIFTY 50"][data["NIFTY 50"].index.normalize() == pd.Timestamp(n)]  # noqa: E731
+    assert eve["fib"]["high"] == round(day("2026-12-31")["high"].max(), 2) and noon["fib"]["high"] == round(day("2026-12-30")["high"].max(), 2)   # the day before, never the running one
+    assert not any("state" in z for z in eve["fib"]["levels"]) and [z["pct"] for z in noon["fib"]["levels"]] == list(D.FIB)
+    assert [x[0] for x in eve["past"][0]["fib"]["levels"]] == [z["price"] for z in noon["fib"]["levels"]]                      # a finished day keeps the levels it had
+    assert not any("fib" in w for z in noon["zones"] for w in z["why"])

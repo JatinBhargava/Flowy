@@ -16,6 +16,12 @@ export interface Change {
 export const CHANGES: Change[] = [
   {
     day: "2026-12-31", where: "site",
+    en: "Levels: Fibonacci levels of the last day's move, for the day ahead and each of the last 7 days. In our test price turned back at them no more often than at a random price nearby. Menu: the four strategies are now under one button, Strategies, so the links no longer run under the wallet",
+    hi: "लेवल: पिछले दिन की चाल के फिबोनाची लेवल, अगले दिन के लिए और पिछले 7 दिनों में हर दिन के लिए। हमारी जाँच में भाव इनसे उतनी ही बार लौटा जितनी पास के किसी भी भाव से। मेनू: चारों रणनीतियाँ अब एक बटन, रणनीतियाँ, में हैं, ताकि लिंक वॉलेट के नीचे न छिपें",
+    hl: "Levels: pichle din ki move ke Fibonacci levels, agle din ke liye aur pichle 7 dinon mein har din ke liye. Hamare test mein price inse utni hi baar lauta jitni paas ke kisi bhi price se. Menu: charon strategies ab ek button, Strategies, mein hain, taaki links wallet ke neeche na chhupein",
+  },
+  {
+    day: "2026-12-31", where: "site",
     en: "New page, Levels: how far NIFTY 50 and BANK NIFTY usually go in a day, the lines traders watch (pivot, CPR, highs and lows, averages) and how often each is reached, a list of what to check every day, a score of the last 10 days, and the levels of each of the last 7 days beside what happened. In our test price turned back at these lines no more often than at a random price, and the page says so.",
     hi: "नया पेज, लेवल: NIFTY 50 और BANK NIFTY दिन में आमतौर पर कितना चलते हैं, ट्रेडर कौन-सी लाइनें देखते हैं (पिवट, CPR, हाई और लो, औसत) और हर एक तक भाव कितनी बार पहुँचता है, हर दिन क्या देखें इसकी सूची, पिछले 10 दिनों का स्कोर, और पिछले 7 दिनों में हर दिन के लेवल और असल में क्या हुआ। हमारी जाँच में भाव इन लाइनों से उतनी ही बार लौटा जितनी किसी भी भाव से, और पेज यह साफ़ बताता है।",
     hl: "Naya page, Levels: NIFTY 50 aur BANK NIFTY din mein aam taur par kitna chalte hain, traders kaunsi lines dekhte hain (pivot, CPR, high aur low, averages) aur har ek tak price kitni baar pahunchta hai, har din kya dekhein iski list, pichle 10 dinon ka score, aur pichle 7 dinon mein har din ke levels aur asal mein kya hua. Hamare test mein price in lines se utni hi baar lauta jitni kisi bhi price se, aur page yeh saaf batata hai.",

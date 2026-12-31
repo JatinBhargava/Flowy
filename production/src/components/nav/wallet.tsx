@@ -49,7 +49,7 @@ export function WalletChip() {
         <span className="grid size-6 place-items-center rounded-full bg-[#15803d] text-white">
           <Wallet className="size-3.5" aria-hidden />
         </span>
-        <span className="text-[#6b6b6b] dark:text-muted-foreground">Groww</span>
+        <span className="hidden text-[#6b6b6b] min-[1400px]:inline dark:text-muted-foreground">Groww</span>
         <span className="font-medium text-[#0b0b0c] tabular-nums dark:text-foreground">
           ₹
           <NumberTicker

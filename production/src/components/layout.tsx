@@ -1,6 +1,7 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react"
-import { ArrowRight, Menu, Moon, Sun, X } from "lucide-react"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { ArrowRight, ChevronDown, Menu, Moon, Sun, X } from "lucide-react"
+import { DropdownMenu } from "radix-ui"
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
 import { Link, NavLink, Outlet, useLocation } from "react-router"
 
@@ -47,6 +48,74 @@ const NAV = [
 type NavItem = (typeof NAV)[number]
 const fullName = (n: NavItem) => ("full" in n ? n.full : undefined)
 
+const navItem = (on: boolean) =>
+  cn(
+    "relative rounded-full px-2.5 py-1.5 text-[0.82rem] whitespace-nowrap min-[1400px]:px-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#16a34a]",
+    on ? "font-medium text-[#0b0b0c] dark:text-white" : "text-[#6b6b6b] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:text-foreground",
+  )
+const Dot = () => <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#16a34a] shadow-[0_0_0_3px_rgba(22,163,74,0.15)]" />
+/** A link's text, with the white pill that glides to the current page. */
+function NavLabel({ on, children }: { on: boolean; children: ReactNode }) {
+  return (
+    <>
+      {on && (
+        <motion.span
+          layoutId="nav-pill"
+          className="absolute inset-0 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08),0_4px_12px_-4px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.05] dark:bg-white/[0.12] dark:ring-white/10"
+          transition={{ type: "spring", stiffness: 420, damping: 34 }}
+        />
+      )}
+      <span className="relative z-10 flex items-center gap-1.5">
+        {on && <Dot />}
+        {children}
+      </span>
+    </>
+  )
+}
+
+/**
+ * The strategies under one button, named after the open one. Ten links in a row ran under the owner's Groww cash
+ * (user, 31 Dec 2026: "fix the navigation bar").
+ */
+function StrategyMenu() {
+  const { pathname } = useLocation()
+  const all = NAV.filter((n) => n.group === "strategy")
+  const here = all.find((n) => n.to === pathname)
+  return (
+    <DropdownMenu.Root modal={false}>
+      <DropdownMenu.Trigger className={cn(navItem(!!here), "group cursor-pointer")}>
+        <NavLabel on={!!here}>
+          {here?.label ?? tt("Strategies")}
+          <ChevronDown aria-hidden className="size-3.5 transition-transform duration-150 group-data-[state=open]:rotate-180" />
+        </NavLabel>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="start"
+          sideOffset={10}
+          className="z-50 w-80 rounded-2xl border border-black/[0.07] bg-white p-1.5 shadow-[0_24px_48px_-24px_rgba(0,0,0,0.35)] dark:border-white/10 dark:bg-[#111113]"
+        >
+          {all.map((n) => (
+            <DropdownMenu.Item key={n.to} asChild>
+              <Link
+                to={n.to}
+                aria-current={n === here ? "page" : undefined}
+                className={cn("block rounded-xl px-3 py-2.5 outline-none data-[highlighted]:bg-black/[0.04] dark:data-[highlighted]:bg-white/[0.08]", n === here && "bg-[#f0fdf4] dark:bg-white/[0.06]")}
+              >
+                <span className="flex items-center gap-2 text-sm font-medium text-[#0b0b0c] dark:text-foreground">
+                  {n === here && <Dot />}
+                  {n.label}
+                </span>
+                {fullName(n) && <span className="mt-0.5 block text-xs leading-snug text-[#6b6b6b] dark:text-muted-foreground">{fullName(n)!.replace(/^[^:]*:\s*/, "")}</span>}
+              </Link>
+            </DropdownMenu.Item>
+          ))}
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
+  )
+}
+
 /** The frame every page shares: brand, page links, server status, theme; the page goes in the middle. */
 export function Layout() {
   const [dark, toggle] = useTheme()
@@ -83,37 +152,13 @@ export function Layout() {
             <div className="hidden min-w-0 flex-1 xl:flex">
               {/* a segmented control: a soft track, and a white pill that glides to the current page */}
               <div className="inline-flex items-center gap-0.5 rounded-full bg-[#eceff3] p-1 ring-1 ring-black/[0.04] ring-inset dark:bg-white/[0.06] dark:ring-white/[0.06]">
-                {NAV.map((n) => (
-                  <NavLink
-                    key={n.to}
-                    to={n.to}
-                    end
-                    title={fullName(n)}
-                    className={({ isActive }) =>
-                      cn(
-                        "relative rounded-full px-2 py-1.5 text-[0.82rem] whitespace-nowrap min-[1400px]:px-3 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#16a34a]",
-                        isActive
-                          ? "font-medium text-[#0b0b0c] dark:text-white"
-                          : "text-[#6b6b6b] hover:text-[#0b0b0c] dark:text-muted-foreground dark:hover:text-foreground",
-                      )
-                    }
-                  >
-                    {({ isActive }) => (
-                      <>
-                        {isActive && (
-                          <motion.span
-                            layoutId="nav-pill"
-                            className="absolute inset-0 rounded-full bg-white shadow-[0_1px_2px_rgba(0,0,0,0.08),0_4px_12px_-4px_rgba(0,0,0,0.14)] ring-1 ring-black/[0.05] dark:bg-white/[0.12] dark:ring-white/10"
-                            transition={{ type: "spring", stiffness: 420, damping: 34 }}
-                          />
-                        )}
-                        <span className="relative z-10 flex items-center gap-1.5">
-                          {isActive && <span aria-hidden className="size-1.5 rounded-full bg-[#16a34a] shadow-[0_0_0_3px_rgba(22,163,74,0.15)]" />}
-                          {n.label}
-                        </span>
-                      </>
-                    )}
-                  </NavLink>
+                {NAV.filter((n) => n.group === "product").map((n) => (
+                  <Fragment key={n.to}>
+                    <NavLink to={n.to} end title={fullName(n)} className={({ isActive }) => navItem(isActive)}>
+                      {({ isActive }) => <NavLabel on={isActive}>{n.label}</NavLabel>}
+                    </NavLink>
+                    {n.to === "/" && <StrategyMenu />}
+                  </Fragment>
                 ))}
               </div>
             </div>
@@ -230,7 +275,7 @@ function ThemeButton({ dark, toggle, className }: { dark: boolean; toggle: () =>
 }
 
 /**
- * Below 1280px the eight pages don't fit in one row: a menu button opens a sheet under the header with every page by
+ * Below 1280px the pages don't fit in one row: a menu button opens a sheet under the header with every page by
  * its full name, grouped, plus the language and theme. Closes on a page change, Escape, or a tap outside.
  */
 function MobileMenu({ dark, toggle }: { dark: boolean; toggle: () => void }) {
