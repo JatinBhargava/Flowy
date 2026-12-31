@@ -484,6 +484,8 @@ def main() -> None:
     from . import day_levels                                           # the Levels page, before the open and after the close
     from .index_intraday import IndexIntraday
     day_levels.start(Supabase(), IndexIntraday())
+    from . import index_delta                                          # futures volume and estimated delta, on rsi60_live's feed
+    index_delta.start(Supabase(), IndexIntraday(), lambda day: bool(load_state(day).get("closed")))
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()

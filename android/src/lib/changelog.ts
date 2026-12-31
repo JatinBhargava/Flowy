@@ -17,6 +17,12 @@ export interface Change {
 export const CHANGES: Change[] = [
   {
     day: "2026-12-31", where: "site",
+    en: "Levels: a new box, Volume and delta, from the futures of NIFTY and BANK NIFTY: volume against the usual, open interest, and an estimate of buying less selling every 5 minutes. The delta is not tested yet; each day is saved so it can be",
+    hi: "लेवल: नया बॉक्स, वॉल्यूम और डेल्टा, NIFTY और BANK NIFTY के फ़्यूचर से: आम दिनों के मुक़ाबले वॉल्यूम, ओपन इंटरेस्ट, और हर 5 मिनट की ख़रीद में से बिक्री घटाकर अनुमान। डेल्टा अभी परखा नहीं गया; हर दिन सेव होता है ताकि परखा जा सके",
+    hl: "Levels: naya box, Volume aur delta, NIFTY aur BANK NIFTY ke futures se: usual ke muqable volume, open interest, aur har 5 minute ki kharid mein se bikri ghatakar anumaan. Delta abhi tested nahi hai; har din save hota hai taaki test ho sake",
+  },
+  {
+    day: "2026-12-31", where: "site",
     en: "Levels: Fibonacci levels of the last day's move, for the day ahead and each of the last 7 days. In our test price turned back at them no more often than at a random price nearby. Menu: the four strategies are now under one button, Strategies, so the links no longer run under the wallet",
     hi: "लेवल: पिछले दिन की चाल के फिबोनाची लेवल, अगले दिन के लिए और पिछले 7 दिनों में हर दिन के लिए। हमारी जाँच में भाव इनसे उतनी ही बार लौटा जितनी पास के किसी भी भाव से। मेनू: चारों रणनीतियाँ अब एक बटन, रणनीतियाँ, में हैं, ताकि लिंक वॉलेट के नीचे न छिपें",
     hl: "Levels: pichle din ki move ke Fibonacci levels, agle din ke liye aur pichle 7 dinon mein har din ke liye. Hamare test mein price inse utni hi baar lauta jitni paas ke kisi bhi price se. Menu: charon strategies ab ek button, Strategies, mein hain, taaki links wallet ke neeche na chhupein",
