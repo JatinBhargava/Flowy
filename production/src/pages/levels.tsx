@@ -5,7 +5,7 @@ import { Link } from "react-router"
 import { Notes } from "@/components/board"
 import { Hero } from "@/components/layout"
 import { dataOf, usePoll } from "@/lib/api"
-import { ladder, type LevelRow, type Levels, tally } from "@/lib/day-levels"
+import { byLine, ladder, type LevelRow, type Levels, tally } from "@/lib/day-levels"
 import { pct } from "@/lib/format"
 import { tt } from "@/lib/i18n"
 import { dm, istDay, tone } from "@/lib/index-signal"
@@ -17,6 +17,8 @@ import { crore, type World } from "@/lib/world"
  * analyzer ... which everyday help us"; server: aitrader/day_levels.py). A map with its own score beside it, not a signal.
  */
 const STATE = { held: [tt("held"), "text-gain"], broke: [tt("broke"), "text-loss"], testing: [tt("being tested"), "text-foreground"] } as const
+/** points past a limit: never shown as 0 */
+const beyond = (x: number) => Math.max(1, Math.round(x)).toLocaleString("en-IN")
 const whole = (x: number) => Math.round(x).toLocaleString("en-IN")
 
 function Ladder({ r }: { r: LevelRow }) {
@@ -100,6 +102,63 @@ function Score({ r }: { r: LevelRow }) {
   )
 }
 
+/** The last 7 days: each day's levels as they stood before the open, beside what the index then did. */
+const LAST = 7
+function LastDays({ rows }: { rows: LevelRow[] }) {
+  const all = rows.map((r) => ({ name: r.name, days: r.past.slice(0, LAST).filter((p) => p.map) })).filter((x) => x.days.length)
+  if (!all.length) return null
+  const met = byLine(all.flatMap((x) => x.days))
+  const th = "px-2 py-2 text-right font-medium whitespace-nowrap"
+  const td = "px-2 py-2 text-right whitespace-nowrap"
+  return (
+    <section data-nav="" aria-label={tt("The last {0} days, level by level", { 0: LAST })} className="mc-card overflow-hidden">
+      <header className="space-y-1 p-4 sm:p-5">
+        <h2 className="font-heading text-lg font-semibold">{tt("The last {0} days, level by level", { 0: LAST })}</h2>
+        <p className="max-w-[80ch] text-sm leading-relaxed">{tt("The levels as they stood before each open, beside what the index then did. 8 days of 10 should stay inside each limit.")}</p>
+      </header>
+      {all.map((x) => (
+        <div key={x.name} role="region" tabIndex={0} aria-label={x.name} className="overflow-x-auto border-t outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+          <table className="w-full text-sm">
+            <caption className="px-4 pt-3 pb-1 text-left font-medium sm:px-5">{x.name}</caption>
+            <thead>
+              <tr className="border-b text-xs text-muted-foreground">
+                <th scope="col" className="sticky left-0 bg-card py-2 pr-2 pl-4 text-left font-medium sm:pl-5">{tt("Day")}</th>
+                {[tt("Lower limit"), "S1", tt("Pivot"), "R1", tt("Upper limit"), tt("Day's low"), tt("Day's high"), tt("Close")].map((h) => <th key={h} scope="col" className={th}>{h}</th>)}
+                <th scope="col" className={cn(th, "pr-4 sm:pr-5")}>{tt("Result")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {x.days.map((p) => (
+                <tr key={p.day}>
+                  <th scope="row" className="sticky left-0 bg-card py-2 pr-2 pl-4 text-left font-medium whitespace-nowrap sm:pl-5">{dm(p.day)}</th>
+                  {p.map!.map((v, i) => <td key={i} className={cn(td, "text-muted-foreground")}>{whole(v)}</td>)}
+                  <td className={cn(td, !p.down && "font-medium text-loss")}>{whole(p.low!)}</td>
+                  <td className={cn(td, !p.up && "font-medium text-loss")}>{whole(p.high!)}</td>
+                  <td className={td}>{whole(p.close!)} <span className={tone(p.chg!)}>{pct(p.chg!)}</span></td>
+                  <td className={cn(td, "pr-4 sm:pr-5")}>
+                    {p.up && p.down ? <span className="text-gain">{tt("inside")}</span> : <span className="text-loss">{[!p.down && tt("{0} below", { 0: beyond(p.map![0] - p.low!) }), !p.up && tt("{0} above", { 0: beyond(p.high! - p.map![4]) })].filter(Boolean).join(", ")}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {met.length > 0 && (
+        <div className="space-y-2 border-t p-4 sm:p-5">
+          <h3 className="text-sm font-medium">{tt("Which lines held on these days, both indexes together")}</h3>
+          <ul className="grid gap-x-8 text-sm sm:grid-cols-2 lg:grid-cols-3">
+            {met.map(([w, h, b]) => (
+              <li key={w} className="flex justify-between gap-3 border-b py-1.5"><span>{tt(w)}</span><span className="whitespace-nowrap text-muted-foreground">{tt("{0} held, {1} broke", { 0: h, 1: b })}</span></li>
+            ))}
+          </ul>
+          <p className="text-xs leading-relaxed text-muted-foreground">{tt("A few days are too few to trust one line over another: over five years price turned back at a line 47 times in 100, the same as at a random price.")}</p>
+        </div>
+      )}
+    </section>
+  )
+}
+
 function Card({ r }: { r: LevelRow }) {
   return (
     <section data-nav="" aria-label={r.name} className="mc-card min-w-0 overflow-hidden">
@@ -166,6 +225,7 @@ export function LevelsPage() {
       ) : (
         <div className="space-y-5 tabular-nums">
           <div className="grid items-start gap-5 lg:grid-cols-2">{d.rows.map((r) => <Card key={r.name} r={r} />)}</div>
+          <LastDays rows={d.rows} />
           <Checklist rows={d.rows} />
           <section data-nav="" className="mc-card overflow-hidden">
             <Notes>

@@ -127,13 +127,20 @@ def plan(before: pd.DataFrame, step: float, day5: pd.DataFrame | None = None) ->
     return out
 
 
-def score(before: pd.DataFrame, step: float, day5: pd.DataFrame) -> dict:
-    """A finished day against its map as it stood before the open: did it stay inside, what became of each level it met."""
+def score(before: pd.DataFrame, step: float, day5: pd.DataFrame, end: pd.Series | None = None) -> dict:
+    """A finished day against its map as it stood before the open: did it stay inside, what became of each level it met.
+    ``end``: the day's own daily candle, with NSE's official close; without it the 5-minute candles say it."""
     p, o = plan(before, step), float(day5["open"].iloc[0])
     h, l = day5["high"].to_numpy(float), day5["low"].to_numpy(float)
-    got = [touch(o, h, l, z["price"], STEP * p["adr"])[0] for z in p["zones"]]
-    return {"day": day5.index[0].date().isoformat(), "up": bool(h.max() <= p["range"]["up"][1]), "down": bool(l.min() >= p["range"]["down"][1]),
-            "held": got.count("held"), "broke": got.count("broke"), "used": round(100 * float(h.max() - l.min()) / p["adr"])}
+    top, low, close = (float(end[k]) for k in ("high", "low", "close")) if end is not None else (float(h.max()), float(l.min()), float(day5["close"].iloc[-1]))
+    met = [(z["why"], touch(o, h, l, z["price"], STEP * p["adr"])[0]) for z in p["zones"]]
+    got = [s for _, s in met]
+    ls, r = dict(lines(before, step)), p["range"]
+    return {"day": day5.index[0].date().isoformat(), "up": top <= r["up"][1], "down": low >= r["down"][1],
+            "held": got.count("held"), "broke": got.count("broke"), "used": round(100 * (top - low) / p["adr"]),
+            "map": [round(v, 2) for v in (r["down"][1], ls["S1"], ls["pivot"], ls["R1"], r["up"][1])],
+            "low": round(low, 2), "high": round(top, 2), "close": round(close, 2), "chg": round(100 * (close / p["ref"] - 1), 2),
+            "met": [[w, s] for why, s in met if s in ("held", "broke") for w in why]}
 
 
 def near(zs: list[dict], px: float) -> list[dict]:
@@ -163,7 +170,7 @@ def board(data: dict[str, pd.DataFrame], older: dict, now: datetime, official: d
         p = plan(d.iloc[:-1], step, day5) if today else plan(d, step)
         target = now.date() if today else now.date() if now.time() < CLOSED and now.weekday() < 5 and now.date().isoformat() not in holidays and last.date() < now.date() else next_day(now.date(), holidays)
         done = [t for t in dict.fromkeys(df.index.normalize()) if not (today and t == last)][-PAST:]
-        past = [score(d[d.index < t], step, df[df.index.normalize() == t]) for t in done if (d.index < t).sum() >= 21]
+        past = [score(d[d.index < t], step, df[df.index.normalize() == t], d.loc[t]) for t in done if (d.index < t).sum() >= 21]
         rows.append({"name": shown, "day": target.isoformat(), "last_day": (d.index[-2] if today else last).date().isoformat(), **p, "zones": near(p["zones"], p["now"]["px"] if today else p["ref"]),
                      **({"oi": oi[shown]} if (oi or {}).get(shown) else {}), "past": past[::-1]})
     return {"ok": True, "computed": now.strftime("%Y-%m-%d %H:%M"), "rows": rows} if rows else {"ok": False, "error": "no index candles yet"}

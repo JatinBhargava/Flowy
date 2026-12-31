@@ -13,7 +13,12 @@ export interface Zone {
   state?: "held" | "broke" | "testing"
   at?: string
 }
-export interface PastDay { day: string; up: boolean; down: boolean; held: number; broke: number; used: number }
+export interface PastDay { day: string; up: boolean; down: boolean; held: number; broke: number; used: number
+  /** the levels as they stood before that open: lower limit, S1, pivot, R1, upper limit; and the day itself (older saves have none) */
+  map?: [number, number, number, number, number]; low?: number; high?: number; close?: number; chg?: number
+  /** each line met and what became of it */
+  met?: [string, "held" | "broke"][]
+}
 export interface LevelRow {
   name: string
   day: string
@@ -40,6 +45,16 @@ export function ladder(r: LevelRow): Step[] {
   for (const side of ["up", "down"] as const) r.range[side].forEach((price, i) => out.push({ kind: "limit", price, side, often: i ? 8 : 5 }))
   out.push({ kind: "here", price: r.now?.px ?? r.ref })
   return out.sort((a, b) => b.price - a.price)
+}
+/** Every line met on these days by either index: [line, held, broke], the most met first. */
+export function byLine(days: PastDay[]): [string, number, number][] {
+  const m = new Map<string, [number, number]>()
+  for (const p of days) for (const [w, s] of p.met ?? []) {
+    const c = m.get(w) ?? [0, 0]
+    c[s === "held" ? 0 : 1]++
+    m.set(w, c)
+  }
+  return [...m].map(([w, [h, b]]): [string, number, number] => [w, h, b]).sort((a, b) => b[1] + b[2] - a[1] - a[2])
 }
 /** The last days together. */
 export const tally = (p: PastDay[]) => ({
