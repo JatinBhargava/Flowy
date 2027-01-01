@@ -8,6 +8,10 @@
             for this
     VOLUME  Groww's own 5-minute futures candles, exact. They also check the estimate: a candle whose messages add up to less than
             LEAST or more than MOST of its volume gets no delta, and with too few good candles the page shows none at all
+    ORDERS  (user, 1 Jan 2027: "can't we get ask and bid ratio or color in chart?") all that waits to be bought and sold in the contract,
+            from Groww's quote every QUOTE_S: bid/ask ratio, per candle the average of its samples. Orders, not trades; not tested.
+            The page shows this in place of the delta: on 1 Jan the feed's prices came too far apart for any candle to get one.
+            The delta is still counted and saved
     SAVED   "/api/index/delta" every EVERY_S in market hours; every day in runs/delta/YYYYMMDD.json, to test it later: we have no past
             delta, so what traders say of it is not tested here
     SAFETY  prices only: nothing here places or touches an order; never raises into the publisher
@@ -101,34 +105,35 @@ def reading(bars: list[list]) -> str | None:
     return f"{'up' if move > 0 else 'down'}_{'up' if d > 0 else 'down'}"
 
 
-def row(under: str, c: dict, candles: list[list], flow: dict[str, list[float]], now: str, usual: dict | None = None, oi: dict | None = None) -> dict | None:
-    """``candles``: [["HH:MM", close, volume]] of the contract today; ``flow``: Flow.copy(); ``now``: "HH:MM", the running candle's start.
-    Bars: [time, close, volume, delta or None], in lots."""
+def row(under: str, c: dict, candles: list[list], flow: dict[str, list[float]], now: str, usual: dict | None = None, oi: dict | None = None,
+        orders: dict[str, list[float]] | None = None) -> dict | None:
+    """``candles``: [["HH:MM", close, volume, open]] of the contract today; ``orders``: {"HH:MM": [to buy, to sell]}, shares; ``flow``: Flow.copy(); ``now``: "HH:MM", the running candle's start.
+    Bars: [time, close, volume, delta or None, 1 / -1 / 0 (the candle rose, fell, neither), bid/ask ratio or None], in lots."""
     if not candles:
         return None
     lot, done = c["lot"], [x for x in candles if x[0] < now]
     # the feed may count lots where the candles count shares: whichever fits the finished candles
-    both = [(sum(flow[t]), v) for t, _, v in done if t in flow and v]
+    both = [(sum(flow[t]), v) for t, _, v, *_ in done if t in flow and v]
     ratio = sum(f for f, _ in both) / sum(v for _, v in both) if both else 0
     k = lot if ratio and LEAST / lot <= ratio <= MOST / lot else 1
     bars, good = [], 0
-    for t, px, v in candles:
+    for t, px, v, *o in candles:
         b, s, u = (k * x for x in flow.get(t, (0, 0, 0)))
         if t >= now:
             v = max(v, b + s + u)                                       # the running candle: the feed is ahead of Groww's candle
         ok = bool(v) and LEAST <= (b + s) / v <= MOST and b + s + u <= MOST * v
         good += ok
-        bars.append([t, round(px, 2), round(v / lot), round((b - s) / lot) if ok else None])
+        bars.append([t, round(px, 2), round(v / lot), round((b - s) / lot) if ok else None, (px > o[0]) - (px < o[0]) if o else 0, round(w[0] / w[1], 2) if (w := (orders or {}).get(t)) else None])
     enough = good >= max(1, LEAST * sum(1 for x in bars if x[0] >= next((y[0] for y in bars if y[3] is not None), "99")))
     if not enough:
-        bars = [[*x[:3], None] for x in bars]
+        bars = [[*x[:3], None, *x[4:]] for x in bars]
     seen = [x for x in bars if x[3] is not None]
-    past = sum((usual or {}).get(t, 0) for t, _, _ in done)
+    past = sum((usual or {}).get(t, 0) for t, *_ in done)
     out = {"name": NAMES[under], "sym": c["sym"], "expiry": c["expiry"], "lot": lot, "px": bars[-1][1], "volume": sum(x[2] for x in bars),
            "delta": sum(x[3] for x in seen) if seen else None, "since": seen[0][0] if seen else None,
            "missing": sum(1 for x in bars if seen and x[0] >= seen[0][0] and x[3] is None), "read": reading([x for x in bars if x[0] < now]), "bars": bars}
     if past:
-        out["usual"] = round(sum(v for _, _, v in done) / past, 2)
+        out["usual"] = round(sum(v for _, _, v, *_ in done) / past, 2)
     if oi and oi.get("open_interest") and oi.get("previous_open_interest"):
         out["oi"] = {"now": round(oi["open_interest"]), "chg": round(100 * (oi["open_interest"] / oi["previous_open_interest"] - 1), 2)}
     return out
@@ -167,9 +172,12 @@ class Book:
     def __init__(self, day: date, c: dict[str, dict], folder: Path = DIR):
         self.day, self.c, self.file = day, c, folder / f"{day:%Y%m%d}.json"
         try:
-            old = json.loads(self.file.read_text())["flow"]             # after a restart: what was counted before it
+            kept = json.loads(self.file.read_text())                    # after a restart: what was counted before it
         except Exception:                                              # noqa: BLE001
-            old = {}
+            kept = {}
+        old = kept.get("flow") or {}
+        self.orders: dict[str, dict[str, list[float]]] = {u: dict((kept.get("orders") or {}).get(v["sym"]) or {}) for u, v in c.items()}     # [to buy, to sell, samples], summed
+        self.waiting: dict[str, dict] = {}                             # the last of them
         self.flow = {v["token"]: Flow(old.get(v["sym"])) for v in c.values()}
         self.candles: dict[str, list] = {}
         self.usual: dict[str, dict] = {}
@@ -202,6 +210,16 @@ class Book:
         except Exception as exc:                                       # noqa: BLE001
             log.debug("delta message: %s", exc)
 
+    def quote(self, u: str, q: dict, now: datetime) -> None:
+        """Groww's quote of a contract: its open interest and, in market hours, what waits on both sides."""
+        self.oi[u] = q
+        buy, sell = (float(q.get(k) or 0) for k in ("total_buy_quantity", "total_sell_quantity"))
+        if buy > 0 and sell > 0 and OPEN <= now.time() < CLOSE:
+            s = self.orders[u].setdefault(slot(now.timestamp() * 1000), [0.0, 0.0, 0])
+            s[0], s[1], s[2] = s[0] + buy, s[1] + sell, s[2] + 1
+            lot = self.c[u]["lot"]
+            self.waiting[u] = {"buy": round(buy / lot), "sell": round(sell / lot), "ratio": round(buy / sell, 2), "at": now.strftime("%H:%M")}
+
     @staticmethod
     def topics(C) -> tuple:
         return C.get_derivatives_live_price_detailed_topic, C.get_derivatives_market_depth_topic
@@ -217,13 +235,13 @@ class Book:
 
     def rows(self, now: datetime) -> list[dict]:
         at = slot(now.timestamp() * 1000) if now.time() < CLOSE else "15:30"
-        got = (row(u, v, self.candles.get(u) or [], self.flow[v["token"]].copy(), at, self.usual.get(u), self.oi.get(u)) for u, v in self.c.items())
-        return [r for r in got if r]
+        got = (row(u, v, self.candles.get(u) or [], self.flow[v["token"]].copy(), at, self.usual.get(u), self.oi.get(u), self.orders[u]) for u, v in self.c.items())
+        return [{**r, **({"orders": w} if (w := next((self.waiting.get(u) for u, v in self.c.items() if v["sym"] == r["sym"]), None)) else {})} for r in got if r]
 
     def save(self, rows: list[dict]) -> None:
         self.file.parent.mkdir(parents=True, exist_ok=True)
         tmp = self.file.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"day": self.day.isoformat(), "rows": rows, "flow": {v["sym"]: self.flow[v["token"]].copy() for v in self.c.values()}}))
+        tmp.write_text(json.dumps({"day": self.day.isoformat(), "rows": rows, "flow": {v["sym"]: self.flow[v["token"]].copy() for v in self.c.values()}, "orders": {v["sym"]: self.orders[u] for u, v in self.c.items()}}))
         tmp.replace(self.file)
 
 
@@ -261,12 +279,12 @@ def loop(sb, indices, stop: threading.Event, closed=lambda day: False) -> None:
                 for u, c in book.c.items():
                     d = candles(g, c["gsym"], f"{now:%Y-%m-%d} 09:15:00", f"{now:%Y-%m-%d} 15:30:00", segment=g.SEGMENT_FNO)
                     ix = d.index.tz_convert("Asia/Kolkata") if getattr(d.index, "tz", None) is not None else d.index
-                    book.candles[u] = [[t.strftime("%H:%M"), float(p), float(v)] for t, p, v in zip(ix, d["close"], d["volume"]) if t.time() < CLOSE]
+                    book.candles[u] = [[t.strftime("%H:%M"), float(p), float(v), float(o)] for t, p, v, o in zip(ix, d["close"], d["volume"], d["open"]) if t.time() < CLOSE]
                 got = mark
             if _time.time() - asked >= QUOTE_S:
                 asked = _time.time()
                 for u, c in book.c.items():
-                    book.oi[u] = g.get_quote(trading_symbol=c["sym"], exchange=g.EXCHANGE_NSE, segment=g.SEGMENT_FNO)
+                    book.quote(u, g.get_quote(trading_symbol=c["sym"], exchange=g.EXCHANGE_NSE, segment=g.SEGMENT_FNO), now)
                     if u not in book.usual:                            # once a day; without it the page leaves "of the usual" out
                         book.usual[u] = {}
                         book.usual[u] = by_time(indices._fut_fetch(u, now.date()), now.date())

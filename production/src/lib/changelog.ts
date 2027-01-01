@@ -16,6 +16,12 @@ export interface Change {
 export const CHANGES: Change[] = [
   {
     day: "2027-01-01", where: "site",
+    en: "Levels: the bid/ask ratio of the NIFTY and BANK NIFTY futures, now and through the day, and volume bars coloured by whether price rose or fell. They replace the delta, which Groww's live prices were too slow for. The ratio is not tested yet; each day is saved so it can be",
+    hi: "लेवल: NIFTY और BANK NIFTY के फ़्यूचर का बिड/आस्क रेशियो, अभी का और दिन भर का, और वॉल्यूम के बार भाव बढ़ने या गिरने के रंग में। ये डेल्टा की जगह हैं, जिसके लिए Groww के लाइव भाव बहुत धीमे थे। रेशियो अभी परखा नहीं गया; हर दिन सेव होता है ताकि परखा जा सके",
+    hl: "Levels: NIFTY aur BANK NIFTY ke futures ka bid/ask ratio, abhi ka aur din bhar ka, aur volume ke bars price badhne ya girne ke rang mein. Yeh delta ki jagah hain, jiske liye Groww ke live prices bahut slow the. Ratio abhi tested nahi hai; har din save hota hai taaki test ho sake",
+  },
+  {
+    day: "2027-01-01", where: "site",
     en: "Levels: demand and supply zones for NIFTY 50 and BANK NIFTY, marked fresh, tested or broken. In our test price moved away from a zone about as often as from a random place, and the page says so",
     hi: "लेवल: NIFTY 50 और BANK NIFTY के डिमांड और सप्लाई ज़ोन, ताज़ा, परखे या टूटे के निशान के साथ। हमारी जाँच में भाव ज़ोन से लगभग उतनी ही बार लौटा जितनी किसी भी आम जगह से, और पेज यह साफ़ बताता है",
     hl: "Levels: NIFTY 50 aur BANK NIFTY ke demand aur supply zone, fresh, tested ya toote ke nishaan ke saath. Hamare test mein price zone se lagbhag utni hi baar lauta jitni kisi bhi random jagah se, aur page yeh saaf batata hai",

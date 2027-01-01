@@ -42,7 +42,7 @@ def test_the_row_in_lots_and_only_a_delta_the_candles_confirm():
     candles = [["09:15", 100.0, 6500], ["09:20", 101.0, 6500], ["09:25", 102.0, 6500], ["09:30", 103.0, 650]]
     flow = {"09:20": [3900, 1950, 650], "09:25": [650, 650, 5200], "09:30": [1300, 0, 0]}
     r = X.row("NIFTY", C, candles, flow, "09:30", {"09:15": 5000, "09:20": 5000, "09:25": 5000}, {"open_interest": 102.0, "previous_open_interest": 100.0})
-    assert r["bars"] == [["09:15", 100, 100, None], ["09:20", 101, 100, 30], ["09:25", 102, 100, None], ["09:30", 103, 20, 20]]
+    assert [b[:4] for b in r["bars"]] == [["09:15", 100, 100, None], ["09:20", 101, 100, 30], ["09:25", 102, 100, None], ["09:30", 103, 20, 20]]
     assert (r["delta"], r["since"], r["missing"], r["usual"], r["oi"]) == (50, "09:20", 1, 1.3, {"now": 102, "chg": 2.0})
 
 
@@ -118,6 +118,21 @@ def test_a_real_message_reaches_the_flow(tmp_path):
     send(price, px(T0 + 1000, 101, 1650))
     assert b.flow["1"].copy() == {"09:20": [650, 0, 0]}
     feed.cb({"feed_key": "1"})                                 # unknown: ignored, never raises
+
+
+def test_the_bid_ask_ratio_and_the_candles_way(tmp_path):
+    b = X.Book(date(2027, 1, 1), {"NIFTY": C}, tmp_path)
+    b.candles["NIFTY"] = [["09:15", 101.0, 6500, 100.0], ["09:20", 99.0, 6500, 101.0], ["09:25", 99.0, 650, 99.0]]
+    at = lambda m, s=0: datetime(2027, 1, 1, 9, m, s, tzinfo=IST)  # noqa: E731
+    for m, buy, sell in ((20, 6500, 13000), (21, 19500, 13000), (22, 0, 13000), (25, 13000, 6500)):
+        b.quote("NIFTY", {"total_buy_quantity": buy, "total_sell_quantity": sell}, at(m))
+    b.quote("NIFTY", {"total_buy_quantity": 65, "total_sell_quantity": 65}, datetime(2027, 1, 1, 15, 31, tzinfo=IST))     # after the close
+    r = b.rows(at(25, 30))[0]
+    assert [x[4:] for x in r["bars"]] == [[1, None], [-1, 1.0], [0, 2.0]] and r["orders"] == {"buy": 200, "sell": 100, "ratio": 2.0, "at": "09:25"}
+    b.save([r])
+    assert X.Book(date(2027, 1, 1), {"NIFTY": C}, tmp_path).orders == b.orders
+    b.quote("NIFTY", {"total_buy_quantity": None}, at(26))                                      # a quote without them
+    assert b.rows(at(26))[0]["orders"]["at"] == "09:25"
 
 
 def test_the_usual_volume_of_each_candle():
