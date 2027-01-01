@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2027-01-01", where: "site",
+    en: "Levels: demand and supply zones for NIFTY 50 and BANK NIFTY, marked fresh, tested or broken. In our test price moved away from a zone about as often as from a random place, and the page says so",
+    hi: "लेवल: NIFTY 50 और BANK NIFTY के डिमांड और सप्लाई ज़ोन, ताज़ा, परखे या टूटे के निशान के साथ। हमारी जाँच में भाव ज़ोन से लगभग उतनी ही बार लौटा जितनी किसी भी आम जगह से, और पेज यह साफ़ बताता है",
+    hl: "Levels: NIFTY 50 aur BANK NIFTY ke demand aur supply zone, fresh, tested ya toote ke nishaan ke saath. Hamare test mein price zone se lagbhag utni hi baar lauta jitni kisi bhi random jagah se, aur page yeh saaf batata hai",
+  },
+  {
     day: "2026-12-31", where: "site",
     en: "Levels: a new box, Volume and delta, from the futures of NIFTY and BANK NIFTY: volume against the usual, open interest, and an estimate of buying less selling every 5 minutes. The delta is not tested yet; each day is saved so it can be",
     hi: "लेवल: नया बॉक्स, वॉल्यूम और डेल्टा, NIFTY और BANK NIFTY के फ़्यूचर से: आम दिनों के मुक़ाबले वॉल्यूम, ओपन इंटरेस्ट, और हर 5 मिनट की ख़रीद में से बिक्री घटाकर अनुमान। डेल्टा अभी परखा नहीं गया; हर दिन सेव होता है ताकि परखा जा सके",

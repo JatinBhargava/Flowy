@@ -67,6 +67,52 @@ function Ladder({ r }: { r: LevelRow }) {
   )
 }
 
+/** Where price paused and then left fast, around the index's price. Beside the lines and out of their score, like Fibonacci. */
+function Blocks({ r }: { r: LevelRow }) {
+  if (!r.blocks) return null
+  const px = r.now?.px ?? r.close
+  const rows = [...r.blocks.map((b) => ({ at: (b.low + b.high) / 2, b })), { at: px, b: null }].sort((a, b) => b.at - a.at)
+  const none = (["supply", "demand"] as const).filter((k) => !r.blocks!.some((b) => b.kind === k && !b.broke))
+  return (
+    <section aria-label={tt("Demand and supply zones")} className="border-t">
+      <div className="space-y-1 px-4 pt-4 pb-3 sm:px-5">
+        <h3 className="text-sm font-semibold">{tt("Demand and supply zones")}</h3>
+        <p className="text-sm leading-relaxed">{tt("Where price paused and then left fast. Buyers may be waiting in a demand zone, sellers in a supply zone.")}</p>
+      </div>
+      <table className="w-full text-sm">
+        <thead className="sr-only"><tr><th scope="col">{tt("Price")}</th><th scope="col">{tt("What it is")}</th><th scope="col">{tt("Distance")}</th></tr></thead>
+        <tbody>
+          {rows.map(({ b }) => {
+            if (!b)
+              return (
+                <tr key="here" className="bg-foreground text-background">
+                  <th scope="row" className="py-2 pr-2 pl-4 text-left font-semibold whitespace-nowrap sm:pl-5">{whole(px)}</th>
+                  <td colSpan={2} className="py-2 pr-4 pl-2 font-medium sm:pr-5">{r.now ? tt("Now, at {0}", { 0: r.now.at }) : tt("Close on {0}", { 0: dm(r.last_day) })}</td>
+                </tr>
+              )
+            return (
+              <tr key={`${b.kind}${b.low}${b.high}`} className="border-t align-top">
+                <th scope="row" className="py-2 pr-2 pl-4 text-left font-medium whitespace-nowrap sm:pl-5">{whole(b.low)}–{whole(b.high)}</th>
+                <td className="px-2 py-2 leading-snug">
+                  {b.kind === "supply" ? tt("Supply") : tt("Demand")} <span className="text-muted-foreground">· {tt("formed {0}", { 0: dm(b.formed) })}</span>
+                  <span className={cn("block text-xs", b.broke ? "font-medium text-loss" : b.back ? "text-muted-foreground" : "font-medium")}>
+                    {b.broke ? tt("Broke at {0}", { 0: b.broke }) : b.back ? tt("Tested: price came back {0}×, last on {1}", { 0: b.back, 1: dm(b.last!) }) : tt("Fresh: price hasn't come back yet")}
+                  </span>
+                </td>
+                <td className="py-2 pr-4 pl-2 text-right text-muted-foreground sm:pr-5">
+                  {px < b.low ? tt("{0} points above", { 0: beyond(b.low - px) }) : px > b.high ? tt("{0} points below", { 0: beyond(px - b.high) }) : tt("price is in it")}
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {none.map((k) => <p key={k} className="border-t px-4 py-2 text-sm text-muted-foreground sm:px-5">{k === "supply" ? tt("No unbroken supply zone in the candles we have.") : tt("No unbroken demand zone in the candles we have.")}</p>)}
+      <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">{tt("Tested on 2021–26, on price's first return to 1,919 zones: it moved away as far as the stop 46 times in 100, against 45 at a random place. That does not cover costs, so a zone is a place to watch, not a reason to trade.")}</p>
+    </section>
+  )
+}
+
 const FIB = [23.6, 38.2, 50, 61.8, 78.6]
 /** The last day's move retraced, beside the lines and out of their score: tested, and no better than any price. */
 function Fibonacci({ r }: { r: LevelRow }) {
@@ -246,6 +292,7 @@ function Card({ r }: { r: LevelRow }) {
         </p>
       </header>
       <Ladder r={r} />
+      <Blocks r={r} />
       <Fibonacci r={r} />
       <Score r={r} />
     </section>
@@ -308,6 +355,7 @@ export function LevelsPage() {
               <div className="max-w-[80ch] space-y-3 px-4 pb-4 text-xs leading-relaxed text-muted-foreground">
                 <p>{tt("Before the open, distances count from the last close; after it, from the opening price. The range comes from the average high less low of the last 14 days and from how far NIFTY and BANK NIFTY went on 1,462 days from 2021 to 2026.")}</p>
                 <p>{tt("Pivot = (high + low + close) / 3 of the day before. R1 and S1 are the first levels above and below it, R2 and S2 the next. CPR is the band around the pivot. Lines very close together are shown as one.")}</p>
+                <p>{tt("Demand and supply zones come from 15-minute candles: one to three small candles, then a close at least two average candles away. Only the nearest are shown. They are a guess from the chart's shape, not real orders. A zone breaks when a 5-minute candle closes beyond it.")}</p>
                 <p>{tt("Held: after touching the level, price went back a fifth of an average day before going a fifth beyond it. Broke: the other way round.")}</p>
                 <p>{tt("Saved {0}. Information only, not investment advice.", { 0: d.computed.slice(0, 10) === istDay() ? d.computed.slice(11) : `${dm(d.computed.slice(0, 10))} ${d.computed.slice(11)}` })}</p>
               </div>

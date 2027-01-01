@@ -14,6 +14,8 @@ export interface Zone {
 }
 /** The last day's move retraced; it fell: counted up from its low, it rose: down from its high. Beside the lines, not among them. */
 export interface Fib { way: "fell" | "rose"; high: number; low: number; levels: { pct: number; price: number; side: "up" | "down"; reach: number; state?: Zone["state"]; at?: string }[] }
+/** A demand or supply zone: where price paused and then left fast. back: how often price came back to it, last: the day it last did; broke: the time, on the last day */
+export interface Block { kind: "demand" | "supply"; low: number; high: number; formed: string; back: number; last?: string; broke?: string }
 export interface PastDay { day: string; up: boolean; down: boolean; held: number; broke: number; used: number
   /** the levels as they stood before that open: lower limit, S1, pivot, R1, upper limit; prev: the low and high of the day before; and the day itself (older saves have none) */
   map?: [number, number, number, number, number]; prev?: [number, number]; low?: number; high?: number; close?: number; chg?: number
@@ -37,6 +39,7 @@ export interface LevelRow {
   zones: Zone[]
   now?: { px: number; at: string; high: number; low: number; used: number }
   fib?: Fib
+  blocks?: Block[]
   oi?: { expiry: string; left: number; pcr: number | null; calls: number[]; puts: number[] }
   past: PastDay[]
 }

@@ -8,6 +8,7 @@ day to predict levels or lines? can we make an analyzer … which everyday help 
     TESTED  runs/level_study.py: on its first touch a line held no more often than a random price nearby (about 47 %
             each), and lines that meet did no better (runs/day_levels_check.py). A place to plan a stop or a target, not a wall
     OPTIONS the strikes with the most open calls and puts (index_depth.py). No past data: not tested
+    BLOCKS  demand and supply zones (supply_demand.py), beside the lines and out of their score
     SCORE   the last PAST days, drawn as they would have been before their open, and what became of each: every day, good or bad
 
 Saved as "/api/levels": with every 5-minute index board (publisher.save_index_rsi) and at EXTRA, when the official closes are out.
@@ -178,6 +179,7 @@ def near(zs: list[dict], px: float) -> list[dict]:
 
 def board(data: dict[str, pd.DataFrame], older: dict, now: datetime, official: dict | None = None, holidays: set[str] = frozenset(), oi: dict | None = None) -> dict:
     """``older``: Yahoo's daily candles; ``official``: outlook.py's sessions, {day: {NIFTY: [high, low, close]}}."""
+    from . import supply_demand
     from .outlook import next_day
     rows, at = [], pd.Timestamp(now).tz_localize(None)
     for name, (shown, under, _, step) in INDEX.items():
@@ -206,7 +208,7 @@ def board(data: dict[str, pd.DataFrame], older: dict, now: datetime, official: d
         if b in G:
             p["fib"] = fib_map(G[b], d.loc[b], p, day5 if today else None)
         rows.append({"name": shown, "day": target.isoformat(), "last_day": (d.index[-2] if today else last).date().isoformat(), **p, "zones": near(p["zones"], p["now"]["px"] if today else p["ref"]),
-                     **({"oi": oi[shown]} if (oi or {}).get(shown) else {}), "past": past[::-1]})
+                     **({"oi": oi[shown]} if (oi or {}).get(shown) else {}), "blocks": supply_demand.board(df, at), "past": past[::-1]})
     return {"ok": True, "computed": now.strftime("%Y-%m-%d %H:%M"), "rows": rows} if rows else {"ok": False, "error": "no index candles yet"}
 
 
