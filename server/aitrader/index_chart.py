@@ -6,6 +6,10 @@ volume profile by price"; "yes"). NIFTY and BANK NIFTY. Shown only: no agent and
              prices round it that hold AREA of it
     COLOUR   (user, 2 Jan 2027: "in volume profile show colour was buy or sell") the part traded in candles that rose, by 1-minute candle; one that
              ended where it began goes with its step from the candle before. Which way price went, not who bought: Groww does not tell that
+    COMMAND  (user, 2 Jan 2027: "clarify who in command in volume profile? buyers or sellers") the page's verdict from the rising part. 60 days, Oct 2026 -
+             Jan 2027, both indexes: half the days lie between 47 and 56 %, 8 of 10 between 43 and 60; five days together 49 - 55. It goes with the
+             day's own move (0.8) and says nothing of the next day (the same way 39 - 46 times of 100). Morning to afternoon: NIFTY 70 of 100, but
+             86 then 55 in the two halves, BANK NIFTY 53; the morning's price alone 64 and 52
     CHECKED  28 Dec - 1 Jan: the near options' volume by price had its POC within 10 points (NIFTY) and 60 (BANK NIFTY) of the futures'.
              Most of the shape is where price spent its time
     DAYS     each day from the contract nearest that day. A day Groww has no candles for (31 Dec 2026) is left out, and the page says how many count

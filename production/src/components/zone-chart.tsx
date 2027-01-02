@@ -7,7 +7,7 @@ import type { LevelRow } from "@/lib/day-levels"
 import { tt } from "@/lib/i18n"
 import type { IndexDelta } from "@/lib/index-delta"
 import { dm, istDay } from "@/lib/index-signal"
-import { type ChartRow, type Leg, type LevelsChartData, meets, type Part, parts } from "@/lib/levels-chart"
+import { type ChartRow, command, type Leg, type LevelsChartData, meets, type Part, parts, USUAL } from "@/lib/levels-chart"
 import { cn } from "@/lib/utils"
 
 /*
@@ -51,6 +51,39 @@ function Meeting({ r, c }: { r: LevelRow; c?: ChartRow["profile"]["1"] }) {
           ))}
         </ul>
       ) : <p className="pt-1 text-sm text-muted-foreground">{tt("None near the price now.")}</p>}
+    </div>
+  )
+}
+
+/** Who pushed price, over the last day and over five. */
+function InCommand({ c, px, early }: { c: ChartRow; px: number; early: boolean }) {
+  const got = SPAN.flatMap((n) => { const p = c.profile[n]; const x = p && command(p, n, px); return x ? [{ n, x }] : [] })
+  if (!got.length) return null
+  const half = (v: number) => (v > 50 ? tt("buyers {0}%", { 0: v }) : v < 50 ? tt("sellers {0}%", { 0: 100 - v }) : tt("even"))
+  return (
+    <div className="border-t px-4 py-4 sm:px-5">
+      <h3 className="text-sm font-medium">{tt("Who is in command")}</h3>
+      <div className="grid gap-x-10 gap-y-5 pt-3 md:grid-cols-2">
+        {got.map(({ n, x }) => {
+          const wait = n === "1" && early
+          return (
+            <div key={n}>
+              <p className="text-xs text-muted-foreground">{n === "1" ? dm(c.day) : tt("{0} days", { 0: 5 })}</p>
+              <p className={cn("text-lg font-semibold", !wait && (x.side === "buyers" ? "text-gain" : x.side === "sellers" && "text-loss"))}>
+                {wait ? tt("Too early to say") : !x.side ? tt("Nobody: about even") : x.side === "buyers" ? (x.strong ? tt("Buyers, strongly") : tt("Buyers")) : x.strong ? tt("Sellers, strongly") : tt("Sellers")}
+              </p>
+              <div aria-hidden className="my-2 flex h-2.5 gap-0.5 overflow-hidden rounded-full"><span className="bg-gain" style={{ width: `${x.rose}%` }} /><span className="flex-1 bg-loss" /></div>
+              <p className="flex justify-between gap-4 text-xs"><span className="font-medium text-gain">{tt("Buyers {0}%", { 0: x.rose })}</span><span className="font-medium text-loss">{tt("Sellers {0}%", { 0: 100 - x.rose })}</span></p>
+              <p className="pt-1.5 text-xs leading-relaxed text-muted-foreground">
+                {tt("Usually buyers have {0} to {1}%.", { 0: USUAL[n][0], 1: USUAL[n][1] })}
+                {x.above != null && <> {tt("Above the price: {0}.", { 0: half(x.above) })}</>}
+                {x.below != null && <> {tt("Below it: {0}.", { 0: half(x.below) })}</>}
+              </p>
+            </div>
+          )
+        })}
+      </div>
+      <p className="max-w-[90ch] pt-3 text-xs leading-relaxed text-muted-foreground">{tt("An estimate: volume in minutes when price rose counts for buyers, when it fell for sellers, because Groww does not send who started a trade. It tells what has happened, not what comes next: on 60 days the side in command won the next day less than half the time.")}</p>
     </div>
   )
 }
@@ -112,8 +145,6 @@ export function ZoneChart({ rows, live }: { rows: LevelRow[]; live: Remote<Index
   const c = extra?.rows?.find((x) => x.name === r?.name)
   if (!r) return null
   const p = c?.profile[span]
-  const sum = (v: number[]) => v.reduce((a, b) => a + b, 0)
-  const rose = p?.up ? Math.round((100 * sum(p.up)) / Math.max(1, sum(p.vol))) : 50
   const d = dataOf(live)
   const o = d?.rows?.find((x) => x.name === r.name)
   const key = "mr-1.5 inline-block h-2.5 w-4 align-[-1px]"
@@ -157,13 +188,12 @@ export function ZoneChart({ rows, live }: { rows: LevelRow[]; live: Remote<Index
         )}
       </div>
       {p && show.volume && (
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t px-4 py-3 text-sm sm:px-5 md:grid-cols-3">
+        <dl className="grid grid-cols-2 gap-x-4 border-t px-4 py-3 text-sm sm:px-5">
           <div><dt className="text-xs text-muted-foreground">{tt("POC: the price with the most volume")}</dt><dd className="font-semibold">{whole(p.poc)}</dd></div>
           <div><dt className="text-xs text-muted-foreground">{tt("Value area: 70% of the volume")}</dt><dd className="font-semibold">{whole(p.area[0])}–{whole(p.area[1])}</dd></div>
-          {p.up && <div><dt className="text-xs text-muted-foreground">{tt("Traded while price rose / fell")}</dt><dd className="font-semibold"><span className="text-gain">{rose}%</span> / <span className="text-loss">{100 - rose}%</span></dd></div>}
-          {p.up && <p className="col-span-full text-xs leading-relaxed text-muted-foreground">{tt("The colours say which way price went in each minute, not who bought or sold: Groww does not send that.")}</p>}
         </dl>
       )}
+      {c && <InCommand c={c} px={r.now?.px ?? r.close} early={extra!.computed < `${c.day} 10:15`} />}
       <Meeting r={r} c={p} />
       <div className="border-t pt-4">
         <h3 className="px-4 pb-2 text-sm font-medium sm:px-5">{tt("Futures orders waiting now")}{o?.orders && <span className="font-normal text-muted-foreground"> · {d!.day === istDay() ? tt("today, {0}", { 0: o.orders.at }) : `${dm(d!.day)}, ${o.orders.at}`}</span>}</h3>

@@ -47,3 +47,23 @@ export function meets(all: Part[], px: number, adr: number, most = 3): Meet[] {
   const away = (m: Meet) => Math.max(m.low - px, px - m.high, 0)
   return out.filter((m) => away(m) <= 1.5 * adr).sort((a, b) => away(a) - away(b)).slice(0, most).sort((a, b) => b.low - a.low)
 }
+
+/** Who pushed price, from the volume in rising minutes. Cut-offs from 60 days of both futures (index_chart.py COMMAND): outside the middle half of the days "ahead", outside 8 of 10 "strong". */
+export type Side = "buyers" | "sellers"
+export interface Command { rose: number; side: Side | null; strong: boolean; above: number | null; below: number | null }
+export const USUAL = { "1": [47, 56, 43, 60], "5": [49, 54, 46, 57] } as const
+export function command(p: Profile, span: "1" | "5", px: number): Command | null {
+  const up = p.up
+  if (!up) return null
+  const part = (ok: (mid: number) => boolean) => {
+    let [v, u] = [0, 0]
+    p.vol.forEach((x, i) => { if (ok(p.low + (i + 0.5) * p.step)) { v += x; u += up[i] } })
+    return { v, pct: v ? Math.round((100 * u) / v) : 0 }
+  }
+  const all = part(() => true)
+  if (!all.v) return null
+  const [lo, hi, low, high] = USUAL[span]
+  // a side with under a twentieth of the volume says nothing
+  const side = (x: { v: number; pct: number }) => (x.v >= 0.05 * all.v ? x.pct : null)
+  return { rose: all.pct, side: all.pct > hi ? "buyers" : all.pct < lo ? "sellers" : null, strong: all.pct >= high || all.pct <= low, above: side(part((m) => m > px)), below: side(part((m) => m <= px)) }
+}
