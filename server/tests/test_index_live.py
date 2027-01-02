@@ -60,7 +60,7 @@ class Broker:
 @pytest.fixture
 def b(tmp_path, monkeypatch):
     monkeypatch.setattr(X, "DIR", tmp_path)
-    monkeypatch.setattr(X, "AGENT_BOOK", tmp_path / "book.json")
+    monkeypatch.setattr(X, "AGENT_BOOKS", (tmp_path / "nifty.json", tmp_path / "bank.json"))
     monkeypatch.setattr("aitrader.live_orders.settings", lambda: ON)
     monkeypatch.setattr(X, "_tell", lambda *a: None)
     return Broker()
@@ -69,9 +69,9 @@ def b(tmp_path, monkeypatch):
 def signal(sid="s1", at=T0, state="open", **k):
     r = {"id": sid, "sym": "BANK NIFTY", "px": "BANKNIFTY", "source": "macd15", "side": "buy", "at": "10:30", "entry": 62800.0, "stop": 62700.0, "target": 63000.0,
          "taken": True, "state": state, "decided": at.timestamp(), "option": {"symbol": "BANKNIFTY27JAN62800CE", "lot": 30, "strike": 62800, "kind": "CE", "expiry": "2027-01-25"}, **k}
-    book = json.loads(X.AGENT_BOOK.read_text()) if X.AGENT_BOOK.exists() else {"today": {"day": "2026-12-31", "signals": []}}
+    book = json.loads(X.AGENT_BOOKS[1].read_text()) if X.AGENT_BOOKS[1].exists() else {"today": {"day": "2026-12-31", "signals": []}}
     book["today"]["signals"] = [s for s in book["today"]["signals"] if s["id"] != sid] + [r]
-    X.AGENT_BOOK.write_text(json.dumps(book))
+    X.AGENT_BOOKS[1].write_text(json.dumps(book))
 
 
 def go(b, s=0):
@@ -320,7 +320,7 @@ def test_the_stop_follows_the_paper_trades_trailing_one(b):
     assert go(b, 6)[0]["status"] == "open" and go(b, 9)[0]["trail"] == 62850.0
     signal(target=None, trails=True, trail=62820.0)
     assert go(b, 12)[0]["trail"] == 62850.0                              # never back
-    X.AGENT_BOOK.write_text("{")
+    X.AGENT_BOOKS[1].write_text("{")
     assert go(b, 15)[0]["status"] == "open"                              # an unreadable book: the last stop still holds
     b.ix, b.px = 62849.0, 820.0
     t = go(b, 18)[0]
@@ -335,3 +335,17 @@ def test_out_when_the_paper_trade_was_stopped(b):
     signal(target=None, trails=True, trail=62850.0, state="closed", ended="trailing stop at 10:50")
     b.ix = 62870.0                                                       # touched and back: out as well
     assert go(b, 6)[0]["why"] == "trailing stop" and b.net() == 0
+
+
+def test_both_of_the_agents_books_are_read_and_a_broken_one_stops_only_its_own(b):
+    mode("auto")
+    signal()
+    bank = json.loads(X.AGENT_BOOKS[1].read_text())
+    one = {**bank["today"]["signals"][0], "id": "n1", "sym": "NIFTY 50", "decided": T0.timestamp() - 1}
+    X.AGENT_BOOKS[0].write_text(json.dumps({"today": {"day": "2026-12-31", "signals": [one]}}))
+    got, bad = X._signals("2026-12-31")
+    assert {s["id"] for s in got} == {"n1", "s1"} and not bad and X._paper("n1", "2026-12-31")["sym"] == "NIFTY 50"
+    X.AGENT_BOOKS[0].write_text("{")
+    assert X._paper("s1", "2026-12-31")["id"] == "s1"
+    with pytest.raises(ValueError):
+        X._paper("n1", "2026-12-31")

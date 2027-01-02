@@ -5,6 +5,7 @@ import { Link } from "react-router"
 import { Notes } from "@/components/board"
 import { Hero } from "@/components/layout"
 import { VolumeDelta } from "@/components/volume-delta"
+import { ZoneChart } from "@/components/zone-chart"
 import { dataOf, usePoll } from "@/lib/api"
 import { byLine, ladder, type LevelRow, type Levels, tally } from "@/lib/day-levels"
 import { pct } from "@/lib/format"
@@ -347,6 +348,7 @@ export function LevelsPage() {
       ) : (
         <div className="space-y-5 tabular-nums">
           <div className="grid items-start gap-5 lg:grid-cols-2">{d.rows.map((r) => <Card key={r.name} r={r} />)}</div>
+          <ZoneChart rows={d.rows} />
           <VolumeDelta />
           <LastDays rows={d.rows} />
           <Checklist rows={d.rows} />

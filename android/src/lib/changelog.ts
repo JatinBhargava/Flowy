@@ -16,6 +16,18 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2027-01-02", where: "site",
+    en: "Dr. Kungfu Panda's index agent: NIFTY 50 and BANK NIFTY are now two books, each with its own ₹2,00,000, trades and lessons. It reads the 1-hour and daily trend and the demand and supply zones at each signal and learns which to trust. It now trades only when three checks agree (first 30 minutes' range, ADX, futures volume) and the SL is at least 0.2% away. On paper",
+    hi: "Dr. Kungfu Panda का इंडेक्स एजेंट: NIFTY 50 और BANK NIFTY अब दो अलग बुक हैं, दोनों के अपने ₹2,00,000, ट्रेड और सबक़। यह हर सिग्नल पर 1 घंटे और 1 दिन का ट्रेंड और डिमांड और सप्लाई ज़ोन देखता है, और सीखता है कि किस पर भरोसा करे। अब यह तभी ट्रेड लेता है जब तीनों जाँच साथ हों (पहले 30 मिनट की रेंज, ADX, फ़्यूचर वॉल्यूम) और SL कम से कम 0.2% दूर हो। पेपर पर",
+    hl: "Dr. Kungfu Panda ka index agent: NIFTY 50 aur BANK NIFTY ab do alag books hain, dono ke apne ₹2,00,000, trades aur lessons. Yeh har signal par 1 ghante aur 1 din ka trend aur demand aur supply zones dekhta hai, aur seekhta hai ki kis par bharosa kare. Ab yeh tabhi trade leta hai jab teeno checks saath hon (pehle 30 minute ki range, ADX, futures volume) aur SL kam se kam 0.2% door ho. Paper par",
+  },
+  {
+    day: "2027-01-01", where: "site",
+    en: "Levels: a chart of NIFTY 50 and BANK NIFTY in 15-minute candles with the demand and supply zones drawn on it, for the last 5 or 15 days",
+    hi: "लेवल: NIFTY 50 और BANK NIFTY का 15 मिनट की कैंडल वाला चार्ट, जिस पर डिमांड और सप्लाई ज़ोन बने हैं, पिछले 5 या 15 दिनों का",
+    hl: "Levels: NIFTY 50 aur BANK NIFTY ka 15 minute candles wala chart, jis par demand aur supply zones bane hain, pichle 5 ya 15 dinon ka",
+  },
+  {
     day: "2027-01-01", where: "site",
     en: "Levels: the bid/ask ratio of the NIFTY and BANK NIFTY futures, now and through the day, and volume bars coloured by whether price rose or fell. They replace the delta, which Groww's live prices were too slow for. The ratio is not tested yet; each day is saved so it can be",
     hi: "लेवल: NIFTY और BANK NIFTY के फ़्यूचर का बिड/आस्क रेशियो, अभी का और दिन भर का, और वॉल्यूम के बार भाव बढ़ने या गिरने के रंग में। ये डेल्टा की जगह हैं, जिसके लिए Groww के लाइव भाव बहुत धीमे थे। रेशियो अभी परखा नहीं गया; हर दिन सेव होता है ताकि परखा जा सके",

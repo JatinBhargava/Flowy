@@ -41,7 +41,7 @@ from .config import IST
 log = logging.getLogger("index_live")
 
 DIR = Path("runs/orders")
-AGENT_BOOK = Path("runs/agent/index.json")
+AGENT_BOOKS = (Path("runs/agent/index-nifty.json"), Path("runs/agent/index-bank.json"))
 MODES = ("off", "confirm", "auto")
 RISKS = (2, 5, 10)                             # % of the option balance a trade may lose at its stop
 OPEN_AT, LAST_ENTRY, OUT_AT, CLOSE = time(9, 15), time(15, 0), time(15, 12), time(15, 30)
@@ -214,9 +214,27 @@ def _tell(t: dict, title: str, text: str) -> None:
 
 # ---------------------------------------------------------------- the checks
 
+def _signals(day: str) -> tuple[list[dict], bool]:
+    """The day's signals in both of the agent's books (one an index), and whether a book could not be read."""
+    out, bad = [], False
+    for p in AGENT_BOOKS:
+        try:
+            t = _read(p, {}).get("today") or {}
+        except ValueError:
+            log.warning("index live: %s not read", p.name)
+            bad = True
+            continue
+        out += (t.get("signals") or []) if t.get("day") == day else []
+    return out, bad
+
+
 def _paper(sid: str, day: str) -> dict | None:
-    t = _read(AGENT_BOOK, {}).get("today") or {}
-    return next((s for s in t.get("signals") or [] if s["id"] == sid), None) if t.get("day") == day else None
+    """Its paper trade; None: there is none. ValueError when it may be in a book that can't be read."""
+    got, bad = _signals(day)
+    p = next((s for s in got if s["id"] == sid), None)
+    if p is None and bad:
+        raise ValueError("the agent's book can't be read")
+    return p
 
 
 def _follow(t: dict, day: str, now: datetime) -> bool:
@@ -452,13 +470,8 @@ def offers(rec: dict, now: datetime) -> list[dict]:
     s = settings()
     if s["mode"] == "off":
         return []
-    try:
-        today = _read(AGENT_BOOK, {}).get("today") or {}
-    except ValueError:                                                 # nothing new then, but what is open is still watched
-        log.warning("index live: the agent's book not read")
-        return []
     seen, out = {t["sig"] for t in rec["trades"]}, []
-    for r in today.get("signals") or [] if today.get("day") == rec["day"] else []:
+    for r in sorted(_signals(rec["day"])[0], key=lambda r: r.get("decided") or 0):
         at = r.get("decided") or 0
         if not r["taken"] or r["state"] != "open" or r["id"] in seen or at < s["changed"] or now.timestamp() - at > FRESH_S:
             continue

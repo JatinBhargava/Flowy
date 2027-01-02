@@ -12,18 +12,30 @@ import pandas as pd
 
 SPAN, QUIET, TALL, LEAVE = 50, 0.8, 1.2, 2.0
 SIDE = 3                                                               # zones shown above and below
+DAYS = 15                                                              # sessions on the page's chart (user, 1 Jan 2027: "can you create chart with demand and supply zones?")
 
 
-def groups(df5: pd.DataFrame, at: pd.Timestamp) -> list[dict]:
-    """The finished 15-minute candles at ``at``; ``i``: the last 5-minute candle in each."""
+def _all(df5: pd.DataFrame) -> list[dict]:
+    """The 15-minute candles, the running one too; ``i``: the last 5-minute candle in each."""
     out: list[dict] = []
-    for i, (t, h, l, c) in enumerate(zip(df5.index, df5["high"].to_numpy(float), df5["low"].to_numpy(float), df5["close"].to_numpy(float))):
+    for i, (t, o, h, l, c) in enumerate(zip(df5.index, df5["open"].to_numpy(float), df5["high"].to_numpy(float), df5["low"].to_numpy(float), df5["close"].to_numpy(float))):
         k = t.floor("15min")
         if out and out[-1]["t"] == k:
             out[-1].update(h=max(out[-1]["h"], h), l=min(out[-1]["l"], l), c=c, i=i)
         else:
-            out.append({"t": k, "h": h, "l": l, "c": c, "i": i})
-    return [g for g in out if g["t"] + pd.Timedelta(minutes=15) <= at]
+            out.append({"t": k, "o": o, "h": h, "l": l, "c": c, "i": i})
+    return out
+
+
+def groups(df5: pd.DataFrame, at: pd.Timestamp) -> list[dict]:
+    """The finished ones at ``at``: only they make a zone."""
+    return [g for g in _all(df5) if g["t"] + pd.Timedelta(minutes=15) <= at]
+
+
+def chart(df5: pd.DataFrame) -> list[list]:
+    """[["YYYY-MM-DD HH:MM", open, high, low, close]] of the last DAYS sessions, for the page to draw the zones on."""
+    days = df5.index.normalize().unique()[-DAYS:]
+    return [[f"{g['t']:%Y-%m-%d %H:%M}", *(round(g[k], 1) for k in "ohlc")] for g in _all(df5[df5.index >= days[0]])] if len(days) else []
 
 
 def find(g: list[dict]) -> list[dict]:
@@ -54,7 +66,7 @@ def board(df5: pd.DataFrame, at: pd.Timestamp) -> list[dict]:
     broke: list[dict] = []
     for z in find(groups(df5, at)):
         up, s = z["kind"] == "demand", z["i"] + 1
-        z["back"], z["last"], end = 0, None, None
+        z["back"], z["last"], z["from"], end = 0, None, z["t"], None
         for k in range(s, len(c)):
             if (l[k] <= z["hi"] < l[k - 1]) if up else (h[k] >= z["lo"] > h[k - 1]):
                 z["back"], z["last"] = z["back"] + 1, df5.index[k]
@@ -69,11 +81,11 @@ def board(df5: pd.DataFrame, at: pd.Timestamp) -> list[dict]:
     for z in sorted(stand, key=lambda z: (z["kind"], z["lo"])):
         p = one[-1] if one else None
         if p and p["kind"] == z["kind"] and z["lo"] <= p["hi"]:
-            p.update(hi=max(p["hi"], z["hi"]), t=max(p["t"], z["t"]), back=max(p["back"], z["back"]), last=max((x for x in (p["last"], z["last"]) if x is not None), default=None))
+            p.update(hi=max(p["hi"], z["hi"]), t=max(p["t"], z["t"]), **{"from": min(p["from"], z["from"])}, back=max(p["back"], z["back"]), last=max((x for x in (p["last"], z["last"]) if x is not None), default=None))
         else:
             one.append(dict(z))
     gap = lambda z: max(0.0, z["lo"] - px, px - z["hi"])  # noqa: E731
     near = [z for k in ("supply", "demand") for z in sorted((z for z in one if z["kind"] == k), key=gap)[:SIDE]] + sorted(broke, key=gap)[:SIDE]
-    return [{"kind": z["kind"], "low": round(z["lo"], 2), "high": round(z["hi"], 2), "formed": z["t"].date().isoformat(), "back": z["back"],
+    return [{"kind": z["kind"], "low": round(z["lo"], 2), "high": round(z["hi"], 2), "formed": z["t"].date().isoformat(), "from": f"{z['from']:%Y-%m-%d %H:%M}", "back": z["back"],
              **({"last": z["last"].date().isoformat()} if z["last"] is not None else {}), **({"broke": z["broke"].strftime("%H:%M")} if "broke" in z else {})}
             for z in sorted(near, key=lambda z: -(z["lo"] + z["hi"]))]

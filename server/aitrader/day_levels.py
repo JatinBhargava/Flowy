@@ -208,7 +208,7 @@ def board(data: dict[str, pd.DataFrame], older: dict, now: datetime, official: d
         if b in G:
             p["fib"] = fib_map(G[b], d.loc[b], p, day5 if today else None)
         rows.append({"name": shown, "day": target.isoformat(), "last_day": (d.index[-2] if today else last).date().isoformat(), **p, "zones": near(p["zones"], p["now"]["px"] if today else p["ref"]),
-                     **({"oi": oi[shown]} if (oi or {}).get(shown) else {}), "blocks": supply_demand.board(df, at), "past": past[::-1]})
+                     **({"oi": oi[shown]} if (oi or {}).get(shown) else {}), "blocks": supply_demand.board(df, at), "candles": supply_demand.chart(df), "past": past[::-1]})
     return {"ok": True, "computed": now.strftime("%Y-%m-%d %H:%M"), "rows": rows} if rows else {"ok": False, "error": "no index candles yet"}
 
 

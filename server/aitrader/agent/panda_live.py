@@ -121,6 +121,9 @@ def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str) 
             t["live"]["n"] += 1
         rec["trace"].append(["Manager", r > 0, f"{why} at {at}, {rec.get('unit', '₹')}{price}: {r:+.2f}R"])
     rec["trace"].append(["Journal", True, f'saved; {"made" if rec["taken"] else "would have made"} {r:+.2f}R'])
+    if not rec.get("lesson", True):                            # the index agent never takes one like this: nothing to learn for those it does
+        rec["trace"].append(["Coach", True, "not used to learn: the fixed rules never take one like it"])
+        return
     d = st.scores[rec["source"]].nudge(rec["traits"], r)
     rec["trace"].append(["Coach", True, f'{NAMES["src:" + rec["source"]]} scores moved {d:+.3f}'])
     book["journal"].append({"day": t["day"], "at": rec["at"], "source": rec["source"], "traits": rec["traits"], "cands": [], "r": r, "taken": rec["taken"]})

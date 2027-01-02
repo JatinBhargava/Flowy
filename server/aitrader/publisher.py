@@ -347,7 +347,8 @@ def save_index_macd(sb, indices, long: dict | None = None) -> None:
         sb.put(INDEX_MACD, out)
         index_claude.on_board(sb, INDEX_MACD, out, indices.get(), now)   # the new signals: read in the background, then sent again
         from .agent import index_agent
-        index_agent.on_board(out, now)                                   # Dr. Kungfu Panda's index agent: paper only, never raises
+        from .index_intraday import FUT_UNDERLYING
+        index_agent.on_board(out, now, indices.get(), long, lambda name: indices._fut_fetch(FUT_UNDERLYING[name], now.date()))   # Dr. Kungfu Panda's index agent: paper only, never raises
         push.quietly(push.macd_board, out, now)
     except Exception as exc:                                             # noqa: BLE001
         log.info("index MACD skipped: %s", str(exc)[:120])

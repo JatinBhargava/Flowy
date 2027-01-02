@@ -39,7 +39,9 @@ CANDIDATES: dict[str, str] = {
 # the index agent's own sources and traits (index_agent.py); it shares the time and market traits above
 INDEX_SOURCES = {"macd5": "MACD + RSI, 5 min", "macd15": "MACD + RSI, 15 min"}
 INDEX_TRAITS = {**{k: TRAITS[k] for k in ("early", "mid", "late", "with", "against")},
-                "nifty": "NIFTY 50", "banknifty": "BANK NIFTY", "buys": "Buys", "sells": "Sells"}
+                "buys": "Buys", "sells": "Sells",
+                "h1_with": "With the 1-hour trend", "h1_against": "Against the 1-hour trend", "d1_with": "With the daily trend", "d1_against": "Against the daily trend",
+                "room": "Room before the next zone", "crowded": "Next zone close ahead", "backed": "A zone behind to hold the SL"}
 NAMES = {**TRAITS, **CANDIDATES, **INDEX_TRAITS, **{f"src:{k}": v for k, v in {**SOURCES, **INDEX_SOURCES}.items()}}
 
 FLAT = 0.05          # NIFTY within ±0.05 % of its open: neither way, counted as with the market

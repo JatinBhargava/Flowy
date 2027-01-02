@@ -21,7 +21,8 @@ Not wired yet: the News step's results days, and the candidate indicators (they 
 
 `index_agent.py` (user, 30 Dec 2026: "add one agent for index also who use macd+rsi and only 5 and 15 min signals"): NIFTY 50
 and BANK NIFTY on the Index tab's confirmed MACD + RSI signals, 5 and 15 minutes only, each a source of its own. The same
-manager, journal, coach, exam and guard, on its own ₹2,00,000 book and its own 3 trades a day; one trade at a time on an index.
+manager, journal, coach, exam and guard. Since 2 Jan 2027 each index is a book of its own ("two section one for nifty 50 and other is
+bank ... both with their owon capital"): ₹2,00,000, 3 trades a day, one at a time, its own scores and rules.
 Its results are in points of the index, not an option's premium.
 
 **Real trades** (user, 30 Dec 2026: "add live where it will use my groww account wallet money and place live on human confirmation
@@ -48,7 +49,29 @@ on 21,508 signals to 15:15): from +1R the SL follows 3 ATR (5-minute candles) be
 Trailing with the 2R target kept, breakeven stops and tight trailing (0.5R to 1R, 2 ATR) made little or no difference. A fixed SL with no target did
 as well as this one. Still a loss either way. Real trades follow the same SL.
 
-So it starts from a rule with no edge; 5 minutes loses to its costs. Paper shows whether learning helps.
+**SL of 0.2 % or more, trend and zones** (user, 2 Jan 2027). As fixed rules on 2020-26, one book, R a trade after costs
+(`runs/index_rules_study.py`, `runs/index_zone_trend_study.py`):
+
+| | Trades | After costs |
+|---|---|---|
+| Before | 4,544 | −0.069R ± 0.036 |
+| No SL closer than 0.2 % | 4,330 | −0.032R ± 0.031 |
+| + one trade a day on each index | 3,362 | −0.052R ± 0.036 |
+| + 1-hour and daily trend both agree | 2,274 | −0.043R ± 0.042 |
+| + SL and target from the zones | 2,371 | −0.056R ± 0.035 |
+
+Only the first is a rule (guard). "i want agent decide based on the trades it take": the trend and the zones are traits the scores and the
+exam learn from, and the zone SL and target a second plan, compared every Friday. Two books, run through 2020-26 by the agent's own code
+(`runs/index_learn_study.py`): no learning −0.023R ± 0.028 a trade (−122R), learning with trend and zones −0.015R ± 0.036 (−43R), with the
+two plans too, as built, −0.030R ± 0.032 (−96R). No difference between them is proven, and all lose.
+
+**Three checks** (user, 2 Jan 2027: "use which every indicator if needed"; `runs/order_block_study.py`, `order_block_pick.py`,
+`index_learn_checks.py`): outside the first 30 minutes' range, ADX 14 under 25, the last 30 minutes' futures volume the trade's way. The best three of
+26 on 2020-23. With all three +0.063R ± 0.060 a trade over 1,671 trades (without −0.032R), 2024-26 alone +0.053R ± 0.090; two books
+learning as built +0.059R ± 0.051. Most of it is from 2020 and 2026, and costs twice as high leave nothing: promising, not proven. Order
+blocks (Flux Charts' rules) turned price no more often than random bands. Signals the checks refuse are followed but teach the scores nothing.
+
+The MACD + RSI rule itself has no edge; 5 minutes loses to its costs. Paper shows whether learning helps.
 
 ## The workflow
 

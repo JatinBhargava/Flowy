@@ -47,5 +47,14 @@ def test_an_unfinished_candle_makes_no_zone():
     assert S.board(cut, cut.index[-1] + pd.Timedelta(minutes=5)) == [] and len(S.board(df, df.index[-1] + pd.Timedelta(minutes=5))) == 1
 
 
+def test_the_chart_has_the_running_candle_and_the_zone_says_where_it_starts():
+    df = market([150, 160])
+    c = S.chart(df)
+    assert len(c) == 75 + 3 and c[75] == ["2026-12-04 09:15", 102, 104, 100, 102] and c[-1] == ["2026-12-04 09:45", 160, 161, 159, 160]
+    assert S.board(df, df.index[-1] + pd.Timedelta(minutes=5))[0]["from"] == "2026-12-04 09:15"
+    assert len(S.chart(df.iloc[:-2])) == len(c)                                                 # the last one still running
+
+
 def test_no_candles():
+    assert S.chart(market([]).iloc[:0]) == []
     assert S.board(market([]).iloc[:0], pd.Timestamp("2026-12-01")) == []

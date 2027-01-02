@@ -430,8 +430,10 @@ export interface RealTrade {
 }
 export interface IndexReal { mode: RealMode; risk_pct: number; risks: number[]; enabled: boolean; most: number; net: number; trades: RealTrade[] }
 export type IndexAct = { do: "mode"; mode?: RealMode; risk_pct?: number } | { do: "place" | "skip" | "exit"; id: string };
+/** One index's own book: its capital, trades and lessons (user, 2 Jan 2027: "both with their owon capital"). */
+export type IndexBook = Pick<AgentView, "started" | "paper" | "sources" | "today" | "days" | "history"> & { sym: string; plan: "candle" | "zone" }
 /** The index agent (server: aitrader/agent/index_agent.py): MACD + RSI on 5 and 15 minutes, on paper, and its real trades. */
-export type IndexAgentView = Pick<AgentView, "name" | "started" | "stages" | "paper" | "sources" | "today" | "days" | "history"> & { real?: IndexReal }
+export type IndexAgentView = Pick<AgentView, "name" | "started" | "stages" | "paper" | "sources" | "today" | "days" | "history"> & { real?: IndexReal; books?: Record<"nifty" | "bank", IndexBook> }
 export interface AgentView {
   ok: boolean; error?: string; name: string; started: string | null; stages: string[]
   paper: { capital: number; equity: number; trades: number; wins: number; r: number; net: number; win_rate: number | null }
