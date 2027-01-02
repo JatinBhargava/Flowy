@@ -423,7 +423,7 @@ export interface AgentDay {
   live: { on: boolean; r: number; net: number; n: number; cash: number | null }; exam?: AgentExam[]; note?: string
 }
 /** ``least``: only signals with more than this, in ₹, from the entry to the target */
-export interface AgentSource { name: string; on: boolean; v: number; stop: string[]; least?: number | null; g: number; w: Record<string, number> }
+export interface AgentSource { name: string; on: boolean; v: number; stop: string[]; least?: number | null; trail?: boolean; g: number; w: Record<string, number> }
 /** The index agent's real trades (server: aitrader/index_live.py): one lot of the option a signal names, on the owner's Groww. */
 export type RealMode = "off" | "confirm" | "auto";
 export interface RealTrade {

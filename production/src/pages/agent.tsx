@@ -415,7 +415,7 @@ function Signal({ s }: { s: AgentSignal }) {
             <Badge variant="outline">{tt(SRC[s.source])}</Badge>
           </span>
           {o && <span className="block text-xs tabular-nums">{o.label} · {o.sell != null ? tt("bought ₹{0}, sold ₹{1}", { 0: o.buy, 1: o.sell }) : tt("bought ₹{0}, now ₹{1}", { 0: o.buy, 1: o.now })}</span>}
-          <span className="block truncate text-xs text-muted-foreground">{openNow ? (s.now != null ? (onIndex(s.source) ? `${tt("now {0}", { 0: s.now.toLocaleString("en-IN") })} · ${s.trail ? tt("trailing SL {0}", { 0: s.trail.toLocaleString("en-IN") }) : tt("SL {0}", { 0: s.stop.toLocaleString("en-IN") })}` : tt("now ₹{0}", { 0: s.now })) : tt("following the price")) : s.taken ? s.ended : s.why}</span>
+          <span className="block truncate text-xs text-muted-foreground">{openNow ? (s.now != null ? (onIndex(s.source) ? `${tt("now {0}", { 0: s.now.toLocaleString("en-IN") })} · ${s.trail ? tt("trailing SL {0}", { 0: s.trail.toLocaleString("en-IN") }) : tt("SL {0}", { 0: s.stop.toLocaleString("en-IN") })}` : tt("now ₹{0}", { 0: s.now }) + (s.trail ? ` · ${tt("trailing SL {0}", { 0: s.trail.toLocaleString("en-IN") })}` : "")) : tt("following the price")) : s.taken ? s.ended : s.why}</span>
         </span>
         <span className="text-right">
           <span className={cn("block font-semibold tabular-nums", openNow && s.taken ? "text-[var(--line-blue)]" : s.taken ? tone(o ? gain : r) : "text-muted-foreground")}>
@@ -470,6 +470,7 @@ function Source({ id, s, checked }: { id: string; s: AgentSource; checked?: bool
       <p className="mb-3 text-sm text-muted-foreground">
         {!s.on ? tt("Journaled with what each signal would make, not traded. Switched on only with +0.05R a signal over 48 signals, then the exam.")
           : s.stop.length ? tt("Skips: {0}", { 0: s.stop.join(", ") }) : s.least ? tt("Takes only signals with a potential (entry to target) over ₹{0} and a score of −0.10R or more. It has its own 3 trades a day.", { 0: s.least }) : checked ? tt("Takes every signal that passes the checks and has a score of −0.10R or more.") : tt("Takes every signal with a score of −0.10R or more.")}
+        {s.trail && ` ${id === "rsi60" ? tt("From 1R on, its SL follows 1R behind the best price. No target.") : tt("It doesn't sell at 2R: the SL moves there to lock the profit, then up with every further 0.5R.")}`}
       </p>
       {rows.length ? <div className="space-y-1.5">{bar(tt("Average signal"), s.g, true)}{rows.map(([k, x]) => bar(k, x))}</div> : <p className="text-xs text-muted-foreground">{tt("No scores yet: they move after every signal.")}</p>}
     </section>

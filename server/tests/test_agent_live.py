@@ -19,19 +19,40 @@ def sig(i="a", sym="SRF", side="buy", entry=100.0, stop=99.0, target=102.0, src=
             "rvol": 6.0 if src == "orb5" else None, "stop_pct": 1.0, "nifty": 0.2}
 
 
-def test_decided_at_the_signal_then_followed_to_target():
+def test_decided_at_the_signal_then_trailed_from_2r():
     b, st = P._fresh(), L.State()
     rec = V.decide(b, st, sig(), at(10, 5, 3), None)
     assert rec["taken"] and rec["state"] == "open"
     assert [s for s, *_ in rec["trace"]] == ["Scout", "Analyst", "News", "Risk guard", "Trade"]
     assert "10:05:03" in rec["trace"][-1][2]
     assert V.decide(b, st, sig(), at(10, 6), None) == {}                       # the same event twice: once
-    assert V.watch(b, st, {"SRF": [101.0]}, at(10, 20)) == [] and rec["now"] == 101.0
-    (done,) = V.watch(b, st, {"SRF": [102.3]}, at(10, 40))
-    assert done["state"] == "closed" and done["r"] == pytest.approx(1.95) and done["exit"] == 102.0
+    go = lambda px, hh, mm: V.watch(b, st, {"SRF": [px]}, at(hh, mm))            # noqa: E731
+    assert go(101.0, 10, 20) == [] and rec["now"] == 101.0
+    assert go(102.6, 10, 21) == [] and "trail" not in rec                      # past the target: not sold, the SL waits for the candle's end
+    assert go(102.3, 10, 24) == [] and "trail" not in rec
+    assert go(102.55, 10, 25) == [] and rec["trail"] == 102.5                  # 2.6R reached: 2.5R locked
+    assert rec["trace"][-1][0] == "Trailing SL"
+    (done,) = go(102.4, 10, 26)
+    assert done["state"] == "closed" and done["r"] == pytest.approx(2.35) and "trailing stop" in done["ended"]
     assert [s for s, *_ in done["trace"]][-3:] == ["Manager", "Journal", "Coach"]
-    assert b["paper"]["trades"] == 1 and b["paper"]["equity"] == pytest.approx(200_000 + 1.95 * 2000)
+    assert b["paper"]["trades"] == 1 and b["paper"]["equity"] == pytest.approx(200_000 + 2.35 * 2000)
     assert b["journal"][-1]["taken"]
+
+
+def test_where_the_trailing_sl_stands():
+    assert P.trail_r("orb5", 1.99) is None and [P.trail_r("orb5", x) for x in (2.0, 2.49, 2.5, 3.2)] == [2.0, 2.0, 2.5, 3.0]
+    assert P.trail_r("rsi60", 0.9) is None and P.trail_r("rsi60", 1.0) == 0 and P.trail_r("rsi60", 3.3) == pytest.approx(2.3)
+
+
+def test_a_sells_sl_trails_down_and_never_back():
+    b, st = P._fresh(), L.State()
+    rec = V.decide(b, st, {**sig(), "side": "sell", "stop": 101.0, "target": 98.0}, at(10, 5), None)
+    for px, mm in ((97.4, 10), (97.45, 15), (97.48, 20)):
+        assert V.watch(b, st, {"SRF": [px]}, at(10, mm)) == []
+    assert rec["trail"] == 97.5
+    assert rec["trail"] == 97.5
+    (done,) = V.watch(b, st, {"SRF": [97.6]}, at(10, 21))
+    assert done["r"] == pytest.approx(2.35)
 
 
 def test_rsi60_needs_more_than_30_rupees_to_its_target():
@@ -71,7 +92,9 @@ def test_close_day_records_and_promotes(tmp_path, monkeypatch):
     monkeypatch.setattr(V, "SETTINGS", tmp_path / "settings.json")
     b, st = P._fresh(), L.State()
     V.decide(b, st, sig(), at(10, 5), None)
-    V.watch(b, st, {"SRF": [102.5]}, at(10, 30))
+    V.watch(b, st, {"SRF": [102.1]}, at(10, 30))
+    V.watch(b, st, {"SRF": [102.1]}, at(10, 35))
+    V.watch(b, st, {"SRF": [102.0]}, at(10, 36))                                # back to the 2R it locked
     rec = V.close_day(b, st, "2026-12-24")
     assert "today" not in b and b["days"][-1] is rec and rec["live_run"] and "2026-12-24" in b["booked"]
     assert len(rec["signals"]) == 1 and rec["paper"]["n"] == 1

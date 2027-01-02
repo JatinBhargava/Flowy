@@ -17,9 +17,9 @@ export interface Change {
 export const CHANGES: Change[] = [
   {
     day: "2027-01-02", where: "both",
-    en: "Dr. Kungfu Panda now trades RSI 60 stocks on paper, only those with a potential (entry to target) over ₹30, up to 3 a day. Breakouts keep their own 3",
-    hi: "Dr. Kungfu Panda अब पेपर पर RSI 60 के स्टॉक ट्रेड करता है, सिर्फ़ वे जिनका पोटेंशियल (एंट्री से टारगेट) ₹30 से ज़्यादा हो, दिन में 3 तक। ब्रेकआउट के अपने 3 बने रहते हैं",
-    hl: "Dr. Kungfu Panda ab paper par RSI 60 ke stocks trade karta hai, sirf woh jinka potential (entry se target) ₹30 se zyada ho, din mein 3 tak. Breakouts ke apne 3 bane rehte hain",
+    en: "Dr. Kungfu Panda now trades RSI 60 stocks on paper, only those with a potential (entry to target) over ₹30, up to 3 a day. Breakouts keep their own 3. Both now trail the SL instead of selling at a target",
+    hi: "Dr. Kungfu Panda अब पेपर पर RSI 60 के स्टॉक ट्रेड करता है, सिर्फ़ वे जिनका पोटेंशियल (एंट्री से टारगेट) ₹30 से ज़्यादा हो, दिन में 3 तक। ब्रेकआउट के अपने 3 बने रहते हैं। अब दोनों टारगेट पर बेचने की जगह SL ट्रेल करते हैं",
+    hl: "Dr. Kungfu Panda ab paper par RSI 60 ke stocks trade karta hai, sirf woh jinka potential (entry se target) ₹30 se zyada ho, din mein 3 tak. Breakouts ke apne 3 bane rehte hain. Ab dono target par bechne ki jagah SL trail karte hain",
   },
   {
     day: "2027-01-02", where: "site",

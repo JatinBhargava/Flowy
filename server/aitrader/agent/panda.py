@@ -151,6 +151,22 @@ LEAST = {"rsi60": 30.0}                                       # ₹ from the ent
 GUARD = L.Guard(apart=True)                                   # 3 trades and -2R a day for breakouts, the same again for RSI 60
 
 
+# the trailing SL (user, 2 Jan 2027: "are we not using trailing sl in stock agent?", "use it"): (begins at, kind, step), in R. No target then.
+#   orb5   nothing is sold at 2R: the SL goes there and up with every further 0.5R (+0.092R a trade 2020-26, as the 2R target's +0.091R;
+#          every closer trail lost: runs/orb_step2r_study.py, orb_trail_study.py)
+#   rsi60  from 1R on the SL is 1R behind the best price (the day's first 3 over 30 rupees: -0.113R against the 2R target's -0.163R, better in
+#          both halves of 2020-26, still a loss: runs/rsi60_trail_study.py)
+TRAIL = {"orb5": (2.0, "lock", 0.5), "rsi60": (1.0, "behind", 1.0)}
+
+
+def trail_r(source: str, best: float) -> float | None:
+    """Where the SL stands, in R from the entry, once the price was ``best`` R in profit; None: not begun."""
+    start, kind, step = TRAIL[source]
+    if best < start:
+        return None
+    return best - step if kind == "behind" else start + int((best - start) / step + 1e-9) * step
+
+
 def too_small(s: dict) -> str | None:
     """Why a signal's potential is too small to trade; None when it is enough or its source has no such rule."""
     least = LEAST.get(s["source"])
@@ -364,7 +380,7 @@ def view() -> dict:
         "live": {**lv, "shadow": True},
         "promote": {"trades": p["trades"], "need_trades": PROMOTE["trades"], "r": round(p["r"], 2),
                     "recent_r": round(sum(d["paper"]["r"] for d in recent), 2), "days": PROMOTE["days"], "demote_r": DEMOTE_R},
-        "sources": {k: {"name": SOURCES[k], "on": st.rules[k].on, "v": st.rules[k].v, "stop": [NAMES.get(t, t) for t in st.rules[k].stop], "least": LEAST.get(k),
+        "sources": {k: {"name": SOURCES[k], "on": st.rules[k].on, "v": st.rules[k].v, "stop": [NAMES.get(t, t) for t in st.rules[k].stop], "least": LEAST.get(k), "trail": k in TRAIL,
                         "g": round(st.scores[k].g, 3), "w": {NAMES.get(t, t): round(v, 3) for t, v in sorted(st.scores[k].w.items())}}
                     for k in SOURCES},
         "today": b.get("today"), "days": b["days"][-10:][::-1], "history": b["history"][:30], "index": _index_view(),

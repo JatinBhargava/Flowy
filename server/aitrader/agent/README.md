@@ -115,7 +115,13 @@ The MACD + RSI rule itself has no edge; 5 minutes loses to its costs. Paper show
 **rsi60 is traded on paper since 2 Jan 2027** (user: "in stock in agent only take stocks in rsi who potential is more than 30"): only signals with more
 than ₹30 from the entry to the target (`panda.LEAST`), 3 a day of its own so that the breakouts keep theirs. A smaller one is followed but teaches
 nothing. In its first 6 days the 220 signals over ₹30 made −0.14R each, the 379 others 0.00R: the owner's choice, not a tested edge.
-The exam may still switch it off. What follows is how it began.
+The exam may still switch it off.
+
+**Trailing SL for stocks** (user, 2 Jan 2027: "use it"): `panda.TRAIL`, moved as each 5-minute candle ends, no target. Breakouts: at 2R the SL goes to 2R, then
+up each 0.5R (+0.092R a trade on 3,379 of 2020-26; the 2R target +0.091R; closer trails +0.013R to +0.070R). RSI 60: from 1R, 1R behind the best price.
+On 67,037 signals over ₹30 of 2020-26 (`runs/rsi60_trail_study.py`, after a flat 0.05R): the day's first 3 −0.113R each against −0.163R with the
+2R target, every signal −0.053R against −0.081R. Better in both halves, and still a loss with every exit tried. A day the live run missed is replayed with
+the 2R target. What follows is how rsi60 began.
 
 **orb5 is traded from day one; rsi60 starts in watch mode** (user, 24 Dec 2026: "not necessarily need to use rsi60,
 use as needed, can modify based on results"): its signals are scored and journaled with what they would have made,

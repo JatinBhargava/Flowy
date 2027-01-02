@@ -78,12 +78,12 @@ def decide(book: dict, st: L.State, s: dict, now: datetime, cash: float | None, 
         elif s["at"] >= LAST_ENTRY:
             why = f"no new trade from {LAST_ENTRY}"
         trace.append(["Risk guard", not why, why or f'trade {n + 1} of {guard.max_trades}, day {tot:+.2f}R'])
-    rec = {**s, "traits": tr, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "lesson": not small, "trace": trace}
+    rec = {**s, "traits": tr, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "lesson": not small, "lock": s["source"] in P.TRAIL, "trace": trace}
     if not why:
         t["n"] += 1
         risk_rs = book["paper"]["equity"] * P.RISK
         qty = int(risk_rs // max(0.05, abs(s["entry"] - s["stop"])))
-        note = f"paper: {qty} x {s['sym']} {s['side']} at {s['entry']}, stop {s['stop']}, target {s['target']} ({now:%H:%M:%S})"
+        note = f"paper: {qty} x {s['sym']} {s['side']} at {s['entry']}, stop {s['stop']}, trailing from +{P.TRAIL[s['source']][0]:g}R, no target ({now:%H:%M:%S})"
         rec["qty"], rec["risk_rs"] = qty, risk_rs
         if book["live"]["on"] and cash:
             lrisk = cash * P.RISK
@@ -136,6 +136,27 @@ def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str, 
     book["journal"].append({"day": t["day"], "at": rec["at"], "source": rec["source"], "traits": rec["traits"], "cands": [], "r": r, "taken": rec["taken"]})
 
 
+def follow(rec: dict, now: datetime) -> None:
+    """A stock's trailing SL (panda.TRAIL), moved as each 5-minute candle ends, never back: as it was tested."""
+    bar = (now.hour * 60 + now.minute) // 5
+    if rec.get("bar") == bar:
+        return
+    first, rec["bar"] = "bar" not in rec, bar
+    way, risk = 1 if rec["side"] == "buy" else -1, abs(rec["entry"] - rec["stop"]) or 0.05
+    to = None if first or "best" not in rec else P.trail_r(rec["source"], way * (rec["best"] - rec["entry"]) / risk)
+    if to is None:
+        return
+    new = round(rec["entry"] + way * to * risk, 2)
+    if rec.get("trail") is not None and way * (new - rec["trail"]) <= 0:
+        return
+    rec["trail"] = new
+    step = ["Trailing SL", True, f"SL moved to ₹{new} at {now:%H:%M} ({to:+.2f}R if hit, before costs)"]
+    if rec["trace"][-1][0] == "Trailing SL":
+        rec["trace"][-1] = step
+    else:
+        rec["trace"].append(step)
+
+
 def watch(book: dict, st: L.State, px: dict, now: datetime, sell=None) -> list[dict]:
     """The manager: every open signal against the live price. Returns the signals that ended."""
     t = book.get("today")
@@ -154,14 +175,18 @@ def watch(book: dict, st: L.State, px: dict, now: datetime, sell=None) -> list[d
         if last is None:
             continue
         long = rec["side"] == "buy"
-        if rec.get("trail") and ((last <= rec["trail"]) if long else (last >= rec["trail"])):      # the index agent's
+        if rec.get("lock"):
+            follow(rec, now)
+        if rec.get("trail") and ((last <= rec["trail"]) if long else (last >= rec["trail"])):      # the index agent's, or follow()'s
             settle(book, st, rec, last, "trailing stop", at, sell)
         elif (last <= rec["stop"]) if long else (last >= rec["stop"]):
             settle(book, st, rec, rec["stop"], "stopped out", at, sell)
-        elif rec.get("target") and ((last >= rec["target"]) if long else (last <= rec["target"])):
+        elif rec.get("target") and not rec.get("lock") and ((last >= rec["target"]) if long else (last <= rec["target"])):
             settle(book, st, rec, rec["target"], "target hit", at, sell)
         else:
             rec["now"] = last
+            if rec.get("lock"):
+                rec["best"] = (max if long else min)(rec.get("best", rec["entry"]), last)
             continue
         ended.append(rec)
     return ended
@@ -273,7 +298,7 @@ def on_event(ev: dict) -> None:
         P.save_book(book)
         L.save(st, P.STATE)
     if rec["taken"]:
-        _tell(f"Paper {rec['side'].upper()} {rec['sym']} at {rec['entry']}, stop {rec['stop']}, target {rec['target']} ({rec['at']})."
+        _tell(f"Paper {rec['side'].upper()} {rec['sym']} at {rec['entry']}, stop {rec['stop']}, trailing from +{P.TRAIL[rec['source']][0]:g}R ({rec['at']})."
               + (f" Live shadow: would send {rec['live_qty']} (not sent)." if rec.get("live_qty") else ""))
 
 
