@@ -8,7 +8,7 @@ Runs in the order service (owner only), once a day after the close, and on start
               rsi60: the RSI 60 board's signals of the day (Supabase /api/rsi60/live, "today"), taken only with more
               than LEAST ₹ from the entry to the target
     stages    each signal goes through the 9 stages of README.md and leaves a trace: one line a stage, passed or not
-    paper     a ₹2,00,000 purse, 1 % of it at risk a trade (the book's sizing)
+    paper     a ₹2,00,000 purse for each strategy, 1 % of its own at risk a trade
     live      SHADOW ONLY: the same trades sized on the owner's real Groww cash (order_service.wallet), with the orders
               it would have sent written down. Nothing here can place an order: no broker call is imported.
     promote   live switches on by itself once paper is making money (PROMOTE); it switches off again if live loses
@@ -60,10 +60,25 @@ def start_day(now: datetime) -> str:
 
 
 def load_book(path: Path = BOOK) -> dict:
-    if not path.exists():
-        return _fresh()
-    b = json.loads(path.read_text())
-    return {**_fresh(), **b}
+    return own_purses({**_fresh(), **(json.loads(path.read_text()) if path.exists() else {})})
+
+
+def own_purses(b: dict) -> dict:
+    """Each strategy on its own ₹2,00,000 (user, 2 Jan 2027: "give each strategy its own 2 lakh"): {source: what it has now}. One that has none
+    yet begins with what its trades made so far. "paper" is all of them together. The index agent's books have their own."""
+    mine = b.setdefault("purses", {}) if b["name"] == NAME else None
+    if mine is None or set(mine) >= set(SOURCES):
+        return b
+    made = results(b)
+    for k in SOURCES:
+        mine.setdefault(k, round(CAPITAL + made[k]["net"], 2))
+    b["paper"].update(capital=CAPITAL * len(mine), equity=round(sum(mine.values()), 2))
+    return b
+
+
+def purse(b: dict, source: str) -> float:
+    """What a strategy has to trade with."""
+    return b.get("purses", {}).get(source, b["paper"]["equity"])
 
 
 def save_book(b: dict, path: Path = BOOK) -> None:
@@ -172,7 +187,7 @@ def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float 
     day_rec = {"day": day, "signals": [], "paper": {"r": 0.0, "net": 0.0, "n": 0}, "live": {"on": live_on, "r": 0.0, "net": 0.0, "n": 0, "cash": cash}}
     n: dict[str, int] = {}
     tot: dict[str, float] = {}
-    eq0 = p["equity"]
+    eq0 = {k: purse(book, k) for k in SOURCES}
     for s in sorted(signals, key=lambda x: x["at"]):
         tr = traits(s["at"], s["side"], s.get("rvol"), s["stop_pct"], s.get("nifty") or 0.0)
         ru, sc = st.rules[s["source"]], st.scores[s["source"]]
@@ -198,13 +213,15 @@ def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float 
             taken = True
             n[k] = n.get(k, 0) + 1
             tot[k] = tot.get(k, 0.0) + s["r"]
-            risk_rs = eq0 * RISK
+            risk_rs = eq0[s["source"]] * RISK
             qty = int(risk_rs // max(0.05, abs(s["entry"] - s["stop"])))
             note = f"paper: {qty} x {s['sym']} {s['side']} at {s['entry']}, stop {s['stop']}"
             p["trades"] += 1
             p["wins"] += s["r"] > 0
             p["r"] += s["r"]
             p["net"] += s["r"] * risk_rs
+            if s["source"] in book.get("purses", {}):
+                book["purses"][s["source"]] = round(book["purses"][s["source"]] + s["r"] * risk_rs, 2)
             day_rec["paper"]["r"] += s["r"]
             day_rec["paper"]["net"] += s["r"] * risk_rs
             day_rec["paper"]["n"] += 1
@@ -228,7 +245,7 @@ def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float 
             trace.append(["Coach", True, f"{SOURCES[s['source']]} scores moved {d:+.3f}"])
             book["journal"].append({"day": day, "at": s["at"], "source": s["source"], "traits": tr, "cands": [], "r": s["r"], "taken": taken})
         day_rec["signals"].append({**s, "traits": tr, "score": round(score, 3), "taken": taken, "why": why, "trace": trace, **({"risk_rs": risk_rs} if taken else {})})
-    p["equity"] = round(eq0 + day_rec["paper"]["net"], 2)
+    p["equity"] = round(p["equity"] + day_rec["paper"]["net"], 2)
     return day_rec
 
 
@@ -287,7 +304,8 @@ def results(book: dict) -> dict:
                 x["r"] += s["r"]
                 x["net"] += s["r"] * (s.get("risk_rs") or 0)
                 x["replay"] += bool(d.get("replay"))
-    return {k: {**x, "r": round(x["r"], 2), "net": round(x["net"], 2), "past": PAST[k]} for k, x in out.items()}
+    return {k: {**x, "r": round(x["r"], 2), "net": round(x["net"], 2), "past": PAST[k], "capital": CAPITAL,
+                **({"equity": book["purses"][k]} if k in book.get("purses", {}) else {})} for k, x in out.items()}
 
 
 def promote(book: dict, day: str) -> str | None:

@@ -83,6 +83,34 @@ def test_each_strategy_has_its_own_result_and_a_replayed_day_is_no_proof_for_liv
     assert "first 5 minutes" not in st.scores["orb945"].w and len(b["journal"]) == 3      # the skipped one teaches nothing
 
 
+def test_each_strategy_trades_its_own_money(tmp_path):
+    P.save_book({**P._fresh(), "days": [{"day": DAY, "signals": [{**brk("A", "09:40", -5.0), "taken": True, "risk_rs": 2000.0}], "paper": {"r": -5.0, "net": -10000.0, "n": 1}}]},
+                tmp_path / "b.json")
+    b = P.load_book(tmp_path / "b.json")                                            # a book from before: each begins with what its own trades made
+    assert b["purses"] == {"orb5": 190_000, "orb945": 200_000, "rsi60": 200_000}
+    assert (b["paper"]["capital"], b["paper"]["equity"]) == (600_000, 590_000)
+    rec = P.run_day(b, L.State(), "2026-12-28", [brk("B", "09:40", 1.0), brk("C", "09:55", 1.0, "orb945")], None)
+    assert [s["risk_rs"] for s in rec["signals"]] == [1900, 2000]
+    assert b["purses"] == {"orb5": 191_900, "orb945": 202_000, "rsi60": 200_000} and b["paper"]["equity"] == 593_900
+    assert P.results(b)["orb5"]["equity"] == 191_900
+    P.save_book(b, tmp_path / "b.json")
+    assert P.load_book(tmp_path / "b.json")["purses"] == b["purses"]                 # split once
+
+
+def test_live_sizes_and_books_on_the_strategys_own_money():
+    from datetime import datetime
+    from aitrader.agent import panda_live as V
+    from aitrader.config import IST
+    b, st = P.own_purses(P._fresh()), L.State()
+    b["purses"]["orb945"] = 100_000.0
+    b["paper"]["equity"] = 500_000.0
+    now = datetime(2026, 12, 24, 10, 0, tzinfo=IST)
+    rec = V.decide(b, st, {**brk("C", "09:55", 0, "orb945"), "id": "c"}, now, None)
+    assert rec["taken"] and rec["risk_rs"] == 1000 and rec["qty"] == 2000
+    V.settle(b, st, rec, 99.5, "stopped out", "10:05")
+    assert b["purses"]["orb945"] == 98_950 and b["purses"]["orb5"] == 200_000 and b["paper"]["equity"] == 498_950
+
+
 def test_never_places_orders():
     for f in ("panda.py", "panda_live.py", "breakouts.py", "index_agent.py", "learning.py", "traits.py"):
         src = (Path(P.__file__).parent / f).read_text()

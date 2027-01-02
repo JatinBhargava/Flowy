@@ -117,6 +117,9 @@ than ₹30 from the entry to the target (`panda.LEAST`), 3 a day of its own so t
 nothing. In its first 6 days the 220 signals over ₹30 made −0.14R each, the 379 others 0.00R: the owner's choice, not a tested edge.
 The exam may still switch it off.
 
+**Its own ₹2,00,000 for each strategy** (user, 2 Jan 2027: "give each strategy its own 2 lakh"): `purses` in the book, 1 % of a strategy's own money at risk
+a trade, so one's losses never change another's size. "Paper" is the three together.
+
 **Breakouts at 09:30 and 09:45** (user, 2 Jan 2027: "in breakout if use 9.45 window", "show their result also like traded strategy 9.45 and rsi"): `breakouts.py`
 picks the 5 loudest stocks itself from the every-stock scan, each window with its own 3 trades a day. The agent read the ORB · RVOL ≥ 5 book before, which was
 switched off on 24 Dec 2026: its only three "breakouts" (+₹11,930) were one dead plan of BOSCHLTD. That week was replayed with today's rules; a replayed

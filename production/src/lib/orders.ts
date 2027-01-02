@@ -424,7 +424,7 @@ export interface AgentDay {
 }
 /** ``least``: only signals with more than this, in ₹, from the entry to the target */
 /** What one strategy's own trades made; ``replay``: how many were replayed afterwards on the day's candles, ``past``: R a trade on 2020–26. */
-export interface AgentResult { trades: number; wins: number; r: number; net: number; open: number; skipped: number; replay: number; past: number }
+export interface AgentResult { trades: number; wins: number; r: number; net: number; open: number; skipped: number; replay: number; past: number; capital?: number; equity?: number }
 export interface AgentSource { name: string; on: boolean; v: number; stop: string[]; least?: number | null; trail?: boolean; g: number; w: Record<string, number> }
 /** The index agent's real trades (server: aitrader/index_live.py): one lot of the option a signal names, on the owner's Groww. */
 export type RealMode = "off" | "confirm" | "auto";

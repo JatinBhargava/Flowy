@@ -97,7 +97,7 @@ export function Agent() {
       <>
       {index && v.index?.real && <Real r={v.index.real} busy={busy} said={said} onAct={(x) => void act(x)} />}
       <div className={cn("mb-6 grid grid-cols-1 gap-3", !books && "lg:grid-cols-2")}>
-        {!books && <Paper p={p} state={tt("trading")} />}
+        {!books && <Paper p={p} state={tt("trading")} title={!index && v.results ? tt("Paper · all strategies together") : undefined} />}
         {index ? (
         <section className="mc-card p-4">
           <h2 className="mb-3 font-semibold">{tt("How it trades")}</h2>
@@ -188,12 +188,12 @@ function Book({ b, onRead }: { b: IndexBook; onRead: () => void }) {
 }
 
 /** ``money``: the book trades options, so its ₹ counts and not R. */
-function Paper({ p, state, own, money }: { p: AgentView["paper"]; state: string; own?: boolean; money?: boolean }) {
+function Paper({ p, state, own, money, title }: { p: AgentView["paper"]; state: string; own?: boolean; money?: boolean; title?: string }) {
   const Head = own ? "h3" : "h2";
   return (
     <section className="mc-card p-4">
       <div className="mb-3 flex items-center gap-2">
-        <Head className="flex-1 font-semibold">{money ? tt("Paper · options") : tt("Paper")}</Head>
+        <Head className="flex-1 font-semibold">{title ?? (money ? tt("Paper · options") : tt("Paper"))}</Head>
         <Badge variant="secondary">{state}</Badge>
       </div>
       <p className={cn("font-heading text-3xl font-bold tabular-nums", tone(p.net))}>{rs(p.equity)}</p>
@@ -214,7 +214,7 @@ function Results({ rows }: { rows: Record<string, AgentResult> }) {
     <section className="mb-8">
       <h2 className="mb-1 font-semibold">{tt("Results by strategy")}</h2>
       <p className="mb-3 text-sm text-muted-foreground">
-        {tt("Each one trades on its own, up to 3 a day, risking 1% of the capital.")}
+        {tt("Each one has its own ₹2,00,000 and trades on its own: up to 3 a day, risking 1% of its money.")}
         {replayed > 0 && ` ${tt("{0} of these trades were replayed afterwards on real prices, not traded live.", { 0: replayed })}`}
       </p>
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -224,7 +224,8 @@ function Results({ rows }: { rows: Record<string, AgentResult> }) {
               <h3 className="flex-1 font-semibold">{tt(SRC[k] ?? k)}</h3>
               {x.open > 0 && <Badge variant="secondary">{tt("{0} in trade", { 0: x.open })}</Badge>}
             </div>
-            <p className={cn("mt-2 font-heading text-2xl font-bold tabular-nums", tone(x.net))}>{x.trades ? rs(x.net) : "—"}</p>
+            <p className={cn("mt-2 font-heading text-2xl font-bold tabular-nums", tone(x.net))}>{x.equity != null ? rs(x.equity) : x.trades ? rs(x.net) : "—"}</p>
+            {x.equity != null && x.capital != null && <p className="text-sm tabular-nums text-muted-foreground">{tt("from {0}: {1}", { 0: rs(x.capital), 1: `${x.net > 0 ? "+" : ""}${rs(x.net)}` })}</p>}
             <p className="text-sm tabular-nums text-muted-foreground">
               {x.trades ? tt("{0} trades · {1} won · {2} a trade", { 0: x.trades, 1: x.wins, 2: R(x.r / x.trades) }) : tt("No trade yet")}
             </p>

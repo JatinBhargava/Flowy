@@ -84,7 +84,7 @@ def decide(book: dict, st: L.State, s: dict, now: datetime, cash: float | None, 
     rec = {**s, "traits": tr, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "lesson": not small, "lock": s["source"] in P.TRAIL, "trace": trace}
     if not why:
         t["n"] += 1
-        risk_rs = book["paper"]["equity"] * P.RISK
+        risk_rs = P.purse(book, s["source"]) * P.RISK
         qty = int(risk_rs // max(0.05, abs(s["entry"] - s["stop"])))
         note = f"paper: {qty} x {s['sym']} {s['side']} at {s['entry']}, stop {s['stop']}, trailing from +{P.TRAIL[s['source']][0]:g}R, no target ({now:%H:%M:%S})"
         rec["qty"], rec["risk_rs"] = qty, risk_rs
@@ -119,6 +119,8 @@ def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str, 
         t["paper"]["net"] += net
         t["paper"]["n"] += 1
         p["equity"] = round(p["equity"] + net, 2)
+        if rec["source"] in book.get("purses", {}):
+            book["purses"][rec["source"]] = round(book["purses"][rec["source"]] + net, 2)
         if rec.get("live_risk"):
             lv = book["live"]
             lv["trades"] += 1
