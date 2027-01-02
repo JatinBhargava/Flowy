@@ -95,9 +95,10 @@ export async function accessToken(): Promise<string | null> {
   return (await refreshing)?.access_token ?? null;
 }
 
-export function signIn(): void {
+/** ``pick``: Google asks which account, instead of taking the last one. */
+export function signIn(pick = false): void {
   const back = location.origin + location.pathname;
-  location.href = `${BASE}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(back)}`;
+  location.href = `${BASE}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(back)}${pick ? "&prompt=select_account" : ""}`;
 }
 
 export async function signOut(): Promise<void> {
@@ -127,19 +128,20 @@ async function rpc(
       signal: AbortSignal.timeout(15_000),
     });
     if (r.status === 404) return null; // the lock is not applied yet
-    if (!r.ok) return false;
+    if (!r.ok) return null; // no answer, not a no
     return (await r.json()) === true;
   } catch {
     return null; // offline: don't lock the user out of a cached page
   }
 }
 
-/** "open": no sign-in needed (not cloud, or the lock not applied) · "signin": signed out · "ok": signed in. */
-export async function access(): Promise<"open" | "signin" | "ok"> {
+/** "open": no sign-in needed (not cloud, or the lock not applied) · "signin": signed out · "denied": signed in with an account
+ *  not on the invite list (user, 2 Jan 2027: "only allowed people to login") · "ok": signed in and invited. */
+export async function access(): Promise<"open" | "signin" | "denied" | "ok"> {
   if (!CLOUD) return "open";
   const required = await rpc("auth_required", null);
   if (!required) return "open";
   const t = await accessToken();
   if (!t) return "signin";
-  return "ok"; // any signed-in Google account reads the shared data (supabase/auth.sql)
+  return (await rpc("is_allowed", t)) === false ? "denied" : "ok"; // the database refuses the data itself (supabase/auth.sql)
 }

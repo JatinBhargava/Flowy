@@ -1566,7 +1566,6 @@ export const HINGLISH: Record<string, string> = {
   "Not testable from history: the bid-ask spread (no quotes are kept), so liquidity is the volume traded in the entry minute. Theta is in the real premiums. Choices the rules leave open: the nearby strike is the one with the most OI among the 3 above (calls) or below (puts), OI is compared with the end of the range, IV is elevated above 1.25 × its recent median, the nearest weekly expiry, never on expiry day.": "History se test nahi ho sakta: bid-ask spread (quotes rakhe nahi jaate), isliye liquidity ko entry wale minute ke volume se naapa gaya hai. Theta asli premiums mein shaamil hai. Rules mein jo khula chhoda gaya: paas ka strike woh hai jiska OI upar ke 3 (calls) ya neeche ke 3 (puts) mein sabse zyaada ho, OI ka comparison range ke end se hota hai, IV tab elevated maana jaata hai jab woh apne recent median ke 1.25 guna se upar ho, sabse paas ki weekly expiry, expiry ke din kabhi nahi.",
   // Public home page and the sign-in gate (3ee747e)
   "Sign in to see this": "Ise dekhne ke liye sign in karo",
-  "The strategies, live boards and your own paper portfolio are for signed-in users. Any Google account works.": "Strategies, live boards aur aapka apna paper portfolio signed-in users ke liye hain. Koi bhi Google account chalega.",
   "Back to the home page": "Home page par wapas",
   "Paper-trading research for Indian markets": "Indian markets ke liye paper-trading research",
   "Every rule tested on years of real prices,": "Har rule saalon ki asli prices par test kiya gaya,",
@@ -2636,6 +2635,10 @@ export const HINGLISH: Record<string, string> = {
   "from {0}: {1} after charges": "{0} se: {1} charges ke baad",
   "bought ₹{0}, sold ₹{1}": "kharida ₹{0}, becha ₹{1}",
   "bought ₹{0}, now ₹{1}": "kharida ₹{0}, abhi ₹{1}",
+  "The strategies, live boards and your own paper portfolio are for invited accounts. Use the Google account you were invited with.": "Strategies, live boards aur aapka apna paper portfolio invited accounts ke liye hain. Wahi Google account use karein jise invite kiya gaya hai.",
+  "{0} is not on the invite list, so nothing is shown. Ask the owner to add it, or use another account.": "{0} invite list mein nahi hai, isliye kuch nahi dikhaya gaya. Owner se ise add karne ko kahein, ya doosra account use karein.",
+  "This account has no access": "Is account ko access nahi hai",
+  "Use another account": "Doosra account use karein",
   "No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.": "Aaj abhi koi signal nahi. Breakouts 09:30 se, RSI 60 signals jaise aayein.",
   "Nothing closed yet: the first day closes after today's close.": "Abhi kuch band nahi: pehla din aaj ke close ke baad.",
   "Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.": "Sirf paper, aur live ek shadow hai: yeh aapke Groww cash par bheje jaane wale orders likhta hai, kabhi bhejta nahi.",

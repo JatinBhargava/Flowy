@@ -1,6 +1,6 @@
--- Flowy: the website's data for signed-in Google accounts only (user, 9 Dec 2026). Applied by supabase/apply_auth.py lock.
--- Any Google account may sign in and read the shared market data (scans, boards, picks, charts); signed-out visitors
--- see only the public home page. public.allowed_users is kept for owner-only features (is_allowed()).
+-- Flowy: the website's data for invited Google accounts only. Applied by supabase/apply_auth.py lock.
+-- Only an account on public.allowed_users reads or writes anything (user, 2 Jan 2027: "only allowed people to login"; from
+-- 9 Dec 2026 to then any Google account could); signed-out visitors see only the public home page. The last part does it.
 -- The scheduled jobs write with the service key, which bypasses row level security: they are not affected.
 
 -- who may read: one row per invited email (managed with apply_auth.py allow)
@@ -30,3 +30,17 @@ update storage.buckets set public = false where id = 'flowy';
 drop policy if exists "flowy: invited accounts read" on storage.objects;
 drop policy if exists "flowy: signed-in accounts read" on storage.objects;
 create policy "flowy: signed-in accounts read" on storage.objects for select to authenticated using (bucket_id = 'flowy');
+
+-- the invite list, on top of every rule above and in the other files: a RESTRICTIVE policy must pass as well as one of them.
+-- Run "lock" again after a new table is made. The jobs' service key and the clock's public key are not affected
+do $$
+declare t text;
+begin
+  for t in select tablename from pg_tables where schemaname = 'public' and tablename <> 'allowed_users' loop
+    execute format('drop policy if exists "invited accounts only" on public.%I', t);
+    execute format('create policy "invited accounts only" on public.%I as restrictive for all to authenticated using ((select public.is_allowed())) with check ((select public.is_allowed()))', t);
+  end loop;
+end $$;
+drop policy if exists "flowy: invited accounts only" on storage.objects;
+create policy "flowy: invited accounts only" on storage.objects as restrictive for all to authenticated
+  using ((select public.is_allowed())) with check ((select public.is_allowed()));

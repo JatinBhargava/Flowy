@@ -10,7 +10,7 @@ import { tt } from "@/lib/i18n";
 import { botName, myLink, newCode, unlink, type TelegramLink } from "@/lib/telegram";
 import { cleanupView } from "@/lib/orders";
 
-type State = "checking" | "open" | "signin" | "ok";
+type State = "checking" | "open" | "signin" | "denied" | "ok";
 
 export function Logo({ size = 10 }: { size?: number }) {
   return (
@@ -36,10 +36,10 @@ export function Logo({ size = 10 }: { size?: number }) {
   );
 }
 
-export function GoogleButton({ className = "" }: { className?: string }) {
+export function GoogleButton({ className = "", pick }: { className?: string; pick?: boolean }) {
   return (
     <button
-      onClick={signIn}
+      onClick={() => signIn(pick)}
       className={`flex items-center justify-center gap-2.5 rounded-full border border-border bg-white px-4 py-2.5 text-sm font-semibold text-[#1f1f1f] shadow-sm hover:bg-[#f7f8fa] ${className}`}
     >
       <svg viewBox="0 0 48 48" className="size-4" aria-hidden>
@@ -60,15 +60,15 @@ export function GoogleButton({ className = "" }: { className?: string }) {
           d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"
         />
       </svg>
-      {tt("Sign in with Google")}
+      {pick ? tt("Use another account") : tt("Sign in with Google")}
     </button>
   );
 }
 
 /**
  * On the website, once supabase/auth.sql is applied: a signed-out visitor sees the public home page at "/" and a
- * "sign in to see this" card on every other page; any signed-in Google account sees the whole site (an account icon
- * bottom-left: their email, My portfolio, Sign out). Running on your own computer never asks.
+ * "sign in to see this" card on every other page; an invited Google account sees the whole site (an account icon
+ * bottom-left: their email, My portfolio, Sign out), any other is told it is not on the list. Running on your own computer never asks.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>("checking");
@@ -81,8 +81,9 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (state === "checking")
     return <div className="min-h-screen bg-[var(--paper)]" />;
   if (state === "open") return <>{children}</>;
-  if (state === "signin") {
-    if (pathname === "/") return <PublicHome />;
+  if (state === "signin" || state === "denied") {
+    const denied = state === "denied";
+    if (pathname === "/" && !denied) return <PublicHome />;
     return (
       <div className="grid min-h-screen place-items-center bg-[var(--paper)] px-4">
         <div className="w-full max-w-sm rounded-2xl border border-border bg-card p-7 text-center shadow-[0_8px_30px_-12px_rgba(0,0,0,0.18)]">
@@ -90,20 +91,26 @@ export function AuthGate({ children }: { children: ReactNode }) {
             <Logo />
           </div>
           <h1 className="font-heading text-xl font-bold">
-            {tt("Sign in to see this")}
+            {denied ? tt("This account has no access") : tt("Sign in to see this")}
           </h1>
           <p className="mt-1 mb-5 text-sm text-muted-foreground">
-            {tt(
-              "The strategies, live boards and your own paper portfolio are for signed-in users. Any Google account works.",
-            )}
+            {denied
+              ? tt("{0} is not on the invite list, so nothing is shown. Ask the owner to add it, or use another account.", { 0: session()?.email ?? tt("This account") })
+              : tt("The strategies, live boards and your own paper portfolio are for invited accounts. Use the Google account you were invited with.")}
           </p>
-          <GoogleButton className="w-full" />
-          <a
-            href="/"
-            className="mt-4 block text-xs text-muted-foreground underline underline-offset-2"
-          >
-            {tt("Back to the home page")}
-          </a>
+          <GoogleButton className="w-full" pick={denied} />
+          {denied ? (
+            <button type="button" onClick={() => void signOut()} className="mt-3 min-h-10 text-xs text-muted-foreground underline underline-offset-2">
+              {tt("Sign out")}
+            </button>
+          ) : (
+            <a
+              href="/"
+              className="mt-4 block text-xs text-muted-foreground underline underline-offset-2"
+            >
+              {tt("Back to the home page")}
+            </a>
+          )}
         </div>
       </div>
     );

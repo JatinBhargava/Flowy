@@ -70,7 +70,7 @@ if __name__ == "__main__":
         print(f"{len(emails)} email(s) put on the invite list; {n[0]['n']} on it in all")
     elif what == "lock":
         sql((ROOT / "supabase" / "auth.sql").read_text())
-        print("locked: the site's data now needs Google sign-in (any account; the home page stays public)")
+        print("locked: the site's data now needs Google sign-in with an account on the invite list (the home page stays public)")
     elif what == "users":
         sql((ROOT / "supabase" / "users.sql").read_text())
         print("per-user paper accounts and holdings: tables and rules in place")

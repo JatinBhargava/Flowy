@@ -1566,7 +1566,6 @@ export const HI: Record<string, string> = {
   "Not testable from history: the bid-ask spread (no quotes are kept), so liquidity is the volume traded in the entry minute. Theta is in the real premiums. Choices the rules leave open: the nearby strike is the one with the most OI among the 3 above (calls) or below (puts), OI is compared with the end of the range, IV is elevated above 1.25 × its recent median, the nearest weekly expiry, never on expiry day.": "इतिहास से परखा नहीं जा सकता: बिड-आस्क स्प्रेड (कोटेशन रखे नहीं जाते), इसलिए लिक्विडिटी को एंट्री वाले मिनट के वॉल्यूम से नापा गया है। थीटा असली प्रीमियम में शामिल है। नियमों में जो खुला छोड़ा गया: पास का स्ट्राइक वह है जिसका OI ऊपर के 3 (कॉल) या नीचे के 3 (पुट) में सबसे ज़्यादा हो, OI की तुलना रेंज के अंत से होती है, IV तब ऊँचा माना जाता है जब वह अपने हाल के मीडियन के 1.25 गुना से ऊपर हो, सबसे पास की साप्ताहिक एक्सपायरी, एक्सपायरी के दिन कभी नहीं।",
   // Public home page and the sign-in gate (3ee747e)
   "Sign in to see this": "इसे देखने के लिए साइन इन करें",
-  "The strategies, live boards and your own paper portfolio are for signed-in users. Any Google account works.": "रणनीतियाँ, लाइव बोर्ड और आपका अपना पेपर पोर्टफ़ोलियो साइन इन किए यूज़र के लिए हैं। कोई भी Google अकाउंट चलेगा।",
   "Back to the home page": "होम पेज पर वापस",
   "Paper-trading research for Indian markets": "भारतीय बाज़ार के लिए पेपर-ट्रेडिंग रिसर्च",
   "Every rule tested on years of real prices,": "हर नियम सालों की असली क़ीमतों पर परखा गया,",
@@ -2636,6 +2635,10 @@ export const HI: Record<string, string> = {
   "from {0}: {1} after charges": "{0} से: {1} चार्ज के बाद",
   "bought ₹{0}, sold ₹{1}": "ख़रीदा ₹{0}, बेचा ₹{1}",
   "bought ₹{0}, now ₹{1}": "ख़रीदा ₹{0}, अभी ₹{1}",
+  "The strategies, live boards and your own paper portfolio are for invited accounts. Use the Google account you were invited with.": "रणनीतियाँ, लाइव बोर्ड और आपका अपना पेपर पोर्टफ़ोलियो बुलाए गए अकाउंट के लिए हैं। वही Google अकाउंट इस्तेमाल करें जिससे आपको बुलाया गया है।",
+  "{0} is not on the invite list, so nothing is shown. Ask the owner to add it, or use another account.": "{0} बुलाए गए लोगों की सूची में नहीं है, इसलिए कुछ नहीं दिखाया गया। मालिक से इसे जोड़ने को कहें, या दूसरा अकाउंट इस्तेमाल करें।",
+  "This account has no access": "इस अकाउंट को अनुमति नहीं है",
+  "Use another account": "दूसरा अकाउंट इस्तेमाल करें",
   "No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.": "आज अभी कोई सिग्नल नहीं। ब्रेकआउट 09:30 से, RSI 60 सिग्नल जैसे आएँ।",
   "Nothing closed yet: the first day closes after today's close.": "अभी कुछ बंद नहीं: पहला दिन आज के बंद के बाद।",
   "Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.": "सिर्फ़ पेपर, और लाइव एक शैडो है: यह आपके Groww कैश पर भेजे जाने वाले ऑर्डर लिखता है, कभी भेजता नहीं।",
