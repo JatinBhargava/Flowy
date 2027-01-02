@@ -24,7 +24,10 @@ them on, are the order service's (../index_live.py), which only reads these book
               ways on 2020-26: runs/index_trail_study.py, README.md
     guard     fixed, learning can't change it: no SL closer than MIN_STOP % (runs/index_rules_study.py; such a signal teaches nothing
               either, nor one that fails a check), 3 trades a day, the day stops at -2R (learning.Guard), one trade at a time; each index apart
-    paper     1 % at risk a trade, on the index's points: not an option's premium, and not whole lots
+    paper     (user, 2 Jan 2027: "but i am trading in options") one lot of a call or put about 1 % in the money, bought and sold at Groww's live
+              prices, after charges: paper_option.py. The book's ₹ and wins are the option's; R, the guard and the lessons stay the index's, so a
+              signal not traded can be compared. No live price, or a lot dearer than the capital: no trade. To 1 Jan 2027 it was 1 % at risk on
+              the index's points: that record is kept as "before", and the ₹2,00,000 began again with options
     costs     COST of the price a round trip, as runs/panda_banknifty.py: with stops this near, far more than a stock's 0.05R
     learn     the coach after each signal that passes the fixed rules, taken or not, and the weekly exam on Fridays: panda.py and learning.py, on its own journal
 
@@ -38,9 +41,10 @@ import json
 import logging
 import threading
 import time as _time
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 
 from . import learning as L
+from . import paper_option as O
 from . import panda as P
 from . import panda_live as V
 from .traits import INDEX_SOURCES as SOURCES, INDEX_TRAITS, NAMES
@@ -63,6 +67,7 @@ ROOM = 1.5                                                # R to the zone ahead,
 ADX_MAX, ADX_N, RANGE_BARS, FLOW_BARS = 25, 14, 6, 6
 PLANS = {"candle": "SL from the last 10 candles", "zone": "SL and target from the zones"}
 PLAN_N, PLAN_BY = 24, 2.0
+SHUT = time(15, 30)                                       # no option price after it
 SAVE_S = 30                                               # how often a price that only moved is saved, for the page
 _LOCK = threading.Lock()
 _SAVED = {"t": 0.0}
@@ -87,7 +92,7 @@ def _save(k: str, book: dict, st: L.State) -> None:
 
 
 def _fresh(k: str) -> dict:
-    return {**P._fresh(), "name": f"{NAME} · {BOOKS[k]}", "plan": "candle", "plans": []}
+    return {**P._fresh(), "name": f"{NAME} · {BOOKS[k]}", "plan": "candle", "plans": [], "options_from": "", "before": None}
 
 
 def split(old: dict, k: str) -> tuple[dict, L.State]:
@@ -119,12 +124,21 @@ def split(old: dict, k: str) -> tuple[dict, L.State]:
     return book, fresh_state()
 
 
+def _to_options(book: dict) -> dict:
+    """A book from before the options: its money on index points is set aside, as it was, and the capital starts again. Its days stay."""
+    p, done = book["paper"], book["booked"]
+    return {**book, "before": p if p["trades"] else None, "paper": P._fresh()["paper"], "options_from": (date.fromisoformat(max(done)) + timedelta(days=1)).isoformat() if done else ""}
+
+
 def _open(k: str) -> tuple[dict, L.State]:
     """An index's book and state, from the old one while it has none. Writes nothing: the order service reads through here too."""
     book, old = paths(k)[0], DIR / "index.json"
     if not book.exists() and old.exists():
-        return split(P.load_book(old), k)
-    return {**_fresh(k), **(json.loads(book.read_text()) if book.exists() else {})}, load_state(k)
+        b, st = split(P.load_book(old), k)
+        return _to_options(b), st
+    had = json.loads(book.read_text()) if book.exists() else None
+    b = {**_fresh(k), **(had or {})}
+    return b if had is None or "options_from" in had else _to_options(b), load_state(k)
 
 
 def _done(df, at):
@@ -370,16 +384,22 @@ def decide(book: dict, st: L.State, s: dict, now: datetime, guard: L.Guard = L.G
         elif any(x["taken"] and x["state"] == "open" for x in t["signals"]):
             why = f"already in a trade on {s['sym']}"
         trace.append(["Risk guard", not why, why or f'trade {t["n"] + 1} of {guard.max_trades}, day {t["tot"]:+.2f}R'])
+    opt = None
+    if not why:
+        opt = O.buy(s, now)
+        if not opt:
+            why = "no live price for its option"
+        elif opt["cost"] > book["paper"]["equity"]:
+            why, opt = f"one lot of {opt['label']} costs ₹{opt['cost']:,.0f}, more than the capital", None
+        if why:
+            trace.append(["Trade", False, why])
     rec = {**s, "plan": use, "alt": alt, "trails": True, "lesson": passed and s["stop_pct"] >= MIN_STOP, "score": round(score, 3), "taken": not why, "why": why, "state": "open",
            "decided": now.timestamp(), "trace": trace}
     if not why:
-        from ..index_options import label
         t["n"] += 1
-        rec["risk_rs"] = book["paper"]["equity"] * P.RISK
-        opt = label(s.get("option"))
-        trace.append(["Trade", True, f"paper: ₹{rec['risk_rs']:,.0f} at risk on the index, {s['side']} at {s['entry']}, stop {s['stop']}, "
-                      + (f"target {s['target']}, " if s["target"] else "") + f"trailing after +{TRAIL_FROM:g}R; {PLANS[use]} ({now:%H:%M:%S})"
-                      + (f"; its option on the Index tab: {opt} (not bought)" if opt else "")])
+        rec["opt"] = opt
+        trace.append(["Trade", True, f"paper: bought 1 lot ({opt['lot']}) {opt['label']} at ₹{opt['buy']:,.2f}, ₹{opt['cost']:,.0f} ({now:%H:%M:%S}). Sold when {s['sym']} reaches {s['stop']}"
+                      + (f" or the target {s['target']}" if s["target"] else "") + f", trailing after +{TRAIL_FROM:g}R; {PLANS[use]}"])
     t["signals"].append(rec)
     return rec
 
@@ -449,7 +469,7 @@ def close_day(book: dict, st: L.State) -> dict | None:
         return None
     for rec in t["signals"]:
         if rec["state"] == "open":
-            V.settle(book, st, rec, rec.get("now") or rec["entry"], "squared off", "15:14")
+            V.settle(book, st, rec, rec.get("now") or rec["entry"], "squared off", "15:14", O.sell)       # its option at the last price seen
     watch_alt(book, {}, datetime.fromisoformat(t["day"]), close=True)
     book["plans"] = (book["plans"] + [{"day": t["day"], x["plan"]: x["r"], x["alt"]["plan"]: x["alt"]["r"]} for x in t["signals"] if x.get("alt") and x.get("lesson")])[-2000:]
     line = checks_line(book, t["day"])
@@ -506,7 +526,7 @@ def _on_board(k: str, board: dict, found: list[dict], now: datetime) -> None:
             _save(k, book, st)
         taken = [r for r in done if r["taken"]]
     for r in taken:
-        V._tell(f"Index paper {r['side'].upper()} {r['sym']} ({SOURCES[r['source']]}) at {r['entry']}, stop {r['stop']}, "
+        V._tell(f"Index paper: bought {r['opt']['label']} at ₹{r['opt']['buy']:,.2f} ({r['sym']} {r['side']}, {SOURCES[r['source']]}) at {r['entry']}, stop {r['stop']}, "
                 + (f"target {r['target']}, " if r["target"] else "") + f"trailing after +{TRAIL_FROM:g}R ({r['at']}).")
 
 
@@ -516,19 +536,29 @@ def tick(now: datetime | None = None) -> None:
     from ..config import IST
     now = now or datetime.now(IST)
     px, ended, late = live_px.PX.snapshot() or {}, [], _time.time() - _SAVED["t"] >= SAVE_S
+    if late and now.time() < V.OUT_AT:
+        prem = O.prices([s["opt"]["symbol"] for k in BOOKS for s in _holding(k, now)])
+    else:
+        prem = {}
     for k in BOOKS:
         try:
-            ended += _tick(k, px, now, late)
+            ended += _tick(k, px, now, late, prem)
         except Exception:                                     # noqa: BLE001
             log.exception("index agent: %s not followed", BOOKS[k])
     if late:
         _SAVED["t"] = _time.time()
     for r in ended:
         if r["taken"]:
-            V._tell(f"Index {r['sym']} {r['ended']}: {r['r']:+.2f}R.")
+            o = r.get("opt")
+            V._tell(f"Index {r['sym']} {r['ended']}: " + (f"{o['label']} {'+' if o['net'] >= 0 else '−'}₹{abs(o['net']):,.0f} after charges, " if o else "") + f"{r['r']:+.2f}R on the index.")
 
 
-def _tick(k: str, px: dict, now: datetime, late: bool) -> list[dict]:
+def _holding(k: str, now: datetime) -> list[dict]:
+    t = _open(k)[0].get("today") or {}
+    return [s for s in t.get("signals") or [] if t["day"] == now.date().isoformat() and s["taken"] and s["state"] == "open" and s.get("opt")]
+
+
+def _tick(k: str, px: dict, now: datetime, late: bool, prem: dict) -> list[dict]:
     with _LOCK:
         book, st = _book(k, now)
         t = book.get("today")
@@ -537,7 +567,10 @@ def _tick(k: str, px: dict, now: datetime, late: bool) -> list[dict]:
         close = now.time() >= P.BOOK_AT
         if not close and not any(x["state"] == "open" or (x.get("alt") or {}).get("state") == "open" for x in t["signals"]):
             return []
-        ended = V.watch(book, st, px, now)
+        for s in t["signals"]:
+            if s["taken"] and s["state"] == "open" and (v := prem.get((s.get("opt") or {}).get("symbol"))):
+                s["opt"].update(now=v, now_at=now.strftime("%H:%M"))
+        ended = V.watch(book, st, px, now, lambda rec: O.sell(rec, now if now.time() < SHUT else None))
         other = watch_alt(book, px, now)
         if close:
             close_day(book, st)
@@ -578,7 +611,7 @@ def view() -> dict:
     for k, name in BOOKS.items():
         b, st = _open(k)
         books[k] = {
-            "sym": name, "started": b["started"], "paper": _paper(b["paper"]), "plan": b["plan"], "plan_name": PLANS[b["plan"]],
+            "sym": name, "started": b["started"], "paper": _paper(b["paper"]), "options_from": b["options_from"], "before": b["before"], "plan": b["plan"], "plan_name": PLANS[b["plan"]],
             "sources": {s: {"name": SOURCES[s], "on": st.rules[s].on, "v": st.rules[s].v, "stop": [NAMES.get(t, t) for t in st.rules[s].stop],
                             "g": round(st.scores[s].g, 3), "w": {NAMES.get(t, t): round(v, 3) for t, v in sorted(st.scores[s].w.items())}} for s in SOURCES},
             "today": b.get("today"), "days": b["days"][-10:][::-1], "history": b["history"][:30],

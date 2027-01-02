@@ -16,6 +16,12 @@ export interface Change {
 export const CHANGES: Change[] = [
   {
     day: "2027-01-02", where: "site",
+    en: "Dr. Kungfu Panda's index agent now trades options on paper: 1 lot of a call or put about 1% in the money, bought and sold at Groww's live prices, with the result in rupees after charges. Each index starts again at ₹2,00,000, up to 3 trades a day; the trades before this stay under Days",
+    hi: "Dr. Kungfu Panda का इंडेक्स एजेंट अब पेपर पर ऑप्शन ट्रेड करता है: क़रीब 1% इन-द-मनी कॉल या पुट का 1 लॉट, Groww के लाइव भाव पर ख़रीदा और बेचा, नतीजा चार्ज के बाद रुपये में। हर इंडेक्स फिर ₹2,00,000 से शुरू, दिन में 3 ट्रेड तक; पहले के ट्रेड दिनों में रखे हैं",
+    hl: "Dr. Kungfu Panda ka index agent ab paper par options trade karta hai: kareeb 1% in-the-money call ya put ka 1 lot, Groww ke live prices par kharida aur becha, result charges ke baad rupees mein. Har index phir ₹2,00,000 se shuru, din mein 3 trades tak; pehle ke trades Days mein rakhe hain",
+  },
+  {
+    day: "2027-01-02", where: "site",
     en: "Dr. Kungfu Panda's index agent: NIFTY 50 and BANK NIFTY are now two books, each with its own ₹2,00,000, trades and lessons. It reads the 1-hour and daily trend and the demand and supply zones at each signal and learns which to trust. It now trades only when three checks agree (first 30 minutes' range, ADX, futures volume) and the SL is at least 0.2% away. On paper",
     hi: "Dr. Kungfu Panda का इंडेक्स एजेंट: NIFTY 50 और BANK NIFTY अब दो अलग बुक हैं, दोनों के अपने ₹2,00,000, ट्रेड और सबक़। यह हर सिग्नल पर 1 घंटे और 1 दिन का ट्रेंड और डिमांड और सप्लाई ज़ोन देखता है, और सीखता है कि किस पर भरोसा करे। अब यह तभी ट्रेड लेता है जब तीनों जाँच साथ हों (पहले 30 मिनट की रेंज, ADX, फ़्यूचर वॉल्यूम) और SL कम से कम 0.2% दूर हो। पेपर पर",
     hl: "Dr. Kungfu Panda ka index agent: NIFTY 50 aur BANK NIFTY ab do alag books hain, dono ke apne ₹2,00,000, trades aur lessons. Yeh har signal par 1 ghante aur 1 din ka trend aur demand aur supply zones dekhta hai, aur seekhta hai ki kis par bharosa kare. Ab yeh tabhi trade leta hai jab teeno checks saath hon (pehle 30 minute ki range, ADX, futures volume) aur SL kam se kam 0.2% door ho. Paper par",

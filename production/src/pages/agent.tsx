@@ -108,8 +108,8 @@ export function Agent() {
             {books && <li>{tt("At each signal it reads the 1-hour and daily trend and the nearest demand and supply zones, and learns from its results which of them to trust.")}</li>}
             {books && <li>{tt("Fixed rule: it never takes a signal whose SL is closer than 0.2% of the price.")}</li>}
             <li>{books ? tt("After a trade makes 1R (as much as it risked), its SL follows 3 ATR behind the best price and never moves back. It is out by 15:14.") : tt("After a trade makes 1R (as much as it risked), its SL follows 3 ATR behind the best price and never moves back. There is no target; it is out by 15:14.")}</li>
-            <li>{tt("Paper results are in points of the index, not an option's premium.")}</li>
-            <li>{books ? tt("On 2020 to 2026 prices this version made about 0.06R a trade after costs, most of it in 2020 and 2026. With double the costs the profit was gone. Not proven: keep it on paper.") : tt("On 2020 to 2026 prices this rule lost after costs: 0.07R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</li>
+            <li>{books ? tt("It buys 1 lot of a call (buy signal) or put (sell signal) about 1% in the money, and sells it when the index hits the SL. Money is the option's, at Groww's live prices, after charges. R is the index's move.") : tt("Paper results are in points of the index, not an option's premium.")}</li>
+            <li>{books ? tt("On real 2020 to 2026 option prices, one lot made money after charges, but nearly all of it in 2020 and 2026, and it could be luck. Not proven: keep it on paper.") : tt("On 2020 to 2026 prices this rule lost after costs: 0.07R a signal on 5 minutes, 0.02R on 15. Paper shows if learning helps.")}</li>
           </ul>
         </section>
         ) : (
@@ -174,37 +174,39 @@ function Book({ b, onRead }: { b: IndexBook; onRead: () => void }) {
   return (
     <section aria-label={b.sym} className="min-w-0">
       <h2 className="mb-3 font-heading text-2xl font-bold">{b.sym}</h2>
-      <Paper own p={b.paper} state={open ? tt("in trade") : tt("trading")} />
+      <Paper own money={b.options_from != null} p={b.paper} state={open ? tt("in trade") : tt("trading")} />
+      {b.before && <p className="mt-3 text-sm text-muted-foreground">{tt("Before options, on index points: {0} trades, {1}. Kept under Days.", { 0: b.before.trades, 1: `${rs(b.before.net)} · ${R(b.before.r)}` })}</p>}
       <p className="mt-3 mb-8 text-sm text-muted-foreground">
         {b.plan === "zone" ? tt("SL and target now: from the demand and supply zones.") : tt("SL and target now: SL from the last 10 candles, no target.")}{" "}
         {tt("It follows the other way too, and changes on a Friday if that made clearly more.")}
       </p>
-      <Log a={b} index own onRead={onRead} />
+      <Log a={b} index own money={b.options_from} onRead={onRead} />
     </section>
   );
 }
 
-function Paper({ p, state, own }: { p: AgentView["paper"]; state: string; own?: boolean }) {
+/** ``money``: the book trades options, so its ₹ counts and not R. */
+function Paper({ p, state, own, money }: { p: AgentView["paper"]; state: string; own?: boolean; money?: boolean }) {
   const Head = own ? "h3" : "h2";
   return (
     <section className="mc-card p-4">
       <div className="mb-3 flex items-center gap-2">
-        <Head className="flex-1 font-semibold">{tt("Paper")}</Head>
+        <Head className="flex-1 font-semibold">{money ? tt("Paper · options") : tt("Paper")}</Head>
         <Badge variant="secondary">{state}</Badge>
       </div>
       <p className={cn("font-heading text-3xl font-bold tabular-nums", tone(p.net))}>{rs(p.equity)}</p>
-      <p className="mb-3 text-sm text-muted-foreground">{tt("from {0}: {1} · {2}", { 0: rs(p.capital), 1: rs(p.net), 2: R(p.r) })}</p>
+      <p className="mb-3 text-sm text-muted-foreground">{money ? tt("from {0}: {1} after charges", { 0: rs(p.capital), 1: rs(p.net) }) : tt("from {0}: {1} · {2}", { 0: rs(p.capital), 1: rs(p.net), 2: R(p.r) })}</p>
       <div className="grid grid-cols-3 gap-2">
         <Tile value={p.trades} label={tt("Trades")} />
         <Tile value={p.win_rate != null ? `${p.win_rate}%` : "—"} label={tt("Won")} />
-        <Tile value={p.trades ? <span className="text-lg tracking-tight sm:text-[length:inherit]">{R(p.r / p.trades)}</span> : "—"} label={tt("Per trade")} />
+        <Tile value={p.trades ? <span className="text-lg tracking-tight sm:text-[length:inherit]">{money ? rs(p.net / p.trades) : R(p.r / p.trades)}</span> : "—"} label={tt("Per trade")} />
       </div>
     </section>
   );
 }
 
 /** What a book did and learned: today, the closed days, the rules and how they changed. ``own``: one of two side by side. */
-function Log({ a, index, own, onRead }: { a: Pick<AgentView, "today" | "days" | "sources" | "history">; index: boolean; own?: boolean; onRead: () => void }) {
+function Log({ a, index, own, money, onRead }: { a: Pick<AgentView, "today" | "days" | "sources" | "history">; index: boolean; own?: boolean; money?: string; onRead: () => void }) {
   const Head = own ? "h3" : "h2";
   return (
     <>
@@ -213,12 +215,12 @@ function Log({ a, index, own, onRead }: { a: Pick<AgentView, "today" | "days" | 
         <button type="button" onClick={() => onRead()} className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><RefreshCw className="size-3.5" />{tt("Refresh")}</button>
       </div>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Decided the moment each signal comes; followed on the live price to its stop, target or 15:14.")}</p>
-      {a.today?.signals.length ? <div className="mc-card mb-8 overflow-hidden"><Day d={a.today} open live /></div> : <p className="mb-8 text-sm text-muted-foreground">{index ? tt("No signal yet today. MACD + RSI signals on 5 and 15 minutes, as they are confirmed.") : tt("No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.")}</p>}
+      {a.today?.signals.length ? <div className="mc-card mb-8 overflow-hidden"><Day d={a.today} open live money={money} /></div> : <p className="mb-8 text-sm text-muted-foreground">{index ? tt("No signal yet today. MACD + RSI signals on 5 and 15 minutes, as they are confirmed.") : tt("No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.")}</p>}
 
       <Head className="mb-1 font-semibold">{tt("Days")}</Head>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Newest first, closed after 16:20.")}</p>
       {a.days.length ? (
-        <Days days={a.days} />
+        <Days days={a.days} money={money} />
       ) : (
         <p className="mb-8 text-sm text-muted-foreground">{tt("Nothing closed yet: the first day closes after today's close.")}</p>
       )}
@@ -340,9 +342,10 @@ function Check1({ ok, text, progress }: { ok: boolean; text: string; progress?: 
 }
 
 /** The closed days, folded into one line (user, 24 Dec 2026: "days as collapsible"); open, each day folds on its own. */
-function Days({ days }: { days: AgentDay[] }) {
+function Days({ days, money }: { days: AgentDay[]; money?: string }) {
   const [open, setOpen] = useState(false);
-  const total = days.reduce((a, d) => a + d.paper.r, 0);
+  const opts = money == null ? [] : days.filter((d) => d.day >= money);           // their ₹; the days before are index points, in R
+  const total = opts.length ? opts.reduce((a, d) => a + d.paper.net, 0) : days.reduce((a, d) => a + d.paper.r, 0);
   return (
     <div className="mc-card mb-8 overflow-hidden">
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-[var(--row-hover)]">
@@ -350,15 +353,16 @@ function Days({ days }: { days: AgentDay[] }) {
           <span className="block font-semibold">{tt("{0} days", { 0: days.length })}</span>
           <span className="block text-xs text-muted-foreground">{tt("{0} to {1}", { 0: dm(days[days.length - 1].day), 1: dm(days[0].day) })}</span>
         </span>
-        <span className={cn("font-semibold tabular-nums", tone(total))}>{R(total)}</span>
+        <span className={cn("font-semibold tabular-nums", tone(total))}>{opts.length ? rs(total) : R(total)}</span>
         <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
-      {open && <div className="divide-y divide-border border-t border-border">{days.map((d) => <Day key={d.day} d={d} open={false} />)}</div>}
+      {open && <div className="divide-y divide-border border-t border-border">{days.map((d) => <Day key={d.day} d={d} open={false} money={money} />)}</div>}
     </div>
   );
 }
 
-function Day({ d, open: first, live }: { d: AgentDay; open: boolean; live?: boolean }) {
+function Day({ d, open: first, live, money }: { d: AgentDay; open: boolean; live?: boolean; money?: string }) {
+  const won = money != null && d.day >= money ? d.paper.net : undefined;
   const [open, setOpen] = useState(first);
   const taken = d.signals.filter((s) => s.taken).length;
   const running = d.signals.filter((s) => s.taken && s.state === "open").length;
@@ -373,7 +377,7 @@ function Day({ d, open: first, live }: { d: AgentDay; open: boolean; live?: bool
             {d.live.on ? ` · ${tt("live shadow {0}", { 0: R(d.live.r) })}` : ""}
           </span>
         </span>
-        <span className={cn("font-semibold tabular-nums", tone(d.paper.r))}>{R(d.paper.r)}</span>
+        <span className={cn("font-semibold tabular-nums", tone(won ?? d.paper.r))}>{won != null ? rs(won) : R(d.paper.r)}</span>
         <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>
       {open && (
@@ -398,6 +402,8 @@ function Signal({ s }: { s: AgentSignal }) {
   const openNow = s.state === "open";
   const soFar = openNow && s.now != null ? (s.side === "buy" ? s.now - s.entry : s.entry - s.now) / Math.max(0.05, Math.abs(s.entry - s.stop)) : undefined;
   const r = s.r ?? 0;
+  const o = s.taken ? s.opt : undefined;                                   // the call or put bought on paper: its ₹ first
+  const gain = o ? (o.net ?? (o.now - o.buy) * o.lot) : 0;
   return (
     <div className={cn("overflow-hidden rounded-xl border bg-background", open ? "border-foreground/40" : "border-border")}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="flex w-full items-center gap-3 px-3 py-2.5 text-left">
@@ -408,13 +414,14 @@ function Signal({ s }: { s: AgentSignal }) {
             <span className="text-xs tabular-nums text-muted-foreground">{s.at}</span>
             <Badge variant="outline">{tt(SRC[s.source])}</Badge>
           </span>
+          {o && <span className="block text-xs tabular-nums">{o.label} · {o.sell != null ? tt("bought ₹{0}, sold ₹{1}", { 0: o.buy, 1: o.sell }) : tt("bought ₹{0}, now ₹{1}", { 0: o.buy, 1: o.now })}</span>}
           <span className="block truncate text-xs text-muted-foreground">{openNow ? (s.now != null ? (onIndex(s.source) ? `${tt("now {0}", { 0: s.now.toLocaleString("en-IN") })} · ${s.trail ? tt("trailing SL {0}", { 0: s.trail.toLocaleString("en-IN") }) : tt("SL {0}", { 0: s.stop.toLocaleString("en-IN") })}` : tt("now ₹{0}", { 0: s.now })) : tt("following the price")) : s.taken ? s.ended : s.why}</span>
         </span>
         <span className="text-right">
-          <span className={cn("block font-semibold tabular-nums", openNow && s.taken ? "text-[var(--line-blue)]" : s.taken ? tone(r) : "text-muted-foreground")}>
-            {s.taken ? (openNow ? tt("in trade") : R(r)) : watched ? tt("watched") : tt("skipped")}
+          <span className={cn("block font-semibold tabular-nums", openNow && s.taken ? "text-[var(--line-blue)]" : s.taken ? tone(o ? gain : r) : "text-muted-foreground")}>
+            {s.taken ? (openNow ? tt("in trade") : o ? rs(gain) : R(r)) : watched ? tt("watched") : tt("skipped")}
           </span>
-          {openNow && soFar != null ? <span className={cn("block text-xs tabular-nums", tone(soFar))}>{R(soFar)}</span> : !s.taken && !openNow ? <span className="block text-xs tabular-nums text-muted-foreground">{tt("would {0}", { 0: R(r) })}</span> : null}
+          {o ? <span className={cn("block text-xs tabular-nums", openNow ? tone(gain) : "text-muted-foreground")}>{openNow ? rs(gain) : R(r)}</span> : openNow && soFar != null ? <span className={cn("block text-xs tabular-nums", tone(soFar))}>{R(soFar)}</span> : !s.taken && !openNow ? <span className="block text-xs tabular-nums text-muted-foreground">{tt("would {0}", { 0: R(r) })}</span> : null}
         </span>
         <ChevronDown className={cn("size-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-180")} />
       </button>

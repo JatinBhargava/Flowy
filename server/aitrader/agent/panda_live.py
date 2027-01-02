@@ -93,8 +93,9 @@ def decide(book: dict, st: L.State, s: dict, now: datetime, cash: float | None, 
     return rec
 
 
-def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str) -> None:
-    """A signal ends (stop, target or 15:14): its result in R after costs, the manager's line, the journal, the coach."""
+def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str, sell=None) -> None:
+    """A signal ends (stop, target or 15:14): its result in R after costs, the manager's line, the journal, the coach. ``sell(rec)``: the
+    index agent's option sold, its ₹ after charges; those are the book's money then, R stays the index's."""
     t = book["today"]
     long = rec["side"] == "buy"
     risk = abs(rec["entry"] - rec["stop"]) or 0.05
@@ -102,15 +103,16 @@ def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str) 
     rec.update(state="closed", r=r, exit=price, ended=f"{why} at {at}")
     if rec["taken"]:
         t["tot"] += r
-        p = book["paper"]
+        p, o = book["paper"], rec.get("opt")
+        net = sell(rec) if o and sell else r * rec["risk_rs"]
         p["trades"] += 1
-        p["wins"] += r > 0
+        p["wins"] += net > 0
         p["r"] += r
-        p["net"] += r * rec["risk_rs"]
+        p["net"] += net
         t["paper"]["r"] += r
-        t["paper"]["net"] += r * rec["risk_rs"]
+        t["paper"]["net"] += net
         t["paper"]["n"] += 1
-        p["equity"] = round(p["equity"] + r * rec["risk_rs"], 2)
+        p["equity"] = round(p["equity"] + net, 2)
         if rec.get("live_risk"):
             lv = book["live"]
             lv["trades"] += 1
@@ -119,7 +121,9 @@ def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str) 
             t["live"]["r"] += r
             t["live"]["net"] += r * rec["live_risk"]
             t["live"]["n"] += 1
-        rec["trace"].append(["Manager", r > 0, f"{why} at {at}, {rec.get('unit', '₹')}{price}: {r:+.2f}R"])
+        rec["trace"].append(["Manager", r > 0, f"{why} at {at}, {rec.get('unit', '₹')}{price}: {r:+.2f}R"
+                             + (f"; {o['label']} sold at ₹{o['sell']:,.2f}" + (f" (the last price seen, {o['sell_at']})" if o["last_seen"] else "")
+                                + f": {'+' if net >= 0 else '−'}₹{abs(net):,.0f} after ₹{o['charges']:,.0f} charges" if o and "sell" in o else "")])
     rec["trace"].append(["Journal", True, f'saved; {"made" if rec["taken"] else "would have made"} {r:+.2f}R'])
     if not rec.get("lesson", True):                            # the index agent never takes one like this: nothing to learn for those it does
         rec["trace"].append(["Coach", True, "not used to learn: the fixed rules never take one like it"])
@@ -129,7 +133,7 @@ def settle(book: dict, st: L.State, rec: dict, price: float, why: str, at: str) 
     book["journal"].append({"day": t["day"], "at": rec["at"], "source": rec["source"], "traits": rec["traits"], "cands": [], "r": r, "taken": rec["taken"]})
 
 
-def watch(book: dict, st: L.State, px: dict, now: datetime) -> list[dict]:
+def watch(book: dict, st: L.State, px: dict, now: datetime, sell=None) -> list[dict]:
     """The manager: every open signal against the live price. Returns the signals that ended."""
     t = book.get("today")
     if not t or t["day"] != now.date().isoformat():
@@ -141,18 +145,18 @@ def watch(book: dict, st: L.State, px: dict, now: datetime) -> list[dict]:
             continue
         last = (px.get(rec.get("px", rec["sym"])) or [None])[0]
         if now.time() >= OUT_AT:
-            settle(book, st, rec, last or rec["entry"], "squared off", at)
+            settle(book, st, rec, last or rec["entry"], "squared off", at, sell)
             ended.append(rec)
             continue
         if last is None:
             continue
         long = rec["side"] == "buy"
         if rec.get("trail") and ((last <= rec["trail"]) if long else (last >= rec["trail"])):      # the index agent's
-            settle(book, st, rec, last, "trailing stop", at)
+            settle(book, st, rec, last, "trailing stop", at, sell)
         elif (last <= rec["stop"]) if long else (last >= rec["stop"]):
-            settle(book, st, rec, rec["stop"], "stopped out", at)
+            settle(book, st, rec, rec["stop"], "stopped out", at, sell)
         elif rec.get("target") and ((last >= rec["target"]) if long else (last <= rec["target"])):
-            settle(book, st, rec, rec["target"], "target hit", at)
+            settle(book, st, rec, rec["target"], "target hit", at, sell)
         else:
             rec["now"] = last
             continue

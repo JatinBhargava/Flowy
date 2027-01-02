@@ -7,6 +7,7 @@ import pytest
 from aitrader import live_px
 from aitrader.agent import index_agent as X
 from aitrader.agent import learning as L
+from aitrader.agent import paper_option as O
 from aitrader.agent import panda as P
 from aitrader.agent import panda_live as V
 from aitrader.config import IST
@@ -30,6 +31,19 @@ def board(name="BANK NIFTY", **tf):
 
 
 GOOD = {"range": True, "adx": 18.0, "flow": True}
+
+
+REAL_BUY = O.buy
+OPT = {"under": "BANKNIFTY", "symbol": "X CE", "label": "BANKNIFTY 62200 CE · 25 Jan", "kind": "CE", "strike": 62200.0, "expiry": "2027-01-25", "lot": 30,
+       "buy": 1000.0, "buy_at": "10:31", "cost": 30000.0, "now": 1000.0, "now_at": "10:31"}
+
+
+@pytest.fixture(autouse=True)
+def option(monkeypatch):
+    """Every option costs ₹1,000 and is sold for ₹1,100; nothing asks Groww."""
+    monkeypatch.setattr(O, "buy", lambda s, now: dict(OPT))
+    monkeypatch.setattr(O, "quote", lambda s: {"bid": 1100.0, "ask": 1102.0, "last": 1101.0})
+    monkeypatch.setattr(O, "prices", lambda syms: {})
 
 
 @pytest.fixture(autouse=True)
@@ -74,7 +88,7 @@ def test_one_trade_an_index_then_its_result_after_costs(files, monkeypatch):
     X.tick(at(11, 0))
     b = bank()
     assert b["paper"]["trades"] == 1 and b["paper"]["r"] == pytest.approx(2.05 - 0.078, abs=0.001)
-    assert b["paper"]["equity"] == pytest.approx(200_000 + 1.972 * 2000, abs=2)
+    assert b["paper"]["equity"] == pytest.approx(200_000 + 3000 - O.charges(1000.0, 1100.0, 30, "X CE"), abs=0.01)      # the option's money
     assert [e["taken"] for e in b["journal"]] == [True, False]                       # the skipped one teaches too
     assert set(X.load_state("bank").scores) == {"macd5", "macd15"}
     X.tick(at(16, 21))
@@ -190,11 +204,11 @@ def test_each_index_has_its_own_book(files, monkeypatch):
     X.tick(at(11, 0))
     n, b = X._open("nifty")[0], bank()
     assert [x["sym"] for x in n["today"]["signals"]] == ["NIFTY 50"] and n["today"]["signals"][0]["taken"] and b["today"]["signals"][0]["taken"]
-    assert b["paper"]["equity"] < 200_000 and n["paper"]["equity"] == 200_000 and n["paper"]["trades"] == 0
+    assert b["paper"]["equity"] != 200_000 and n["paper"]["equity"] == 200_000 and n["paper"]["trades"] == 0
     assert X.load_state("nifty").scores["macd5"].g == 0 > X.load_state("bank").scores["macd5"].g
     v = X.view()                                                                     # and both as one, for the apps already out
     assert v["paper"]["capital"] == 400_000 and v["paper"]["trades"] == 1 and len(v["today"]["signals"]) == 2
-    assert v["books"]["bank"]["paper"]["win_rate"] == 0 and v["books"]["nifty"]["today"]["paper"]["n"] == 0
+    assert v["books"]["bank"]["paper"]["win_rate"] == 100 and v["books"]["nifty"]["today"]["paper"]["n"] == 0      # its option was sold dearer
 
 
 def test_a_stop_too_close_is_not_traded_and_teaches_nothing(files, monkeypatch):
@@ -273,10 +287,11 @@ def test_the_old_book_is_split_once_and_left_alone(files):
         one("10:00", "NIFTY 50", -1.0, True), one("10:05", "BANK NIFTY", 2.0, True), one("10:10", "NIFTY 50", -1.0, True, pct=0.1), one("10:20", "NIFTY 50", 0.5, False)]}]}
     P.save_book(old, X.DIR / "index.json")
     was = (X.DIR / "index.json").read_text()
-    assert X.view()["books"]["nifty"]["paper"]["trades"] == 2 and not X.paths("nifty")[0].exists()     # looking writes nothing
+    assert X.view()["books"]["nifty"]["before"]["trades"] == 2 and not X.paths("nifty")[0].exists()     # looking writes nothing
     X.tick(at(9, 0))
     n, b = json.loads(X.paths("nifty")[0].read_text()), bank()
-    assert n["paper"]["equity"] == pytest.approx(200_000 * .99 * .99) and n["paper"]["r"] == -2.0 and b["paper"]["equity"] == 204_000 and b["paper"]["wins"] == 1
+    assert n["before"]["equity"] == pytest.approx(200_000 * .99 * .99) and n["before"]["r"] == -2.0 and b["before"]["equity"] == 204_000 and b["before"]["wins"] == 1
+    assert n["paper"]["equity"] == 200_000 and n["options_from"] == "2026-12-31"
     assert n["started"] == "2026-12-30" and n["booked"] == ["2026-12-30"] and n["days"][0]["paper"]["n"] == 2
     assert "₹1,980 at risk" in n["days"][0]["signals"][1]["trace"][0][2]
     assert n["journal"] == [] and X.load_state("nifty").scores["macd5"].g == 0        # taken without the checks: no lesson
@@ -335,3 +350,76 @@ def test_volume_is_asked_once_for_new_signals_only(files, monkeypatch):
         raise RuntimeError("no")
     X.on_board(board(_5=[s("sell", sl=63000.0)]), at(10, 31), None, None, broken)      # never raises
     assert len(bank()["today"]["signals"]) == 3
+
+
+# ---- bought as options (paper_option.py)
+
+def test_it_buys_one_lot_in_the_money_at_the_ask(monkeypatch):
+    rows = [["BANKNIFTY", "2026-12-31", k, t, f"BN{k}{t}", 30] for k in (62100, 62200, 62800, 63400) for t in ("CE", "PE")]
+    rows += [["BANKNIFTY", "2027-01-25", *r[2:4], "JAN" + r[4], 30] for r in rows]
+    monkeypatch.setattr(O, "quote", lambda s: {"bid": 1000.0, "ask": 1004.0, "last": 1001.0})
+    from aitrader import index_options
+    monkeypatch.setattr(index_options, "contracts", lambda day: rows)
+    o = REAL_BUY({"sym": "BANK NIFTY", "side": "buy", "entry": 62800.0}, at(10, 31))
+    assert o["symbol"] == "JANBN62200CE" and o["expiry"] == "2027-01-25"              # not the one that ends today
+    assert o["buy"] == 1004.0 and o["cost"] == 30120 and o["now"] == 1000.0
+    assert O.choose({"sym": "BANK NIFTY", "side": "sell", "entry": 62800.0}, at(10, 31).date())["symbol"] == "JANBN63400PE"
+    monkeypatch.setattr(O, "quote", lambda s: {"bid": None, "ask": None, "last": 1001.0})
+    assert REAL_BUY({"sym": "BANK NIFTY", "side": "buy", "entry": 62800.0}, at(10, 31))["buy"] == 1002.5
+    monkeypatch.setattr(O, "quote", lambda s: None)
+    assert REAL_BUY({"sym": "BANK NIFTY", "side": "buy", "entry": 62800.0}, at(10, 31)) is None
+
+
+def test_the_money_is_the_options_and_r_the_indexs(files, monkeypatch):
+    X.on_board(board(_5=[s()]), at(10, 31))
+    monkeypatch.setattr(O, "quote", lambda s: {"bid": 900.0, "ask": 905.0, "last": 902.0})
+    monkeypatch.setattr(live_px.PX, "snapshot", lambda: {"BANKNIFTY": [62590.0, 0, 0]})
+    X.tick(at(11, 0))
+    b = bank()
+    r = b["today"]["signals"][0]
+    fee = O.charges(1000.0, 900.0, 30, "X CE")
+    assert 60 < fee < 120 and r["opt"]["net"] == pytest.approx(-3000 - fee, abs=0.01) and r["r"] == pytest.approx(-1.078, abs=0.001)
+    assert b["paper"]["net"] == r["opt"]["net"] and b["paper"]["equity"] == pytest.approx(200_000 - 3000 - fee, abs=0.01) and b["today"]["paper"]["net"] == r["opt"]["net"]
+    assert "sold at ₹900.00: −₹3,1" in next(t[2] for t in r["trace"] if t[0] == "Manager")
+
+
+def test_a_win_on_the_index_can_lose_on_the_option(files, monkeypatch):
+    X.on_board(board(_5=[s()]), at(10, 31))
+    monkeypatch.setattr(O, "quote", lambda s: {"bid": 1001.0, "ask": 1003.0, "last": 1002.0})
+    monkeypatch.setattr(live_px.PX, "snapshot", lambda: {"BANKNIFTY": [62830.0, 0, 0]})
+    X.tick(at(15, 14))
+    b = bank()
+    assert b["paper"]["r"] > 0 and b["paper"]["net"] < 0 and b["paper"]["wins"] == 0
+
+
+def test_no_price_no_trade_and_a_lost_price_at_the_end(files, monkeypatch):
+    monkeypatch.setattr(O, "buy", lambda s, now: None)
+    X.on_board(board(_5=[s()]), at(10, 31))
+    r = bank()["today"]["signals"][0]
+    assert not r["taken"] and r["why"] == "no live price for its option" and r["trace"][-1][:2] == ["Trade", False] and r["lesson"]
+    monkeypatch.setattr(O, "buy", lambda s, now: {**OPT, "cost": 250_000.0})
+    X.on_board(board(_5=[s(t="10:35")]), at(10, 36))
+    assert "more than the capital" in bank()["today"]["signals"][1]["why"] and bank()["today"]["n"] == 0
+    monkeypatch.setattr(O, "buy", lambda s, now: dict(OPT))
+    X.on_board(board(_5=[s(t="10:40")]), at(10, 41))
+    monkeypatch.setattr(live_px.PX, "snapshot", lambda: {"BANKNIFTY": [62810.0, 0, 0]})
+    monkeypatch.setattr(O, "prices", lambda syms: {x: 1050.0 for x in syms})
+    X._SAVED["t"] = 0
+    X.tick(at(10, 50))
+    assert bank()["today"]["signals"][2]["opt"]["now"] == 1050.0
+    monkeypatch.setattr(O, "quote", lambda s: None)
+    X.tick(at(15, 14))
+    o = bank()["today"]["signals"][2]["opt"]
+    assert o["sell"] == 1050.0 and o["last_seen"] and o["sell_at"] == "10:50"
+
+
+def test_a_book_from_before_options_keeps_its_record_and_starts_its_money_again(files):
+    b = {**X._fresh("bank"), "started": "2026-12-30", "booked": ["2026-12-30", "2027-01-01"]}
+    b["paper"].update(trades=5, wins=1, r=-4.16, net=-8202.0, equity=191798.0)
+    b.pop("options_from"), b.pop("before")
+    P.save_book(b, X.paths("bank")[0])
+    got = bank()
+    assert got["options_from"] == "2027-01-02" and got["before"]["equity"] == 191798.0 and got["paper"]["equity"] == 200_000 and got["paper"]["trades"] == 0
+    P.save_book(got, X.paths("bank")[0])
+    assert bank() == got                                                              # once
+    assert X.view()["books"]["bank"]["before"]["trades"] == 5

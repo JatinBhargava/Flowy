@@ -23,7 +23,7 @@ Not wired yet: the News step's results days, and the candidate indicators (they 
 and BANK NIFTY on the Index tab's confirmed MACD + RSI signals, 5 and 15 minutes only, each a source of its own. The same
 manager, journal, coach, exam and guard. Since 2 Jan 2027 each index is a book of its own ("two section one for nifty 50 and other is
 bank ... both with their owon capital"): ₹2,00,000, 3 trades a day, one at a time, its own scores and rules.
-Its results are in points of the index, not an option's premium.
+Since the same day its paper money is an option's (below); R, the guard and the lessons stay the index's.
 
 **Real trades** (user, 30 Dec 2026: "add live where it will use my groww account wallet money and place live on human confirmation
 or auto (dynamic switchable)"): `../index_live.py`, in the order service. Off, Confirm (the owner taps Place within 3 minutes) or
@@ -70,6 +70,18 @@ two plans too, as built, −0.030R ± 0.032 (−96R). No difference between them
 26 on 2020-23. With all three +0.063R ± 0.060 a trade over 1,671 trades (without −0.032R), 2024-26 alone +0.053R ± 0.090; two books
 learning as built +0.059R ± 0.051. Most of it is from 2020 and 2026, and costs twice as high leave nothing: promising, not proven. Order
 blocks (Flux Charts' rules) turned price no more often than random bands. Signals the checks refuse are followed but teach the scores nothing.
+
+**Options** (user, 2 Jan 2027: "but i am trading in options"; `paper_option.py`): one lot of a call or put about 1 % in the money, bought at Groww's ask and
+sold at its bid when the index trade ends. The agent's trades of 2020-26 on real 5-minute premiums, today's lots and charges, ₹ a trade
+(`runs/index_option_trades.py`, `index_option_pct.py`, `index_option_report.py`; no learning; 113 of 1,690 lacked a price in the first two rows):
+
+| Strike | Trades | After charges | Total | Worst fall |
+|---|---|---|---|---|
+| At the money | 1,577 | +85 ± 199 | +₹1,33,000 | −₹1,35,000 |
+| 250 (NIFTY) / 600 (BANK NIFTY) points in | 1,577 | +204 ± 270 | +₹3,22,000 | −₹1,42,000 |
+| 1 % in, as built | 1,631 | +161 ± 249 | +₹2,62,000 | −₹1,32,000 |
+
+Not proven: 2020 and 2026 made more than all of it. Real trades (`index_live.py`) still buy the at-the-money option the signal names.
 
 The MACD + RSI rule itself has no edge; 5 minutes loses to its costs. Paper shows whether learning helps.
 

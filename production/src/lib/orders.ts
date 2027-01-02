@@ -414,6 +414,8 @@ export interface AgentSignal {
   source: "orb5" | "rsi60" | "macd5" | "macd15"; sym: string; side: "buy" | "sell"; at: string; entry: number; stop: number; target?: number | null; trail?: number
   r?: number; score: number; taken: boolean; why: string | null; ended?: string; traits: string[]; trace: TraceStep[]
   state?: "open" | "closed"; now?: number
+  /** the call or put the index agent bought on paper, 1 lot; ``net`` after charges */
+  opt?: { label: string; lot: number; buy: number; now: number; sell?: number; net?: number }
 }
 export interface AgentExam { source: string | null; kind: string | null; why: string; adopted: boolean; exam: string; v?: number }
 export interface AgentDay {
@@ -431,7 +433,7 @@ export interface RealTrade {
 export interface IndexReal { mode: RealMode; risk_pct: number; risks: number[]; enabled: boolean; most: number; net: number; trades: RealTrade[] }
 export type IndexAct = { do: "mode"; mode?: RealMode; risk_pct?: number } | { do: "place" | "skip" | "exit"; id: string };
 /** One index's own book: its capital, trades and lessons (user, 2 Jan 2027: "both with their owon capital"). */
-export type IndexBook = Pick<AgentView, "started" | "paper" | "sources" | "today" | "days" | "history"> & { sym: string; plan: "candle" | "zone" }
+export type IndexBook = Pick<AgentView, "started" | "paper" | "sources" | "today" | "days" | "history"> & { sym: string; plan: "candle" | "zone"; options_from?: string; before?: { trades: number; r: number; net: number } | null }
 /** The index agent (server: aitrader/agent/index_agent.py): MACD + RSI on 5 and 15 minutes, on paper, and its real trades. */
 export type IndexAgentView = Pick<AgentView, "name" | "started" | "stages" | "paper" | "sources" | "today" | "days" | "history"> & { real?: IndexReal; books?: Record<"nifty" | "bank", IndexBook> }
 export interface AgentView {
