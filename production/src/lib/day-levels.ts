@@ -40,6 +40,8 @@ export interface LevelRow {
   now?: { px: number; at: string; high: number; low: number; used: number }
   fib?: Fib
   blocks?: Block[]
+  /** the day's pivot and the levels round it, each on its own (the zones above merge close ones) */
+  pivots?: Record<"P" | "R1" | "R2" | "S1" | "S2", number>
   /** 15-minute candles of the last sessions: ["YYYY-MM-DD HH:MM", open, high, low, close] */
   candles?: [string, number, number, number, number][]
   oi?: { expiry: string; left: number; pcr: number | null; calls: number[]; puts: number[] }

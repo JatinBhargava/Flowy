@@ -1,20 +1,24 @@
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useState } from "react"
 
-import type { Block, LevelRow } from "@/lib/day-levels"
+import type { Show } from "@/components/levels-chart"
+import { Orders } from "@/components/volume-delta"
+import { dataOf, type Remote, usePoll } from "@/lib/api"
+import type { LevelRow } from "@/lib/day-levels"
 import { tt } from "@/lib/i18n"
-import { dm } from "@/lib/index-signal"
+import type { IndexDelta } from "@/lib/index-delta"
+import { dm, istDay } from "@/lib/index-signal"
+import { type ChartRow, type Leg, type LevelsChartData, meets, type Part, parts } from "@/lib/levels-chart"
 import { cn } from "@/lib/utils"
 
 /*
- * 15-minute candles with the demand and supply zones on them (user, 1 Jan 2027: "can you create chart with demand and supply zones?").
- * Each zone starts at the candle that made it and runs to the right edge, or to the candle that broke it.
+ * The Levels page's chart card (user, 1 Jan 2027: "can you create chart with demand and supply zones?"; 2 Jan: pivots, volume by price, the
+ * waiting orders and the options' open interest). The chart is levels-chart.tsx, loaded when the card is shown.
  */
+const LevelsChart = lazy(() => import("@/components/levels-chart"))
 const whole = (x: number) => Math.round(x).toLocaleString("en-IN")
-const H = 340
-const TOP = 10
-const RIGHT = 92
 const DAYS = [5, 15] as const
-const day = (t: string) => t.slice(0, 10)
+const SPAN = ["1", "5"] as const
+const signed = (x: number) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(Math.abs(x) < 10 ? 1 : 0)}%`
 
 function Switch<T extends string | number>({ label, all, now, set, show }: { label: string; all: readonly T[]; now: T; set: (x: T) => void; show: (x: T) => string }) {
   return (
@@ -26,126 +30,134 @@ function Switch<T extends string | number>({ label, all, now, set, show }: { lab
   )
 }
 
-function Chart({ r, days }: { r: LevelRow; days: number }) {
-  const box = useRef<HTMLDivElement>(null)
-  const [w, setW] = useState(0)
-  const [pick, setPick] = useState<number | null>(null)
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(() => setW(el.clientWidth))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  const first = [...new Set(r.candles!.map((c) => day(c[0])))].slice(-days)[0]
-  const cs = r.candles!.filter((c) => day(c[0]) >= first)
-  const i = pick == null ? cs.length - 1 : Math.min(pick, cs.length - 1)
-  const b = cs[i]
-  const last = cs[cs.length - 1]
-  const step = Math.max(0.5, (w - RIGHT) / cs.length)
-  const x = (k: number) => (k + 0.5) * step
-  const px = last[4]
-  // the candles and the nearest zone on each side always fit; a zone further away only if it lies in the same range
-  const zones = r.blocks ?? []
-  const away = (z: Block) => Math.max(z.low - px, px - z.high, 0)
-  const nearest = (["supply", "demand"] as const).map((k) => zones.filter((z) => z.kind === k && !z.broke).sort((a, c) => away(a) - away(c))[0]).filter(Boolean)
-  const lo0 = Math.min(...cs.map((c) => c[3]), ...nearest.map((z) => z.low))
-  const hi0 = Math.max(...cs.map((c) => c[2]), ...nearest.map((z) => z.high))
-  const [lo, hi] = [lo0 - 0.03 * (hi0 - lo0), hi0 + 0.03 * (hi0 - lo0)]
-  const y = (v: number) => TOP + ((hi - v) / (hi - lo)) * H
-  const seen = zones.filter((z) => z.high > lo && z.low < hi)
-  const start = (z: Block) => Math.max(0, cs.findIndex((c) => c[0] >= (z.from ?? z.formed)))
-  const end = (z: Block) => {
-    const k = z.broke ? cs.findLastIndex((c) => c[0] <= `${day(last[0])} ${z.broke}`) : -1
-    return k < 0 ? w - RIGHT : (k + 1) * step
-  }
-  // the names at the right edge: each at its zone, moved apart where they would touch
-  const tags = [...seen.filter((z) => !z.broke).map((z) => ({ at: y((z.low + z.high) / 2), text: `${whole(z.low)}–${whole(z.high)}`, now: false })), { at: y(px), text: whole(px), now: true }].sort((a, c) => a.at - c.at)
-  for (let k = 1; k < tags.length; k++) tags[k].at = Math.max(tags[k].at, tags[k - 1].at + 17)
-  const starts = cs.flatMap((c, k) => (!k || day(c[0]) !== day(cs[k - 1][0]) ? [k] : []))
-  const every = Math.max(1, Math.ceil(52 / (((w - RIGHT) / starts.length) || 1)))
-  const body = Math.max(1, Math.min(9, step - 1))
-  const move = (e: PointerEvent<SVGSVGElement>) => setPick(Math.max(0, Math.min(cs.length - 1, Math.floor((e.clientX - e.currentTarget.getBoundingClientRect().left) / step))))
-  const key = (e: KeyboardEvent) => {
-    const d = e.key === "ArrowLeft" ? -1 : e.key === "ArrowRight" ? 1 : 0
-    if (!d) return
-    e.preventDefault()
-    setPick(Math.max(0, Math.min(cs.length - 1, i + d)))
-  }
-  const hidden = zones.length - seen.length
+const LAYERS: [keyof Show, string][] = [["zones", tt("Zones")], ["pivots", tt("Pivots")], ["volume", tt("Volume by price")], ["options", tt("Option strikes")]]
+const PART: Record<string, string> = { supply: tt("supply zone"), demand: tt("demand zone"), P: tt("pivot"), poc: tt("POC"), area_high: tt("top of the value area"), area_low: tt("bottom of the value area"), calls: tt("most open calls"), puts: tt("most open puts") }
+const name = (p: Part) => PART[p.id] ?? p.id
+
+function Meeting({ r, c }: { r: LevelRow; c?: ChartRow["profile"]["1"] }) {
+  const px = r.now?.px ?? r.close
+  const found = meets(parts(r, c), px, r.adr)
   return (
-    <div className="px-4 pb-4 sm:px-5">
-      <p className="flex flex-wrap gap-x-4 gap-y-0.5 pb-3 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{dm(day(b[0]))}, {b[0].slice(11)}</span>
-        {[tt("Open"), tt("High"), tt("Low"), tt("Close")].map((n, k) => <span key={n}>{n} <b className="font-medium text-foreground">{whole(b[(k + 1) as 1 | 2 | 3 | 4])}</b></span>)}
-      </p>
-      <div ref={box} style={{ minHeight: H + TOP + 24 }}>
-        {w > 0 && (
-          <svg
-            width={w} height={H + TOP + 24} role="img" tabIndex={0} onKeyDown={key} onPointerMove={move} onPointerDown={move} onPointerLeave={() => setPick(null)}
-            aria-label={tt("{0}: 15-minute candles with the demand and supply zones. The list above has the prices.", { 0: r.name })}
-            className="block touch-pan-y rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {starts.map((k, n) => (
-              <g key={k}>
-                {k > 0 && <line x1={k * step} x2={k * step} y1={TOP} y2={TOP + H} className="stroke-border" />}
-                {n % every === 0 && <text x={k * step + 2} y={TOP + H + 17} className="fill-muted-foreground text-[11px]">{dm(day(cs[k][0]))}</text>}
-              </g>
-            ))}
-            {seen.map((z) => {
-              const [x1, t, q] = [start(z) * step, Math.max(TOP, y(z.high)), Math.min(TOP + H, y(z.low))]
-              return <rect key={`${z.kind}${z.low}${z.high}`} x={x1} y={t} width={Math.max(2, end(z) - x1)} height={Math.max(3, q - t)} strokeDasharray={z.broke ? "4 3" : undefined} strokeWidth={1} className={cn(z.kind === "supply" ? "fill-loss/20 stroke-loss/70" : "fill-gain/20 stroke-gain/70", z.broke && "fill-transparent")} />
-            })}
-            {step < 1.8 ? (
-              <path d={cs.map((c, k) => `${k ? "L" : "M"}${x(k).toFixed(1)} ${y(c[4]).toFixed(1)}`).join("")} fill="none" strokeWidth={1.5} strokeLinejoin="round" className="stroke-foreground" />
-            ) : cs.map((c, k) => (
-              <g key={c[0]} className={c[4] >= c[1] ? "fill-gain stroke-gain" : "fill-loss stroke-loss"}>
-                <line x1={x(k)} x2={x(k)} y1={y(c[2])} y2={y(c[3])} strokeWidth={1} />
-                <rect x={x(k) - body / 2} y={y(Math.max(c[1], c[4]))} width={body} height={Math.max(1, Math.abs(y(c[1]) - y(c[4])))} stroke="none" />
-              </g>
-            ))}
-            <line x1={0} x2={w - RIGHT} y1={y(px)} y2={y(px)} strokeDasharray="2 3" className="stroke-foreground/60" />
-            {pick != null && <line x1={x(i)} x2={x(i)} y1={TOP} y2={TOP + H} className="stroke-foreground/30" />}
-            {tags.map((g) => (
-              <g key={g.text}>
-                {g.now && <rect x={w - RIGHT + 2} y={g.at - 9} width={RIGHT - 2} height={18} rx={4} className="fill-foreground" />}
-                <text x={w - 4} y={g.at + 4} textAnchor="end" className={cn("text-[11px] tabular-nums", g.now ? "fill-background font-semibold" : "fill-foreground")}>{g.text}</text>
-              </g>
-            ))}
-          </svg>
-        )}
-      </div>
-      <p className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-xs text-muted-foreground">
-        <span><span aria-hidden className="mr-1.5 inline-block h-2.5 w-4 border border-loss/70 bg-loss/20 align-[-1px]" />{tt("Supply zone")}</span>
-        <span><span aria-hidden className="mr-1.5 inline-block h-2.5 w-4 border border-gain/70 bg-gain/20 align-[-1px]" />{tt("Demand zone")}</span>
-        {w > 0 && step < 1.8 && <span>{tt("line: closing prices, too many candles to draw at this width")}</span>}
-        {seen.some((z) => z.broke) && <span>{tt("dashed: broken")}</span>}
-        {hidden > 0 && <span>{tt("Too far to show here: {0}", { 0: hidden })}</span>}
-      </p>
+    <div className="border-t px-4 py-4 sm:px-5">
+      <h3 className="text-sm font-medium">{tt("Where different lines meet")}</h3>
+      {found.length ? (
+        <ul className="pt-2 text-sm">
+          {found.map((m) => (
+            <li key={m.low} className="flex flex-wrap gap-x-4 py-1">
+              <span className="w-32 font-medium">{Math.round(m.low) === Math.round(m.high) ? whole(m.low) : `${whole(m.low)}–${whole(m.high)}`}</span>
+              <span className="min-w-0 flex-1 basis-48 text-muted-foreground">{[...new Set(m.parts.map(name))].join(", ")}</span>
+              <span className="text-muted-foreground">{m.low > px ? tt("{0} above", { 0: whole(m.low - px) }) : m.high < px ? tt("{0} below", { 0: whole(px - m.high) }) : tt("price is here")}</span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="pt-1 text-sm text-muted-foreground">{tt("None near the price now.")}</p>}
     </div>
   )
 }
 
-export function ZoneChart({ rows }: { rows: LevelRow[] }) {
+const READ: Record<Leg["read"], string> = { long: tt("new buying"), short: tt("new selling"), cover: tt("sellers closing"), unwind: tt("buyers closing"), flat: tt("little change"), both: "–" }
+function Strikes({ c, px }: { c: ChartRow; px: number }) {
+  const s = c.strikes!
+  const near = s.reduce((a, b) => (Math.abs(b.strike - px) < Math.abs(a.strike - px) ? b : a)).strike
+  const legs = s.flatMap((x) => [x.call, x.put]).filter((l): l is Leg => !!l)
+  const both = legs.some((l) => l.read === "both")
+  const says = legs.some((l) => l.read !== "both" && l.read !== "flat") // else the columns would be empty
+  const cell = (l: Leg | undefined, last: boolean) => (
+    <>
+      <td className="px-2 py-1.5 text-right">{l ? <>{l.px.toFixed(l.px < 1000 ? 1 : 0)} <span className="block text-xs text-muted-foreground sm:inline">{signed(l.chg)}</span></> : "–"}</td>
+      <td className={cn("px-2 py-1.5 text-right", !says && last && "pr-4 sm:pr-5")}>{l ? signed(l.oi_chg) : "–"}</td>
+      {says && <td className={cn("px-2 py-1.5 text-left text-muted-foreground", last && "pr-4 sm:pr-5")}>{l ? READ[l.read] : "–"}</td>}
+    </>
+  )
+  return (
+    <details className="border-t" open>
+      <summary className="cursor-pointer px-4 py-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-5">{tt("Options near the price, against the day before")} <span className="font-normal text-muted-foreground">· {tt("expiry {0}", { 0: dm(c.expiry!) })}</span></summary>
+      <div role="region" tabIndex={0} aria-label={tt("Options near the price, against the day before")} className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="border-y text-xs text-muted-foreground">
+            <tr>
+              <th scope="col" className="py-2 pr-2 pl-4 text-left font-medium sm:pl-5">{tt("Strike")}</th>
+              {[tt("Call"), tt("Put")].flatMap((n) => [[n, "text-right"], [`${n} OI`, "text-right"], ...(says ? [[tt("What it may mean"), "text-left"]] : [])]).map(([h, a], i) => <th key={i} scope="col" className={cn("px-2 py-2 font-medium", a, i === (says ? 5 : 3) && "pr-4 sm:pr-5")}>{h}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y">
+            {s.map((x) => (
+              <tr key={x.strike} className={cn(x.strike === near && "bg-muted/60")}>
+                <th scope="row" className="py-1.5 pr-2 pl-4 text-left font-medium sm:pl-5">{whole(x.strike)}</th>
+                {cell(x.call, false)}{cell(x.put, true)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="max-w-[90ch] px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">
+        {both && <>{tt("Where the call and the put moved the same way, no meaning is given: time passing or volatility does that, not buyers or sellers.")} </>}
+        {tt("OI: contracts still open. Every contract has a buyer and a seller, so this is a clue at most. Not tested.")}
+      </p>
+    </details>
+  )
+}
+
+export function ZoneChart({ rows, live }: { rows: LevelRow[]; live: Remote<IndexDelta> }) {
   const some = rows.filter((r) => r.candles?.length)
-  const [name, setName] = useState("")
-  const [days, setDays] = useState<(typeof DAYS)[number]>(() => (window.innerWidth < 640 ? 5 : 15))
-  const r = some.find((x) => x.name === name) ?? some[0]
+  const extra = dataOf(usePoll<LevelsChartData>("/api/levels/chart", 60_000))
+  const [index, setIndex] = useState("")
+  const [days, setDays] = useState<(typeof DAYS)[number]>(5)
+  const [span, setSpan] = useState<(typeof SPAN)[number]>("5")
+  const [show, setShow] = useState<Show>({ zones: true, pivots: true, volume: true, options: false })
+  const r = some.find((x) => x.name === index) ?? some[0]
+  const c = extra?.rows?.find((x) => x.name === r?.name)
   if (!r) return null
+  const p = c?.profile[span]
+  const d = dataOf(live)
+  const o = d?.rows?.find((x) => x.name === r.name)
+  const key = "mr-1.5 inline-block h-2.5 w-4 align-[-1px]"
   return (
     <section data-nav="" aria-label={tt("Demand and supply on the chart")} className="mc-card overflow-hidden">
-      <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3 p-4 sm:p-5">
-        <div className="space-y-1">
-          <h2 className="font-heading text-lg font-semibold">{tt("Demand and supply on the chart")}</h2>
-          <p className="max-w-[70ch] text-sm leading-relaxed">{tt("15-minute candles. Each zone starts where price paused before it left fast.")}</p>
+      <header className="space-y-3 p-4 sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+          <div className="space-y-1">
+            <h2 className="font-heading text-lg font-semibold">{tt("Demand and supply on the chart")}</h2>
+            <p className="max-w-[70ch] text-sm leading-relaxed">{tt("15-minute candles. Each zone starts where price paused before it left fast.")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Switch label={tt("Index")} all={some.map((x) => x.name)} now={r.name} set={setIndex} show={(x) => x} />
+            <Switch label={tt("Days shown")} all={DAYS} now={days} set={setDays} show={(x) => tt("{0} days", { 0: x })} />
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Switch label={tt("Index")} all={some.map((x) => x.name)} now={r.name} set={setName} show={(x) => x} />
-          <Switch label={tt("Days shown")} all={DAYS} now={days} set={setDays} show={(x) => tt("{0} days", { 0: x })} />
+        <div role="group" aria-label={tt("Show on the chart")} className="flex flex-wrap gap-2">
+          {LAYERS.map(([k, n]) => (
+            <button key={k} type="button" aria-pressed={show[k]} onClick={() => setShow({ ...show, [k]: !show[k] })} className={cn("min-h-9 rounded-full border px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", show[k] ? "border-foreground/60 bg-muted font-medium" : "text-muted-foreground hover:text-foreground")}>{n}</button>
+          ))}
         </div>
       </header>
-      <Chart key={r.name} r={r} days={days} />
-      <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">{tt("In our test price turned at a zone about as often as at a random place. Use it to see where you are, not as a reason to trade.")}</p>
+      <Suspense fallback={<div className="grid h-[496px] place-items-center text-sm text-muted-foreground">{tt("Loading…")}</div>}>
+        <LevelsChart key={r.name} r={r} days={days} show={show} profile={p} />
+      </Suspense>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 pb-4 text-xs text-muted-foreground sm:px-5">
+        {show.zones && <><span><span aria-hidden className={cn(key, "border border-loss/70 bg-loss/20")} />{tt("Supply zone")}</span><span><span aria-hidden className={cn(key, "border border-gain/70 bg-gain/20")} />{tt("Demand zone")}</span></>}
+        {show.zones && r.blocks?.some((z) => z.broke) && <span>{tt("dashed: broken")}</span>}
+        {show.volume && p && (
+          <>
+            <span><span aria-hidden className={cn(key, "bg-foreground/35")} />{tt("Futures volume by price; the darker part holds 70% of it")}</span>
+            <Switch label={tt("Volume of")} all={SPAN} now={span} set={setSpan} show={(x) => (x === "1" ? tt("Last day") : tt("{0} days", { 0: x }))} />
+            {p.days < c!.asked[span] && <span>{tt("{0} of {1} days: Groww has no candles for the rest", { 0: p.days, 1: c!.asked[span] })}</span>}
+          </>
+        )}
+      </div>
+      {p && show.volume && (
+        <dl className="grid grid-cols-2 gap-x-4 border-t px-4 py-3 text-sm sm:px-5">
+          <div><dt className="text-xs text-muted-foreground">{tt("POC: the price with the most volume")}</dt><dd className="font-semibold">{whole(p.poc)}</dd></div>
+          <div><dt className="text-xs text-muted-foreground">{tt("Value area: 70% of the volume")}</dt><dd className="font-semibold">{whole(p.area[0])}–{whole(p.area[1])}</dd></div>
+        </dl>
+      )}
+      <Meeting r={r} c={p} />
+      <div className="border-t pt-4">
+        <h3 className="px-4 pb-2 text-sm font-medium sm:px-5">{tt("Futures orders waiting now")}{o?.orders && <span className="font-normal text-muted-foreground"> · {d!.day === istDay() ? tt("today, {0}", { 0: o.orders.at }) : `${dm(d!.day)}, ${o.orders.at}`}</span>}</h3>
+        {o?.orders ? <Orders r={o} /> : <p className="px-4 pb-4 text-sm text-muted-foreground sm:px-5">{tt("Starts on the next market day, from about 09:16.")}</p>}
+      </div>
+      {c?.strikes?.length && c.expiry ? <Strikes c={c} px={r.now?.px ?? r.close} /> : null}
+      <p className="border-t px-4 py-3 text-xs leading-relaxed text-muted-foreground sm:px-5">{tt("In our tests price turned at a zone, or where lines meet, about as often as at a random place. The volume by price is not tested. Use this to see where you are, not as a reason to trade.")}</p>
     </section>
   )
 }

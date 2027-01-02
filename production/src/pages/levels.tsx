@@ -10,6 +10,7 @@ import { dataOf, usePoll } from "@/lib/api"
 import { byLine, ladder, type LevelRow, type Levels, tally } from "@/lib/day-levels"
 import { pct } from "@/lib/format"
 import { tt } from "@/lib/i18n"
+import type { IndexDelta } from "@/lib/index-delta"
 import { dm, istDay, tone } from "@/lib/index-signal"
 import { cn } from "@/lib/utils"
 import { crore, type World } from "@/lib/world"
@@ -337,6 +338,7 @@ function Checklist({ rows }: { rows: LevelRow[] }) {
 
 export function LevelsPage() {
   const got = usePoll<Levels>("/api/levels", 60_000)
+  const live = usePoll<IndexDelta>("/api/index/delta", 15_000)
   const d = dataOf(got)
   return (
     <>
@@ -348,8 +350,8 @@ export function LevelsPage() {
       ) : (
         <div className="space-y-5 tabular-nums">
           <div className="grid items-start gap-5 lg:grid-cols-2">{d.rows.map((r) => <Card key={r.name} r={r} />)}</div>
-          <ZoneChart rows={d.rows} />
-          <VolumeDelta />
+          <ZoneChart rows={d.rows} live={live} />
+          <VolumeDelta got={live} />
           <LastDays rows={d.rows} />
           <Checklist rows={d.rows} />
           <section data-nav="" className="mc-card overflow-hidden">
@@ -358,6 +360,7 @@ export function LevelsPage() {
                 <p>{tt("Before the open, distances count from the last close; after it, from the opening price. The range comes from the average high less low of the last 14 days and from how far NIFTY and BANK NIFTY went on 1,462 days from 2021 to 2026.")}</p>
                 <p>{tt("Pivot = (high + low + close) / 3 of the day before. R1 and S1 are the first levels above and below it, R2 and S2 the next. CPR is the band around the pivot. Lines very close together are shown as one.")}</p>
                 <p>{tt("Demand and supply zones come from 15-minute candles: one to three small candles, then a close at least two average candles away. Only the nearest are shown. They are a guess from the chart's shape, not real orders. A zone breaks when a 5-minute candle closes beyond it.")}</p>
+                <p>{tt("Volume by price comes from the current month's futures, because an index itself does not trade: each 1-minute candle's volume is spread over its range and moved to the index's price. It is an estimate. Lines meet when they lie within a tenth of an average day of each other. The chart is made with TradingView's Lightweight Charts, on Groww's prices.")}</p>
                 <p>{tt("Held: after touching the level, price went back a fifth of an average day before going a fifth beyond it. Broke: the other way round.")}</p>
                 <p>{tt("Saved {0}. Information only, not investment advice.", { 0: d.computed.slice(0, 10) === istDay() ? d.computed.slice(11) : `${dm(d.computed.slice(0, 10))} ${d.computed.slice(11)}` })}</p>
               </div>

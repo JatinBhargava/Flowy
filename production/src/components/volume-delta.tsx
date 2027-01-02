@@ -1,6 +1,6 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useId, useRef, useState } from "react"
 
-import { dataOf, usePoll } from "@/lib/api"
+import { dataOf, type Remote } from "@/lib/api"
 import { tt } from "@/lib/i18n"
 import { type DeltaBar, type DeltaRow, type IndexDelta } from "@/lib/index-delta"
 import { dm, istDay } from "@/lib/index-signal"
@@ -144,8 +144,8 @@ function Table({ bars }: { bars: DeltaBar[] }) {
   )
 }
 
-/** What waits on both sides now, as one bar. */
-function Orders({ r }: { r: DeltaRow }) {
+/** What waits on both sides now, as one bar: under the chart (zone-chart.tsx). */
+export function Orders({ r }: { r: DeltaRow }) {
   const o = r.orders
   if (!o) return <p className="px-4 pb-4 text-sm text-muted-foreground sm:px-5">{tt("No buy and sell orders saved yet today.")}</p>
   const buy = (100 * o.buy) / (o.buy + o.sell)
@@ -182,15 +182,13 @@ function One({ r }: { r: DeltaRow }) {
           </div>
         ))}
       </dl>
-      <Orders r={r} />
       <Chart r={r} />
       <Table bars={r.bars} />
     </div>
   )
 }
 
-export function VolumeDelta() {
-  const got = usePoll<IndexDelta>("/api/index/delta", 15_000)
+export function VolumeDelta({ got }: { got: Remote<IndexDelta> }) {
   const d = dataOf(got)
   if (got.state === "loading" && !d) return null
   return (

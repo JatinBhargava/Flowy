@@ -487,6 +487,8 @@ def main() -> None:
     day_levels.start(Supabase(), IndexIntraday())
     from . import index_delta                                          # futures volume and estimated delta, on rsi60_live's feed
     index_delta.start(Supabase(), IndexIntraday(), lambda day: bool(load_state(day).get("closed")))
+    from . import index_chart                                          # the Levels chart: volume by price, open interest by strike
+    index_chart.start(Supabase(), IndexIntraday(), lambda day: bool(load_state(day).get("closed")))
     while True:
         now = datetime.now(IST)
         today = now.date().isoformat()

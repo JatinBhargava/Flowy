@@ -204,6 +204,8 @@ def board(data: dict[str, pd.DataFrame], older: dict, now: datetime, official: d
             b = d.index[d.index < t][-1]
             if b in G:
                 s["fib"] = {"way": (m := fib_map(G[b], d.loc[b], plan(d[d.index < t], step), G[t]))["way"], "levels": [[z["price"], z.get("state")] for z in m["levels"]]}
+        ls = dict(lines(d.iloc[:-1] if today else d, step))
+        p["pivots"] = {k: round(ls[v], 2) for k, v in (("P", "pivot"), ("R1", "R1"), ("R2", "R2"), ("S1", "S1"), ("S2", "S2"))}     # each on its own, for the chart
         b = d.index[-2] if today else last
         if b in G:
             p["fib"] = fib_map(G[b], d.loc[b], p, day5 if today else None)
