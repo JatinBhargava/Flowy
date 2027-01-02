@@ -2,7 +2,7 @@
 would run in live just not place right now"). Runs in the publisher, on the event bus:
 
     breakout.started   one of the ORB · RVOL ≥ 5 book's picks of the day breaks its range: decided at that moment
-    signal.on (rsi60)  an RSI 60 signal: decided at that moment (watched until RSI 60 earns its way in)
+    signal.on (rsi60)  an RSI 60 signal: decided at that moment (taken only with a potential over panda.LEAST)
     every 5 s          the manager follows every signal still open on the live price (live_px.PX): its stop, its 2R
                        target, or 15:14; then the journal and the coach
     after 16:20        the day is closed: anything still open out at the last price, the weekly exam on Fridays, the
@@ -51,7 +51,7 @@ def _today(book: dict, day: str) -> dict:
     return t
 
 
-def decide(book: dict, st: L.State, s: dict, now: datetime, cash: float | None, guard: L.Guard = L.Guard()) -> dict:
+def decide(book: dict, st: L.State, s: dict, now: datetime, cash: float | None, guard: L.Guard = P.GUARD) -> dict:
     """One signal at the moment it comes: Scout, Analyst, News, Risk guard, and the trade (paper; live shadow when on).
     The signal is then followed by the manager, taken or not (the journal needs what a skipped one would have made)."""
     t = _today(book, now.date().isoformat())
@@ -62,20 +62,23 @@ def decide(book: dict, st: L.State, s: dict, now: datetime, cash: float | None, 
     score = sc.expect(tr)
     trace = [["Scout", True, f'{SOURCES[s["source"]]}: {s["side"]} {s["sym"]} at {s["at"]}, entry {s["entry"]}, stop {s["stop"]}'
               + (f', volume {s["rvol"]:.1f}x' if s.get("rvol") else "")]]
-    why = ru.why_not(tr, score)
+    small = P.too_small(s)
+    why = small or ru.why_not(tr, score)
     if why == "this source is off":
         why = "watched: journaled with what it would make, not traded" if s["source"] in L.WATCHED else "this source is switched off"
     trace.append(["Analyst", not why, f"score {score:+.2f}R; " + (why or f"rules v{ru.v}: pass")])
     if not why:
         trace.append(["News", True, "no results today"])
-        if t["tot"] <= guard.stop_day_r:
+        mine = [x for x in t["signals"] if x["taken"] and (not guard.apart or x["source"] == s["source"])]
+        n, tot = len(mine), sum(x.get("r") or 0.0 for x in mine)
+        if tot <= guard.stop_day_r:
             why = "day stopped at -2R"
-        elif t["n"] >= guard.max_trades:
-            why = "3 trades already today"
+        elif n >= guard.max_trades:
+            why = f"{guard.max_trades} trades already today"
         elif s["at"] >= LAST_ENTRY:
             why = f"no new trade from {LAST_ENTRY}"
-        trace.append(["Risk guard", not why, why or f'trade {t["n"] + 1} of {guard.max_trades}, day {t["tot"]:+.2f}R'])
-    rec = {**s, "traits": tr, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "trace": trace}
+        trace.append(["Risk guard", not why, why or f'trade {n + 1} of {guard.max_trades}, day {tot:+.2f}R'])
+    rec = {**s, "traits": tr, "score": round(score, 3), "taken": not why, "why": why, "state": "open", "lesson": not small, "trace": trace}
     if not why:
         t["n"] += 1
         risk_rs = book["paper"]["equity"] * P.RISK

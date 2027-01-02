@@ -34,13 +34,18 @@ def test_decided_at_the_signal_then_followed_to_target():
     assert b["journal"][-1]["taken"]
 
 
-def test_watched_rsi60_is_followed_but_not_traded():
+def test_rsi60_needs_more_than_30_rupees_to_its_target():
     b, st = P._fresh(), L.State()
     rec = V.decide(b, st, sig("r", "MINDACORP", src="rsi60", t="11:10"), at(11, 10), None)
-    assert not rec["taken"] and rec["why"].startswith("watched")
+    assert not rec["taken"] and rec["why"] == "potential ₹2.00, not over ₹30"
     (done,) = V.watch(b, st, {"MINDACORP": [98.5]}, at(12, 0))                 # stopped: would have made -1.05R
     assert done["r"] == pytest.approx(-1.05) and b["paper"]["trades"] == 0
-    assert b["journal"][-1] == {**b["journal"][-1], "taken": False, "r": -1.05}
+    assert b["journal"] == [] and st.scores["rsi60"].g == 0 and "not used to learn" in done["trace"][-1][2]
+    big = lambda i, gap, t="11:20": {**sig(i, i, src="rsi60", t=t), "entry": 1000.0, "stop": 1000 - gap / 2, "target": 1000.0 + gap}   # noqa: E731
+    assert not V.decide(b, st, big("a", 30.0), at(11, 20), None)["taken"]                        # 30 is not more than 30
+    assert [V.decide(b, st, big(i, 30.05), at(11, 21), None)["taken"] for i in "cdef"] == [True, True, True, False]
+    assert b["today"]["signals"][-1]["why"] == "3 trades already today"
+    assert V.decide(b, st, sig("o", "SRF", t="11:30"), at(11, 30), None)["taken"]                # the breakouts keep their own 3
 
 
 def test_guard_last_entry_and_square_off():

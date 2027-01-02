@@ -42,7 +42,8 @@ def test_core_trait_needs_proof():
     assert L.propose(many, {"orb5": p.rules}, DAYS) == []                                # nothing new
 
 
-def test_rsi60_watched_until_it_earns_its_way_in():
+def test_a_watched_source_earns_its_way_in(monkeypatch):
+    monkeypatch.setattr(L, "WATCHED", {"rsi60"})
     st = L.State()
     assert not st.rules["rsi60"].on and st.rules["orb5"].on                              # watch mode from the start
     flat = [e(d, ["mid", "with", "tight"], r, "rsi60") for d in DAYS[:25] for r in (1.95, -1.05, -1.05)]
@@ -77,6 +78,7 @@ def test_exam_halves_and_guard_across_sources():
     g = L.Guard()
     day = [e("d", GOOD, -1.05, at="09:40"), e("d", GOOD, -1.05, "rsi60", at="09:50")] + [e("d", GOOD, 1.95, at="10:30")] * 3
     assert g.day(day, {}, sc) == pytest.approx(-2.1)                                    # stopped at -2R, both sources count
+    assert L.Guard(apart=True).day(day, {}, sc) == pytest.approx(-1.05 - 1.05 + 2 * 1.95)   # each source its own 3 trades and -2R
     with pytest.raises(dataclasses.FrozenInstanceError):
         g.max_trades = 10                                                                # learning can't change the guard
 
@@ -96,3 +98,15 @@ def test_save_and_load(tmp_path):
     back = L.load(tmp_path / "agent" / "state.json")
     assert back.rules == st.rules and back.scores["rsi60"].w == st.scores["rsi60"].w and back.history == st.history
     assert L.load(tmp_path / "none.json").rules["orb5"].v == 1
+
+
+def test_rsi60_as_it_began_is_on_now_but_one_the_exam_switched_off_stays_off(tmp_path):
+    p = tmp_path / "s.json"
+    st = L.State()
+    assert st.rules["rsi60"].on
+    st.rules["rsi60"] = L.Rules(on=False)
+    L.save(st, p)
+    assert L.load(p).rules["rsi60"] == L.Rules(on=True)
+    st.rules["rsi60"] = L.Rules(v=2, on=False)
+    L.save(st, p)
+    assert not L.load(p).rules["rsi60"].on

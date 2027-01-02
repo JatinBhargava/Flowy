@@ -15,6 +15,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2027-01-02", where: "both",
+    en: "Dr. Kungfu Panda now trades RSI 60 stocks on paper, only those with a potential (entry to target) over ₹30, up to 3 a day. Breakouts keep their own 3",
+    hi: "Dr. Kungfu Panda अब पेपर पर RSI 60 के स्टॉक ट्रेड करता है, सिर्फ़ वे जिनका पोटेंशियल (एंट्री से टारगेट) ₹30 से ज़्यादा हो, दिन में 3 तक। ब्रेकआउट के अपने 3 बने रहते हैं",
+    hl: "Dr. Kungfu Panda ab paper par RSI 60 ke stocks trade karta hai, sirf woh jinka potential (entry se target) ₹30 se zyada ho, din mein 3 tak. Breakouts ke apne 3 bane rehte hain",
+  },
+  {
     day: "2027-01-02", where: "site",
     en: "Dr. Kungfu Panda's index agent now trades options on paper: 1 lot of a call or put about 1% in the money, bought and sold at Groww's live prices, with the result in rupees after charges. Each index starts again at ₹2,00,000, up to 3 trades a day; the trades before this stay under Days",
     hi: "Dr. Kungfu Panda का इंडेक्स एजेंट अब पेपर पर ऑप्शन ट्रेड करता है: क़रीब 1% इन-द-मनी कॉल या पुट का 1 लॉट, Groww के लाइव भाव पर ख़रीदा और बेचा, नतीजा चार्ज के बाद रुपये में। हर इंडेक्स फिर ₹2,00,000 से शुरू, दिन में 3 ट्रेड तक; पहले के ट्रेड दिनों में रखे हैं",

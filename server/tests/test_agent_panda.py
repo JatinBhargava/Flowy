@@ -36,17 +36,17 @@ def test_nifty_moves_and_signals():
     assert P.rsi_signals({**RSI, "session": "2026-12-23"}, DAY, m) == []            # another day's board: nothing
 
 
-def test_day_traces_paper_and_watched_rsi60(tmp_path):
+def test_day_traces_paper_and_a_small_rsi60(tmp_path):
     rec = P.book_day(DAY, orb_day([orb("SRF", "09:27", 100.0), orb("TCS", "09:40", -50.0)]), RSI, INDEX, None,
                      tmp_path / "b.json", tmp_path / "s.json")
     sig = {s["sym"]: s for s in rec["signals"]}
     assert [st for st, *_ in sig["SRF"]["trace"]] == ["Scout", "Analyst", "News", "Risk guard", "Trade", "Manager", "Journal", "Coach"]
     assert sig["SRF"]["taken"] and "paper:" in sig["SRF"]["trace"][4][2]
-    assert not sig["MINDACORP"]["taken"] and "watched" in sig["MINDACORP"]["why"]   # RSI 60: journaled, not traded
+    assert not sig["MINDACORP"]["taken"] and "not over ₹30" in sig["MINDACORP"]["why"]   # RSI 60: too little to its target
     assert [st for st, *_ in sig["MINDACORP"]["trace"]] == ["Scout", "Analyst", "Journal", "Coach"]
     b = P.load_book(tmp_path / "b.json")
     assert b["paper"]["trades"] == 2 and b["paper"]["r"] == pytest.approx(1.0)
-    assert len(b["journal"]) == 4                                                   # every signal, taken or not
+    assert len(b["journal"]) == 2                                                   # the breakouts; a small RSI 60 signal teaches nothing
     assert P.book_day(DAY, orb_day([]), RSI, INDEX, None, tmp_path / "b.json", tmp_path / "s.json") is None   # once
 
 

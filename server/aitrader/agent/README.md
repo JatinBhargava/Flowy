@@ -112,6 +112,11 @@ The MACD + RSI rule itself has no edge; 5 minutes loses to its costs. Paper show
 | Stop | the range's other side, at most 0.5 ATR | 0.05 below the lowest low of the 15 minutes up to it |
 | Target, exit | 2R; else out at 15:14 | 2 × the risk; else out at 15:15 |
 
+**rsi60 is traded on paper since 2 Jan 2027** (user: "in stock in agent only take stocks in rsi who potential is more than 30"): only signals with more
+than ₹30 from the entry to the target (`panda.LEAST`), 3 a day of its own so that the breakouts keep theirs. A smaller one is followed but teaches
+nothing. In its first 6 days the 220 signals over ₹30 made −0.14R each, the 379 others 0.00R: the owner's choice, not a tested edge.
+The exam may still switch it off. What follows is how it began.
+
 **orb5 is traded from day one; rsi60 starts in watch mode** (user, 24 Dec 2026: "not necessarily need to use rsi60,
 use as needed, can modify based on results"): its signals are scored and journaled with what they would have made,
 but not traded. It is switched on only when its last 40 days show at least +0.05R a signal over 48 signals or more,
@@ -119,7 +124,7 @@ and it passes the exam; switched off again below −0.15R. rsi60 has shown no ed
 board's rules; an ML picker on 2020–26: none), so it may well stay watched. Any source added later starts the same way.
 
 Both sources: no trait stopped, every signal with a score of −0.10R or more (scores start at 0, so all of them),
-results days skipped by News, and the shared risk guard (3 trades a day across both, stop the day at −2R).
+results days skipped by News, and the shared risk guard (3 trades a day, stop the day at −2R; across both then, each apart since 2 Jan 2027).
 
 ## How it learns, and why slowly
 
@@ -128,7 +133,7 @@ results days skipped by News, and the shared risk guard (3 trades a day across b
 | After each signal | The scores of its source: the average signal and each trait move toward the result | 0.03 per signal, scores within ±0.6 |
 | Every week, per source | One proposal at most, the surest kind first: switch the source off or on; stop (or start again) taking a core trait; use or retire one candidate indicator | From the last 40 days: a source 48 signals, a trait 24, an indicator 40; average below −0.15R |
 | Before a proposal is used | The exam on unseen days | +1R over the old rules; a new indicator +2R and better in both halves |
-| Never | The risk guard: 3 trades a day across both sources, stop at −2R | Fixed in code |
+| Never | The risk guard: 3 trades a day and a stop at −2R, for each source apart | Fixed in code |
 
 ## New indicators: watched first, used only with proof
 

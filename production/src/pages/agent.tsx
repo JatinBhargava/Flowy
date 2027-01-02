@@ -469,7 +469,7 @@ function Source({ id, s, checked }: { id: string; s: AgentSource; checked?: bool
       </div>
       <p className="mb-3 text-sm text-muted-foreground">
         {!s.on ? tt("Journaled with what each signal would make, not traded. Switched on only with +0.05R a signal over 48 signals, then the exam.")
-          : s.stop.length ? tt("Skips: {0}", { 0: s.stop.join(", ") }) : checked ? tt("Takes every signal that passes the checks and has a score of −0.10R or more.") : tt("Takes every signal with a score of −0.10R or more.")}
+          : s.stop.length ? tt("Skips: {0}", { 0: s.stop.join(", ") }) : s.least ? tt("Takes only signals with a potential (entry to target) over ₹{0} and a score of −0.10R or more. It has its own 3 trades a day.", { 0: s.least }) : checked ? tt("Takes every signal that passes the checks and has a score of −0.10R or more.") : tt("Takes every signal with a score of −0.10R or more.")}
       </p>
       {rows.length ? <div className="space-y-1.5">{bar(tt("Average signal"), s.g, true)}{rows.map(([k, x]) => bar(k, x))}</div> : <p className="text-xs text-muted-foreground">{tt("No scores yet: they move after every signal.")}</p>}
     </section>

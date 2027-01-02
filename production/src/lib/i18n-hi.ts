@@ -2639,6 +2639,7 @@ export const HI: Record<string, string> = {
   "{0} is not on the invite list, so nothing is shown. Ask the owner to add it, or use another account.": "{0} बुलाए गए लोगों की सूची में नहीं है, इसलिए कुछ नहीं दिखाया गया। मालिक से इसे जोड़ने को कहें, या दूसरा अकाउंट इस्तेमाल करें।",
   "This account has no access": "इस अकाउंट को अनुमति नहीं है",
   "Use another account": "दूसरा अकाउंट इस्तेमाल करें",
+  "Takes only signals with a potential (entry to target) over ₹{0} and a score of −0.10R or more. It has its own 3 trades a day.": "सिर्फ़ वे सिग्नल लेता है जिनका पोटेंशियल (एंट्री से टारगेट) ₹{0} से ज़्यादा और स्कोर −0.10R या ज़्यादा हो। इसके अपने 3 ट्रेड रोज़ हैं।",
   "No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.": "आज अभी कोई सिग्नल नहीं। ब्रेकआउट 09:30 से, RSI 60 सिग्नल जैसे आएँ।",
   "Nothing closed yet: the first day closes after today's close.": "अभी कुछ बंद नहीं: पहला दिन आज के बंद के बाद।",
   "Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.": "सिर्फ़ पेपर, और लाइव एक शैडो है: यह आपके Groww कैश पर भेजे जाने वाले ऑर्डर लिखता है, कभी भेजता नहीं।",

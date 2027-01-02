@@ -6,8 +6,8 @@ Runs in the order service (owner only), once a day after the close, and on start
 
     signals   orb5: the ORB · RVOL ≥ 5 book's trades of the day (runs/paper/intraday5.json), each with its time, entry,
               stop, target, how it ended and its result after Groww's charges
-              rsi60: the RSI 60 board's signals of the day (Supabase /api/rsi60/live, "today"), watched until they earn
-              their way in (learning.WATCHED)
+              rsi60: the RSI 60 board's signals of the day (Supabase /api/rsi60/live, "today"), taken only with more
+              than LEAST ₹ from the entry to the target
     stages    each signal goes through the 9 stages of README.md and leaves a trace: one line a stage, passed or not
     paper     a ₹2,00,000 purse, 1 % of it at risk a trade (the book's sizing)
     live      SHADOW ONLY: the same trades sized on the owner's real Groww cash (order_service.wallet), with the orders
@@ -146,15 +146,28 @@ def rsi_signals(board: dict | None, day: str, moves: dict[str, float]) -> list[d
     return out
 
 
+# the stock agent's own fixed rules (user, 2 Jan 2027: "in stock in agent only take stocks in rsi who potential is more than 30")
+LEAST = {"rsi60": 30.0}                                       # ₹ from the entry to the target, more than this
+GUARD = L.Guard(apart=True)                                   # 3 trades and -2R a day for breakouts, the same again for RSI 60
+
+
+def too_small(s: dict) -> str | None:
+    """Why a signal's potential is too small to trade; None when it is enough or its source has no such rule."""
+    least = LEAST.get(s["source"])
+    gap = abs((s.get("target") or s["entry"]) - s["entry"])
+    return None if least is None or round(gap, 2) > least else f"potential ₹{gap:,.2f}, not over ₹{least:g}"
+
+
 # ---- one day through the stages -----------------------------------------------------------------------------------
 
-def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float | None, guard: L.Guard = L.Guard()) -> dict:
+def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float | None, guard: L.Guard = GUARD) -> dict:
     """Every signal of ``day`` through the stages, oldest first. Books paper (and live shadow when on), journals every
     signal, nudges the scores. Returns the day's record (its traces)."""
     p, lv = book["paper"], book["live"]
     live_on = lv["on"]
     day_rec = {"day": day, "signals": [], "paper": {"r": 0.0, "net": 0.0, "n": 0}, "live": {"on": live_on, "r": 0.0, "net": 0.0, "n": 0, "cash": cash}}
-    n, tot = 0, 0.0
+    n: dict[str, int] = {}
+    tot: dict[str, float] = {}
     eq0 = p["equity"]
     for s in sorted(signals, key=lambda x: x["at"]):
         tr = traits(s["at"], s["side"], s.get("rvol"), s["stop_pct"], s.get("nifty") or 0.0)
@@ -163,22 +176,24 @@ def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float 
         score = sc.expect(scored)
         trace = [["Scout", True, f'{SOURCES[s["source"]]}: {s["side"]} {s["sym"]} at {s["at"]}, entry {s["entry"]}'
                   + (f', volume {s["rvol"]:.1f}x' if s.get("rvol") else "")]]
-        why = ru.why_not(scored, score)
+        small = too_small(s)
+        why = small or ru.why_not(scored, score)
         if why == "this source is off":
             why = "watched: journaled with what it would make, not traded" if s["source"] in L.WATCHED else "this source is switched off"
         trace.append(["Analyst", not why, f"score {score:+.2f}R; " + (why or f"rules v{ru.v}: pass")])
         taken = False
         if not why:
             trace.append(["News", True, "no results today"])                         # results days: not wired yet
-            if tot <= guard.stop_day_r:
+            k = s["source"] if guard.apart else ""
+            if tot.get(k, 0.0) <= guard.stop_day_r:
                 why = "day stopped at -2R"
-            elif n >= guard.max_trades:
-                why = "3 trades already today"
-            trace.append(["Risk guard", not why, why or f"trade {n + 1} of {guard.max_trades}, day {tot:+.2f}R"])
+            elif n.get(k, 0) >= guard.max_trades:
+                why = f"{guard.max_trades} trades already today"
+            trace.append(["Risk guard", not why, why or f"trade {n.get(k, 0) + 1} of {guard.max_trades}, day {tot.get(k, 0.0):+.2f}R"])
         if not why:
             taken = True
-            n += 1
-            tot += s["r"]
+            n[k] = n.get(k, 0) + 1
+            tot[k] = tot.get(k, 0.0) + s["r"]
             risk_rs = eq0 * RISK
             qty = int(risk_rs // max(0.05, abs(s["entry"] - s["stop"])))
             note = f"paper: {qty} x {s['sym']} {s['side']} at {s['entry']}, stop {s['stop']}"
@@ -202,15 +217,18 @@ def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float 
             trace.append(["Trade", True, note])
             trace.append(["Manager", s["r"] > 0, f'{s["ended"]}: {s["r"]:+.2f}R'])
         trace.append(["Journal", True, f'saved; {"made" if taken else "would have made"} {s["r"]:+.2f}R'])
-        d = sc.nudge(scored, s["r"])
-        trace.append(["Coach", True, f"{SOURCES[s['source']]} scores moved {d:+.3f}"])
-        book["journal"].append({"day": day, "at": s["at"], "source": s["source"], "traits": tr, "cands": [], "r": s["r"], "taken": taken})
+        if small:
+            trace.append(["Coach", True, "not used to learn: the fixed rules never take one like it"])
+        else:
+            d = sc.nudge(scored, s["r"])
+            trace.append(["Coach", True, f"{SOURCES[s['source']]} scores moved {d:+.3f}"])
+            book["journal"].append({"day": day, "at": s["at"], "source": s["source"], "traits": tr, "cands": [], "r": s["r"], "taken": taken})
         day_rec["signals"].append({**s, "traits": tr, "score": round(score, 3), "taken": taken, "why": why, "trace": trace})
     p["equity"] = round(eq0 + day_rec["paper"]["net"], 2)
     return day_rec
 
 
-def weekly(book: dict, st: L.State, day: str, propose=L.propose) -> list[dict]:
+def weekly(book: dict, st: L.State, day: str, propose=L.propose, guard: L.Guard = GUARD) -> list[dict]:
     """The weekly big lesson (Fridays): proposals from the last 40 days, each examined on older days neither version was
     built from. Returns the exam lines for the day's trace. ``propose``: the index agent passes its own sources."""
     days = sorted({e["day"] for e in book["journal"]})
@@ -224,7 +242,7 @@ def weekly(book: dict, st: L.State, day: str, propose=L.propose) -> list[dict]:
             continue
         unseen = [[e for e in book["journal"] if e["day"] == d] for d in older]
         new_rules = dict(st.rules, **{p.source: p.rules})
-        old_r, new_r, g1, g2 = L.exam(st.rules, new_rules, unseen, st.scores)
+        old_r, new_r, g1, g2 = L.exam(st.rules, new_rules, unseen, st.scores, guard)
         ok = L.adopt(p, old_r, new_r, g1, g2)
         if ok:
             st.rules[p.source] = p.rules
@@ -346,7 +364,7 @@ def view() -> dict:
         "live": {**lv, "shadow": True},
         "promote": {"trades": p["trades"], "need_trades": PROMOTE["trades"], "r": round(p["r"], 2),
                     "recent_r": round(sum(d["paper"]["r"] for d in recent), 2), "days": PROMOTE["days"], "demote_r": DEMOTE_R},
-        "sources": {k: {"name": SOURCES[k], "on": st.rules[k].on, "v": st.rules[k].v, "stop": [NAMES.get(t, t) for t in st.rules[k].stop],
+        "sources": {k: {"name": SOURCES[k], "on": st.rules[k].on, "v": st.rules[k].v, "stop": [NAMES.get(t, t) for t in st.rules[k].stop], "least": LEAST.get(k),
                         "g": round(st.scores[k].g, 3), "w": {NAMES.get(t, t): round(v, 3) for t, v in sorted(st.scores[k].w.items())}}
                     for k in SOURCES},
         "today": b.get("today"), "days": b["days"][-10:][::-1], "history": b["history"][:30], "index": _index_view(),

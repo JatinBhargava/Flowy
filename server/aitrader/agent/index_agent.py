@@ -476,7 +476,7 @@ def close_day(book: dict, st: L.State) -> dict | None:
     book.pop("today")
     rec = {"day": t["day"], "signals": t["signals"], "paper": t["paper"], "live": t["live"]}
     if date.fromisoformat(t["day"]).weekday() == 4:
-        rec["exam"] = P.weekly(book, st, t["day"], _propose)
+        rec["exam"] = P.weekly(book, st, t["day"], _propose, L.Guard())
         rec["exam"] += [x for x in (plan_exam(book, t["day"]), line) if x]
     book["days"] = (book["days"] + [rec])[-P.KEEP_DAYS:]
     book["booked"] = (book["booked"] + [t["day"]])[-400:]

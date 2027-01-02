@@ -31,8 +31,8 @@ MIN_N_SOURCE = 48    # signals a source needs before it can be switched off or o
 MIN_N_NEW = 40       # signals a candidate indicator needs before it can be used
 STOP_AT = -0.15      # stop taking what averages below this (R a signal, after costs)
 START_AT = 0.05      # a watched source is switched on only when it averages at least this (a real edge after costs)
-WATCHED = {"rsi60"}  # sources that start in watch mode (user, 24 Dec 2026: "not necessarily need to use rsi60, use as
-                     # needed, can modify based on results"): journaled with what they would have made, not traded
+WATCHED: set[str] = set()   # sources that start in watch mode: journaled with what they would have made, not traded. RSI 60 was one to
+                     # 2 Jan 2027, when the owner switched it on for paper (panda.LEAST)
 BETTER_BY = 0.20     # a candidate's side must also average this much worse than the source's other signals
 MARGIN = 1.0         # new rules must make this many R more than the old ones in the exam
 MARGIN_NEW = 2.0     # ... and this many for a new indicator, and do better in both halves of the exam days
@@ -94,24 +94,28 @@ def scored(e: dict, rules: Rules) -> list[str]:
 
 @dataclass(frozen=True)
 class Guard:
-    """The risk guard: fixed, across both sources. Learning never changes these (frozen on purpose)."""
+    """The risk guard: fixed. Learning never changes these (frozen on purpose). ``apart``: each source has its own count and day's R
+    (the stock agent, since RSI 60 trades too: its many signals would take every place of the breakouts); else all share them."""
     max_trades: int = 3
     stop_day_r: float = -2.0
+    apart: bool = False
 
     def day(self, entries: list[dict], rules: dict[str, Rules], scores: dict[str, Scores]) -> float:
         """What one day makes under these rules: its signals in time order, results days skipped (the News step)."""
-        n, tot = 0, 0.0
+        n: dict[str, int] = {}
+        tot: dict[str, float] = {}
         for e in sorted(entries, key=lambda x: x.get("at", "")):
-            if n >= self.max_trades or tot <= self.stop_day_r:
-                break
             src = e.get("source", "orb5")
+            k = src if self.apart else ""
+            if n.get(k, 0) >= self.max_trades or tot.get(k, 0.0) <= self.stop_day_r:
+                continue
             ru, sc = rules.get(src, Rules()), scores.get(src, Scores())
             t = scored(e, ru)
             if "results" in e["traits"] or ru.why_not(t, sc.expect(t)):
                 continue
-            n += 1
-            tot += e["r"]
-        return tot
+            n[k] = n.get(k, 0) + 1
+            tot[k] = tot.get(k, 0.0) + e["r"]
+        return sum(tot.values())
 
 
 def _stats(entries: list[dict], key) -> dict[str, tuple[int, float]]:
@@ -227,6 +231,8 @@ def load(path: Path) -> State:
     st = State()
     st.scores.update({k: Scores(**v) for k, v in d.get("scores", {}).items()})
     st.rules.update({k: Rules(**v) for k, v in d.get("rules", {}).items()})
+    if (r := st.rules["rsi60"]) == Rules(on=False):            # still as it began, only watched: on since 2 Jan 2027. The exam may switch it off
+        r.on = True
     st.history = d.get("history", [])
     return st
 

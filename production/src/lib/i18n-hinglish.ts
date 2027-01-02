@@ -2639,6 +2639,7 @@ export const HINGLISH: Record<string, string> = {
   "{0} is not on the invite list, so nothing is shown. Ask the owner to add it, or use another account.": "{0} invite list mein nahi hai, isliye kuch nahi dikhaya gaya. Owner se ise add karne ko kahein, ya doosra account use karein.",
   "This account has no access": "Is account ko access nahi hai",
   "Use another account": "Doosra account use karein",
+  "Takes only signals with a potential (entry to target) over ₹{0} and a score of −0.10R or more. It has its own 3 trades a day.": "Sirf woh signals leta hai jinka potential (entry se target) ₹{0} se zyada aur score −0.10R ya zyada ho. Iske apne 3 trades roz hain.",
   "No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.": "Aaj abhi koi signal nahi. Breakouts 09:30 se, RSI 60 signals jaise aayein.",
   "Nothing closed yet: the first day closes after today's close.": "Abhi kuch band nahi: pehla din aaj ke close ke baad.",
   "Paper only, and live is a shadow: it writes down the orders it would send on your Groww cash and never sends one.": "Sirf paper, aur live ek shadow hai: yeh aapke Groww cash par bheje jaane wale orders likhta hai, kabhi bhejta nahi.",
