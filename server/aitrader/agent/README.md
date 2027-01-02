@@ -133,6 +133,11 @@ day is marked and doesn't count for switching live on. A break in the first 5 mi
 
 RSI 60 at the same size and charges: −0.240 ± 0.034.
 
+**09:30 from the live feed** (user, 2 Jan 2027: "but now we are getting data with the event right at 9.30"): the 09:30 picks are made at 09:30:02 from Groww's
+feed, so its early breaks are entered on time (the first column). Compared with the candles on 30, 31 Dec and 1 Jan: the same stocks, highs and lows
+(the minutes before the feed opened taken from the candles; live they come from Groww's day high and low). The 09:33 scan checks them and logs the
+difference. If the feed is incomplete, breaks count from 09:35. The 09:45 window stays at 09:50: its early breaks made less than the later ones.
+
 **Trailing SL for stocks** (user, 2 Jan 2027: "use it"): `panda.TRAIL`, moved as each 5-minute candle ends, no target. Breakouts: at 2R the SL goes to 2R, then
 up each 0.5R (+0.092R a trade on 3,379 of 2020-26; the 2R target +0.091R; closer trails +0.013R to +0.070R). RSI 60: from 1R, 1R behind the best price.
 On 67,037 signals over ₹30 of 2020-26 (`runs/rsi60_trail_study.py`, after a flat 0.05R): the day's first 3 −0.113R each against −0.163R with the

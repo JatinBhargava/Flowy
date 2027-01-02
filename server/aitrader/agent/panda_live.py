@@ -297,6 +297,10 @@ def tick(now: datetime | None = None) -> None:
     from .. import live_px
     now = now or datetime.now(IST)
     day = now.date().isoformat()
+    try:
+        breakouts.WATCH.prepare(now)
+    except Exception:                                         # noqa: BLE001 - the scan's picks at 09:33 are there without it
+        log.exception("panda: no breakout picks from the feed")
     for s in breakouts.WATCH.check(live_px.PX.snapshot() or {}, now):
         take({**s, "nifty": _nifty(s["at"], day)}, now)
     with _LOCK:

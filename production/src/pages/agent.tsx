@@ -249,7 +249,7 @@ function Log({ a, index, own, money, onRead }: { a: Pick<AgentView, "today" | "d
         <button type="button" onClick={() => onRead()} className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><RefreshCw className="size-3.5" />{tt("Refresh")}</button>
       </div>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Decided the moment each signal comes; followed on the live price to its stop, target or 15:14.")}</p>
-      {a.today?.signals.length ? <div className="mc-card mb-8 overflow-hidden"><Day d={a.today} open live money={money} /></div> : <p className="mb-8 text-sm text-muted-foreground">{index ? tt("No signal yet today. MACD + RSI signals on 5 and 15 minutes, as they are confirmed.") : tt("No signal yet today. Breakouts from 09:35 and 09:50, RSI 60 signals as they come.")}</p>}
+      {a.today?.signals.length ? <div className="mc-card mb-8 overflow-hidden"><Day d={a.today} open live money={money} /></div> : <p className="mb-8 text-sm text-muted-foreground">{index ? tt("No signal yet today. MACD + RSI signals on 5 and 15 minutes, as they are confirmed.") : tt("No signal yet today. Breakouts from 09:30 and 09:50, RSI 60 signals as they come.")}</p>}
 
       <Head className="mb-1 font-semibold">{tt("Days")}</Head>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Newest first, closed after 16:20.")}</p>
@@ -505,7 +505,7 @@ function Source({ id, s, checked }: { id: string; s: AgentSource; checked?: bool
       <p className="mb-3 text-sm text-muted-foreground">
         {!s.on ? tt("Journaled with what each signal would make, not traded. Switched on only with +0.05R a signal over 48 signals, then the exam.")
           : s.stop.length ? tt("Skips: {0}", { 0: s.stop.join(", ") }) : s.least ? tt("Takes only signals with a potential (entry to target) over ₹{0} and a score of −0.10R or more. It has its own 3 trades a day.", { 0: s.least }) : checked ? tt("Takes every signal that passes the checks and has a score of −0.10R or more.") : tt("Takes every signal with a score of −0.10R or more.")}
-        {id.startsWith("orb") && ` ${id === "orb945" ? tt("The range is the 09:30 to 09:45 candle; breaks count from 09:50.") : tt("The range is 09:15 to 09:30; breaks count from 09:35.")}`}
+        {id.startsWith("orb") && ` ${id === "orb945" ? tt("The range is the 09:30 to 09:45 candle; breaks count from 09:50.") : tt("The range is 09:15 to 09:30. Its stocks come from the live feed at 09:30, so breaks count at once; if the feed is incomplete, from 09:35.")}`}
         {s.trail && ` ${id === "rsi60" ? tt("From 1R on, its SL follows 1R behind the best price. No target.") : tt("It doesn't sell at 2R: the SL moves there to lock the profit, then up with every further 0.5R.")}`}
       </p>
       {rows.length ? <div className="space-y-1.5">{bar(tt("Average signal"), s.g, true)}{rows.map(([k, x]) => bar(k, x))}</div> : <p className="text-xs text-muted-foreground">{tt("No scores yet: they move after every signal.")}</p>}

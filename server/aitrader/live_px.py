@@ -38,6 +38,7 @@ class Prices:
         self.ts: dict[str, float] = {}             # the feed's time of a stock's last price, ms
         self.seeded: set[str] = set()              # stocks whose day high and low a pulse gave
         self.dirty: set[str] = set()
+        self.last_pulse = 0.0                      # when a pulse last brought Groww's day highs and lows (time.time())
         self.last_feed = 0.0                       # when the feed last brought a new price (time.time())
 
     def _roll(self, day: date) -> None:
@@ -67,6 +68,7 @@ class Prices:
         now_ms = _time.time() * 1000 if now_ms is None else now_ms
         with self.lock:
             self._roll(day)
+            self.last_pulse = now_ms / 1000
             for s, (last, hi, lo) in got.items():
                 v = self.px.get(s)
                 fresh = now_ms - self.ts.get(s, 0) < FRESH_MS

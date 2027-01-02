@@ -110,3 +110,65 @@ def test_the_trail_lives_through_save_and_load(tmp_path, monkeypatch):
     assert go(105.2, 9, 55)["trail"] == 105.05
     x = go(105.0, 9, 56)
     assert x["state"] == "closed" and "trailing stop" in x["ended"] and x["r"] == pytest.approx(1.925, abs=0.01)
+
+
+# ---- the 09:30 picks from the live feed
+
+def feed(monkeypatch, pulse=(9, 29, 50), began="09:16:36", stocks=200):
+    """A morning: SRF at 6x its usual volume, ranging 98-102 (its high came before the feed opened), and quiet stocks."""
+    from datetime import date
+    from aitrader import live_px, orb_live
+    day, names = date(2027, 1, 4), ["SRF"] + [f"Q{i}" for i in range(stocks - 1)]
+    px = live_px.Prices()
+    px.pulse({n: [100.0, 102.0, 98.5] for n in names}, day, at(*pulse).timestamp() * 1000)
+    monkeypatch.setattr(live_px, "PX", px)
+    rec = orb_live.Recorder(day)
+    rec.began = began
+    for n in names:
+        rec.bars["detailed"][n] = {"09:20": [100, 101, 99, 100, 3000.0, 0, 0], "09:25": [100, 101, 98, 100, 6000.0 if n == "SRF" else 1000.0, 0, 0],
+                                   "09:30": [105, 105, 105, 105, 9e9, 0, 0]}
+    monkeypatch.setattr(orb_live, "REC", rec)
+    monkeypatch.setattr(B, "usual", lambda d: {n: (1000.0, 4.0) for n in names})
+    w = B.Watch()
+    w.prepare(at(9, 29, 56)), w.prepare(at(9, 30, 3))
+    return w
+
+
+def test_the_feed_gives_the_0930_picks_at_once(monkeypatch):
+    w = feed(monkeypatch)
+    (p,) = w.picks["orb5"]
+    assert (p["sym"], p["rvol"], p["hi"], p["lo"]) == ("SRF", 6.0, 102.0, 98.0)     # Groww's day high, the feed's low; 09:30's own candle not counted
+    (s,) = w.check({"SRF": [102.3]}, at(9, 30, 8))
+    assert s["skip"] is None and s["at"] == "09:30" and s["entry"] == 102.3
+    w.scan(scan(stock(more=[bar("09:45", 100.5, 99.5)])))
+    assert [x["source"] for x in w.check({"SRF": [102.5]}, at(9, 51))] == ["orb945"] and len(w.picks["orb5"]) == 1  # the scan doesn't tell it again
+
+
+def test_the_scan_corrects_the_feeds_picks(monkeypatch):
+    w = feed(monkeypatch)
+    w.picks["orb5"].append({**w.picks["orb5"][0], "sym": "WRONG", "told": False})
+    w.scan(scan({**stock(), "atr_rs": 3.9}, stock("NEW", 9)))
+    assert [p["sym"] for p in w.picks["orb5"]] == ["SRF", "NEW"] and w.picks["orb5"][0]["atr"] == 3.9
+    got = {s["sym"]: s for s in w.check({"NEW": [103.0], "SRF": [103.0]}, at(9, 34)) if s["source"] == "orb5"}
+    assert got["SRF"]["skip"] is None and got["NEW"]["skip"] == B.SOON               # the one the feed missed: from 09:35, as before
+
+
+@pytest.mark.parametrize("bad", [{"pulse": (9, 20, 0)}, {"began": "09:28:30"}, {"stocks": 100}])
+def test_an_incomplete_feed_gives_no_picks(monkeypatch, bad):
+    w = feed(monkeypatch, **bad)
+    assert w.picks == {}
+    w.scan(scan(stock()))                                                             # the scan's, breaks from 09:35
+    (s,) = [x for x in w.check({"SRF": [103.0]}, at(9, 34)) if x["source"] == "orb5"]
+    assert s["skip"] == B.SOON
+
+
+def test_usual_volume_and_atr_from_the_mornings_files(tmp_path):
+    import pandas as pd
+    day = at(9, 15).date()
+    days = pd.bdate_range(end="2027-01-01", periods=25)
+    i = pd.DatetimeIndex([d + pd.Timedelta(hours=9, minutes=m) for d in days for m in (15, 20, 25, 30)], tz=IST)
+    c = pd.DataFrame({"open": 100.0, "high": 101.0, "low": 99.0, "close": 100.0, "volume": [100, 200, 300, 9999] * 25}, index=i)
+    dd = pd.DataFrame({"open": 100.0, "high": 102.0, "low": 98.0, "close": 100.0}, index=days)
+    assert B.usual(day, tmp_path) == {}
+    pd.to_pickle({"SRF": c, "_requested": ["SRF"]}, tmp_path / "intra-hist-20270104-groww.pkl"), pd.to_pickle({"SRF": dd}, tmp_path / "daily-20270104.pkl")
+    assert B.usual(day, tmp_path) == {"SRF": (600.0, 4.0)}

@@ -187,7 +187,7 @@ def compare(scan: dict) -> dict | None:
                 cs = [c for c in p.get("candles") or [] if c["t"] < b]
                 inside = [c for c in cs if c["t"] >= a]
                 rv = [x for x in p.get("rv") or [] if x[0] <= b]
-                if len(inside) < 3 or not rv:
+                if len(inside) < 3 or not rv or min(c["l"] for c in inside) <= 0:      # a broken candle (CUPID, 1 Jan 2027: low 0)
                     continue
                 q = {**p, "candles": cs, "price": cs[-1]["c"], "rv": rv, "rvol": rv[-1][1]}
                 truth.append(q)

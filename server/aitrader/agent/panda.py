@@ -282,7 +282,7 @@ def lived(book: dict) -> int:
 
 
 # each rule on 2020-26, R a trade after charges, its first 3 trades of a day (runs/orb_late_entry_study.py, rsi60_trail_study.py at the agent's own size)
-PAST = {"orb5": 0.033, "orb945": 0.098, "rsi60": -0.240}
+PAST = {"orb5": 0.041, "orb945": 0.098, "rsi60": -0.240}
 
 
 def results(book: dict) -> dict:
