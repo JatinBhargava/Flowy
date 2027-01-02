@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react"
+import { Fragment, lazy, Suspense, useState } from "react"
 
 import type { Show } from "@/components/levels-chart"
 import { Orders } from "@/components/volume-delta"
@@ -58,7 +58,7 @@ function Meeting({ r, c }: { r: LevelRow; c?: ChartRow["profile"]["1"] }) {
 const READ: Record<Leg["read"], string> = { long: tt("new buying"), short: tt("new selling"), cover: tt("sellers closing"), unwind: tt("buyers closing"), flat: tt("little change"), both: "–" }
 function Strikes({ c, px }: { c: ChartRow; px: number }) {
   const s = c.strikes!
-  const near = s.reduce((a, b) => (Math.abs(b.strike - px) < Math.abs(a.strike - px) ? b : a)).strike
+  const here = s.findIndex((x) => x.strike <= px) // the price's own line goes above the first strike below it
   const legs = s.flatMap((x) => [x.call, x.put]).filter((l): l is Leg => !!l)
   const both = legs.some((l) => l.read === "both")
   const says = legs.some((l) => l.read !== "both" && l.read !== "flat") // else the columns would be empty
@@ -81,11 +81,14 @@ function Strikes({ c, px }: { c: ChartRow; px: number }) {
             </tr>
           </thead>
           <tbody className="divide-y">
-            {s.map((x) => (
-              <tr key={x.strike} className={cn(x.strike === near && "bg-muted/60")}>
-                <th scope="row" className="py-1.5 pr-2 pl-4 text-left font-medium sm:pl-5">{whole(x.strike)}</th>
-                {cell(x.call, false)}{cell(x.put, true)}
-              </tr>
+            {s.map((x, i) => (
+              <Fragment key={x.strike}>
+                {i === here && i > 0 && <tr className="bg-foreground text-background"><th scope="row" colSpan={says ? 7 : 5} className="px-4 py-1.5 text-left font-medium sm:px-5">{whole(px)} <span className="font-normal">· {tt("price is here")}</span></th></tr>}
+                <tr>
+                  <th scope="row" className="py-1.5 pr-2 pl-4 text-left font-medium sm:pl-5">{whole(x.strike)}</th>
+                  {cell(x.call, false)}{cell(x.put, true)}
+                </tr>
+              </Fragment>
             ))}
           </tbody>
         </table>

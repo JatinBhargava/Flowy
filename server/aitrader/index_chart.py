@@ -9,7 +9,7 @@ volume profile by price"; "yes"). NIFTY and BANK NIFTY. Shown only: no agent and
     CHECKED  28 Dec - 1 Jan: the near options' volume by price had its POC within 10 points (NIFTY) and 60 (BANK NIFTY) of the futures'.
              Most of the shape is where price spent its time
     DAYS     each day from the contract nearest that day. A day Groww has no candles for (31 Dec 2026) is left out, and the page says how many count
-    BUILDUP  the AROUND strikes each side of the index: price and open interest against the day before. Own sum: Groww's oi_day_change is wrong
+    BUILDUP  the AROUND strikes above and below the index (user, 2 Jan 2027: "show 10 5 above the range, 5 below"): price and open interest against the day before. Own sum: Groww's oi_day_change is wrong
              (on 1 Jan 18,925 where its own two figures differ by 29,115), and so is its chain's volume (65 times too low).
              On 1 Jan the call and the put of nearly every strike both fell, from time passing: where the two move the same way the read is "both"
     SAVED    "/api/levels/chart" after every 5-minute candle and once after the close
@@ -30,7 +30,7 @@ log = logging.getLogger("aitrader.index_chart")
 
 KEY = "/api/levels/chart"
 NAMES = {"NIFTY": ("NIFTY 50", 10), "BANKNIFTY": ("BANK NIFTY", 25)}   # the page's name, the height of one bar in points
-SPANS, AREA, HOUR, AROUND = (1, 5), 0.70, "30min", 2
+SPANS, AREA, HOUR, AROUND = (1, 5), 0.70, "30min", 5
 OPEN, LAST, AFTER = time(9, 16), time(15, 29), time(15, 36)
 SMALL_OI, SMALL_PX = 3.0, 1.0                                          # %: less than this says nothing
 
@@ -108,9 +108,9 @@ def strikes(chain: dict, before) -> list[dict]:
     if not spot or not rows:
         return []
     ks = sorted(rows)
-    at = ks.index(min(ks, key=lambda k: abs(k - spot)))
+    at = sum(k <= spot for k in ks)                                    # a strike at the price counts as below
     out = []
-    for k in reversed(ks[max(0, at - AROUND):at + AROUND + 1]):
+    for k in reversed(ks[max(0, at - AROUND):at + AROUND]):
         r = {"strike": k}
         for leg, name in (("CE", "call"), ("PE", "put")):
             x = rows[k].get(leg) or {}

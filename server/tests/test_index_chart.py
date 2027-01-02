@@ -40,10 +40,10 @@ def test_buildup(px, oi, read):
 
 def test_strikes_round_the_index():
     leg = lambda s: {"trading_symbol": s, "ltp": 110, "open_interest": 129.3}  # noqa: E731
-    chain = {"underlying_ltp": 25275, "strikes": {str(k): {"CE": leg(f"C{k}"), "PE": leg(f"P{k}")} for k in range(25000, 25600, 50)}}
+    chain = {"underlying_ltp": 25275, "strikes": {str(k): {"CE": leg(f"C{k}"), "PE": leg(f"P{k}")} for k in range(24900, 25700, 50)}}
     got = X.strikes(chain, lambda s: None if s == "P25300" else (100, 100))
-    assert [r["strike"] for r in got] == [25350, 25300, 25250, 25200, 25150]
-    assert "put" not in got[1] and got[1]["call"] == {"px": 110, "chg": 10.0, "oi": 129, "oi_chg": 29.3, "read": "long"}
+    assert [r["strike"] for r in got] == [25500, 25450, 25400, 25350, 25300, 25250, 25200, 25150, 25100, 25050]      # 5 above 25,275, 5 below
+    assert "put" not in got[4] and got[4]["call"] == {"px": 110, "chg": 10.0, "oi": 129, "oi_chg": 29.3, "read": "long"}
     assert got[0]["call"]["read"] == got[0]["put"]["read"] == "both"                # both dearer: volatility, not buyers of either
     assert [X.strikes(chain, lambda s: (100 if s[0] == "C" else 120, 100))[0][k]["read"] for k in ("call", "put")] == ["long", "short"]
     assert X.strikes({}, lambda s: None) == []
