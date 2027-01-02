@@ -17,14 +17,19 @@ def test_volume_lands_at_the_indexs_price():
     fut = df([("09:15", 125, 130, 110, 125, 200), ("09:16", 125, 125, 125, 125, 50), ("15:45", 999, 999, 999, 999, 999)])
     idx = df([("09:15", 25, 30, 10, 25, 0), ("09:16", 25, 25, 25, 25, 0)])          # the future stands 100 above
     got = X.by_price(fut, idx, 10)
-    assert got == {1: 100, 2: 150, 3: 0}                                            # 10-20 and 20-30 share the first; the second is all at 25
+    assert got == {1: (100, 50), 2: (150, 75), 3: (0, 0)}                                            # 10-20 and 20-30 share the first; the second is all at 25
     assert X.by_price(pd.DataFrame(columns=fut.columns), idx, 10) == {}             # Groww's answer for a day it does not have
     assert X.by_price(fut, idx[:0], 10) == {}                                       # no index candles: no price to put it at
 
 
+def test_which_part_rose():
+    f = df([("09:15", 10, 10, 10, 10, 1), ("09:16", 10, 12, 10, 12, 1), ("09:17", 12, 12, 11, 11, 1), ("09:18", 12, 12, 12, 12, 1), ("09:19", 11, 11, 11, 11, 1)])
+    assert X.rose(f).tolist() == [0.5, 1, 0, 1, 0]                                  # the last two did not move: with their step from the one before
+
+
 def test_profile_value_area():
-    p = X.profile([{10: 65, 11: 650}, {}, {12: 325, 14: 65}], 10, 65)
-    assert p == {"low": 100, "step": 10, "vol": [1, 10, 5, 0, 1], "poc": 115, "area": [110, 130], "days": 2}
+    p = X.profile([{10: (65, 0), 11: (650, 325)}, {}, {12: (325, 65), 14: (65, 65)}], 10, 65)
+    assert p == {"low": 100, "step": 10, "vol": [1, 10, 5, 0, 1], "up": [0, 5, 1, 0, 1], "poc": 115, "area": [110, 130], "days": 2}
     assert X.profile([{}, {}], 10, 65) is None
 
 
@@ -57,7 +62,7 @@ def test_each_day_from_its_own_contract():
 def test_finished_days_are_asked_once_and_a_missing_one_is_told(monkeypatch):
     asked = []
     m = X.Maker(date(2027, 1, 4), C)
-    monkeypatch.setattr(m, "one_day", lambda g, u, t, fut: asked.append(t) or ({} if t.day == 31 else {2500: 650}))
+    monkeypatch.setattr(m, "one_day", lambda g, u, t, fut: asked.append(t) or ({} if t.day == 31 else {2500: (650, 325)}))
     days = [date(2026, 12, 30), date(2026, 12, 31), date(2027, 1, 1), date(2027, 1, 4)]
     r = m.row(None, "NIFTY", days, None)
     assert r["profile"]["5"]["days"] == 3 and r["asked"] == {"1": 1, "5": 4} and r["profile"]["1"]["vol"] == [10]
@@ -69,7 +74,7 @@ def test_one_index_failing_leaves_the_other(monkeypatch):
     from aitrader import index_options
     monkeypatch.setattr(index_options, "contracts", lambda d: [])
     m = X.Maker(date(2027, 1, 4), {**C, "BANKNIFTY": {**C["NIFTY"], "lot": 30}})
-    monkeypatch.setattr(m, "one_day", lambda g, u, t, fut: {2500: 650} if u == "NIFTY" else 1 / 0)
+    monkeypatch.setattr(m, "one_day", lambda g, u, t, fut: {2500: (650, 325)} if u == "NIFTY" else 1 / 0)
     out = X.make(None, m, {u: [date(2027, 1, 4)] for u in m.c}, datetime(2027, 1, 4, 10, 0, tzinfo=IST))
     assert out["ok"] and [r["name"] for r in out["rows"]] == ["NIFTY 50"]
 

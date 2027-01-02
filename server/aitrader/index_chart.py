@@ -4,6 +4,8 @@ volume profile by price"; "yes"). NIFTY and BANK NIFTY. Shown only: no agent and
     PROFILE  futures volume by price, from 1-minute candles: a candle's volume is spread evenly over its range, moved by what the future stood
              above the index in that HOUR. An estimate: Groww gives no list of trades. POC: the price with the most; the value area: the
              prices round it that hold AREA of it
+    COLOUR   (user, 2 Jan 2027: "in volume profile show colour was buy or sell") the part traded in candles that rose, by 1-minute candle; one that
+             ended where it began goes with its step from the candle before. Which way price went, not who bought: Groww does not tell that
     CHECKED  28 Dec - 1 Jan: the near options' volume by price had its POC within 10 points (NIFTY) and 60 (BANK NIFTY) of the futures'.
              Most of the shape is where price spent its time
     DAYS     each day from the contract nearest that day. A day Groww has no candles for (31 Dec 2026) is left out, and the page says how many count
@@ -39,44 +41,55 @@ def shift(fut: pd.DataFrame, idx: pd.DataFrame) -> pd.Series:
     return d.groupby(d.index.floor(HOUR)).transform("median").fillna(d.median())
 
 
-def by_price(fut: pd.DataFrame, idx: pd.DataFrame, step: float) -> dict[int, float]:
-    """{bar: volume} of one day at the index's prices; a bar holds the prices from ``bar * step`` up to the next."""
+def rose(fut: pd.DataFrame) -> np.ndarray:
+    """Of each candle's volume, the part that counts as rising: 1, 0, or 0.5 where price did not move at all."""
+    d = np.sign(fut["close"].to_numpy(float) - fut["open"].to_numpy(float))
+    step = np.sign(np.diff(fut["close"].to_numpy(float), prepend=fut["open"].iloc[0]))
+    return (np.where(d == 0, step, d) + 1) / 2
+
+
+def by_price(fut: pd.DataFrame, idx: pd.DataFrame, step: float) -> dict[int, tuple[float, float]]:
+    """{bar: (volume, its rising part)} of one day at the index's prices; a bar holds the prices from ``bar * step`` up to the next."""
     if fut.empty or idx.empty:                                         # an empty answer has no times at all
         return {}
     fut = fut.between_time("09:15", LAST)
     s = shift(fut, idx)
     if fut.empty or s.isna().any():
         return {}
-    out: dict[int, float] = {}
-    for h, l, v, k in zip(fut["high"].to_numpy(float), fut["low"].to_numpy(float), fut["volume"].to_numpy(float), s.to_numpy(float)):
+    out: dict[int, tuple[float, float]] = {}
+
+    def add(i: int, v: float, up: float) -> None:
+        a, b = out.get(i, (0.0, 0.0))
+        out[i] = (a + v, b + v * up)
+    for h, l, v, k, up in zip(fut["high"].to_numpy(float), fut["low"].to_numpy(float), fut["volume"].to_numpy(float), s.to_numpy(float), rose(fut)):
         if not v > 0:
             continue
         lo, hi = l - k, h - k
         a, b = int(np.floor(lo / step)), int(np.floor(hi / step))
         if a == b:
-            out[a] = out.get(a, 0) + v
+            add(a, v, up)
             continue
         for i in range(a, b + 1):
-            out[i] = out.get(i, 0) + v * (min(hi, (i + 1) * step) - max(lo, i * step)) / (hi - lo)
+            add(i, v * (min(hi, (i + 1) * step) - max(lo, i * step)) / (hi - lo), up)
     return out
 
 
-def profile(days: list[dict[int, float]], step: float, lot: int) -> dict | None:
-    """The days added up: {low, step, vol (lots, from the lowest bar up), poc, area: [low, high], days}."""
+def profile(days: list[dict[int, tuple[float, float]]], step: float, lot: int) -> dict | None:
+    """The days added up: {low, step, vol (lots, from the lowest bar up), up (of them in rising candles), poc, area: [low, high], days}."""
     days = [d for d in days if d]
     if not days:
         return None
     a, b = min(min(d) for d in days), max(max(d) for d in days)
-    v = np.array([sum(d.get(i, 0) for d in days) for i in range(a, b + 1)])
+    v, up = (np.array([sum(d.get(i, (0, 0))[k] for d in days) for i in range(a, b + 1)]) for k in (0, 1))
     top = i = j = int(v.argmax())
     got = v[top]
     while got < AREA * v.sum():                                        # the larger neighbour joins, as the usual value area does
-        up, dn = v[j + 1] if j + 1 < len(v) else -1, v[i - 1] if i else -1
-        if up >= dn:
-            j, got = j + 1, got + up
+        over, under = v[j + 1] if j + 1 < len(v) else -1, v[i - 1] if i else -1
+        if over >= under:
+            j, got = j + 1, got + over
         else:
-            i, got = i - 1, got + dn
-    return {"low": a * step, "step": step, "vol": [round(x / lot) for x in v], "poc": (a + top + 0.5) * step, "area": [(a + i) * step, (a + j + 1) * step], "days": len(days)}
+            i, got = i - 1, got + under
+    return {"low": a * step, "step": step, "vol": [round(x / lot) for x in v], "up": [round(x / lot) for x in up], "poc": (a + top + 0.5) * step, "area": [(a + i) * step, (a + j + 1) * step], "days": len(days)}
 
 
 def buildup(px: float, px0: float, oi: float, oi0: float) -> dict | None:
@@ -117,7 +130,7 @@ class Maker:
     def __init__(self, day: date, c: dict[str, dict], past: dict[str, list] | None = None):
         self.day, self.c = day, c                                      # index_delta.contracts
         self.expiries = {u: [*(past or {}).get(u, []), x["expiry"]] for u, x in c.items()}
-        self.done: dict[tuple, dict[int, float]] = {}
+        self.done: dict[tuple, dict[int, tuple[float, float]]] = {}
         self.was: dict[str, tuple[float, float] | None] = {}
 
     def minutes(self, g, sym: str, a: date, b: date, seg: str) -> pd.DataFrame:
@@ -127,7 +140,7 @@ class Maker:
             d.index = d.index.tz_convert("Asia/Kolkata").tz_localize(None)
         return d
 
-    def one_day(self, g, u: str, t: date, fut: str) -> dict[int, float]:
+    def one_day(self, g, u: str, t: date, fut: str) -> dict[int, tuple[float, float]]:
         idx = self.minutes(g, f"NSE-{u}", t, t, g.SEGMENT_CASH)
         return by_price(self.minutes(g, fut, t, t, g.SEGMENT_FNO), idx, NAMES[u][1])
 

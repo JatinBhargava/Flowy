@@ -17,9 +17,9 @@ export interface Change {
 export const CHANGES: Change[] = [
   {
     day: "2027-01-02", where: "site",
-    en: "Levels: the chart now zooms and moves like TradingView, and shows the pivot with R1, R2, S1 and S2, futures volume by price, the strikes with the most open options, the orders waiting now and where different lines meet",
-    hi: "Levels: चार्ट अब TradingView की तरह ज़ूम होता और खिसकता है, और पिवट के साथ R1, R2, S1, S2, भाव के हिसाब से फ़्यूचर का वॉल्यूम, सबसे ज़्यादा खुले ऑप्शन वाली स्ट्राइक, अभी रुके ऑर्डर और अलग-अलग लाइनें कहाँ मिलती हैं, यह दिखाता है",
-    hl: "Levels: chart ab TradingView ki tarah zoom hota aur khisakta hai, aur pivot ke saath R1, R2, S1, S2, price ke hisaab se futures volume, sabse zyada open options wali strikes, abhi ruke orders aur alag-alag lines kahan milti hain, yeh dikhata hai",
+    en: "Levels: the chart now zooms and moves like TradingView, and shows the pivot with R1, R2, S1 and S2, futures volume by price, green where price rose and red where it fell, the strikes with the most open options, the orders waiting now and where different lines meet",
+    hi: "Levels: चार्ट अब TradingView की तरह ज़ूम होता और खिसकता है, और पिवट के साथ R1, R2, S1, S2, भाव के हिसाब से फ़्यूचर का वॉल्यूम (चढ़ते भाव में हरा, गिरते में लाल), सबसे ज़्यादा खुले ऑप्शन वाली स्ट्राइक, अभी रुके ऑर्डर और अलग-अलग लाइनें कहाँ मिलती हैं, यह दिखाता है",
+    hl: "Levels: chart ab TradingView ki tarah zoom hota aur khisakta hai, aur pivot ke saath R1, R2, S1, S2, price ke hisaab se futures volume (chadhte price mein hara, girte mein laal), sabse zyada open options wali strikes, abhi ruke orders aur alag-alag lines kahan milti hain, yeh dikhata hai",
   },
   {
     day: "2027-01-02", where: "site",

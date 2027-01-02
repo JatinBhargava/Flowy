@@ -5,7 +5,7 @@ import type { LevelRow } from "./day-levels"
  * volume profile by price"; server: aitrader/index_chart.py, "/api/levels/chart"). Shown only: nothing trades on it.
  */
 /** Futures volume by price: vol[i] lots from low + i * step up to the next step. area: the prices round the poc that hold 70 % of it; days: how many sessions count */
-export interface Profile { low: number; step: number; vol: number[]; poc: number; area: [number, number]; days: number }
+export interface Profile { low: number; step: number; vol: number[]; /** of them, lots traded in 1-minute candles that rose; older saves have none */ up?: number[]; poc: number; area: [number, number]; days: number }
 /** An option against the day before. both: call and put moved the same way, which time or volatility does */
 export type Read = "long" | "short" | "cover" | "unwind" | "flat" | "both"
 export interface Leg { px: number; chg: number; oi: number; oi_chg: number; read: Read }

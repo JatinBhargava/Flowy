@@ -109,6 +109,8 @@ export function ZoneChart({ rows, live }: { rows: LevelRow[]; live: Remote<Index
   const c = extra?.rows?.find((x) => x.name === r?.name)
   if (!r) return null
   const p = c?.profile[span]
+  const sum = (v: number[]) => v.reduce((a, b) => a + b, 0)
+  const rose = p?.up ? Math.round((100 * sum(p.up)) / Math.max(1, sum(p.vol))) : 50
   const d = dataOf(live)
   const o = d?.rows?.find((x) => x.name === r.name)
   const key = "mr-1.5 inline-block h-2.5 w-4 align-[-1px]"
@@ -139,16 +141,24 @@ export function ZoneChart({ rows, live }: { rows: LevelRow[]; live: Remote<Index
         {show.zones && r.blocks?.some((z) => z.broke) && <span>{tt("dashed: broken")}</span>}
         {show.volume && p && (
           <>
-            <span><span aria-hidden className={cn(key, "bg-foreground/35")} />{tt("Futures volume by price; the darker part holds 70% of it")}</span>
+            {p.up ? (
+              <>
+                <span><span aria-hidden className={cn(key, "bg-gain/65")} />{tt("Volume while price rose")}</span>
+                <span><span aria-hidden className={cn(key, "bg-loss/65")} />{tt("Volume while price fell")}</span>
+                <span>{tt("stronger colour: 70% of the volume")}</span>
+              </>
+            ) : <span><span aria-hidden className={cn(key, "bg-foreground/35")} />{tt("Futures volume by price; the darker part holds 70% of it")}</span>}
             <Switch label={tt("Volume of")} all={SPAN} now={span} set={setSpan} show={(x) => (x === "1" ? tt("Last day") : tt("{0} days", { 0: x }))} />
             {p.days < c!.asked[span] && <span>{tt("{0} of {1} days: Groww has no candles for the rest", { 0: p.days, 1: c!.asked[span] })}</span>}
           </>
         )}
       </div>
       {p && show.volume && (
-        <dl className="grid grid-cols-2 gap-x-4 border-t px-4 py-3 text-sm sm:px-5">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3 border-t px-4 py-3 text-sm sm:px-5 md:grid-cols-3">
           <div><dt className="text-xs text-muted-foreground">{tt("POC: the price with the most volume")}</dt><dd className="font-semibold">{whole(p.poc)}</dd></div>
           <div><dt className="text-xs text-muted-foreground">{tt("Value area: 70% of the volume")}</dt><dd className="font-semibold">{whole(p.area[0])}–{whole(p.area[1])}</dd></div>
+          {p.up && <div><dt className="text-xs text-muted-foreground">{tt("Traded while price rose / fell")}</dt><dd className="font-semibold"><span className="text-gain">{rose}%</span> / <span className="text-loss">{100 - rose}%</span></dd></div>}
+          {p.up && <p className="col-span-full text-xs leading-relaxed text-muted-foreground">{tt("The colours say which way price went in each minute, not who bought or sold: Groww does not send that.")}</p>}
         </dl>
       )}
       <Meeting r={r} c={p} />

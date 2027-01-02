@@ -90,14 +90,21 @@ class Layer implements ISeriesPrimitive<Time> {
       const p = this.show.volume && this.profile
       if (p) {
         const most = Math.max(...p.vol)
-        g.fillStyle = this.c.ink
         p.vol.forEach((v, i) => {
           const low = p.low + i * p.step
           const [t, b] = [y(low + p.step), y(low)]
           if (t == null || b == null || !v) return
-          g.globalAlpha = low + p.step / 2 > p.area[0] && low + p.step / 2 < p.area[1] ? 0.34 : 0.14
+          const inside = low + p.step / 2 > p.area[0] && low + p.step / 2 < p.area[1]
           const len = (v / most) * Math.max(0.2 * w, 120) // wider than the lines' names on a phone
-          g.fillRect(w - len, t + 0.5, len, Math.max(1, b - t - 1))
+          const up = p.up ? (len * p.up[i]) / v : 0
+          const bar = (from: number, wide: number, c: string, strong: number, weak: number) => {
+            g.globalAlpha = inside ? strong : weak
+            g.fillStyle = c
+            g.fillRect(from, t + 0.5, wide, Math.max(1, b - t - 1))
+          }
+          if (!p.up) return bar(w - len, len, this.c.ink, 0.34, 0.14)
+          bar(w - up, up, this.c.gain, 0.65, 0.28) // rising candles from the edge, falling ones after them
+          bar(w - len, len - up, this.c.loss, 0.65, 0.28)
         })
       }
       g.restore()
