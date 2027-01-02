@@ -8,7 +8,7 @@ rules if it is increasing profitability"). The simulator of it: https://claude.a
 event bus): the moment one of the ORB · RVOL ≥ 5 book's picks breaks its range (`breakout.started`) or an RSI 60 signal
 comes (`signal.on`), it decides through the stages; the manager then follows every signal on the live price (every 5 s)
 to its stop, its 2R target or 15:14, then the journal and the coach. After 16:20 the day is closed (the weekly exam on
-Fridays, the live switch). A day the live run missed is replayed from the ORB book (`panda.py` catch_up). Every signal
+Fridays, the live switch). A day the live run missed is replayed from its last saved scan (`breakouts.py` replay, `panda.py` catch_up). Every signal
 keeps a trace, one line a stage. Two modes:
 **paper** (₹2,00,000) from day one, and **live**, which switches on by itself once paper makes money (30 trades, up
 overall and over the last 20 days) and is **shadow only**: sized on the owner's Groww cash, the order it would send is
@@ -89,7 +89,7 @@ The MACD + RSI rule itself has no edge; 5 minutes loses to its costs. Paper show
 
 ```
  1 Scout       two sources of signals:                (both exist)
-                 orb5   breakouts at 5x volume or more   scanner.plan() / intraday5 "orb5"
+                 orb5   breakouts at 5x volume or more   breakouts.py, from the saved scan; orb945 the same on the 09:30-09:45 candle
                  rsi60  RSI 14 above 60 on M, W, D, 5m   rsi60.py
  2 Analyst     score = expected R from past results   learning.Scores.expect()            (here)
  3 News        results day or bad news? can only say no   news.py + Claude Haiku (exists)
@@ -116,6 +116,19 @@ The MACD + RSI rule itself has no edge; 5 minutes loses to its costs. Paper show
 than ₹30 from the entry to the target (`panda.LEAST`), 3 a day of its own so that the breakouts keep theirs. A smaller one is followed but teaches
 nothing. In its first 6 days the 220 signals over ₹30 made −0.14R each, the 379 others 0.00R: the owner's choice, not a tested edge.
 The exam may still switch it off.
+
+**Breakouts at 09:30 and 09:45** (user, 2 Jan 2027: "in breakout if use 9.45 window", "show their result also like traded strategy 9.45 and rsi"): `breakouts.py`
+picks the 5 loudest stocks itself from the every-stock scan, each window with its own 3 trades a day. The agent read the ORB · RVOL ≥ 5 book before, which was
+switched off on 24 Dec 2026: its only three "breakouts" (+₹11,930) were one dead plan of BOSCHLTD. That week was replayed with today's rules; a replayed
+day is marked and doesn't count for switching live on. A break in the first 5 minutes after the window is not traded, as the scan is 3 minutes late
+(`runs/orb_late_entry_study.py`, 2020-26, R a trade after charges, the day's first 3):
+
+| | all breaks, on time | early ones entered late | early ones skipped (used) |
+|---|---|---|---|
+| 09:15-09:30 | +0.041 | +0.005 | +0.033 ± 0.049, worst fall 34R |
+| 09:30-09:45 | +0.069 | +0.029 | +0.098 ± 0.059, worst fall 20R |
+
+RSI 60 at the same size and charges: −0.240 ± 0.034.
 
 **Trailing SL for stocks** (user, 2 Jan 2027: "use it"): `panda.TRAIL`, moved as each 5-minute candle ends, no target. Breakouts: at 2R the SL goes to 2R, then
 up each 0.5R (+0.092R a trade on 3,379 of 2020-26; the 2R target +0.091R; closer trails +0.013R to +0.070R). RSI 60: from 1R, 1R behind the best price.

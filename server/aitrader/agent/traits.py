@@ -1,8 +1,9 @@
 """The traits of a signal: what the agent learns about (README.md, "Traits of a signal").
 
-Two sources of signals (user, 24 Dec 2026: "take use of rsi60 rules also"):
+Three sources of signals (user, 24 Dec 2026: "take use of rsi60 rules also"; 2 Jan 2027: "in breakout if use 9.45 window"):
 
-    orb5    breakouts at 5x volume or more (aitrader/intraday5.py "orb5")
+    orb5    breakouts of the 09:15-09:30 range at 5x volume or more (breakouts.py)
+    orb945  breakouts of the 09:30-09:45 candle, the same rule (breakouts.py)
     rsi60   monthly, weekly, daily and 5-minute RSI 14 all above 60 (aitrader/rsi60.py)
 
 Core traits, one of each kind where the signal has it (the agent scores and rules on these from day one):
@@ -18,7 +19,7 @@ Candidate indicators (user: "if need add other indicators or rules if it is incr
 """
 from __future__ import annotations
 
-SOURCES = {"orb5": "Breakout, 5x volume", "rsi60": "RSI 60, every timeframe"}
+SOURCES = {"orb5": "Breakout 09:30, 5x volume", "orb945": "Breakout 09:45, 5x volume", "rsi60": "RSI 60, every timeframe"}
 
 TRAITS: dict[str, str] = {
     "early": "Before 10:00", "mid": "10:00 to 11:00", "late": "After 11:00",

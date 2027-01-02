@@ -419,10 +419,12 @@ export interface AgentSignal {
 }
 export interface AgentExam { source: string | null; kind: string | null; why: string; adopted: boolean; exam: string; v?: number }
 export interface AgentDay {
-  day: string; signals: AgentSignal[]; paper: { r: number; net: number; n: number }
+  day: string; replay?: boolean; signals: AgentSignal[]; paper: { r: number; net: number; n: number }
   live: { on: boolean; r: number; net: number; n: number; cash: number | null }; exam?: AgentExam[]; note?: string
 }
 /** ``least``: only signals with more than this, in ₹, from the entry to the target */
+/** What one strategy's own trades made; ``replay``: how many were replayed afterwards on the day's candles, ``past``: R a trade on 2020–26. */
+export interface AgentResult { trades: number; wins: number; r: number; net: number; open: number; skipped: number; replay: number; past: number }
 export interface AgentSource { name: string; on: boolean; v: number; stop: string[]; least?: number | null; trail?: boolean; g: number; w: Record<string, number> }
 /** The index agent's real trades (server: aitrader/index_live.py): one lot of the option a signal names, on the owner's Groww. */
 export type RealMode = "off" | "confirm" | "auto";
@@ -442,7 +444,7 @@ export interface AgentView {
   paper: { capital: number; equity: number; trades: number; wins: number; r: number; net: number; win_rate: number | null }
   live: { mode: "auto" | "off"; on: boolean; since: string | null; cash: number | null; trades: number; r: number; net: number }
   promote: { trades: number; need_trades: number; r: number; recent_r: number; days: number; demote_r: number }
-  sources: Record<string, AgentSource>; today?: AgentDay | null; days: AgentDay[]; history: (AgentExam & { day: string })[]
+  sources: Record<string, AgentSource>; results?: Record<string, AgentResult>; today?: AgentDay | null; days: AgentDay[]; history: (AgentExam & { day: string })[]
   /** missing on an older server, null when it could not be read */
   index?: IndexAgentView | null
 }

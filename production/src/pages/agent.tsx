@@ -6,7 +6,7 @@ import { Hero } from "@/components/layout";
 import { Segmented, Tile } from "@/components/mc";
 import { Badge } from "@/components/ui/badge";
 import { tt } from "@/lib/i18n";
-import { type AgentDay, type AgentSignal, type AgentSource, type AgentView, agentIndex, agentLive, agentView, type IndexAct, type IndexAgentView, type IndexBook, type IndexReal, type RealMode, type RealTrade } from "@/lib/orders";
+import { type AgentDay, type AgentResult, type AgentSignal, type AgentSource, type AgentView, agentIndex, agentLive, agentView, type IndexAct, type IndexAgentView, type IndexBook, type IndexReal, type RealMode, type RealTrade } from "@/lib/orders";
 import { cn } from "@/lib/utils";
 
 /*
@@ -24,7 +24,7 @@ const dm = (d: string) => `${Number(d.slice(8, 10))} ${MONTHS[Number(d.slice(5, 
 const R = (r: number) => `${r >= 0 ? "+" : "−"}${Math.abs(r).toFixed(2)}R`;
 const rs = (v: number) => `${v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString("en-IN")}`;
 const tone = (v: number) => (v > 0 ? "text-gain" : v < 0 ? "text-loss" : "text-muted-foreground");
-const SRC: Record<string, string> = { orb5: "Breakouts", rsi60: "RSI 60", macd5: "MACD + RSI · 5 min", macd15: "MACD + RSI · 15 min" };
+const SRC: Record<string, string> = { orb5: "Breakout 09:30", orb945: "Breakout 09:45", rsi60: "RSI 60", macd5: "MACD + RSI · 5 min", macd15: "MACD + RSI · 15 min" };
 const onIndex = (source: string) => source.startsWith("macd");
 const ICON: Record<string, ComponentType<{ className?: string }>> = {
   Scout: Search, Map: MapIcon, Checks: ListChecks, Analyst: Calculator, News: Newspaper, "Risk guard": ShieldCheck, Trade: Repeat, Manager: Flag, Journal: BookOpen, Coach: TrendingUp, Exam: Trophy,
@@ -144,6 +144,8 @@ export function Agent() {
         )}
       </div>
 
+      {!index && v.results && <Results rows={v.results} />}
+
       <h2 className="mb-1 font-semibold">{tt("Its levels")}</h2>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Every signal goes through these, in order. Tap a signal below to see its trace.")}</p>
       <ol className="mb-8 flex flex-wrap items-center gap-2">
@@ -205,6 +207,37 @@ function Paper({ p, state, own, money }: { p: AgentView["paper"]; state: string;
   );
 }
 
+/** Each strategy's own trades side by side (user, 2 Jan 2027: "show their result also like traded strategy 9.45 and rsi"). */
+function Results({ rows }: { rows: Record<string, AgentResult> }) {
+  const replayed = Object.values(rows).reduce((a, x) => a + x.replay, 0);
+  return (
+    <section className="mb-8">
+      <h2 className="mb-1 font-semibold">{tt("Results by strategy")}</h2>
+      <p className="mb-3 text-sm text-muted-foreground">
+        {tt("Each one trades on its own, up to 3 a day, risking 1% of the capital.")}
+        {replayed > 0 && ` ${tt("{0} of these trades were replayed afterwards on real prices, not traded live.", { 0: replayed })}`}
+      </p>
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        {Object.entries(rows).map(([k, x]) => (
+          <div key={k} className="mc-card p-4">
+            <div className="flex items-center gap-2">
+              <h3 className="flex-1 font-semibold">{tt(SRC[k] ?? k)}</h3>
+              {x.open > 0 && <Badge variant="secondary">{tt("{0} in trade", { 0: x.open })}</Badge>}
+            </div>
+            <p className={cn("mt-2 font-heading text-2xl font-bold tabular-nums", tone(x.net))}>{x.trades ? rs(x.net) : "—"}</p>
+            <p className="text-sm tabular-nums text-muted-foreground">
+              {x.trades ? tt("{0} trades · {1} won · {2} a trade", { 0: x.trades, 1: x.wins, 2: R(x.r / x.trades) }) : tt("No trade yet")}
+            </p>
+            <p className="mt-3 border-t border-border pt-2 text-xs text-muted-foreground">
+              {tt("Tested on 2020 to 2026:")} <span className={cn("font-semibold tabular-nums", tone(x.past))}>{tt("{0} a trade", { 0: R(x.past) })}</span> {tt("after charges")}
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** What a book did and learned: today, the closed days, the rules and how they changed. ``own``: one of two side by side. */
 function Log({ a, index, own, money, onRead }: { a: Pick<AgentView, "today" | "days" | "sources" | "history">; index: boolean; own?: boolean; money?: string; onRead: () => void }) {
   const Head = own ? "h3" : "h2";
@@ -215,7 +248,7 @@ function Log({ a, index, own, money, onRead }: { a: Pick<AgentView, "today" | "d
         <button type="button" onClick={() => onRead()} className="ml-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"><RefreshCw className="size-3.5" />{tt("Refresh")}</button>
       </div>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Decided the moment each signal comes; followed on the live price to its stop, target or 15:14.")}</p>
-      {a.today?.signals.length ? <div className="mc-card mb-8 overflow-hidden"><Day d={a.today} open live money={money} /></div> : <p className="mb-8 text-sm text-muted-foreground">{index ? tt("No signal yet today. MACD + RSI signals on 5 and 15 minutes, as they are confirmed.") : tt("No signal yet today. Breakouts from 09:30, RSI 60 signals as they come.")}</p>}
+      {a.today?.signals.length ? <div className="mc-card mb-8 overflow-hidden"><Day d={a.today} open live money={money} /></div> : <p className="mb-8 text-sm text-muted-foreground">{index ? tt("No signal yet today. MACD + RSI signals on 5 and 15 minutes, as they are confirmed.") : tt("No signal yet today. Breakouts from 09:35 and 09:50, RSI 60 signals as they come.")}</p>}
 
       <Head className="mb-1 font-semibold">{tt("Days")}</Head>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Newest first, closed after 16:20.")}</p>
@@ -227,7 +260,7 @@ function Log({ a, index, own, money, onRead }: { a: Pick<AgentView, "today" | "d
 
       <Head className="mb-1 font-semibold">{tt("Rules")}</Head>
       <p className="mb-3 text-sm text-muted-foreground">{tt("Each source learns on its own. Rules change only after the weekly exam.")}</p>
-      <div className={cn("mb-8 grid grid-cols-1 gap-3", !own && "lg:grid-cols-2")}>{Object.entries(a.sources).map(([k, s]) => <Source key={k} id={k} s={s} checked={own} />)}</div>
+      <div className={cn("mb-8 grid grid-cols-1 gap-3", !own && (index ? "lg:grid-cols-2" : "lg:grid-cols-3"))}>{Object.entries(a.sources).map(([k, s]) => <Source key={k} id={k} s={s} checked={own} />)}</div>
 
       <Head className="mb-3 font-semibold">{tt("Rule changes")}</Head>
       {a.history.length ? (
@@ -373,6 +406,7 @@ function Day({ d, open: first, live, money }: { d: AgentDay; open: boolean; live
           <span className="block font-semibold">{live ? tt("Today · {0}", { 0: dm(d.day) }) : dm(d.day)}</span>
           <span className="block text-xs text-muted-foreground">
             {tt("{0} signals · {1} traded", { 0: d.signals.length, 1: taken })}
+            {d.replay ? ` · ${tt("replayed")}` : ""}
             {running ? ` · ${tt("{0} in trade", { 0: running })}` : ""}
             {d.live.on ? ` · ${tt("live shadow {0}", { 0: R(d.live.r) })}` : ""}
           </span>
@@ -470,6 +504,7 @@ function Source({ id, s, checked }: { id: string; s: AgentSource; checked?: bool
       <p className="mb-3 text-sm text-muted-foreground">
         {!s.on ? tt("Journaled with what each signal would make, not traded. Switched on only with +0.05R a signal over 48 signals, then the exam.")
           : s.stop.length ? tt("Skips: {0}", { 0: s.stop.join(", ") }) : s.least ? tt("Takes only signals with a potential (entry to target) over ₹{0} and a score of −0.10R or more. It has its own 3 trades a day.", { 0: s.least }) : checked ? tt("Takes every signal that passes the checks and has a score of −0.10R or more.") : tt("Takes every signal with a score of −0.10R or more.")}
+        {id.startsWith("orb") && ` ${id === "orb945" ? tt("The range is the 09:30 to 09:45 candle; breaks count from 09:50.") : tt("The range is 09:15 to 09:30; breaks count from 09:35.")}`}
         {s.trail && ` ${id === "rsi60" ? tt("From 1R on, its SL follows 1R behind the best price. No target.") : tt("It doesn't sell at 2R: the SL moves there to lock the profit, then up with every further 0.5R.")}`}
       </p>
       {rows.length ? <div className="space-y-1.5">{bar(tt("Average signal"), s.g, true)}{rows.map(([k, x]) => bar(k, x))}</div> : <p className="text-xs text-muted-foreground">{tt("No scores yet: they move after every signal.")}</p>}

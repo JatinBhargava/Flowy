@@ -134,7 +134,7 @@ def test_exam_is_on_its_own_sources():
 def test_view_beside_the_stock_agent(files, tmp_path, monkeypatch):
     monkeypatch.setattr(P, "load_book", lambda path=None: P._fresh())
     v = P.view()
-    assert set(v["sources"]) == {"orb5", "rsi60"} and set(v["index"]["books"]["nifty"]["sources"]) == {"macd5", "macd15"}
+    assert set(v["sources"]) == {"orb5", "orb945", "rsi60"} and set(v["index"]["books"]["nifty"]["sources"]) == {"macd5", "macd15"}
     assert "News" not in v["index"]["stages"] and "live" not in v["index"]
     assert L.Rules().why_not(["buys"], 0) is None
 

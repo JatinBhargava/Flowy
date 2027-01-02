@@ -10,13 +10,10 @@ from aitrader.agent import panda as P
 DAY = "2026-12-24"   # a Thursday
 
 
-def orb_day(trades):
-    return {"day": DAY, "trades": trades}
-
-
-def orb(sym, at, net, side="LONG", rvol=6.0, entry=100.0, stop=99.5, qty=100, why="target"):
-    return {"sym": sym, "side": side, "rvol": rvol, "qty": qty, "in_at": at, "out_at": "11:00", "entry": entry, "exit": 101,
-            "stop": stop, "target": 101.0, "why": why, "r": net / 50, "net": net}
+def brk(sym, at, r, src="orb5", **k):
+    """A finished breakout: in at 100, SL 99.5."""
+    return {"source": src, "sym": sym, "side": "buy", "at": at, "entry": 100.0, "stop": 99.5, "target": 101.0, "rvol": 6.0, "stop_pct": 0.5,
+            "nifty": 0.1, "ended": "x", "exit": 101.0, "r": r, **k}
 
 
 INDEX = {"rows": [{"name": "NIFTY 50", "tf": {"5": {"chart": {
@@ -28,16 +25,15 @@ RSI = {"session": DAY, "rows": [{"sym": "MINDACORP", "today": [["11:10", 815.4, 
 def test_nifty_moves_and_signals():
     m = P.nifty_moves(INDEX, DAY)
     assert m == {"09:20": 0.2, "09:25": 0.1, "09:30": -0.2}
-    (s,) = P.orb_signals(orb_day([orb("SRF", "09:27", 100.0)]), m)
-    assert s["side"] == "buy" and s["nifty"] == 0.1 and s["r"] == pytest.approx(2.0) and s["stop_pct"] == pytest.approx(0.5)
     a, b = P.rsi_signals(RSI, DAY, m)
     assert a["source"] == "rsi60" and a["r"] == pytest.approx(-1.05) and a["stop"] == pytest.approx(810.2)
     assert b["r"] == pytest.approx((819.0 - 815.5) / 4.85 - 0.05, abs=1e-3)
     assert P.rsi_signals({**RSI, "session": "2026-12-23"}, DAY, m) == []            # another day's board: nothing
 
 
-def test_day_traces_paper_and_a_small_rsi60(tmp_path):
-    rec = P.book_day(DAY, orb_day([orb("SRF", "09:27", 100.0), orb("TCS", "09:40", -50.0)]), RSI, INDEX, None,
+def test_day_traces_paper_and_a_small_rsi60(tmp_path, monkeypatch):
+    monkeypatch.setattr(P.breakouts, "replay", lambda *a: [brk("SRF", "09:37", 2.0), brk("TCS", "09:40", -1.0)])
+    rec = P.book_day(DAY, {}, RSI, INDEX, None,
                      tmp_path / "b.json", tmp_path / "s.json")
     sig = {s["sym"]: s for s in rec["signals"]}
     assert [st for st, *_ in sig["SRF"]["trace"]] == ["Scout", "Analyst", "News", "Risk guard", "Trade", "Manager", "Journal", "Coach"]
@@ -47,13 +43,13 @@ def test_day_traces_paper_and_a_small_rsi60(tmp_path):
     b = P.load_book(tmp_path / "b.json")
     assert b["paper"]["trades"] == 2 and b["paper"]["r"] == pytest.approx(1.0)
     assert len(b["journal"]) == 2                                                   # the breakouts; a small RSI 60 signal teaches nothing
-    assert P.book_day(DAY, orb_day([]), RSI, INDEX, None, tmp_path / "b.json", tmp_path / "s.json") is None   # once
+    assert P.book_day(DAY, {}, RSI, INDEX, None, tmp_path / "b.json", tmp_path / "s.json") is None   # once
 
 
 def test_risk_guard_and_live_shadow(tmp_path):
     b, st = P._fresh(), L.State()
     b["live"]["on"] = True
-    losers = [{**P.orb_signals(orb_day([orb(f"S{i}", f"09:{30 + i}", -55.0)]), {})[0]} for i in range(4)]
+    losers = [brk(f"S{i}", f"09:{35 + i}", -1.1) for i in range(4)]
     # one loss moves the score by 0.03 at most, so the next one still passes the analyst; the guard stops the day
     rec = P.run_day(b, st, DAY, losers, cash=50_000.0)
     taken = [s for s in rec["signals"] if s["taken"]]
@@ -76,8 +72,19 @@ def test_promote_and_demote():
     assert P.promote(b2, DAY) is None                                               # the owner's off stays off
 
 
+def test_each_strategy_has_its_own_result_and_a_replayed_day_is_no_proof_for_live():
+    b, st = P._fresh(), L.State()
+    sigs = [brk("A", "09:40", 2.0), brk("B", "09:55", 1.0, "orb945"), brk("C", "09:56", -1.0, "orb945"), brk("D", "09:46", 3.0, "orb945", skip="too soon")]
+    b["days"] = [{**P.run_day(b, st, DAY, sigs, None), "replay": True}]
+    x = P.results(b)
+    assert (x["orb5"]["trades"], x["orb5"]["net"]) == (1, 4000.0) and x["rsi60"]["trades"] == 0
+    assert (x["orb945"]["trades"], x["orb945"]["wins"], x["orb945"]["r"], x["orb945"]["skipped"], x["orb945"]["replay"]) == (2, 1, 0.0, 1, 2)
+    assert sum(v["net"] for v in x.values()) == b["paper"]["net"] and P.lived(b) == 0
+    assert "first 5 minutes" not in st.scores["orb945"].w and len(b["journal"]) == 3      # the skipped one teaches nothing
+
+
 def test_never_places_orders():
-    for f in ("panda.py", "panda_live.py", "index_agent.py", "learning.py", "traits.py"):
+    for f in ("panda.py", "panda_live.py", "breakouts.py", "index_agent.py", "learning.py", "traits.py"):
         src = (Path(P.__file__).parent / f).read_text()
         for word in ("place_order", "autotrade", "live_orders", "manual_trades", "broker"):
             assert word not in src.replace("no broker call is imported", ""), (f, word)

@@ -16,6 +16,12 @@ export interface Change {
 
 export const CHANGES: Change[] = [
   {
+    day: "2027-01-02", where: "site",
+    en: "Dr. Kungfu Panda trades breakouts of the 09:45 window on paper beside the 09:30 one, and shows what each strategy made. Its three old breakout trades were not real: they came from a plan of 24 December. That week was replayed on real prices, and its capital corrected",
+    hi: "Dr. Kungfu Panda अब 09:30 के साथ 09:45 विंडो के ब्रेकआउट भी पेपर पर ट्रेड करता है, और हर रणनीति का नतीजा दिखाता है। इसके पुराने तीन ब्रेकआउट ट्रेड असली नहीं थे: वे 24 दिसंबर के प्लान से आए थे। वह हफ़्ता असली भाव पर दोहराया गया और पूँजी ठीक की गई",
+    hl: "Dr. Kungfu Panda ab 09:30 ke saath 09:45 window ke breakouts bhi paper par trade karta hai, aur har strategy ka result dikhata hai. Iske purane teen breakout trades asli nahi the: woh 24 December ke plan se aaye the. Woh hafta real prices par replay hua aur capital theek kiya gaya",
+  },
+  {
     day: "2027-01-02", where: "both",
     en: "Dr. Kungfu Panda now trades RSI 60 stocks on paper, only those with a potential (entry to target) over ₹30, up to 3 a day. Breakouts keep their own 3. Both now trail the SL instead of selling at a target",
     hi: "Dr. Kungfu Panda अब पेपर पर RSI 60 के स्टॉक ट्रेड करता है, सिर्फ़ वे जिनका पोटेंशियल (एंट्री से टारगेट) ₹30 से ज़्यादा हो, दिन में 3 तक। ब्रेकआउट के अपने 3 बने रहते हैं। अब दोनों टारगेट पर बेचने की जगह SL ट्रेल करते हैं",

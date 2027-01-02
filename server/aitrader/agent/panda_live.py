@@ -1,7 +1,7 @@
 """Dr. Kungfu Panda during market hours (user, 24 Dec 2026: "trading will happen in the market hour right ... run like it
 would run in live just not place right now"). Runs in the publisher, on the event bus:
 
-    breakout.started   one of the ORB · RVOL ≥ 5 book's picks of the day breaks its range: decided at that moment
+    every 5 s          one of the day's breakout picks (breakouts.py: 09:30 and 09:45) leaves its range on the live price: decided then
     signal.on (rsi60)  an RSI 60 signal: decided at that moment (taken only with a potential over panda.LEAST)
     every 5 s          the manager follows every signal still open on the live price (live_px.PX): its stop, its 2R
                        target, or 15:14; then the journal and the coach
@@ -22,6 +22,7 @@ import time as _time
 from datetime import date, datetime, time
 from pathlib import Path
 
+from . import breakouts
 from . import learning as L
 from . import panda as P
 from .traits import NAMES, SOURCES, traits
@@ -31,7 +32,9 @@ log = logging.getLogger("aitrader.agent.live")
 SETTINGS = P.DIR / "settings.json"
 LAST_ENTRY = "15:00"                     # no new trade from here (the ORB book's last entry)
 OUT_AT = time(15, 14)                    # anything still open goes out at the last price
-CHECK_S = 5
+CHECK_S, SAVE_S = 5, 60                  # a look every 5 s; the book is saved when something happened, else once a minute
+_SEEN: dict[str, dict] = {}              # signal id → what the looks between two saves know
+_SAVED = {"t": 0.0}
 _LOCK = threading.Lock()
 
 
@@ -236,29 +239,9 @@ def _cash() -> float | None:
         return None
 
 
-def _orb_plan(sym: str, side: str) -> dict | None:
-    """Today's plan for ``sym`` in the ORB · RVOL ≥ 5 book, on the side that broke."""
-    from .. import intraday5
-    from ..config import IST
-    today = intraday5.load("orb5").get("today") or {}
-    if not today.get("plans") and datetime.now(IST).time() < time(9, 45):
-        raise RuntimeError("the ORB book's picks aren't written yet")      # the bus tries again in 5, 15 and 45 s
-    want = "LONG" if side == "up" else "SHORT"
-    return next((p for p in today.get("plans") or [] if p.get("symbol") == sym and p.get("side") == want and p.get("entry") and p.get("stop")), None)
-
-
 def signal_of(ev: dict, now: datetime) -> dict | None:
-    """A bus event as a signal: an ORB book pick breaking out, or an RSI 60 signal. None for anything else."""
+    """A bus event as a signal: an RSI 60 signal. None for anything else (the breakouts: breakouts.py)."""
     d, day, at = ev.get("data") or {}, now.date().isoformat(), now.strftime("%H:%M")
-    if ev["topic"] == "breakout.started":
-        p = _orb_plan(d.get("sym", ""), d.get("side", ""))
-        if not p:
-            return None
-        entry, stop = float(p["entry"]), float(p["stop"])
-        long = p["side"] == "LONG"
-        risk = abs(entry - stop)
-        return {"id": ev["id"], "source": "orb5", "sym": p["symbol"], "side": "buy" if long else "sell", "at": at, "entry": entry, "stop": stop,
-                "target": round(entry + (2 if long else -2) * risk, 2), "rvol": p.get("rvol"), "stop_pct": round(100 * risk / entry, 3), "nifty": _nifty(at, day)}
     if ev["topic"] == "signal.on" and d.get("board") == "rsi60" and d.get("entry") and d.get("sl") and d.get("target"):
         entry, stop = float(d["entry"]), float(d["sl"])
         return {"id": ev["id"], "source": "rsi60", "sym": d["sym"], "side": "buy", "at": d.get("since") or at, "entry": entry, "stop": stop,
@@ -279,8 +262,12 @@ def on_event(ev: dict) -> None:
     from ..config import IST
     now = datetime.now(IST)
     s = signal_of(ev, now)
-    if not s:
-        return
+    if s:
+        take(s, now)
+
+
+def take(s: dict, now: datetime) -> None:
+    """One signal: decided, saved, and the owner told when it is traded."""
     with _LOCK:
         book, st = P.load_book(), L.load(P.STATE)
         if not book["started"]:
@@ -308,14 +295,24 @@ def tick(now: datetime | None = None) -> None:
     from .. import live_px
     now = now or datetime.now(IST)
     day = now.date().isoformat()
+    for s in breakouts.WATCH.check(live_px.PX.snapshot() or {}, now):
+        take({**s, "nifty": _nifty(s["at"], day)}, now)
     with _LOCK:
         book = P.load_book()
         t = book.get("today")
         if t and t["day"] == day and any(x["state"] == "open" for x in t["signals"]):
             st = L.load(P.STATE)
+            ids = {x["id"]: x for x in t["signals"] if x["state"] == "open"}
+            for i, x in ids.items():
+                x.update(_SEEN.get(i, {}))
+            was = {i: x.get("trail") for i, x in ids.items()}
             ended = watch(book, st, live_px.PX.snapshot() or {}, now)
-            if ended:
+            _SEEN.clear()                                       # between two looks: the price, the best one and the candle it is in
+            _SEEN.update({i: {k: x[k] for k in ("now", "best", "bar") if k in x} for i, x in ids.items() if x["state"] == "open"})
+            if ended or any(x.get("trail") != was[i] for i, x in ids.items()) or _time.time() - _SAVED["t"] > SAVE_S:
+                _SAVED["t"] = _time.time()
                 P.save_book(book)
+            if ended:
                 L.save(st, P.STATE)
                 for rec in ended:
                     if rec["taken"]:
@@ -344,5 +341,8 @@ def _loop() -> None:
 
 def start(bus) -> None:
     """In the publisher: the listener on the bus and the manager's loop."""
-    bus.listen(["breakout.started", "signal.on"], "panda", on_event)
+    from .. import events
+    bus.listen("signal.on", "panda", on_event)
+    if breakouts.on_saved not in events.SAVED_HOOKS:
+        events.SAVED_HOOKS.append(breakouts.on_saved)
     threading.Thread(target=_loop, name="panda", daemon=True).start()

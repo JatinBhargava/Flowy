@@ -4,8 +4,7 @@ mode paper and live, once paper start making money will turn on live, use groww 
 
 Runs in the order service (owner only), once a day after the close, and on start for any day not booked yet:
 
-    signals   orb5: the ORB · RVOL ≥ 5 book's trades of the day (runs/paper/intraday5.json), each with its time, entry,
-              stop, target, how it ended and its result after Groww's charges
+    signals   orb5, orb945: breakouts of the 09:15-09:30 range and of the 09:30-09:45 candle (breakouts.py, from the day's scan)
               rsi60: the RSI 60 board's signals of the day (Supabase /api/rsi60/live, "today"), taken only with more
               than LEAST ₹ from the entry to the target
     stages    each signal goes through the 9 stages of README.md and leaves a trace: one line a stage, passed or not
@@ -27,6 +26,7 @@ import urllib.request
 from datetime import date, datetime, time
 from pathlib import Path
 
+from . import breakouts
 from . import learning as L
 from .traits import NAMES, SOURCES, traits
 
@@ -114,21 +114,6 @@ def _at(moves: dict[str, float], at: str) -> float:
     return best
 
 
-def orb_signals(book_day: dict | None, moves: dict[str, float]) -> list[dict]:
-    """The ORB · RVOL ≥ 5 book's trades of a day as signals, with their result in R after Groww's charges."""
-    out = []
-    for t in (book_day or {}).get("trades", []):
-        side = "buy" if t["side"] in ("LONG", "buy") else "sell"
-        risk_rs = abs(t["entry"] - t["stop"]) * (t.get("qty") or 0)
-        r = t["net"] / risk_rs if risk_rs else (t.get("r") or 0) - COST_R
-        stop_pct = 100 * abs(t["entry"] - t["stop"]) / t["entry"]
-        out.append({"source": "orb5", "sym": t["sym"], "side": side, "at": t["in_at"], "entry": t["entry"], "stop": t["stop"],
-                    "target": t.get("target"), "rvol": t.get("rvol"), "stop_pct": round(stop_pct, 3), "nifty": _at(moves, t["in_at"]),
-                    "ended": t.get("why", "") if t.get("out_at", "") in t.get("why", "") else f'{t.get("why", "")} at {t.get("out_at", "")}',
-                    "exit": t.get("exit"), "r": round(r, 3)})
-    return out
-
-
 def rsi_signals(board: dict | None, day: str, moves: dict[str, float]) -> list[dict]:
     """The RSI 60 board's signals of ``day`` (buys): target 2 x the risk, so the risk is half the way to the target."""
     if not board or board.get("session") != day:
@@ -148,7 +133,7 @@ def rsi_signals(board: dict | None, day: str, moves: dict[str, float]) -> list[d
 
 # the stock agent's own fixed rules (user, 2 Jan 2027: "in stock in agent only take stocks in rsi who potential is more than 30")
 LEAST = {"rsi60": 30.0}                                       # ₹ from the entry to the target, more than this
-GUARD = L.Guard(apart=True)                                   # 3 trades and -2R a day for breakouts, the same again for RSI 60
+GUARD = L.Guard(apart=True)                                   # 3 trades and -2R a day for each strategy
 
 
 # the trailing SL (user, 2 Jan 2027: "are we not using trailing sl in stock agent?", "use it"): (begins at, kind, step), in R. No target then.
@@ -157,6 +142,7 @@ GUARD = L.Guard(apart=True)                                   # 3 trades and -2R
 #   rsi60  from 1R on the SL is 1R behind the best price (the day's first 3 over 30 rupees: -0.113R against the 2R target's -0.163R, better in
 #          both halves of 2020-26, still a loss: runs/rsi60_trail_study.py)
 TRAIL = {"orb5": (2.0, "lock", 0.5), "rsi60": (1.0, "behind", 1.0)}
+TRAIL["orb945"] = TRAIL["orb5"]           # +0.069R a trade after charges against +0.061R with the 2R target (runs/orb_0945_agent_study.py)
 
 
 def trail_r(source: str, best: float) -> float | None:
@@ -168,7 +154,9 @@ def trail_r(source: str, best: float) -> float | None:
 
 
 def too_small(s: dict) -> str | None:
-    """Why a signal's potential is too small to trade; None when it is enough or its source has no such rule."""
+    """Why the fixed rules never take a signal (a break too early: breakouts.SOON; a potential too small); None when they do."""
+    if s.get("skip"):
+        return s["skip"]
     least = LEAST.get(s["source"])
     gap = abs((s.get("target") or s["entry"]) - s["entry"])
     return None if least is None or round(gap, 2) > least else f"potential ₹{gap:,.2f}, not over ₹{least:g}"
@@ -239,7 +227,7 @@ def run_day(book: dict, st: L.State, day: str, signals: list[dict], cash: float 
             d = sc.nudge(scored, s["r"])
             trace.append(["Coach", True, f"{SOURCES[s['source']]} scores moved {d:+.3f}"])
             book["journal"].append({"day": day, "at": s["at"], "source": s["source"], "traits": tr, "cands": [], "r": s["r"], "taken": taken})
-        day_rec["signals"].append({**s, "traits": tr, "score": round(score, 3), "taken": taken, "why": why, "trace": trace})
+        day_rec["signals"].append({**s, "traits": tr, "score": round(score, 3), "taken": taken, "why": why, "trace": trace, **({"risk_rs": risk_rs} if taken else {})})
     p["equity"] = round(eq0 + day_rec["paper"]["net"], 2)
     return day_rec
 
@@ -271,12 +259,43 @@ def weekly(book: dict, st: L.State, day: str, propose=L.propose, guard: L.Guard 
     return lines
 
 
+def lived(book: dict) -> int:
+    """Paper trades made while the market ran: a day replayed afterwards (user, 2 Jan 2027: the first week) is no proof for live."""
+    return book["paper"]["trades"] - sum(d["paper"].get("n", 0) for d in book["days"] if d.get("replay"))
+
+
+# each rule on 2020-26, R a trade after charges, its first 3 trades of a day (runs/orb_late_entry_study.py, rsi60_trail_study.py at the agent's own size)
+PAST = {"orb5": 0.033, "orb945": 0.098, "rsi60": -0.240}
+
+
+def results(book: dict) -> dict:
+    """What each strategy's own trades made, over the days kept and today (user, 2 Jan 2027: "show their result also like traded strategy 9.45
+    and rsi"): {source: {trades, wins, r, net, open, skipped, replay}}; ``replay``: how many of the trades were replayed afterwards."""
+    out = {k: {"trades": 0, "wins": 0, "r": 0.0, "net": 0.0, "open": 0, "skipped": 0, "replay": 0} for k in SOURCES}
+    for d in book["days"] + ([book["today"]] if book.get("today") else []):
+        for s in d["signals"]:
+            x = out.get(s["source"])
+            if x is None:
+                continue
+            if not s["taken"]:
+                x["skipped"] += 1
+            elif s.get("state") == "open":
+                x["open"] += 1
+            else:
+                x["trades"] += 1
+                x["wins"] += s["r"] > 0
+                x["r"] += s["r"]
+                x["net"] += s["r"] * (s.get("risk_rs") or 0)
+                x["replay"] += bool(d.get("replay"))
+    return {k: {**x, "r": round(x["r"], 2), "net": round(x["net"], 2), "past": PAST[k]} for k, x in out.items()}
+
+
 def promote(book: dict, day: str) -> str | None:
     """Live on once paper makes money (PROMOTE); off again if live loses DEMOTE_R over its last 20 days. Returns a note."""
     lv, p = book["live"], book["paper"]
     recent = book["days"][-PROMOTE["days"]:]
     paper_recent = sum(d["paper"]["r"] for d in recent)
-    if not lv["on"] and lv["mode"] == "auto" and p["trades"] >= PROMOTE["trades"] and p["r"] > 0 and paper_recent > 0:
+    if not lv["on"] and lv["mode"] == "auto" and lived(book) >= PROMOTE["trades"] and p["r"] > 0 and paper_recent > 0:
         lv.update(on=True, since=day)
         note = f"Live switched on (shadow on your Groww cash): paper is up {p['r']:+.2f}R over {p['trades']} trades, {paper_recent:+.2f}R in the last {len(recent)} days."
     elif lv["on"] and sum(d["live"]["r"] for d in recent if d["live"]["on"]) <= DEMOTE_R:
@@ -288,9 +307,9 @@ def promote(book: dict, day: str) -> str | None:
     return note
 
 
-def book_day(day: str, orb_day: dict | None, rsi_board: dict | None, index_board: dict | None, cash: float | None,
+def book_day(day: str, scan: dict | None, rsi_board: dict | None, index_board: dict | None, cash: float | None,
              book_path: Path = BOOK, state_path: Path = STATE) -> dict | None:
-    """Book one day (once). Returns its record, or None if it was booked already."""
+    """Book one day (once) from its last scan and boards: a replay. Returns its record, or None if it was booked already."""
     book, st = load_book(book_path), L.load(state_path)
     if day in book["booked"]:
         return None
@@ -298,8 +317,9 @@ def book_day(day: str, orb_day: dict | None, rsi_board: dict | None, index_board
     if day < book["started"]:
         return None                                             # before the agent's first day: never booked
     moves = nifty_moves(index_board, day)
-    signals = orb_signals(orb_day, moves) + rsi_signals(rsi_board, day, moves)
-    rec = run_day(book, st, day, signals, cash if book["live"]["on"] else None)
+    breaks = [{**s, "nifty": _at(moves, s["at"])} for s in breakouts.replay(scan or {}, trail_r, COST_R)]
+    rec = run_day(book, st, day, breaks + rsi_signals(rsi_board, day, moves), cash if book["live"]["on"] else None)
+    rec["replay"] = True
     if date.fromisoformat(day).weekday() == 4:
         rec["exam"] = weekly(book, st, day)
     book["days"].append(rec)
@@ -311,7 +331,7 @@ def book_day(day: str, orb_day: dict | None, rsi_board: dict | None, index_board
     book["journal"] = book["journal"][-6000:]
     save_book(book, book_path)
     L.save(st, state_path)
-    log.info("%s booked %s: %d signals, paper %+.2fR", NAME, day, len(signals), rec["paper"]["r"])
+    log.info("%s booked %s: %d signals, paper %+.2fR", NAME, day, len(rec["signals"]), rec["paper"]["r"])
     return rec
 
 
@@ -327,18 +347,17 @@ def _cash() -> float | None:
 
 
 def catch_up(now: datetime | None = None) -> int:
-    """Book every day the ORB book has and the agent hasn't (today only after BOOK_AT). Returns days booked."""
+    """Book every day with a saved scan that the agent hasn't (today only after BOOK_AT). Returns days booked."""
+    from ..cloud import ARCHIVE_PREFIX, BUCKET, Supabase
     from ..config import IST
-    from .. import intraday5
     now = now or datetime.now(IST)
     b = load_book()
     if not b["started"]:                                        # a new agent: it starts at the next open, with no past
         b["started"] = start_day(now)
         save_book(b)
-    st = intraday5.load("orb5")
-    booked = set(b["booked"])
-    todo = [d for d in st.get("days", []) if d["day"] >= b["started"] and d["day"] not in booked
-            and (d["day"] < now.date().isoformat() or now.time() >= BOOK_AT)]
+    sb, booked = Supabase(), set(b["booked"])
+    todo = [d for d in sorted({k[len(ARCHIVE_PREFIX):] for k in sb.keys(ARCHIVE_PREFIX)}) if d >= b["started"] and d not in booked
+            and (d < now.date().isoformat() or now.time() >= BOOK_AT)]
     if not todo:
         return 0
     try:
@@ -349,7 +368,8 @@ def catch_up(now: datetime | None = None) -> int:
     cash = _cash() if load_book()["live"]["on"] else None
     n = 0
     for d in todo:
-        if book_day(d["day"], d, rsi, idx, cash):
+        scan = json.loads(sb.get_file(BUCKET, f"api_orb_day_d_{d}.json") or b"{}")
+        if book_day(d, scan, rsi, idx, cash):
             n += 1
     return n
 
@@ -378,7 +398,8 @@ def view() -> dict:
         "ok": True, "name": NAME, "started": b["started"], "stages": STAGES,
         "paper": {**p, "win_rate": round(100 * p["wins"] / p["trades"]) if p["trades"] else None},
         "live": {**lv, "shadow": True},
-        "promote": {"trades": p["trades"], "need_trades": PROMOTE["trades"], "r": round(p["r"], 2),
+        "results": results(b),
+        "promote": {"trades": lived(b), "need_trades": PROMOTE["trades"], "r": round(p["r"], 2),
                     "recent_r": round(sum(d["paper"]["r"] for d in recent), 2), "days": PROMOTE["days"], "demote_r": DEMOTE_R},
         "sources": {k: {"name": SOURCES[k], "on": st.rules[k].on, "v": st.rules[k].v, "stop": [NAMES.get(t, t) for t in st.rules[k].stop], "least": LEAST.get(k), "trail": k in TRAIL,
                         "g": round(st.scores[k].g, 3), "w": {NAMES.get(t, t): round(v, 3) for t, v in sorted(st.scores[k].w.items())}}
